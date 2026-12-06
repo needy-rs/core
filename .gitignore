@@ -1,7 +1,7 @@
 # Игра и её содержимое НЕ входят в репозиторий.
 /assets/
-/assets_export/
-/decomp/
+/assets_export
+/decomp
 /data/*.json
 !/data/compat_map.json
 /saves/
