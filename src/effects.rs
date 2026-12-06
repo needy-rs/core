@@ -6,20 +6,20 @@ const EFFECTS_JSON: &str = include_str!("../data/effects.json");
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct EventEffects {
-    /// Эффекты без выбора варианта (при запуске события).
+    
     pub always: Vec<(String, i32)>,
-    /// Эффекты по id выбранного варианта ответа (`*_Option00N`).
+    
     pub options: HashMap<String, Vec<(String, i32)>>,
-    /// `TimeDelta(n)` по ключу `always` или id варианта.
+    
     pub time: HashMap<String, i32>,
 }
 
-/// Эффекты на статы, извлечённые из декомпилированных `NgoEvent` (`tools/extract_effects.py`).
+
 pub fn load() -> HashMap<String, EventEffects> {
     serde_json::from_str(EFFECTS_JSON).expect("data/effects.json invalid")
 }
 
-/// Применить список эффектов (`UpdateStatus`: сдвиг + clamp). Возвращает число применённых.
+
 fn apply_list(st: &mut StatusManager, list: &[(String, i32)]) -> usize {
     let mut n = 0;
     for (name, d) in list {
@@ -31,13 +31,13 @@ fn apply_list(st: &mut StatusManager, list: &[(String, i32)]) -> usize {
     n
 }
 
-/// `TimeDelta(n)` = продвинуть часть дня; оригинал кладёт значение в `DayPart.delta`,
-/// здесь применяем сразу с clamp до максимума части дня (приближение).
+
+
 fn apply_time(st: &mut StatusManager, pass: i32) {
     st.update(StatusType::DayPart, pass);
 }
 
-/// Эффекты при запуске события.
+
 pub fn on_event_start(map: &HashMap<String, EventEffects>, event: &str, st: &mut StatusManager) -> usize {
     let Some(e) = map.get(event) else { return 0 };
     if let Some(t) = e.time.get("always") {
@@ -46,7 +46,7 @@ pub fn on_event_start(map: &HashMap<String, EventEffects>, event: &str, st: &mut
     apply_list(st, &e.always)
 }
 
-/// Эффекты при выборе варианта ответа.
+
 pub fn on_option(map: &HashMap<String, EventEffects>, event: &str, option_id: &str, st: &mut StatusManager) -> usize {
     let Some(e) = map.get(event) else { return 0 };
     if let Some(t) = e.time.get(option_id) {
@@ -74,7 +74,7 @@ mod tests {
         st.set(StatusType::Stress, 50);
         st.set(StatusType::DayPart, 0);
         assert_eq!(on_event_start(&m, "Event_Sea", &mut st), 0);
-        assert_eq!(on_option(&m, "Event_Sea", "Event_Sea_JINE002_Option002", &mut st), 0); // другой вариант
+        assert_eq!(on_option(&m, "Event_Sea", "Event_Sea_JINE002_Option002", &mut st), 0); 
         assert_eq!(on_option(&m, "Event_Sea", "Event_Sea_JINE002_Option001", &mut st), 2);
         assert_eq!(st.get(StatusType::Stress), 35);
         assert_eq!(st.get(StatusType::Love), 46);

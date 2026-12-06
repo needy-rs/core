@@ -3,13 +3,13 @@ use crate::status::StatusType;
 use crate::stream::{body, Lang};
 use std::sync::OnceLock;
 
-/// `_onTimeout`/`_onDragJine` из `Ending_Needy.cs` (сторож снимается сразу после `JINE006`,
-/// поэтому в живом пути до `ConsumerLongMessageAsync` они не срабатывают).
+
+
 pub const TIMEOUT_MS: u64 = 60_000;
 pub const TIMEOUT_LINE: &str = "Ending_Kyouizon_OiJINE2";
 pub const DRAG_LINE: &str = "Ending_Kyouizon_OiJINE1";
-/// Варианты мёртвой ветки `ConsumerLongMessageAsync`: строк в `Line.asset` у них нет,
-/// поэтому в оригинале подписи пустые. Живой путь `LongMessageAsync` — свободный ввод.
+
+
 pub const LONG_MESSAGE_OPTIONS: [&str; 5] = [
     "Ending_Kyouizon_JINE006_Option1",
     "Ending_Kyouizon_JINE006_Option2",
@@ -18,7 +18,7 @@ pub const LONG_MESSAGE_OPTIONS: [&str; 5] = [
     "Ending_Kyouizon_JINE006_Option5",
 ];
 
-/// Подписи мест свидания на языке игрока: `data/cmd.json` (`NgoEx.CmdName`).
+
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 struct CmdLabels {
@@ -79,20 +79,20 @@ fn cmd_labels() -> &'static [CmdLabels] {
     T.get_or_init(|| serde_json::from_str(include_str!("../data/cmd.json")).expect("data/cmd.json invalid"))
 }
 
-/// `NgoEx.CmdName(id, lang)` для подписей мест (`Odekake*`).
+
 pub fn odekake_label(id: &str, lang: Lang) -> String {
     cmd_labels().iter().find(|c| c.id == id).map(|c| c.label(lang).to_string()).unwrap_or_default()
 }
 
-/// Состояние концовки `Ending_Needy` («экзамен» на память игрока).
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Phase {
-    /// До наступления ночи (`DayPart == 3`).
+    
     WaitNight,
     NightChoice,
     Date { answer: String },
     SexCount,
-    /// `answer` — индекс верного варианта (`list.IndexOf(trauma)`, `None` = -1).
+    
     Longline { answer: Option<usize> },
     LongMessage,
     Finished,
@@ -100,24 +100,24 @@ pub enum Phase {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Prompt {
-    /// Выбор: id реплик-вариантов (`JineType`) или готовые подписи (`Odekake*`).
+    
     Options(Vec<String>),
-    /// Свободный текст (`StartMessage`).
+    
     Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// `AliveRoute` — открывается `AsobuNeedy`.
+    
     Alive,
-    /// `DieByNeedyEvent`; `focused` — короткая версия `GetNeedieList(true)`
-    /// (`MadeLoveCounter == 0`: JINE009/JINE013, затем JINE010/011/012).
+    
+    
     Dead { focused: bool },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Step {
-    /// id реплик чата в порядке добавления.
+    
     pub lines: Vec<String>,
     pub prompt: Option<Prompt>,
     pub outcome: Option<Outcome>,
@@ -126,7 +126,7 @@ pub struct Step {
 pub struct NeedyEnding {
     pub phase: Phase,
     options: Vec<String>,
-    /// Язык на момент старта (`Settings.CurrentLanguage` в оригинале читается в момент вопроса).
+    
     lang: Lang,
 }
 
@@ -139,7 +139,7 @@ fn opts(prefix: &str, n: usize, pad: usize) -> Vec<String> {
 }
 
 impl NeedyEnding {
-    /// `startEvent`: `nowEnding = Needy`, сообщения перед концовкой; ждём ночь.
+    
     pub fn start(g: &mut Game) -> (Self, Step) {
         g.flags.now_ending = true;
         g.flags.now_ending_name = Some("Needy".into());
@@ -148,7 +148,7 @@ impl NeedyEnding {
         (Self { phase: Phase::WaitNight, options: vec![], lang: crate::settings::current_lang() }, Step { lines, ..Default::default() })
     }
 
-    /// Подписка на `DayPart == 3`: ночью начинается «экзамен».
+    
     pub fn on_day_part(&mut self, g: &Game) -> Option<Step> {
         if self.phase != Phase::WaitNight || g.status.get(StatusType::DayPart) != 3 {
             return None;
@@ -158,7 +158,7 @@ impl NeedyEnding {
         Some(Step { lines: l(&["Ending_Kyouizon_JINE001"]), prompt: Some(Prompt::Options(self.options.clone())), outcome: None })
     }
 
-    /// Ответ игрока выбором (индекс варианта из `prompt`).
+    
     pub fn choose(&mut self, g: &Game, idx: usize, roll: &mut dyn FnMut(u32) -> u32) -> Option<Step> {
         if idx >= self.options.len() {
             return None;
@@ -171,7 +171,7 @@ impl NeedyEnding {
                     Some(self.sex_count(&[]))
                 } else {
                     let mut s = Step::default();
-                    // `answerTitle` пуст или это «実家» — сначала JINE014, потом смерть
+                    
                     if answer.is_empty() || answer == odekake_zikka_label(self.lang) {
                         s.lines.push("Ending_Kyouizon_JINE014".into());
                     }
@@ -200,9 +200,9 @@ impl NeedyEnding {
         }
     }
 
-    /// Ответ свободным текстом (`LongMessageAsync`):
-    /// `n.Length >= 100` (UTF-16, как `string.Length`) и упоминание Аме
-    /// (`あめ`/`Ame`/`糖糖`/`아메`/`Tooltip_Ame` на языке игрока).
+    
+    
+    
     pub fn text(&mut self, _g: &Game, msg: &str) -> Option<Step> {
         if self.phase != Phase::LongMessage {
             return None;
@@ -214,7 +214,7 @@ impl NeedyEnding {
             .unwrap_or_default();
         let has_ame = ["あめ", "Ame", "糖糖", "아메"].iter().any(|k| msg.contains(k))
             || (!ame.is_empty() && msg.contains(&ame));
-        // `checkNotCopyAndPaste` в исходнике всегда `true` (заглушка)
+        
         if long && has_ame {
             self.phase = Phase::Finished;
             Some(Step { lines: l(&["Ending_Kyouizon_JINE007"]), prompt: None, outcome: Some(Outcome::Alive) })
@@ -223,19 +223,19 @@ impl NeedyEnding {
         }
     }
 
-    /// Потеря фокуса окна (`OnUnFocusedGameAsync`). В оригинале сторож ставится перед
-    /// `AddJineHistory(JINE006)` и **сразу снимается** (`tokenSource.Cancel()`), поэтому
-    /// во время ввода свободного ответа потеря фокуса уже ничего не делает.
+    
+    
+    
     pub fn focus_lost(&mut self) -> Option<Step> {
         None
     }
 
     fn date_place(&mut self, g: &Game, roll: &mut dyn FnMut(u32) -> u32) -> Step {
-        // `eventContinue1`: JINE002 приходит до вопроса о месте.
+        
         let Some(first) = g.first_date.clone() else {
             return self.sex_count(&["Ending_Kyouizon_JINE002"]);
         };
-        // `GetOdekakeResponseList`: 3 случайных места (без первого) + настоящее, по алфавиту
+        
         let mut others: Vec<&crate::cmd::Cmd> = g.cmds.iter().filter(|c| c.id.starts_with("Odekake") && c.id != first).collect();
         let mut labels: Vec<String> = vec![];
         for _ in 0..3 {
@@ -250,7 +250,7 @@ impl NeedyEnding {
         Step { lines: l(&["Ending_Kyouizon_JINE002", "Ending_Kyouizon_JINE003"]), prompt: Some(Prompt::Options(labels)), outcome: None }
     }
 
-    /// `OnSexCountAsync`: JINE004 и 5 вариантов; `prefix` — реплики, пришедшие до него.
+    
     fn sex_count(&mut self, prefix: &[&str]) -> Step {
         self.phase = Phase::SexCount;
         self.options = opts("Ending_Kyouizon_JINE004_Option", 5, 0);
@@ -263,7 +263,7 @@ impl NeedyEnding {
         let Some(t) = g.trauma else {
             return self.long_message();
         };
-        // `list.IndexOf(trauma)`: вне 1..=5 -> -1, и тогда любой вариант смертелен.
+        
         let answer = if (1..=5).contains(&t) { Some((t - 1) as usize) } else { None };
         self.phase = Phase::Longline { answer };
         self.options = opts("Ending_Kyouizon_JINE005_Option", 5, 0);
@@ -276,7 +276,7 @@ impl NeedyEnding {
         Step { lines: l(&["Ending_Kyouizon_JINE006"]), prompt: Some(Prompt::Text), outcome: None }
     }
 
-    /// `DieByNeedyEvent`: лавина JINE008 (или короткая версия при `focused`) и финальная анимация.
+    
     fn die(&mut self, mut s: Step, focused: bool) -> Step {
         self.phase = Phase::Finished;
         if focused {
@@ -294,7 +294,7 @@ fn odekake_zikka_label(lang: Lang) -> String {
     odekake_label("OdekakeZikka", lang)
 }
 
-/// Текст реплики по id из таблицы `line`.
+
 pub fn line_text(lines: &crate::master::Table, id: &str, lang: Lang) -> String {
     lines.find(id).map(|r| body(r, lang).to_string()).unwrap_or_default()
 }
@@ -354,7 +354,7 @@ mod tests {
         let lang = e.lang;
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE001"]);
         assert_eq!(s.prompt, Some(Prompt::Options(opts("Jine_BeforeEnding_Needy004_Option", 3, 3))));
-        // любой из 3 вариантов ведёт к вопросу про первое свидание
+        
         let s = e.choose(&g, 1, &mut |_| 0).unwrap();
         let Some(Prompt::Options(places)) = s.prompt else { panic!() };
         assert_eq!(places.len(), 4);
@@ -363,10 +363,10 @@ mod tests {
         let idx = places.iter().position(|p| *p == shibuya).unwrap();
         let s = e.choose(&g, idx, &mut |_| 0).unwrap();
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE004"]);
-        // MadeLoveCounter = 4 -> верный вариант №4 (индекс 3)
+        
         let s = e.choose(&g, 3, &mut |_| 0).unwrap();
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE005"]);
-        // травма 3 -> верный вариант с индексом 2
+        
         let s = e.choose(&g, 2, &mut |_| 0).unwrap();
         assert_eq!(s.prompt, Some(Prompt::Text));
         let msg = format!("Ame {}", "x".repeat(100));
@@ -382,7 +382,7 @@ mod tests {
         g.trauma = Some(3);
         g.status.set(StatusType::MadeLoveCounter, 4);
         let lang = crate::settings::current_lang();
-        // неверное место
+        
         let (mut e, _) = night(&mut g);
         let s = e.choose(&g, 0, &mut |_| 0).unwrap();
         let Some(Prompt::Options(places)) = s.prompt else { panic!() };
@@ -392,16 +392,16 @@ mod tests {
         assert_eq!(s.outcome, Some(Outcome::Dead { focused: false }));
         assert_eq!(s.lines.iter().filter(|x| *x == "Ending_Kyouizon_JINE008").count(), 19);
         assert!(!s.lines.contains(&"Ending_Kyouizon_JINE014".to_string()));
-        // неверное число раз при 0 — особая смерть
+        
         let mut g2 = Game::new();
         let (mut e, _) = night(&mut g2);
-        let s = e.choose(&g2, 0, &mut |_| 0).unwrap(); // нет первого свидания -> сразу «сколько раз»
+        let s = e.choose(&g2, 0, &mut |_| 0).unwrap(); 
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE002", "Ending_Kyouizon_JINE004"]);
         let s = e.choose(&g2, 2, &mut |_| 0).unwrap();
         assert_eq!(s.outcome, Some(Outcome::Dead { focused: true }));
         assert_eq!(&s.lines[..2], ["Ending_Kyouizon_JINE009", "Ending_Kyouizon_JINE013"]);
         assert_eq!(s.lines.len(), 5);
-        // неверная травма: место и число верны, а вариант травмы — нет
+        
         let (mut e, _) = night(&mut g);
         let s = e.choose(&g, 0, &mut |_| 0).unwrap();
         let Some(Prompt::Options(places)) = s.prompt else { panic!() };
@@ -409,7 +409,7 @@ mod tests {
         e.choose(&g, ok, &mut |_| 0).unwrap();
         let s = e.choose(&g, 3, &mut |_| 0).unwrap();
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE005"]);
-        let s = e.choose(&g, 0, &mut |_| 0).unwrap(); // верный индекс = 2
+        let s = e.choose(&g, 0, &mut |_| 0).unwrap(); 
         assert_eq!(s.outcome, Some(Outcome::Dead { focused: false }));
         assert_eq!(e.phase, Phase::Finished);
     }
@@ -426,12 +426,12 @@ mod tests {
         let wrong = places.iter().position(|p| *p != zikka).unwrap();
         let s = e.choose(&g, wrong, &mut |_| 0).unwrap();
         assert_eq!(s.lines[0], "Ending_Kyouizon_JINE014");
-        // текстовые правила
+        
         let mut g = Game::new();
         g.status.set(StatusType::MadeLoveCounter, 1);
         let (mut e, _) = night(&mut g);
-        e.choose(&g, 0, &mut |_| 0).unwrap(); // нет first_date -> счётчик
-        e.choose(&g, 0, &mut |_| 0).unwrap(); // верно (1) -> нет травмы -> длинное сообщение
+        e.choose(&g, 0, &mut |_| 0).unwrap(); 
+        e.choose(&g, 0, &mut |_| 0).unwrap(); 
         assert_eq!(e.phase, Phase::LongMessage);
         assert!(e.clone_phase_dead_on_short(&g));
         let mut e2 = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
@@ -446,18 +446,18 @@ mod tests {
     fn text_rules_use_utf16_and_localized_ame() {
         let lang = Lang::Ru;
         let mut e = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
-        // «Амэ» (Tooltip_Ame на русском) засчитывается как упоминание
-        let msg = format!("Амэ {}", "я".repeat(96)); // 100 UTF-16 единиц
+        
+        let msg = format!("Амэ {}", "я".repeat(96)); 
         assert_eq!(msg.encode_utf16().count(), 100);
         assert_eq!(e.text(&Game::new(), &msg).unwrap().outcome, Some(Outcome::Alive));
-        // 99 символов — мало
+        
         let mut e = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
         let msg = format!("Амэ {}", "я".repeat(95));
         assert_eq!(msg.encode_utf16().count(), 99);
         assert_eq!(e.text(&Game::new(), &msg).unwrap().outcome, Some(Outcome::Dead { focused: false }));
-        // эмодзи занимают 2 единицы UTF-16, как `string.Length` в C#
+        
         let mut e = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
-        let msg = format!("Амэ {}", "🩷".repeat(48)); // 4 + 1 + 96 = 101
+        let msg = format!("Амэ {}", "🩷".repeat(48)); 
         assert!(msg.encode_utf16().count() >= 100 && msg.chars().count() < 100);
         assert_eq!(e.text(&Game::new(), &msg).unwrap().outcome, Some(Outcome::Alive));
     }
@@ -468,8 +468,8 @@ mod tests {
         g.trauma = Some(6);
         g.status.set(StatusType::MadeLoveCounter, 1);
         let (mut e, _) = night(&mut g);
-        e.choose(&g, 0, &mut |_| 0).unwrap(); // нет first_date -> счётчик
-        let s = e.choose(&g, 0, &mut |_| 0).unwrap(); // верное число -> Longline
+        e.choose(&g, 0, &mut |_| 0).unwrap(); 
+        let s = e.choose(&g, 0, &mut |_| 0).unwrap(); 
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE005"]);
         assert!(matches!(e.phase, Phase::Longline { answer: None }));
         for i in 0..5 {
@@ -484,8 +484,8 @@ mod tests {
         assert!(t.find(TIMEOUT_LINE).is_some());
         assert!(t.find(DRAG_LINE).is_some());
         assert_eq!(TIMEOUT_MS, 60_000);
-        // `Ending_Kyouizon_JINE006_Option1..5` в `Line.asset` отсутствуют — в оригинале они пустые
-        // (это мёртвая ветка `ConsumerLongMessageAsync`).
+        
+        
         for i in 1..=5 {
             assert!(t.find(&format!("Ending_Kyouizon_JINE006_Option{i}")).is_none());
         }

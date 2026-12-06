@@ -41,6 +41,7 @@ python3 -m pip install pyyaml
 
 Скрипт заполняет `data/*.json` и `assets/{scene,tex,audio,font,cursor,videos,tinder}`.
 Он не выкладывает и не скачивает игру — только читает вашу выгрузку.
+Без `data/` сборка не начнётся (`include_str!`), это ожидаемо: сначала `bootstrap.sh`.
 
 Отдельно: картинки «マイピクチャ» лежат в `StreamingAssets/aa/...bundle`; их нужно
 экспортировать AssetStudio/AssetRipper в PNG и положить в `assets/scene/pics/`
@@ -54,6 +55,9 @@ python3 -m pip install pyyaml
 ```bash
 cargo run --release --bin desktop
 ```
+
+`cargo test` дополнительно проверяет соответствие декомпиляции (`decomp/ngov3`) — без неё
+часть parity-тестов не запустится; сборка и сама игра от `decomp/` не зависят.
 
 Linux:
 
@@ -77,8 +81,7 @@ rustup target add x86_64-pc-windows-msvc
 - `data/` — **генерируется** `bootstrap.sh` (в git не входит);
 - `assets/` — **генерируется** из вашей выгрузки (в git не входит);
 - `tools/` — экстракторы и конвертеры (`bootstrap.sh` — точка входа);
-- `NOTES.md` — стенды и отладочные переменные (`NEEDY_*`);
-- `CHANGELOG.md` — что менялось.
+- отладочные стенды — переменные окружения `NEEDY_*` (см. `src/bin/desktop.rs`).
 
 ## Совместимость
 

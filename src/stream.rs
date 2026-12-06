@@ -1,6 +1,6 @@
 use crate::master::{Row, Table};
 
-/// Порт `Live.GetMobCommentList`: ранг зрителей по числу подписчиков.
+
 pub fn mob_rank(followers: i32) -> i64 {
     if followers > 100_000 {
         3
@@ -11,7 +11,7 @@ pub fn mob_rank(followers: i32) -> i64 {
     }
 }
 
-/// Комментарии толпы для момента стрима (`first` / `middle` / `last`): ранг игрока + общий (0).
+
 pub fn mob_pool<'a>(mobs: &'a Table, timing: &str, followers: i32) -> Vec<&'a Row> {
     let rank = mob_rank(followers);
     mobs.0
@@ -20,7 +20,7 @@ pub fn mob_pool<'a>(mobs: &'a Table, timing: &str, followers: i32) -> Vec<&'a Ro
         .collect()
 }
 
-/// `Random.Range(0, Count - 1)` из оригинала: последний элемент пула не выбирается.
+
 pub fn pick_mob<'a>(pool: &[&'a Row], roll: &mut dyn FnMut(u32) -> u32) -> Option<&'a Row> {
     if pool.is_empty() {
         return None;
@@ -29,18 +29,18 @@ pub fn pick_mob<'a>(pool: &[&'a Row], roll: &mut dyn FnMut(u32) -> u32) -> Optio
     pool.get(roll(hi) as usize).copied()
 }
 
-/// Сколько комментариев вставить: `(int)Math.Max(1, log10(followers) * alphaLevel / 2)`.
+
 pub fn comment_count(followers: i32, alpha_level: i32) -> usize {
     let v = (followers.max(1) as f64).log10() * alpha_level as f64 / 2.0;
     v.max(1.0) as usize
 }
 
-/// Твиты команды (`Tweet.CommandID`), в порядке таблицы.
+
 pub fn tweets_for<'a>(tweets: &'a Table, command_id: &str) -> Vec<&'a Row> {
     tweets.0.iter().filter(|r| r.str("CommandID") == command_id).collect()
 }
 
-/// Текст «омотэ»-аккаунта на английском (`N/A` = пусто).
+
 pub fn tweet_text(r: &Row) -> Option<&str> {
     let t = r.str("OmoteBodyEn");
     if t.is_empty() || t == "N/A" {
@@ -83,12 +83,12 @@ impl Lang {
     }
 }
 
-/// Тело строки на языке: колонки в таблицах называются непоследовательно (`BodyJP`/`BodyJp`, `BodyCn`/`BodyCh`).
+
 pub fn body(r: &Row, lang: Lang) -> &str {
     body_with(r, "Body", lang)
 }
 
-/// То же для произвольного префикса колонки (`EndingName`, `Title`, ...).
+
 pub fn body_with<'a>(r: &'a Row, prefix: &str, lang: Lang) -> &'a str {
     for suf in lang.suffixes() {
         let v = r.str(&format!("{prefix}{suf}"));
@@ -99,7 +99,7 @@ pub fn body_with<'a>(r: &'a Row, prefix: &str, lang: Lang) -> &'a str {
     ""
 }
 
-/// `NgoEx.TenTalk(id, lang)` / `KusoTalk`: комментарий по Id (`tencomment`/`kusocomment`).
+
 pub fn talk<'a>(table: &'a Table, id: &str, lang: Lang) -> Option<&'a str> {
     table.find(id).map(|r| body(r, lang))
 }
@@ -122,13 +122,13 @@ pub enum Background {
 pub struct BgState {
     pub followers: i32,
     pub day: i32,
-    /// `EventManager.alpha == Angel` и его `alphaLevel`.
+    
     pub angel_level: Option<i32>,
     pub horror: bool,
     pub ending: Option<crate::game::Ending>,
 }
 
-/// Порт `Live.bgView`: последующие условия перезаписывают предыдущие, как в оригинале.
+
 pub fn background(s: &BgState) -> Background {
     use crate::game::Ending;
     let mut bg = Background::Default;
@@ -156,7 +156,7 @@ pub fn background(s: &BgState) -> Background {
     bg
 }
 
-/// Кадр idle-анимации Аме: `frame` чередуется 0/1 (у оригинала два кадра).
+
 pub fn idle_sprite(bg: Background, frame: usize) -> &'static str {
     match (bg == Background::Horror, frame % 2) {
         (false, 0) => "stream_cho_idle_000.png",
@@ -183,7 +183,7 @@ mod tests {
     fn pool_is_rank_plus_common_for_timing() {
         let mobs = master::mob_comment();
         let p1 = mob_pool(&mobs, "middle", 5);
-        assert_eq!(p1.len(), 19 + 44); // ранг 1 + общие (0)
+        assert_eq!(p1.len(), 19 + 44); 
         let p3 = mob_pool(&mobs, "middle", 500_000);
         assert_eq!(p3.len(), 47 + 44);
         assert!(p1.iter().all(|r| r.int("Rank") == 1 || r.int("Rank") == 0));
@@ -206,8 +206,8 @@ mod tests {
     #[test]
     fn comment_count_formula() {
         assert_eq!(comment_count(1, 3), 1);
-        assert_eq!(comment_count(1000, 4), 6); // 3*4/2
-        assert_eq!(comment_count(1_000_000, 5), 15); // 6*5/2
+        assert_eq!(comment_count(1000, 4), 6); 
+        assert_eq!(comment_count(1_000_000, 5), 15); 
     }
 
     #[test]

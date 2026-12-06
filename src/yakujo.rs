@@ -2,13 +2,13 @@ use crate::events::Neta;
 use crate::master::Table;
 use crate::stream::{body, Lang};
 
-/// Препараты справочника (`KusuriType`, кроме заголовков `midasi`).
+
 pub const DRUGS: [&str; 5] = ["dypass", "puron", "hyporon", "happa", "psyche"];
 
-/// Поля карточки препарата (колонка `Content` таблицы `yakujo`).
+
 pub const FIELDS: [&str; 5] = ["namae", "tekiryo", "kounou", "hukusayou", "memo"];
 
-/// `YakujoView.setYamiRank`: какие препараты открыты при данном «ями» (`dypass` показан всегда).
+
 pub fn visible_drugs(yami: i32) -> Vec<&'static str> {
     let mut v = vec!["dypass"];
     if yami >= 20 {
@@ -26,7 +26,7 @@ pub fn visible_drugs(yami: i32) -> Vec<&'static str> {
     v
 }
 
-/// `NgoEx.yakujo(type, content, lang)`.
+
 pub fn entry(t: &Table, kind: &str, content: &str, lang: Lang) -> Option<String> {
     t.0.iter().find(|r| r.str("Type") == kind && r.str("Content") == content).map(|r| body(r, lang).to_string())
 }
@@ -41,7 +41,7 @@ pub struct Card {
     pub memo: String,
 }
 
-/// Карточки открытых препаратов.
+
 pub fn cards(t: &Table, yami: i32, lang: Lang) -> Vec<Card> {
     visible_drugs(yami)
         .into_iter()
@@ -52,7 +52,7 @@ pub fn cards(t: &Table, yami: i32, lang: Lang) -> Vec<Card> {
         .collect()
 }
 
-/// `Shortcut`: ярлык `Pills` блокируется, если использован `Angel` уровня 5 (подсказка `Tooltip_Angel`).
+
 pub fn pills_available(neta: &Neta) -> bool {
     !neta.used_alpha.contains(&("Angel", 5))
 }
@@ -79,7 +79,7 @@ mod tests {
         assert_eq!(entry(&t, "puron", "namae", Lang::En).as_deref(), Some("Dylsem Pills"));
         assert_eq!(entry(&t, "psyche", "namae", Lang::En).as_deref(), Some("Magic Paper"));
         assert_eq!(entry(&t, "puron", "nope", Lang::En), None);
-        // каждый препарат имеет все 5 полей на английском и японском
+        
         for d in DRUGS {
             for f in FIELDS {
                 for l in [Lang::En, Lang::Jp] {

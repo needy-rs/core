@@ -1,11 +1,11 @@
-//! Самораспаковывающийся запускатор одного файла: `needy-one`.
-//!
-//! Формат файла:
-//!   [ELF launcher][tar.zst: needy + assets][u64 offset архива][16 байт "NEEDY_PKG_V1\0\0\0\0"]
-//!
-//! При первом запуске архив распаковывается в `~/.local/share/needy-bundle/<id>`,
-//! затем запускается игра из этой папки. Дальше распаковка не повторяется.
-//! Нужен системный `tar` с поддержкой zstd (стандартный GNU tar на Linux).
+
+
+
+
+
+
+
+
 
 use std::env;
 use std::fs::{self, File};
@@ -54,7 +54,7 @@ fn main() {
     }
     let archive_len = len - 32 - offset;
 
-    // версия из bundle.sh (хеш архива): обновлённый bundle распакуется в новую папку
+    
     let id = format!("{version:016x}-{archive_len:x}");
     let dir = cache_root().join(&id);
     let game = dir.join("needy");
@@ -90,14 +90,14 @@ fn main() {
             let _ = fs::remove_dir_all(&tmp);
             die("tar завершился с ошибкой");
         }
-        // атомарно: tmp -> final
+        
         if dir.exists() {
             let _ = fs::remove_dir_all(&dir);
         }
         fs::rename(&tmp, &dir).unwrap_or_else(|e| die(&format!("rename: {e}")));
     }
 
-    // запуск игры с рабочей папкой bundle (assets/settings/saves рядом)
+    
     #[cfg(unix)]
     {
         let err = Command::new(&game)

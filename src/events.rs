@@ -2,7 +2,7 @@ use crate::status::{StatusManager, StatusType};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-/// `(AlphaType, level)` из `NetaManager.GotAlpha / usedAlpha`.
+
 pub type Alpha = (&'static str, i32);
 
 #[derive(Debug, Clone)]
@@ -12,7 +12,7 @@ pub struct Neta {
 }
 
 impl Default for Neta {
-    /// `NetaManager` стартует с уже полученной `Zatudan` уровня 1 (`_gotAlpha`/`GotAlpha`), а не с пустым списком.
+    
     fn default() -> Self {
         let mut got_alpha = HashSet::new();
         got_alpha.insert(("Zatudan", 1));
@@ -20,7 +20,7 @@ impl Default for Neta {
     }
 }
 
-/// Флаги `EventManager`, влияющие на выбор дневного события.
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct EventFlags {
     pub is_gedatsu: bool,
@@ -32,12 +32,12 @@ pub struct EventFlags {
     pub is_shurokued: bool,
     pub wishlist: i32,
     pub ending_completed: bool,
-    /// `nowEnding != Ending_None` (любая начатая концовка).
+    
     pub now_ending: bool,
-    /// `nowEnding == Ending_Meta`.
+    
     pub ending_meta: bool,
     pub psyche_count: i32,
-    /// Имя `EndingType.*` в `nowEnding` (без префикса), если задано.
+    
     pub now_ending_name: Option<String>,
     pub alpha: Option<String>,
     pub alpha_level: i32,
@@ -48,22 +48,22 @@ pub struct EventFlags {
     pub is_150mil: bool,
     pub is_300mil: bool,
     pub is_500mil: bool,
-    /// `EventManager.kyuusiCount`.
+    
     pub kyuusi_count: i32,
 }
 
-/// Результат `FetchDayEvent`: что запускать.
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DayEvent {
-    /// Ничего (ранний return).
+    
     None,
-    /// Класс события по имени (`AddEvent<T>` / `AddEvent(string)`).
+    
     Event(String),
-    /// `ExecuteActionConfirmed(OdekakeZikka, isEventCommand: true)`.
+    
     ForceOdekakeZikka,
-    /// `chooseMaturo()` — выбор финала (см. `Game::choose_ending`).
+    
     ChooseEnding,
-    /// Обычный диалог дня (`FetchDialog`).
+    
     Dialog,
 }
 
@@ -71,7 +71,7 @@ fn ev(s: &str) -> DayEvent {
     DayEvent::Event(s.to_string())
 }
 
-/// Порт `EventManager.FetchDayEvent` (без задержек и `isTestScene`).
+
 pub fn fetch_day_event(f: &mut EventFlags, st: &StatusManager, neta: &Neta) -> DayEvent {
     use StatusType::*;
     let day = st.get(DayIndex);
@@ -165,14 +165,14 @@ pub fn fetch_day_event(f: &mut EventFlags, st: &StatusManager, neta: &Neta) -> D
     }
 }
 
-/// Внешние входы ночного выбора: `Random.Range` и `Settings.mitaEnd.Distinct().Count`.
+
 pub struct NightCtx<'a> {
     pub mita_end_distinct: usize,
-    /// `roll(n)` = `Random.Range(0, n)`.
+    
     pub roll: &'a mut dyn FnMut(u32) -> u32,
 }
 
-/// Порт `FetchUzagarami`.
+
 pub fn fetch_uzagarami(f: &EventFlags, st: &StatusManager) -> Option<&'static str> {
     if f.is_gedatsu || f.ending_completed {
         return None;
@@ -180,13 +180,13 @@ pub fn fetch_uzagarami(f: &EventFlags, st: &StatusManager) -> Option<&'static st
     Some(if st.get(StatusType::Stress) >= 80 { "Event_CheckBGM" } else { "Event_Uzagarami_Dokuhaku" })
 }
 
-/// Порт `FetchDialog`.
+
 pub fn fetch_dialog(st: &StatusManager) -> &'static str {
     if st.get(StatusType::Stress) >= 80 { "Event_CheckBGM" } else { "Event_Uzagarami_Kaiwa" }
 }
 
-/// Порт `FetchNightEvent`: список событий в порядке добавления в очередь.
-/// Меняет флаги и максимум стресса, как оригинал.
+
+
 pub fn fetch_night_event(f: &mut EventFlags, st: &mut StatusManager, ctx: &mut NightCtx) -> Vec<String> {
     use StatusType::*;
     let one = |s: &str| vec![s.to_string()];
@@ -201,9 +201,9 @@ pub fn fetch_night_event(f: &mut EventFlags, st: &mut StatusManager, ctx: &mut N
         f.before_wrist_cut = false;
         return one("Status_Stress1_Night");
     }
-    // `Status_Stress2_Night` поднимает максимум до 120 и запускает Darkness 2. Если стресс уже
-    // добрался до порога концовки (возможно после загрузки/стенда: `UpdateStatusToNumber` в
-    // оригинале не применяет clamp), терминальная ветка важнее — иначе концовка «теряется».
+    
+    
+    
     if f.is_hakkyo && st.get_max(Stress) == 100 && st.get(Stress) < 120 {
         st.set_max(Stress, 120);
         return one("Status_Stress2_Night");
@@ -335,8 +335,8 @@ mod tests {
 
     #[test]
     fn stress_120_beats_pending_hakkyo_max_raise() {
-        // Стенд/загрузка могут дать Stress 120 при max 100 (как `UpdateStatusToNumber` без clamp).
-        // Ночью это должно быть `Ending_Stressful`, а не повторный `Status_Stress2_Night`.
+        
+        
         let mut never = |_n: u32| 99u32;
         let mut ctx = NightCtx { mita_end_distinct: 0, roll: &mut never };
         let mut f = EventFlags { is_hakkyo: true, is_wrist_cut: true, ..Default::default() };
@@ -346,8 +346,8 @@ mod tests {
         assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Ending_Stressful"]);
         assert_eq!(s.get_max(StatusType::Stress), 100, "ветка поднятия максимума не сработала");
 
-        // Обычная цепочка: 100 при max 100 → `Status_Stress2_Night` поднимает максимум до 120,
-        // затем уже 120 ночью — концовка.
+        
+        
         let mut f = EventFlags { is_hakkyo: true, is_wrist_cut: true, ..Default::default() };
         let mut s = at(10);
         s.set(StatusType::Stress, 100);
@@ -368,19 +368,19 @@ mod tests {
         f.is_hakkyo = true;
         assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Status_Stress2_Night"]);
         assert_eq!(s.get_max(StatusType::Stress), 120);
-        // Megaten: yami == max и roll == 66
+        
         let mut hit = |n: u32| if n == 100 { 66 } else { 0 };
         let mut ctx2 = NightCtx { mita_end_distinct: 0, roll: &mut hit };
         let mut f = EventFlags::default();
         let mut s = at(10);
         s.set(StatusType::Yami, 100);
         assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx2), vec!["Ending_Megaten"]);
-        // Meta
+        
         let mut f = EventFlags { psyche_count: 5, ..Default::default() };
         let mut s = at(10);
         assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Ending_Meta"]);
         assert!(f.ending_meta && f.now_ending);
-        // после начатой концовки ночных событий нет
+        
         assert!(fetch_night_event(&mut f, &mut s, &mut ctx).is_empty());
     }
 

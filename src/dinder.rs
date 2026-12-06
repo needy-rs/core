@@ -1,16 +1,16 @@
-/// Колода карточек Dinder (`TinderView`): две карточки на экране, «Nope» меняет верхнюю.
+
 #[derive(Debug, Clone)]
 pub struct Deck {
     pub cards: Vec<String>,
     index: usize,
-    /// Две видимые карточки (`_Otoko1`, `_Otoko2`).
+    
     pub shown: [String; 2],
-    /// Какая карточка сейчас сверху (`isOmote`: true — первая).
+    
     pub front_is_first: bool,
     pub chosen: bool,
 }
 
-/// `shuffleOtoko`: для каждого `i` меняем с `i + floor(rand * (n - i))`.
+
 fn shuffle(cards: &mut [String], roll: &mut dyn FnMut(u32) -> u32) {
     let n = cards.len();
     for i in 0..n {
@@ -22,19 +22,19 @@ fn shuffle(cards: &mut [String], roll: &mut dyn FnMut(u32) -> u32) {
 impl Deck {
     pub fn new(mut cards: Vec<String>, roll: &mut dyn FnMut(u32) -> u32) -> Option<Self> {
         if cards.len() < 3 {
-            return None; // `otoko[index + 2]` требует минимум 3 карточки
+            return None; 
         }
         shuffle(&mut cards, roll);
         let shown = [cards[0].clone(), cards[1].clone()];
         Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false })
     }
 
-    /// Верхняя (видимая игроку) карточка.
+    
     pub fn front(&self) -> &str {
         &self.shown[if self.front_is_first { 0 } else { 1 }]
     }
 
-    /// «Nope»: верхняя карточка уезжает, на её место (снизу) встаёт `cards[index + 2]`.
+    
     pub fn nope(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> bool {
         if self.chosen {
             return false;
@@ -50,14 +50,14 @@ impl Deck {
         true
     }
 
-    /// «Like» (`OnChoosed`): кнопки скрыты, карточки уезжают вверх.
+    
     pub fn like(&mut self) -> String {
         self.chosen = true;
         self.front().to_string()
     }
 }
 
-/// Файлы карточек из `assets/tinder/` (без значка `match`).
+
 pub fn card_files() -> Vec<String> {
     let mut v: Vec<String> = ["beetle", "cameraman", "dog", "gorilla", "horse", "robot"].iter().map(|s| format!("tinder_{s}.png")).collect();
     v.sort();
@@ -84,7 +84,7 @@ mod tests {
         assert_eq!(d.cards, cards(4));
         assert_eq!(d.shown, ["c0".to_string(), "c1".to_string()]);
         assert_eq!(d.front(), "c0");
-        // всегда берём последний элемент диапазона: [c0..c3] → c3 первым
+        
         let d = Deck::new(cards(4), &mut |n| n - 1).unwrap();
         assert_eq!(d.cards[0], "c3");
         let mut sorted = d.cards.clone();
@@ -97,15 +97,15 @@ mod tests {
         let mut d = Deck::new(cards(5), &mut |_| 0).unwrap();
         assert_eq!(d.front(), "c0");
         assert!(d.nope(&mut |_| 0));
-        // верхняя c0 уехала, на её слот (первый) встала c2; сверху теперь вторая (c1)
+        
         assert_eq!(d.shown, ["c2".to_string(), "c1".to_string()]);
         assert_eq!(d.front(), "c1");
         assert!(d.nope(&mut |_| 0));
         assert_eq!(d.shown, ["c2".to_string(), "c3".to_string()]);
         assert_eq!(d.front(), "c2");
-        assert!(d.nope(&mut |_| 0)); // index=2: 2+3 <= 5 — ещё без перетасовки
+        assert!(d.nope(&mut |_| 0)); 
         assert_eq!(d.shown[0], "c4");
-        // index=3: 3+3 > 5 → индекс сбрасывается и колода тасуется (roll=0 → тот же порядок)
+        
         assert!(d.nope(&mut |_| 0));
         assert_eq!(d.index, 1);
         assert_eq!(d.shown[1], "c2");

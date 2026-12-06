@@ -26,7 +26,7 @@ pub enum StatusType {
 }
 
 impl StatusType {
-    /// Числовое значение enum в Unity (порядок объявления совпадает с оригиналом).
+    
     pub fn from_index(i: i32) -> Option<Self> {
         use StatusType::*;
         const ALL: [StatusType; 21] = [
@@ -37,7 +37,7 @@ impl StatusType {
         usize::try_from(i).ok().and_then(|i| ALL.get(i).copied())
     }
 
-    /// Имя варианта enum из оригинала (`StatusType.Stress` → `Stress`).
+    
     pub fn from_name(n: &str) -> Option<Self> {
         use StatusType::*;
         Some(match n {
@@ -103,7 +103,7 @@ impl Default for StatusManager {
 }
 
 impl StatusManager {
-    /// Порт `NewStatus()`.
+    
     pub fn new() -> Self {
         use StatusType::*;
         let s = Status::new;
@@ -153,13 +153,13 @@ impl StatusManager {
         self.find(ty).todays_delta
     }
 
-    /// Порт `UpdateStatus` без звука/окон/задержек: прибавить и зажать в [min, max].
+    
     pub fn update(&mut self, ty: StatusType, diff: i32) {
         let s = self.find_mut(ty);
         s.current = (s.current + diff).clamp(s.min, s.max);
     }
 
-    /// Порт `UpdateStatusToNumber` (оригинал clamp не применяет — вызывает его вхолостую).
+    
     pub fn set(&mut self, ty: StatusType, to: i32) {
         self.find_mut(ty).current = to;
     }
@@ -168,7 +168,7 @@ impl StatusManager {
         self.find_mut(ty).max = to;
     }
 
-    /// Порт `Diffs`. `angel5_haishin_immunity` = в `usedAlpha` есть Angel lvl 5.
+    
     pub fn diffs(cmd: Option<&Cmd>, angel5_haishin_immunity: bool) -> Vec<StatusDiff> {
         use StatusType::*;
         let Some(c) = cmd else { return vec![] };
@@ -188,7 +188,7 @@ impl StatusManager {
         ]
     }
 
-    /// Порт `AddDiffToDelta(diff, cmd)`.
+    
     pub fn add_diff_to_delta(&mut self, diff: StatusDiff, c: &Cmd) {
         use StatusType::*;
         if diff.ty == Follower {
@@ -231,7 +231,7 @@ impl StatusManager {
         }
     }
 
-    /// Порт `DeltaToStatus` без звука: слить дневные дельты в значения.
+    
     pub fn delta_to_status(&mut self) {
         for s in &mut self.statuses {
             if s.todays_delta != 0 {
@@ -242,16 +242,16 @@ impl StatusManager {
     }
 }
 
-/// `FollowerDiffComponent2D.SetData`: стрелки `↑` к изменению подписчиков — `diff / 4 + 1`,
-/// но не больше шести (`for (i = 1; i < num && i <= 6; i++)`).
+
+
 pub fn follower_arrows(diff: i32) -> String {
     let num = diff / 4 + 1;
     let count = (num - 1).clamp(0, 6) as usize;
     "↑".repeat(count)
 }
 
-/// `StatusDiffComponent2D.SetData`/`MainStatusDiffComponent2D.SetData`: стрелки дельты,
-/// `delta / 2 + 1` вверх (отрицательная — `-(delta / 2) + 1` вниз), не больше шести.
+
+
 pub fn diff_arrows(delta: i32) -> String {
     let (ch, count) = if delta > 0 {
         ('↑', (delta / 2 + 1).clamp(0, 6))
@@ -261,8 +261,8 @@ pub fn diff_arrows(delta: i32) -> String {
     ch.to_string().repeat(count as usize)
 }
 
-/// Строка бонуса (`FollowerDiffComponent2D.SetBonus` → `BonusComponent2D.SetData`):
-/// `name + StatusLabel(Bonus)` и `×ratio`.
+
+
 pub fn bonus_rows(st: &StatusManager, c: &Cmd) -> Vec<(StatusType, f32)> {
     use StatusType::*;
     let mut rows = vec![(RenzokuHaishinCount, st.get(RenzokuHaishinCount) as f32 + 1.0)];
@@ -288,13 +288,13 @@ pub fn bonus_rows(st: &StatusManager, c: &Cmd) -> Vec<(StatusType, f32)> {
     rows
 }
 
-/// `BonusComponent2D.SetData`: `"×" + ritu.ToString()` — кратчайшая запись float (`1.2`, `2.5`, `1`).
+
 pub fn ratio_text(ratio: f32) -> String {
     format!("{ratio}")
 }
 
-/// `TooltipManager.ShowAction`: заголовок «配信時ボーナス» и строки `StatusDiffComponent2D` видны,
-/// если команда меняет хоть один счётчик бонусов.
+
+
 pub fn bonus_line_visible(c: &Cmd) -> bool {
     c.okusuri_count > 0 || c.oiroke_count > 0 || c.sns > 0 || c.game_count > 0
         || c.cine_phill_count > 0 || c.shabekuri_count > 0 || c.harumagedo > 0
@@ -322,7 +322,7 @@ mod tests {
         let mut m = StatusManager::new();
         m.set(StatusType::RenzokuHaishinCount, 1);
         let mut c = Cmd { parent_act: "Haishin".into(), id: "ASMR_1".into(), ..Default::default() };
-        // без счётчиков: только «連続配信» и «コミュ力»
+        
         assert_eq!(bonus_rows(&m, &c), vec![
             (StatusType::RenzokuHaishinCount, 2.0),
             (StatusType::OirokeCounter, 1.0),
@@ -364,7 +364,7 @@ mod tests {
 
     #[test]
     fn follower_gain_formula() {
-        // followers=1000: min(log10(1000)*25=75, 1000/100=10)=10; delta 3 -> ceil(30)
+        
         let mut m = StatusManager::new();
         m.set(StatusType::Follower, 1000);
         let c = Cmd { id: "X".into(), follower_delta: 3, ..Default::default() };
@@ -381,7 +381,7 @@ mod tests {
         m.set(StatusType::RenzokuHaishinCount, 1);
         let c = Cmd { parent_act: "Haishin".into(), id: "ASMR_1".into(), follower_delta: 1, stress_delta: 7, ..Default::default() };
         m.apply_cmd(&c, true);
-        // 10 * (1+1) * (0/2+1) * (0/10+1) * (0/100+1)
+        
         assert_eq!(m.todays_delta(StatusType::Follower), 20);
         assert_eq!(m.todays_delta(StatusType::Stress), 0);
     }

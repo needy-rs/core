@@ -1,41 +1,41 @@
-//! `ChipGetCover` / `ChipGet_Show`: карточка новой плашки ネタ.
-//!
-//! Оригинал (`ChipGetCover.cs`): фон проявляется за 0.4 с, затем играет `SE_Tetehen`,
-//! кнопка `Next` (`Dialog_OK`) закрывает карточку за 0.2 с. Пока карточка видна,
-//! `isGetting == true`; `ChipGet_Show` завершается, когда `isGetting` становится `false`.
-//! Здесь та же машина состояний без DOTween: время приходит снаружи (секунды кадра).
 
-/// `DOFade(1f, 0.4f)`.
+
+
+
+
+
+
+
 pub const FADE_IN_S: f32 = 0.4;
-/// `DOFade(0f, 0.2f)`.
+
 pub const FADE_OUT_S: f32 = 0.2;
-/// `AudioManager.PlaySeByType(SoundType.SE_Tetehen)` после проявления.
+
 pub const SE_FADE_IN: &str = "SE_Tetehen";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
-    /// `_cover.alpha` растёт 0 → 1.
+    
     FadingIn,
-    /// Карточка видна, ждёт `Next`.
+    
     Shown,
-    /// `EndGet`: `_cover.alpha` падает 1 → 0.
+    
     FadingOut,
-    /// `_cover.interactable = false`, `isGetting = false`.
+    
     Done,
 }
 
-/// Состояние оверлея получения плашки.
+
 #[derive(Debug, Clone)]
 pub struct ChipGet {
-    /// `AlphaType` (`Zatudan`, `Imbouron`, ...).
+    
     pub alpha: String,
     pub level: i32,
     pub phase: Phase,
-    /// Время начала текущей фазы, секунды.
+    
     t0: f32,
-    /// Альфа в момент `EndGet`: DOTween гасит от текущего значения, а не от 1.
+    
     from: f32,
-    /// `SE_Tetehen` уже поставлен (проигрывается один раз в конце проявления).
+    
     sound_done: bool,
 }
 
@@ -44,7 +44,7 @@ impl ChipGet {
         Self { alpha: alpha.into(), level, phase: Phase::FadingIn, t0: now, from: 0.0, sound_done: false }
     }
 
-    /// `CanvasGroup.alpha` корня `ChipGetCover`.
+    
     pub fn cover_alpha(&self, now: f32) -> f32 {
         let t = (now - self.t0).max(0.0);
         match self.phase {
@@ -55,18 +55,18 @@ impl ChipGet {
         }
     }
 
-    /// `ChipGetCover.isGetting` — карточка ещё перекрывает экран.
+    
     pub fn is_getting(&self) -> bool {
         self.phase != Phase::Done
     }
 
-    /// `_cover.blocksRaycasts` — клики не проходят к окнам под карточкой.
+    
     pub fn blocks_clicks(&self) -> bool {
         self.phase != Phase::Done
     }
 
-    /// Обновить фазу по времени. Возвращает звук, который пора проиграть
-    /// (один раз, в момент окончания проявления).
+    
+    
     pub fn update(&mut self, now: f32) -> Option<&'static str> {
         let t = (now - self.t0).max(0.0);
         match self.phase {
@@ -87,7 +87,7 @@ impl ChipGet {
         None
     }
 
-    /// `EndGet`: `_cover.DOFade(0f, 0.2f)`.
+    
     pub fn begin_close(&mut self, now: f32) {
         if self.phase == Phase::Done {
             return;
@@ -102,8 +102,8 @@ impl ChipGet {
     }
 }
 
-/// Имя события `ChipGet_{alpha}_{level}` → `(alpha, level)`.
-/// `ChipGet_Show` и прочие имена возвращают `None`.
+
+
 pub fn parse_chip_event(name: &str) -> Option<(String, i32)> {
     let rest = name.strip_prefix("ChipGet_")?;
     let (alpha, level) = rest.rsplit_once('_')?;

@@ -3,39 +3,39 @@ use crate::scene::{NetaChip, NetaView};
 use crate::settings::current_lang;
 use serde::Deserialize;
 
-/// `AlphaType` в порядке enum (кроме служебных `first` и `none`).
+
 pub const ALPHAS: [&str; 13] = [
     "Zatudan", "Gamejikkyou", "Otakutalk", "Imbouron", "Kaidan", "ASMR", "Hnahaisin", "Kaisetu", "Taiken", "Yamihaishin", "PR", "Angel", "Darkness",
 ];
-/// `NetachipChooser.MAXCHIPSHOWING`: в скрипте по умолчанию 10, но в `App_NetaChoose.prefab`
-/// сериализовано `MAXCHIPSHOWING: 12` (и в `ChipPage` ровно 12 плашек: 2 столбца × 6 строк).
-/// UnityEngine берёт значение префаба, поэтому страница — 12 плашек.
+
+
+
 pub const PER_PAGE: usize = 12;
 
-/// Выбираемые в окне плашки: `Zatudan..Angel` (индексы 0..11). `Darkness` (12) в 12 слотов
-/// `ChipPage` не попадает и в `App_NetaChoose` не выбирается — его запускают события
-/// (`Status_Stress2_Night` → `Darkness`), а не `NetachipChooser`.
+
+
+
 pub const CHOOSABLE: usize = 12;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Row {
     pub alpha: String,
     pub level: i32,
-    /// `NetaGenreJP` / `NetaNameJP` (запасной вариант, если в таблице нет перевода).
+    
     pub genre: String,
     pub name: String,
-    /// `CmdType` (`NetaTypeToData.netaGenre`): `NgoEx.CmdName(type, lang)` → `cmd.Label*`.
+    
     #[serde(default)]
     pub genre_id: String,
-    /// `TenCommentType` (`NetaTypeToData.netaName`): `NgoEx.TenTalk(id, lang)` → `tencomment.Body*`.
+    
     #[serde(default)]
     pub name_id: String,
-    /// `ActionType`, после которого открывается плашка (`getJouken`).
+    
     #[serde(default)]
     pub jouken: String,
 }
 
-/// Таблица плашек (`data/neta.json`), разобранная один раз: `next_hints`/`page` зовутся каждый кадр.
+
 fn all() -> &'static [Row] {
     static T: std::sync::OnceLock<Vec<Row>> = std::sync::OnceLock::new();
     T.get_or_init(|| serde_json::from_str(include_str!("../data/neta.json")).expect("data/neta.json"))
@@ -55,7 +55,7 @@ fn ten_table() -> &'static crate::master::Table {
     T.get_or_init(crate::master::ten_comment)
 }
 
-/// Жанр плашки на языке игрока (`NgoEx.CmdName(netaGenre, lang)`).
+
 pub fn genre_text(r: &Row) -> String {
     let lang = current_lang();
     if !r.genre_id.is_empty() {
@@ -69,7 +69,7 @@ pub fn genre_text(r: &Row) -> String {
     r.genre.clone()
 }
 
-/// Название плашки на языке игрока (`NgoEx.TenTalk(netaName, lang)`).
+
 pub fn name_text(r: &Row) -> String {
     let lang = current_lang();
     if !r.name_id.is_empty() {
@@ -83,18 +83,18 @@ pub fn name_text(r: &Row) -> String {
     r.name.clone()
 }
 
-/// `NetaManager.GetAlphaChipLevel`: максимальный полученный уровень плашки (0 — не получена).
+
 pub fn chip_level(n: &Neta, alpha: &str) -> i32 {
     n.got_alpha.iter().filter(|(a, _)| *a == alpha).map(|(_, l)| *l).max().unwrap_or(0)
 }
 
-/// Число страниц (`ShowAlphaChip(page)`): по `MAXCHIPSHOWING` плашек на страницу.
+
 pub fn page_count() -> usize {
     CHOOSABLE.div_ceil(PER_PAGE)
 }
 
-/// Порядок обхода плашек для навигации (`ShowAlphaChip`): `num3 = ceil(count / 2)`,
-/// индекс `num3 * num5 + num4` — по строкам, затем по двум колонкам (сверху вниз).
+
+
 pub fn nav_order(count: usize) -> Vec<usize> {
     let rows = count.div_ceil(2);
     let mut out = Vec::with_capacity(count);
@@ -109,7 +109,7 @@ pub fn nav_order(count: usize) -> Vec<usize> {
     out
 }
 
-/// Плашки страницы `page` (`NetachipChooser.ShowAlphaChip`).
+
 pub fn page(n: &Neta, page_no: usize) -> Vec<NetaChip> {
     let data = all();
     let mut chips = vec![];
@@ -128,16 +128,16 @@ pub fn page(n: &Neta, page_no: usize) -> Vec<NetaChip> {
     chips
 }
 
-/// Соответствие слот страницы → (alpha, level) для `StartHaishin`.
+
 pub fn slots(n: &Neta, page_no: usize) -> Vec<(&'static str, i32)> {
     page(n, page_no).into_iter().map(|c| (c.alpha, c.level)).collect()
 }
 
-/// `NetaManager.fetchNextActionHint`: для каждого типа следующая плашка (уровень выше использованного) и действие,
-/// после которого она откроется. Уровни 3, 4, 5 требуют 10 000, 100 000, 250 000 подписчиков.
-///
-/// Подсказки с `getJouken == ActionType.None` (`Angel`/`PR` 1 уровня) в список не попадают: получить их действием
-/// нельзя, а `CommandManager.isHinted` у настоящих кнопок такой `ActionType` не встречает.
+
+
+
+
+
 pub fn next_hints(n: &Neta, followers: i32) -> Vec<(String, &'static str, i32)> {
     let data = all();
     let mut out = vec![];
@@ -158,8 +158,8 @@ pub fn next_hints(n: &Neta, followers: i32) -> Vec<(String, &'static str, i32)> 
     out
 }
 
-/// `Shortcut.actionList` из префабов (`Window2DTestScene`): какие действия дают ярлыку значок `Hint`
-/// (`Shortcut.AddHint` → `isHinted`). У `Pills` список зависит от `Yami` (`setPillsActionList`).
+
+
 pub fn shortcut_actions(name: &str, yami: i32) -> &'static [&'static str] {
     const ASOBU: [&str; 3] = ["PlayIchatuku", "PlayMakeLove", "EntameGame"];
     const SLEEP: [&str; 3] = ["SleepToTwilight", "SleepToNight", "SleepToTomorrow"];
@@ -207,13 +207,13 @@ pub fn shortcut_actions(name: &str, yami: i32) -> &'static [&'static str] {
     }
 }
 
-/// `Shortcut.AddHint`: значок `Hint` у ярлыка виден, если подсказка есть у одного из его действий.
+
 pub fn shortcut_hinted(name: &str, hints: &[String], yami: i32) -> bool {
     let actions = shortcut_actions(name, yami);
     hints.iter().any(|h| actions.contains(&h.as_str()))
 }
 
-/// Открытая плашка для карточки получения (`NetaChipAlpha.ShowType(type, level, isDiscovered: true)`).
+
 pub fn discovered_chip(alpha: &str, level: i32) -> Option<NetaChip> {
     let data = all();
     let r = data.iter().find(|r| r.alpha.as_str() == alpha && r.level == level)?;
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn chips_follow_got_and_used() {
-        // `NetaManager` стартует с полученной `Zatudan` 1 — она уже открыта, остальные скрыты
+        
         let mut n = Neta::default();
         let chips = page(&n, 0);
         assert_eq!(chips.len(), PER_PAGE);
@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn nav_order_goes_down_columns() {
-        // `ShowAlphaChip`: num3 = ceil(count / 2), индекс num3 * num5 + num4
+        
         assert_eq!(nav_order(10), vec![0, 5, 1, 6, 2, 7, 3, 8, 4, 9]);
         assert_eq!(nav_order(3), vec![0, 2, 1]);
         assert_eq!(nav_order(1), vec![0]);
@@ -278,7 +278,7 @@ mod tests {
         assert_eq!(c.sprite(), "netachip_001_0.png");
         assert!(discovered_chip("Imbouron", 99).is_none());
         assert!(discovered_chip("Nope", 1).is_none());
-        // карточка показывает даже тот уровень, который ещё не получен (`ShowType(..., isDiscovered: true)`)
+        
         assert!(discovered_chip("Angel", 6).is_some());
     }
 
@@ -297,11 +297,11 @@ mod tests {
     fn hints_unlock_first_chips_by_action() {
         let n = Neta::default();
         let h = next_hints(&n, 1);
-        // `Zatudan` 1 уже получена, поэтому не подсказывается
+        
         assert!(h.iter().all(|(_, a, _)| *a != "Zatudan"), "{h:?}");
         assert!(h.iter().any(|(act, a, l)| *a == "Imbouron" && *l == 1 && act == "InternetPoketter"), "{h:?}");
         assert!(h.iter().all(|(_, _, l)| *l == 1), "уровень 3+ закрыт подписчиками: {h:?}");
-        // никаких `None`: подсказки Angel/PR 1 уровня не могут открыться действием
+        
         assert!(h.iter().all(|(act, _, _)| act != "None" && !act.is_empty()), "{h:?}");
         let mut n2 = Neta::default();
         n2.used_alpha.insert(("Zatudan", 1));
@@ -312,7 +312,7 @@ mod tests {
 
     #[test]
     fn used_chip_is_not_offered_again() {
-        // плашка получена и уже показана в стриме: подсказка переходит на следующий уровень
+        
         let mut n = Neta::default();
         n.used_alpha.insert(("Zatudan", 1));
         let h = next_hints(&n, 1_000);
@@ -331,7 +331,7 @@ mod tests {
         assert!(!shortcut_hinted("Odekake", &hints, 0));
         assert!(!shortcut_hinted("okusuri", &hints, 0));
         assert!(!shortcut_hinted("himitu", &hints, 0), "у «ひみつのこと.txt» значка нет");
-        // «Колесники»: список действий растёт с `Yami` (`setPillsActionList`)
+        
         let psyche = vec!["OkusuriPsyche".to_string()];
         assert!(!shortcut_hinted("okusuri", &psyche, 79));
         assert!(shortcut_hinted("okusuri", &psyche, 80));
@@ -340,7 +340,7 @@ mod tests {
 
     #[test]
     fn shortcut_badges_hidden_without_hints() {
-        // `Shortcut.AddHint`: пустой `CommandManager.hints` гасит `Hint` у всех ярлыков, включая «Интернет»
+        
         for name in ["Live", "asobu", "neru", "internet", "Odekake", "okusuri", "himitu", "LoginShortCut"] {
             assert!(!shortcut_hinted(name, &[], 0), "{name}: без подсказок значка нет");
             assert!(!shortcut_hinted(name, &[], 80), "{name}: и при Yami 80");
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn every_shortcut_matches_only_its_own_actions() {
-        // действия из `Shortcut.actionList` префабов (`WindowUITestScene`)
+        
         let cases = [
             ("Live", "Haishin", "InternetPoketter"),
             ("asobu", "EntameGame", "InternetYoutube"),
@@ -363,7 +363,7 @@ mod tests {
             assert!(shortcut_hinted(name, &[own.to_string()], 0), "{name} ← {own}");
             assert!(!shortcut_hinted(name, &[other.to_string()], 0), "{name} ↛ {other}");
         }
-        // высокий Yami добавляет в список «Колесников» `OkusuriPsyche`/`OkusuriHappa`
+        
         assert!(shortcut_hinted("okusuri", &["OkusuriHappa".to_string()], 60));
         assert!(shortcut_hinted("okusuri", &["OkusuriPsyche".to_string()], 80));
         assert!(!shortcut_hinted("okusuri", &["OkusuriPsyche".to_string()], 60));
@@ -371,8 +371,8 @@ mod tests {
 
     #[test]
     fn all_obtained_ideas_leave_no_hints() {
-        // все плашки таблицы получены и показаны в стримах: `fetchNextActionHint` пуст,
-        // значит и `Shortcut.Hint` («!») не должен гореть ни у одного ярлыка
+        
+        
         let mut n = Neta::default();
         for r in rows() {
             n.got_alpha.insert((ALPHAS.iter().find(|a| **a == r.alpha).copied().unwrap_or("Zatudan"), r.level));
@@ -388,15 +388,15 @@ mod tests {
 
     #[test]
     fn internet_deai_hint_needs_asmr_and_taiken_levels() {
-        // `InternetDeai` (лайк в Dinder) — единственное интернет-действие, чья подсказка
-        // появляется уже на поздних уровнях: ASMR 5 и Taiken 4
+        
+        
         let mut n = Neta::default();
         for l in 1..=4 { n.got_alpha.insert(("ASMR", l)); n.used_alpha.insert(("ASMR", l)); }
         for l in 1..=3 { n.got_alpha.insert(("Taiken", l)); n.used_alpha.insert(("Taiken", l)); }
         let h = next_hints(&n, 500_000);
         assert!(h.iter().any(|(act, a, l)| act == "InternetDeai" && *a == "ASMR" && *l == 5), "{h:?}");
         assert!(h.iter().any(|(act, a, l)| act == "InternetDeai" && *a == "Taiken" && *l == 4), "{h:?}");
-        // после получения ASMR 5 подсказка по ASMR снимается
+        
         n.got_alpha.insert(("ASMR", 5));
         let h = next_hints(&n, 500_000);
         assert!(!h.iter().any(|(_, a, l)| *a == "ASMR" && *l == 5), "{h:?}");

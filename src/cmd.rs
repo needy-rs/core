@@ -1,6 +1,6 @@
 use serde::{Deserialize, Deserializer};
 
-/// Некоторые локализации в `Cmd.asset` записаны числом (например `LabelGe: 18`) — принимаем как строку.
+
 fn text<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
     Ok(match v {
@@ -10,7 +10,7 @@ fn text<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     })
 }
 
-/// Порт `CmdMaster.Param` (только числовые поля и id, тексты — позже).
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct Cmd {
@@ -59,7 +59,7 @@ pub struct Cmd {
 
 const CMD_JSON: &str = include_str!("../data/cmd.json");
 
-/// Вся таблица команд из `Resources/master/Cmd.asset`.
+
 pub fn load_all() -> Vec<Cmd> {
     serde_json::from_str(CMD_JSON).expect("data/cmd.json invalid")
 }
@@ -68,14 +68,14 @@ pub fn find<'a>(all: &'a [Cmd], id: &str) -> Option<&'a Cmd> {
     all.iter().find(|c| c.id == id)
 }
 
-/// Все команды один раз (`Cmd.asset` неизменен).
+
 pub fn all() -> &'static [Cmd] {
     static T: std::sync::OnceLock<Vec<Cmd>> = std::sync::OnceLock::new();
     T.get_or_init(load_all)
 }
 
 impl Cmd {
-    /// `NgoEx.GetCommandName(c, lang)`: подпись команды на языке игрока.
+    
     pub fn label(&self, lang: crate::stream::Lang) -> &str {
         use crate::stream::Lang::*;
         match lang {
@@ -93,7 +93,7 @@ impl Cmd {
         }
     }
 
-    /// `NgoEx.GetCommandDesc(c, lang)`: описание команды на языке игрока.
+    
     pub fn desc(&self, lang: crate::stream::Lang) -> &str {
         use crate::stream::Lang::*;
         match lang {

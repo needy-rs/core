@@ -1,5 +1,5 @@
-//! Автоигрок: играет за игрока на уровне игровой логики (без окна) и доводит игру до концовки.
-//! Показывает, где игра застревает. Запуск: `cargo run --bin autoplay [макс. шагов]`.
+
+
 use needy::commands::choose_command;
 use needy::ending_script::{Cue, Playback};
 use needy::events::DayEvent;
@@ -46,13 +46,13 @@ fn main() {
             log_day = day;
             println!("день {day}: подписчики {} стресс {} любовь {} ями {}", g.status.get(Follower), g.status.get(Stress), g.status.get(Love), g.status.get(Yami));
         }
-        // реактивные события `EventManager.Start`
+        
         if day != last_day && day < 31 {
             last_day = day;
             match g.day_event() {
                 DayEvent::Event(n) => enq(&mut runner, &mut ending_q, &n),
                 DayEvent::ChooseEnding => {
-                    // `chooseMaturo`: `EndingSeparator` в очередь, затем выбранная концовка.
+                    
                     let (ending, pre) = g.choose_ending_queue();
                     for n in pre { enq(&mut runner, &mut ending_q, &n); }
                     enq(&mut runner, &mut ending_q, needy::endings::class_id(ending));
@@ -65,7 +65,7 @@ fn main() {
             if part == 2 { for n in g.enter_night(&mut roll) { enq(&mut runner, &mut ending_q, &n); } }
         }
         while let Some(e) = runner.take_scripted_ending() { ending_q.push(e); }
-        // события с диалогом: листаем, ответ выбираем первый
+        
         if runner.current.is_none() && !runner.queued().is_empty() && playback.is_none() {
             runner.start_next(&mut g);
         }
@@ -80,7 +80,7 @@ fn main() {
             if runner.current.as_ref().is_some_and(|a| a.finished()) {
                 if let Some(done) = runner.finish(&mut g) {
                     if done == "Scenario_loop1_day0_night" {
-                        // обучающий стрим `Haishin_Day0` (ярлык Login), затем `AfterHaisin`: +1000 подписчиков и новый день
+                        
                         if let Some(mut sess) = needy::live::Session::new("Haishin_Day0", &live_all, &ten_t, "", 0, true) {
                             while !sess.finished() { sess.play_to_next_serihu(g.status.get(Follower), &ten_t, &kuso_t, &mobs_t, &mut roll); }
                         }
@@ -91,7 +91,7 @@ fn main() {
             }
             continue;
         }
-        // концовка по скрипту
+        
         if playback.is_none() && !ending_q.is_empty() {
             let id = ending_q.remove(0);
             println!("  → концовка {id} (день {day})");
@@ -109,10 +109,10 @@ fn main() {
                 playback = None;
                 if ending_q.is_empty() && runner.queued().is_empty() { break 'outer; }
             }
-            // ожидание ночи (`Maturo`) закрывается кликом по уведомлению ниже
+            
             if cue.is_some() { continue; }
         }
-        // очередь твитов становится уведомлением, когда команда закончилась
+        
         if g.executing_action.is_none() && !g.tweet_queue.is_empty() && !g.notifications.list().iter().any(|n| n.app == "Poketter") {
             let len = g.tweet_queue.len();
             let mut notes = std::mem::take(&mut g.notifications);
@@ -120,7 +120,7 @@ fn main() {
             g.notifications = notes;
         }
         g.day_notifier_tick(runner.queued().is_empty(), true);
-        // уведомления: всегда нажимаем первое
+        
         if let Some(id) = g.notifications.list().first().map(|n| n.id) {
             let mut notes = std::mem::take(&mut g.notifications);
             let c = notes.click(id, &mut g);
@@ -131,7 +131,7 @@ fn main() {
             }
             continue;
         }
-        // стрим: только ночью (`DayPart == 2`, как ярлык `NetaChoose`), если есть неиспользованная плашка ネタ
+        
         if std::env::var("STRAT").as_deref() == Ok("stream") && g.status.get(DayPart) == 2 && !g.moved && !g.awaiting_notification() && g.status.get(Stress) < 60 {
             let mut chips: Vec<(&'static str, i32)> = needy::neta::ALPHAS.iter().map(|a| (*a, needy::neta::chip_level(&g.neta, a))).filter(|(a, l)| *l > 0 && !g.neta.used_alpha.contains(&(*a, *l))).collect();
             chips.sort_by_key(|(_, l)| -*l);
@@ -151,7 +151,7 @@ fn main() {
                 }
             }
         }
-        // действие игрока
+        
         let part = g.status.get(DayPart);
         let hint_actions: Vec<String> = needy::neta::next_hints(&g.neta, g.status.get(Follower)).into_iter().map(|(a, _, _)| a).filter(|a| a != "None").collect();
         let hint_refs: Vec<&str> = hint_actions.iter().map(String::as_str).collect();
@@ -168,7 +168,7 @@ fn main() {
                 if acted { break; }
             }
         }
-        // зависание: состояние не меняется
+        
         let sig = format!("{} {} {} {:?} {} {}", g.status.get(DayIndex), g.status.get(DayPart), g.notifications.list().len(), runner.current.as_ref().map(|a| &a.event), runner.queued().len(), acted);
         if sig == last_sig && !acted { stall += 1; } else { stall = 0; last_sig = sig.clone(); }
         if stall > 200 {

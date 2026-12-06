@@ -5,13 +5,13 @@ use std::collections::{HashMap, VecDeque};
 
 const SCRIPTS_JSON: &str = include_str!("../data/ending_scripts.json");
 
-/// `Ending_Ideon.GenerateWindowOutOfScreen`: окна, которые появляются из-за экрана (`NewWindow_Compact`,
-/// `makeTaskButton: false`), затем `PopWindows` выставляет их и добавляет кнопки панели задач.
+
+
 const IDEON_COMPACT: [&str; 7] = ["Ideon_taiki", "KeijibanMini", "Ideon_hutaba", "Ideon_nico", "Ideon_news", "Ideon_Insta", "Ideon_wiki"];
-/// Пометка экземпляров `Ending_Ideon` (среди них `KeijibanMini` — не одиночное окно).
+
 const IDEON_TAG: &str = "ideon";
 
-/// Сырая команда из `tools/extract_endings.py` (набор необязательных полей).
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 struct Raw {
@@ -23,7 +23,7 @@ struct Raw {
     looped: bool,
     stop_audio: bool,
     stop_all: bool,
-    /// `StopByType(SoundType.X)` — остановка конкретного эффекта (`SE_gamePlay` в `Ending_Completed_*`).
+    
     stop_se: Option<String>,
     se: Option<String>,
     wait: Option<serde_json::Value>,
@@ -44,58 +44,58 @@ struct Raw {
     time_passing: Option<i32>,
     queue_event: Option<String>,
     years_pass: Option<bool>,
-    /// `Poem.StartPoem(...)`: id `SystemTextType` (переменная, объявленная как `NgoEx.SystemTextFromType`).
+    
     poem: Option<String>,
-    /// `Poem.CleanPoem()`.
+    
     poem_clean: bool,
-    /// `AddJineHistoryFromString(...)` в цикле: id `SystemTextType` и число повторов.
+    
     jine_raw: Option<String>,
     jine_raw_count: Option<u32>,
     end: bool,
 }
 
-/// Команда таймлайна концовки.
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cue {
     Jine(String),
     Tweet { id: String, kuso: Vec<String> },
     Bgm { id: String, looped: bool },
-    /// `StopBgm()`.
+    
     StopAudio,
-    /// `StopAll()`.
+    
     StopAll,
-    /// `StopByType(SoundType.X)`: гасит конкретный эффект (`SE_gamePlay` после 4.4 с игры).
+    
     StopSe(String),
     Se(String),
-    /// Пауза в миллисекундах.
+    
     Wait(u32),
     Shader(String),
     Window(String),
     Close(String),
-    /// Варианты ответа (id реплик `JineType`).
+    
     Prompt(Vec<String>),
     Achievement(String),
     NowEnding(String),
     Anim(String),
     SetStat { stat: String, range: Option<(i32, i32)>, value: Option<i32> },
     Call(String),
-    /// Ждать наступления ночи (`DayPart == 3`).
+    
     WaitNight,
-    /// Уведомление «Maturo»: дальше сцена начнётся только ночью.
+    
     Maturo,
-    /// `WindowManager.CleanAll`.
+    
     CloseAll,
-    /// `StatusManager.timePassing(n)`.
+    
     TimePassing(i32),
-    /// `EventManager.AddEvent<X>()` — событие, которое ставит концовка.
+    
     QueueEvent(String),
-    /// `IDayPassing.yearsPass(isBackObi)` — заставка «годы» (4.61 с).
+    
     YearsPass { back: bool },
-    /// `Poem.StartPoem(text)`: id строки `systemtext` (экран стихотворения).
+    
     Poem(String),
-    /// `Poem.CleanPoem()` — затухание экрана (1.4 с, шум `OutExpo`).
+    
     PoemClean,
-    /// `AddJineHistoryFromString` в цикле (флуд одинаковых сообщений в JINE, `Ending_Megaten`).
+    
     JineRaw { id: String, count: u32 },
     End,
 }
@@ -116,7 +116,7 @@ fn cue_of(r: Raw) -> Option<Cue> {
     } else if let Some(s) = r.se {
         Cue::Se(s)
     } else if let Some(w) = r.wait {
-        // нечисловые выражения (`Constants.SLOW * 20` и т.п.) уже вычислены экстрактором; неизвестные — 0
+        
         Cue::Wait(w.as_u64().unwrap_or(0) as u32)
     } else if let Some(s) = r.shader {
         Cue::Shader(s)
@@ -155,7 +155,7 @@ fn cue_of(r: Raw) -> Option<Cue> {
     } else if r.end {
         Cue::End
     } else {
-        return None; // `option_var` и прочие — обрабатываются драйверами ветвления
+        return None; 
     })
 }
 
@@ -188,19 +188,19 @@ impl EndingScripts {
         self.raw.get(class).map(|m| m.keys().map(String::as_str).collect()).unwrap_or_default()
     }
 
-    /// Команды одного метода как есть (`Call` остаются вызовами).
+    
     pub fn method(&self, class: &str, method: &str) -> Vec<Cue> {
         self.raw.get(class).and_then(|m| m.get(method)).map(|v| v.iter().cloned().filter_map(cue_of).collect()).unwrap_or_default()
     }
 
-    /// Разворачивает вызовы методов того же класса; вызовы из `stops` остаются `Cue::Call`.
+    
     pub fn flatten(&self, class: &str, method: &str, stops: &[&str]) -> Vec<Cue> {
         self.flatten_depth(class, method, stops, 0)
     }
 
     fn flatten_depth(&self, class: &str, method: &str, stops: &[&str], depth: usize) -> Vec<Cue> {
-        // `PopWindows` (`Ending_Ideon`) сама показывает компактные окна: её `SE_kari` — часть этого действия,
-        // а не отдельный сценарий, поэтому вызов остаётся `Cue::Call`.
+        
+        
         const OPAQUE_CALLS: [&str; 1] = ["PopWindows"];
         let mut out = vec![];
         for c in self.method(class, method) {
@@ -215,7 +215,7 @@ impl EndingScripts {
     }
 }
 
-/// Побочные эффекты команд на состояние игры (то, что делает код концовки со статами/флагами).
+
 pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
     let mut events = vec![];
     match cue {
@@ -248,7 +248,7 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
                 g.achievements.push(a.clone());
             }
         }
-        // `Ending_Ideon.GenerateWindowOutOfScreen`: пул компактных окон уезжает за экран (+2000,+2000)
+        
         Cue::Call(m) if m == "GenerateWindowOutOfScreen" => {
             for app in IDEON_COMPACT {
                 if g.windows.new_window_compact_tagged(app, IDEON_TAG, false, false).is_some() {
@@ -256,7 +256,7 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
                 }
             }
         }
-        // `Ending_Ideon.PopWindows`: окна возвращаются на место и поднимаются (`MakeTaskButton` + `Touched`)
+        
         Cue::Call(m) if m == "PopWindows" => {
             for app in IDEON_COMPACT {
                 g.windows.reset_position_tagged(app, IDEON_TAG);
@@ -269,7 +269,7 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
     events
 }
 
-/// Проигрывание концовки: очередь команд + паузы на ночь и на вопросы.
+
 pub struct Playback {
     scripts: EndingScripts,
     class: String,
@@ -279,17 +279,17 @@ pub struct Playback {
     waiting_night: bool,
     ctx: PlayCtx,
     emitted: Vec<String>,
-    /// `AchievementStatsUpdater.UpdateStats`: один и тот же id награждается один раз,
-    /// даже если в скрипте он продублирован ветками ответов (Ending_Work/Needy).
+    
+    
     seen_achievements: std::collections::HashSet<String>,
 }
 
-/// Внешние условия концовки (`Settings.mitaEnd`, проверка интернета).
+
 #[derive(Debug, Clone, Copy)]
 pub struct PlayCtx {
-    /// `Ending_Happy` уже была просмотрена раньше.
+    
     pub happy_seen: bool,
-    /// Результат запроса на weibo.com (`GetRequestAsync`).
+    
     pub internet_ok: bool,
 }
 
@@ -301,19 +301,19 @@ impl Default for PlayCtx {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    /// Линейная концовка: `startEvent` целиком.
+    
     Simple,
-    /// `Ending_Normal`: ночь → квиз про травму → хорошая или плохая развязка.
+    
     Normal,
-    /// `Ending_Happy`: ночью — `GoHappy` или, при повторе без интернета, `NetShut`.
+    
     Happy,
-    /// `Ending_Meta`: `startEvent` играется до `startCast`, дальше — сцена разговора
-    /// (`MetaScene`): реплики Тен-чан, кнопки `MetaCanvas` и `CallEnding` в конце.
+    
+    
     Meta,
 }
 
 impl Playback {
-    /// Начать концовку по имени класса (`Ending_*`). `None`, если скрипта нет.
+    
     pub fn start(class: &str) -> Option<Self> {
         Self::start_with(class, PlayCtx::default())
     }
@@ -332,7 +332,7 @@ impl Playback {
         let stops: &[&str] = match kind {
             Kind::Normal => &["OnLonglineAsync"],
             Kind::Happy => &["GoHappy"],
-            // `startCast()` — граница: дальше идёт интерактивная сцена `MetaScene`
+            
             Kind::Meta => &["startCast"],
             Kind::Simple => &[],
         };
@@ -348,18 +348,18 @@ impl Playback {
         self.awaiting.as_deref()
     }
 
-    /// События, которые поставила концовка (`AddEvent`, результат `timePassing`) — забирает вызывающий.
+    
     pub fn take_events(&mut self) -> Vec<String> {
         std::mem::take(&mut self.emitted)
     }
 
-    /// Следующая команда; побочные эффекты применяются к `g`. На вопрос возвращает `Prompt` и ждёт `choose`.
+    
     pub fn next(&mut self, g: &mut Game, roll: &mut dyn FnMut(u32) -> u32) -> Option<Cue> {
         if self.awaiting.is_some() {
             return None;
         }
         if self.waiting_night {
-            // ждём клика по уведомлению «Maturo» (`DayPart = 3`)
+            
             if g.status.get(StatusType::DayPart) != 3 {
                 return None;
             }
@@ -378,7 +378,7 @@ impl Playback {
                 return Some(Cue::WaitNight);
             }
             Cue::Call(m) if self.kind == Kind::Happy && m == "GoHappy" => {
-                // ночью: впервые — сразу `GoHappy`; при повторе — по проверке интернета
+                
                 let method = if !self.ctx.happy_seen || self.ctx.internet_ok { "GoHappy" } else { "GoNetshut" };
                 for c in self.scripts.flatten(&self.class, method, &[]).into_iter().rev() {
                     self.queue.push_front(c);
@@ -387,14 +387,14 @@ impl Playback {
             }
             Cue::Call(m) if self.kind == Kind::Normal && m == "OnLonglineAsync" => {
                 match g.trauma {
-                    // травму не спрашивали — квиз пропускается, сразу «блокировка»
+                    
                     None => {
                         for c in self.scripts.flatten(&self.class, "BlockedByeBye", &[]).into_iter().rev() {
                             self.queue.push_front(c);
                         }
                     }
                     Some(_) => {
-                        // реплики и вопрос между первым `BlockedByeBye` и `option_var`
+                        
                         let opts: Vec<String> = (1..=5).map(|i| format!("Ending_Normal_JINE004_Option{i:03}")).collect();
                         self.queue.push_front(Cue::Prompt(opts));
                         for c in [Cue::Jine("Ending_Normal_JINE004".into()), Cue::Jine("Ending_Normal_JINE003".into()), Cue::Wait(2200)] {
@@ -414,7 +414,7 @@ impl Playback {
         Some(cue)
     }
 
-    /// Ответ на вопрос: верный ответ — `Seikai` (хорошая развязка), неверный — `BlockedByeBye`.
+    
     pub fn choose(&mut self, g: &Game, idx: usize) -> bool {
         let Some(opts) = self.awaiting.take() else { return false };
         if idx >= opts.len() {
@@ -422,7 +422,7 @@ impl Playback {
             return false;
         }
         if self.kind != Kind::Normal {
-            return true; // единственный вариант-реплика: сцена просто продолжается
+            return true; 
         }
         let answer = g.trauma.map(|t| (t - 1) as usize);
         let method = if Some(idx) == answer { "Seikai" } else { "BlockedByeBye" };
@@ -433,11 +433,11 @@ impl Playback {
     }
 }
 
-/// `Ending_Meta.startCast` (decomp/ngov3/Ending_Meta.cs): после банка Тен-чан говорит,
-/// кнопки `MetaCanvas/Meta/Metacover/Button1|2` ведут по веткам, в конце — `CallEnding`.
-///
-/// `Speak` = `_jimaku.DOText(текст, len * 0.3)` + `Delay(MIDDLE)`; клик по кнопке — единственный
-/// ввод, который ускоряет сцену (как `_button*.OnClickAsObservable`).
+
+
+
+
+
 pub const META_TYPE_PER_CHAR: f32 = 0.3;
 pub const META_MIDDLE: f32 = 2.2;
 pub const META_SLOW: f32 = 4.4;
@@ -464,16 +464,16 @@ pub struct MetaScene {
     wait: f32,
     pub label1: Option<String>,
     pub label2: Option<String>,
-    /// `_tenbody` (тело Тен-чан в `castwindow`) виден.
+    
     pub body: bool,
-    /// `EndingCover/meta` (рукa/окно `_tenhand`) виден.
+    
     pub hand: bool,
     pub waiting_click: bool,
-    /// `CallEnding()` уже вызван (`AchievementStatsUpdater.UpdateStats("Ending_Meta")`).
+    
     pub ending: bool,
-    /// `endEvent()` — сцена полностью закончена.
+    
     pub finished: bool,
-    /// Время сцены (для `DOScale(6f, 60f)` у `_tenbody`).
+    
     pub elapsed: f32,
     events: Vec<String>,
 }
@@ -491,25 +491,25 @@ impl MetaScene {
         let table = crate::master::ten_comment();
         let t = |id: &str| Self::text(&table, id, lang);
         let mut queue = VecDeque::new();
-        // `startCast`: Speak 001/002/003/005 → ShowButton1(006_pi)
+        
         for id in ["Ending_Meta_Comment001", "Ending_Meta_Comment002", "Ending_Meta_Comment003", "Ending_Meta005"] {
             queue.push_back(MetaStep::Speak(t(id)));
         }
         queue.push_back(MetaStep::Button1(t("Ending_Meta006_pi")));
         queue.push_back(MetaStep::WaitClick);
-        // клик: 007..010 → ShowButton1(011_pi)
+        
         for id in ["Ending_Meta007", "Ending_Meta008", "Ending_Meta009", "Ending_Meta010"] {
             queue.push_back(MetaStep::Speak(t(id)));
         }
         queue.push_back(MetaStep::Button1(t("Ending_Meta011_pi")));
         queue.push_back(MetaStep::WaitClick);
-        // клик: 012, 013 → две кнопки 014_pi/015_pi
+        
         queue.push_back(MetaStep::Speak(t("Ending_Meta012")));
         queue.push_back(MetaStep::Speak(t("Ending_Meta013")));
         queue.push_back(MetaStep::Button1(t("Ending_Meta014_pi")));
         queue.push_back(MetaStep::Button2(t("Ending_Meta015_pi")));
         queue.push_back(MetaStep::WaitClick);
-        // клик любой: 016, Comment004, тело → рука, Comment005, SLOW → CallEnding
+        
         queue.push_back(MetaStep::Speak(t("Ending_Meta016")));
         queue.push_back(MetaStep::Speak(t("Ending_Meta_Comment004")));
         queue.push_back(MetaStep::Body(false));
@@ -537,7 +537,7 @@ impl MetaScene {
         }
     }
 
-    /// Видимая часть строки (эффект `DOText`).
+    
     pub fn visible_text(&self) -> String {
         self.line.chars().take(self.shown).collect()
     }
@@ -546,7 +546,7 @@ impl MetaScene {
         (self.label1.as_deref(), self.label2.as_deref())
     }
 
-    /// Подпись кнопки по номеру (`1`/`2`), если она сейчас видна.
+    
     pub fn click(&mut self, button: usize) -> bool {
         if !self.waiting_click {
             return false;
@@ -567,7 +567,7 @@ impl MetaScene {
         true
     }
 
-    /// Стенд: пропустить печать/паузу текущей реплики (кнопки остаются ждать клика).
+    
     pub fn skip(&mut self) {
         if self.finished || self.waiting_click {
             return;
@@ -684,15 +684,15 @@ mod tests {
 
     #[test]
     fn stop_by_type_is_extracted_for_completed_days() {
-        // `Ending_Completed_Day2.startEvent`: `PlaySeByType(SE_gamePlay)` … `Delay(4400)` …
-        // `StopByType(SE_gamePlay)`; раньше `stop_se` не извлекался и звук играл 10 с поверх стрима.
+        
+        
         let s = EndingScripts::new();
         for cls in ["Ending_Completed_Day2", "Ending_Completed_Day7", "Ending_Completed_Day8", "Ending_Completed_Day10", "Ending_Completed_Day17", "Ending_Completed_Day20"] {
             let cues = s.method(cls, "startEvent");
             assert!(cues.contains(&Cue::Se("SE_gamePlay".into())), "{cls}: нет SE_gamePlay");
             assert!(cues.iter().any(|c| matches!(c, Cue::StopSe(id) if id == "SE_gamePlay")), "{cls}: нет StopSe(SE_gamePlay)");
         }
-        // Day3 играет `SE_gosogoso` и не останавливает его (`StopByType` в источнике нет)
+        
         let day3 = s.method("Ending_Completed_Day3", "startEvent");
         assert!(day3.contains(&Cue::Se("SE_gosogoso".into())));
         assert!(!day3.iter().any(|c| matches!(c, Cue::StopSe(_))));
@@ -750,9 +750,9 @@ mod tests {
         let ideon: Vec<&crate::windows::Window> = g.windows.list().iter().filter(|w| w.tag.as_deref() == Some(IDEON_TAG)).collect();
         assert_eq!(ideon.len(), 7, "семь компактных окон Ideon");
         assert!(ideon.iter().all(|w| w.kind == crate::windows::WinKind::Compact));
-        // `PopWindows` вернул их из-за экрана (позиции из `Apps.asset`, не +2000)
+        
         assert!(ideon.iter().all(|w| w.x < 1500.0 && w.y < 1500.0), "{ideon:?}");
-        // MakeTaskButton/Touched + SE_kari
+        
         assert!(g.windows.take_sounds().iter().filter(|s| **s == "SE_kari").count() >= 7);
     }
 
@@ -763,7 +763,7 @@ mod tests {
         g.windows.new_window("TaskManager", false);
         g.windows.new_window("Jine", false);
         let mut p = Playback::start("Ending_Normal").unwrap();
-        g.trauma = None; // сразу BlockedByeBye: CloseApp(Webcam/TaskManager/Jine)
+        g.trauma = None; 
         let mut n = 0;
         loop {
             match p.next(&mut g, &mut |_| 0) {
@@ -776,7 +776,7 @@ mod tests {
         }
         assert_eq!(g.windows.count(), 0, "BlockedByeBye закрывает Webcam, TaskManager и Jine");
         assert!(g.windows.take_sounds().iter().filter(|s| **s == "SE_window_close").count() >= 3);
-        // Ideon открывает окна приложений
+        
         let mut g = Game::new();
         let mut p = Playback::start("Ending_Ideon").unwrap();
         while p.next(&mut g, &mut |_| 5).is_some() {}
@@ -786,8 +786,8 @@ mod tests {
     #[test]
     fn option_branches_do_not_duplicate_achievements() {
         let s = EndingScripts::new();
-        // `Ending_Work`: три ветки ответов на каждом из трёх шагов раньше давали 3×3×3 = 81
-        // одинаковых `Achievement`. В C# они параллельны, играет только выбранная.
+        
+        
         let work = s.flatten("Ending_Work", "startEvent", &[]);
         assert_eq!(work.iter().filter(|c| matches!(c, Cue::Achievement(_))).count(), 1, "{work:?}");
         let meta = s.flatten("Ending_Meta", "startEvent", &[]);
@@ -796,9 +796,9 @@ mod tests {
 
     #[test]
     fn kyouso_ending_only_sets_flag_and_queues_the_stream() {
-        // В `Ending_Kyouso.cs` нет ни реплик, ни BGM, ни окон: только `nowEnding` и
-        // `AddEventQueue<Action_HaishinStart>()`; сам стрим — отдельный `Ending_kyouso_haishin`.
-        // Тест фиксирует это, чтобы «нет контента» не приняли за сломанные данные.
+        
+        
+        
         let s = EndingScripts::new();
         assert_eq!(
             s.flatten("Ending_Kyouso", "startEvent", &[]),
@@ -819,8 +819,8 @@ mod tests {
 
     #[test]
     fn playback_awards_each_achievement_once() {
-        // Даже если ветки скрипта (Ending_Needy) содержат повторный `UpdateStats`,
-        // `Playback` отдаёт награду один раз — как `AchievementStatsUpdater`.
+        
+        
         for class in ["Ending_Work", "Ending_Meta", "Ending_Needy"] {
             let mut g = Game::new();
             g.trauma = Some(1);
@@ -850,7 +850,7 @@ mod tests {
     #[test]
     fn final_endings_play_to_completion() {
         use crate::status::StatusType as St;
-        // (Ending, followers, love, yami, gedatsu, has_angel5)
+        
         let cases = [
             (Ending::Bad, 1, 40, 15, false, false),
             (Ending::Work, 1, 60, 15, false, false),
@@ -902,7 +902,7 @@ mod tests {
         assert!(seikai.contains(&Cue::Tweet { id: "Ending_Normal_ChoutenTweet004".into(), kuso: vec![] }), "через hibi → hutuutumannai");
         assert!(seikai.contains(&Cue::Achievement("Ending_Normal".into())), "заканчивается BlockedByeBye");
         assert_eq!(seikai.last(), Some(&Cue::End));
-        // стоп-вызовы остаются вызовами
+        
         let stopped = s.flatten("Ending_Normal", "Seikai", &["hibi"]);
         assert_eq!(stopped.last(), Some(&Cue::Call("hibi".into())));
     }
@@ -910,18 +910,18 @@ mod tests {
     #[test]
     fn stop_cues_keep_bgm_and_stop_all_apart() {
         let s = EndingScripts::new();
-        // `Ending_Ideon.startEvent`: `StopBgm()` — останавливается только музыка
+        
         assert!(s.method("Ending_Ideon", "startEvent").contains(&Cue::StopAudio));
-        // `Ending_Needy.DieByNeedyEvent` и `Ending_Sucide_haishin`: `StopAll()` — и музыка, и эффекты
+        
         assert!(s.method("Ending_Needy", "DieByNeedyEvent").contains(&Cue::StopAll));
         assert!(s.method("Ending_Sucide_haishin", "StartScenario").contains(&Cue::StopAll));
         assert!(s.method("Ending_Needy", "OnStartNeedyEnd").contains(&Cue::StopAudio));
-        // после StopAll в той же ветке ставится новая дорожка, а не тишина
+        
         let die = s.method("Ending_Needy", "DieByNeedyEvent");
         assert!(!die.iter().any(|c| matches!(c, Cue::Bgm { .. })), "в DieByNeedyEvent музыка не возвращается");
     }
 
-    /// Клик по уведомлению «Maturo» — наступает ночь.
+    
     fn click_maturo(g: &mut Game) {
         let id = g.notifications.list().iter().find(|n| n.kind == crate::notifications::Kind::Maturo).expect("Maturo").id;
         let mut notes = std::mem::take(&mut g.notifications);
@@ -948,7 +948,7 @@ mod tests {
         let mut p = Playback::start("Ending_Normal").unwrap();
         let a = drain(&mut p, &mut g);
         assert_eq!(a.last(), Some(&Cue::WaitNight));
-        // пока ночь не наступила (уведомление не нажато) — ничего не играет
+        
         g.status.set(StatusType::DayPart, 1);
         assert!(p.next(&mut g, &mut |_| 0).is_none());
         click_maturo(&mut g);
@@ -962,7 +962,7 @@ mod tests {
         assert!(p.awaiting_choice().is_some());
         assert!(p.next(&mut g, &mut |_| 0).is_none(), "пока не ответили — стоп");
         assert!(!p.choose(&g, 9));
-        assert!(p.choose(&g, 1)); // травма 2 -> индекс 1
+        assert!(p.choose(&g, 1)); 
         let c = drain(&mut p, &mut g);
         assert!(c.contains(&Cue::Jine("Ending_Normal_JINE005".into())));
         assert_eq!(g.achievements, vec!["Ending_Normal".to_string()]);
@@ -982,7 +982,7 @@ mod tests {
         assert!(!c.contains(&Cue::Jine("Ending_Normal_JINE005".into())), "плохая развязка без хорошей сцены");
         assert!(c.contains(&Cue::Shader("Noisy".into())));
         assert!(g.achievements.contains(&"Ending_Normal".to_string()));
-        // травму не спрашивали — сразу блокировка, без вопроса
+        
         let mut g2 = Game::new();
         let mut p2 = Playback::start("Ending_Normal").unwrap();
         drain(&mut p2, &mut g2);
@@ -1029,7 +1029,7 @@ mod tests {
         assert!(p.next(&mut g, &mut |_| 0).is_none(), "ждём ночь");
         click_maturo(&mut g);
         run_all(&mut p, &mut g);
-        // первый просмотр: интернет не проверяется, даже если его нет
+        
         assert_eq!(g.flags.now_ending_name.as_deref(), Some("Happy"));
         assert_eq!(p.take_events(), vec!["Action_HaishinStart".to_string()]);
         assert!(p.finished());
@@ -1054,7 +1054,7 @@ mod tests {
         for (class, method) in [("Ending_Yarisute", "eventContinue2"), ("Ending_Work", "startEvent"), ("Ending_Normal", "hibi")] {
             assert!(s.method(class, method).contains(&Cue::YearsPass { back: true }), "{class}.{method}");
         }
-        // `Ending_Yami_AfterHaishin`: `yearsPass(isBackObi: false)`
+        
         assert!(s.method("Ending_Yami_AfterHaishin", "startEvent").contains(&Cue::YearsPass { back: false }));
     }
 
@@ -1068,7 +1068,7 @@ mod tests {
         assert_eq!(g.flags.now_ending_name.as_deref(), Some("Yarisute"));
         assert_eq!(a.iter().filter(|c| matches!(c, Cue::Jine(_))).count(), 3);
         click_maturo(&mut g);
-        // первая реплика игрока
+        
         let mut prompts = vec![];
         let mut lines = vec![];
         let mut all = vec![];
@@ -1087,15 +1087,15 @@ mod tests {
             assert!(n < 500);
         }
         assert_eq!(prompts, vec![vec!["Ending_Yarisute_LINE005_pi".to_string()], vec!["Ending_Yarisute_LINE006_pi".to_string()]]);
-        assert_eq!(lines.len(), 7); // LINE001..LINE007
+        assert_eq!(lines.len(), 7); 
         assert!(all.contains(&Cue::CloseAll) && all.contains(&Cue::TimePassing(2)));
         assert!(g.windows.is_app_open("Poketter"), "окна закрыты, потом открыт Poketter");
         assert!(g.windows.get("Webcam").is_none() && g.windows.get("Jine").is_none());
         assert_eq!(all.iter().filter(|c| matches!(c, Cue::Tweet { .. })).count(), 19);
         assert_eq!(g.achievements, vec!["Ending_Yarisute".to_string()]);
         assert!(p.finished());
-        // timePassing(2) из DayPart=3 → наступает утро (DayPart=4); утреннее событие выпало (roll=0 → jinsei0),
-        // поэтому «завтра» станет уведомлением позже, а не событием сразу
+        
+        
         assert_eq!(g.status.get(StatusType::DayPart), 4);
         assert_eq!(p.take_events(), vec!["Event_jinsei0".to_string()]);
         assert!(g.pending_day_notifier);
@@ -1174,7 +1174,7 @@ mod tests {
         let mut frames = 0;
         loop {
             m.tick(0.05);
-            // `Speak`: печать 0.3 с/символ + MIDDLE; кнопки ждут клика
+            
             if let (Some(a), Some(b)) = (m.label1.clone(), m.label2.clone()) {
                 assert!(m.waiting_click, "с двумя кнопками сцена ждёт клик");
                 buttons.push((a, b));
@@ -1185,7 +1185,7 @@ mod tests {
                 assert!(m.click(1));
                 clicks += 1;
             } else if m.typing {
-                // пока строка печатается, кнопки не показаны
+                
             }
             if m.typing { spoken.push(m.line.clone()); }
             if m.finished {
@@ -1217,10 +1217,10 @@ mod tests {
         m.tick(1.0 / 60.0);
         let first = m.line.clone();
         assert!(!first.is_empty());
-        // 0.3 с/символ: через 0.6 с видны два символа
+        
         m.tick(0.6);
         assert_eq!(m.visible_text().chars().count(), 2);
-        // `skip` дорисовывает строку и отпускает паузу MIDDLE, затем начинается следующая реплика
+        
         m.skip();
         assert_ne!(m.line, first);
         assert_eq!(m.visible_text().chars().count(), 0, "новая строка печатается с нуля");

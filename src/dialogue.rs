@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 const SCENARIOS_JSON: &str = include_str!("../data/scenarios.json");
 
-/// Порядок реплик (`JineType`) каждого события, извлечённый из декомпилированных `NgoEvent`.
+
 pub fn scenario_ids() -> HashMap<String, Vec<String>> {
     serde_json::from_str::<HashMap<String, Value>>(SCENARIOS_JSON)
         .expect("data/scenarios.json invalid")
@@ -26,12 +26,12 @@ pub struct Line {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
     Say(Line),
-    /// Варианты ответа игрока (подряд идущие `*_Option*`).
+    
     Choice(Vec<Line>),
 }
 
 fn line_of(r: &Row, lang_en: bool) -> Line {
-    // выбранный игроком язык (настройки) важнее флага `en`; без выбора — английский или японский по флагу
+    
     let text = match crate::settings::selected_lang() {
         Some(l) => crate::stream::body(r, l),
         None => if lang_en { r.str("BodyEn") } else { r.str("BodyJp") },
@@ -43,15 +43,15 @@ pub struct Dialogue {
     steps: Vec<Step>,
     pos: usize,
     pub event: String,
-    /// Реплики чужих ветвей выбора (`*_Option*`): после выбора пропускаются до конца диалога.
+    
     skip_ids: Vec<String>,
-    /// Показанные после последнего выбора: ветвь не проигрывает одну реплику дважды
-    /// (`Event_Hairstyle`: все 4 ветки зовут один и тот же `JINE002`).
+    
+    
     shown_since_choice: Vec<String>,
 }
 
 impl Dialogue {
-    /// Построить диалог события по имени класса; `None`, если у события нет реплик.
+    
     pub fn start(event: &str, lines: &Table, en: bool) -> Option<Self> {
         let ids = scenario_ids().remove(event)?;
         let steps = build_steps(&ids, lines, en);
@@ -61,13 +61,13 @@ impl Dialogue {
         Some(Self { steps, pos: 0, event: event.to_string(), skip_ids: vec![], shown_since_choice: vec![] })
     }
 
-    /// Одиночная реплика из таблицы `line` (`LineWeekDayNNN` и подобные), без сценария.
+    
     pub fn single(line_id: &str, lines: &Table, en: bool) -> Option<Self> {
         let row = lines.find(line_id)?;
         Some(Self { steps: vec![Step::Say(line_of(row, en))], pos: 0, event: line_id.to_string(), skip_ids: vec![], shown_since_choice: vec![] })
     }
 
-    /// Диалог по имени события: сценарий или одиночная реплика.
+    
     pub fn for_event(name: &str, lines: &Table, en: bool) -> Option<Self> {
         Self::start(name, lines, en).or_else(|| Self::single(name, lines, en))
     }
@@ -88,7 +88,7 @@ impl Dialogue {
         self.steps.is_empty()
     }
 
-    /// Следующая реплика. На `Choice` нужно вызвать [`Dialogue::choose`].
+    
     pub fn advance(&mut self) -> bool {
         if matches!(self.current(), Some(Step::Choice(_))) {
             return false;
@@ -103,7 +103,7 @@ impl Dialogue {
         true
     }
 
-    /// Пропустить реплики чужих ветвей и повторы: до первой «своей» реплики или следующего выбора.
+    
     fn skip_foreign(&mut self) {
         while let Some(Step::Say(l)) = self.steps.get(self.pos) {
             if self.skip_ids.iter().any(|s| *s == l.id) || self.shown_since_choice.iter().any(|s| *s == l.id) {
@@ -114,7 +114,7 @@ impl Dialogue {
         }
     }
 
-    /// id вариантов текущего выбора (для вычисления чужих реплик при ответе).
+    
     pub fn choice_ids(&self) -> Option<Vec<String>> {
         match self.current() {
             Some(Step::Choice(v)) => Some(v.iter().map(|l| l.id.clone()).collect()),
@@ -122,13 +122,13 @@ impl Dialogue {
         }
     }
 
-    /// Реплики, которые после выбора не показывать: ветвь играет только свою часть диалога.
+    
     pub fn set_skip_ids(&mut self, ids: Vec<String>) {
         self.skip_ids = ids;
         self.skip_foreign();
     }
 
-    /// Выбор варианта: реплика-выбор попадает в историю, диалог идёт дальше.
+    
     pub fn choose(&mut self, idx: usize) -> Option<Line> {
         if let Some(Step::Choice(opts)) = self.current() {
             let picked = opts.get(idx)?.clone();
@@ -149,7 +149,7 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
         let l = line_of(row, en);
         if id.contains("_Option") {
             if seen_opts.contains(id) {
-                continue; // повторная подписка на тот же вариант
+                continue; 
             }
             seen_opts.push(id.clone());
             match out.last_mut() {
@@ -163,7 +163,7 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
     out
 }
 
-/// События без реплик, которые показывают туториал-подсказку (`TooltipManager.ShowTutorial`).
+
 pub fn event_tooltip(event: &str) -> Option<&'static str> {
     match event {
         "Scenario_loop1_day1_night" => Some("tutorial_night"),
@@ -171,7 +171,7 @@ pub fn event_tooltip(event: &str) -> Option<&'static str> {
     }
 }
 
-/// Удобный конструктор для рантайма: таблица `line` загружается один раз снаружи.
+
 pub fn load_lines() -> Table {
     master::line()
 }
@@ -198,7 +198,7 @@ mod tests {
             }
             _ => panic!("первая реплика — Say"),
         }
-        // 8 реплик -> выбор -> ещё одна
+        
         for _ in 0..7 {
             assert!(d.advance());
         }
@@ -237,7 +237,7 @@ mod tests {
         while !matches!(d.current(), Some(Step::Choice(_))) {
             assert!(d.advance());
         }
-        // все 4 ветки зовут один и тот же `JINE002`: реплика показывается один раз, не четыре
+        
         let mut shared = 0;
         let picked = d.choose(1).unwrap();
         assert_eq!(picked.id, "Event_Hairstyle_JINE001_Option002");
@@ -257,8 +257,8 @@ mod tests {
             assert!(d.advance());
         }
         assert_eq!(d.choice_ids().unwrap().len(), 3);
-        d.choose(0).unwrap(); // `Event_Dialog_JINE001_Option001`
-        // как `Runner::choose`: чужие ответы Reply002/Reply003 не показываются
+        d.choose(0).unwrap(); 
+        
         d.set_skip_ids(vec!["Event_Dialog_JINE001_Reply002".into(), "Event_Dialog_JINE001_Reply003".into()]);
         assert!(matches!(d.current(), Some(Step::Say(l)) if l.id == "Event_Dialog_JINE001_Reply001"));
         assert!(d.advance());

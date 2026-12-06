@@ -1,6 +1,6 @@
-//! Windows one-file launcher: ELF/PE launcher + uncompressed tar (needy.exe + assets).
-//! Формат как у Linux `needy-one`: [launcher][tar][u64 offset][u64 version][16 байт MAGIC].
-//! Распаковка в `%LOCALAPPDATA%\needy-bundle\<version>`, затем запуск `needy.exe`.
+
+
+
 
 use std::env;
 use std::fs::{self, File};

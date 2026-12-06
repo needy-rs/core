@@ -1,8 +1,8 @@
 use crate::events::{EventFlags, Neta};
 use crate::status::{StatusManager, StatusType};
 
-/// Порт `EventManager.FetchScenarioEvent`: сюжетные события утра по дню и статам.
-/// Возвращает `(было ли событие, очередь событий)`; `NightKaiwaSeparator` — служебный разделитель в очереди.
+
+
 pub fn fetch_scenario_event(
     f: &mut EventFlags,
     st: &StatusManager,
@@ -131,7 +131,7 @@ pub fn fetch_scenario_event(
         out.push("Ending_Ideon".into());
         return (true, out);
     }
-    // дни 14/15 могли добавить события без `return` — функция продолжает, как в оригинале
+    
     let r = roll(100);
     match r {
         0..=4 => {
@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(run(12, 1_500_000, 0, 0, &mut f).1, vec!["Event_150mil"]);
         assert!(f.is_150mil);
         assert!(!run(12, 1_500_000, 0, 0, &mut f).0, "второй раз не срабатывает");
-        // вехи идут по очереди, затем финал на максимуме подписчиков
+        
         assert_eq!(run(12, 9_999_999, 0, 0, &mut f).1, vec!["Event_300mil"]);
         assert_eq!(run(12, 9_999_999, 0, 0, &mut f).1, vec!["Event_500mil"]);
         assert_eq!(run(12, 9_999_999, 0, 0, &mut f).1, vec!["Ending_Ideon"]);

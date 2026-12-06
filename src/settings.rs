@@ -2,29 +2,29 @@ use crate::stream::Lang;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// Постоянные настройки (`Settings` + `SaveRelayer.settings`): язык, просмотренные концовки, финальный флаг.
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Settings {
     pub language: String,
-    /// `Settings.mitaEnd` — id `Ending_*`; `Add` в `EndingManager` допускает повторы, учёт идёт по `Distinct`.
+    
     pub mita_end: Vec<String>,
-    /// `Settings.adieu` — после «последней» концовки игра сразу грузит `Data0_Day30`.
+    
     pub adieu: bool,
-    /// Громкость музыки и звуков 0..=100 (`Settings.BgmVolume` и `SeVolume`).
+    
     #[serde(default = "bgm_default")]
     pub bgm_volume: i32,
     #[serde(default = "se_default")]
     pub se_volume: i32,
-    /// `Settings.imageHistory`: id картинок, которые игрок уже видел (открывают ячейки в «マイピクチャ»).
+    
     #[serde(default)]
     pub image_history: Vec<String>,
-    /// `Settings.unLockedZip`: открытые папки фан-артов (1..=30).
+    
     #[serde(default)]
     pub unlocked_zip: Vec<i32>,
-    /// `Settings.haishinSpeed` (`SaveRelayer`: `HAISHINSPEED`, по умолчанию 0) — скорость стрима 0..=2.
+    
     #[serde(default)]
     pub haishin_speed: i32,
-    /// `Settings.Resolution`: `FullScreen` / `Toubai` / `Window` (по умолчанию `Toubai`, как в `Settings.cs`).
+    
     #[serde(default = "res_default")]
     pub resolution: String,
 }
@@ -48,7 +48,7 @@ impl Default for Settings {
 const LANGS: [Lang; 11] = [Lang::Jp, Lang::En, Lang::Cn, Lang::Ko, Lang::Tw, Lang::Vn, Lang::Fr, Lang::It, Lang::Ge, Lang::Sp, Lang::Ru];
 static SELECTED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
 
-/// Язык, выбранный игроком (`Settings.CurrentLanguage`). Пока не выбран (тесты, `cli`), `None`.
+
 pub fn selected_lang() -> Option<Lang> {
     LANGS.get(SELECTED.load(std::sync::atomic::Ordering::Relaxed) as usize).copied()
 }
@@ -58,7 +58,7 @@ impl Settings {
         self.image_history.iter().any(|i| i == id)
     }
 
-    /// `Settings.addImage`: запомнить увиденную картинку (без повторов).
+    
     pub fn add_image(&mut self, id: &str) {
         if !self.image_history.iter().any(|i| i == id) {
             self.image_history.push(id.to_string());
@@ -71,17 +71,17 @@ pub fn select_lang(l: Lang) {
     SELECTED.store(i, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Выбранный язык или японский по умолчанию.
+
 pub fn current_lang() -> Lang {
     selected_lang().unwrap_or(Lang::Jp)
 }
 
-/// Локаль системы (`LANG`/`LC_ALL`/`LC_MESSAGES`), как `Application.systemLanguage` в `Boot.Start`.
+
 pub fn system_locale() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).unwrap_or_default()
 }
 
-/// Язык по системной локали при первом запуске (`Application.systemLanguage` в `Boot.Start`).
+
 pub fn language_from_locale(locale: &str) -> Lang {
     let l = locale.to_lowercase().replace('_', "-");
     if l.starts_with("ja") {
@@ -137,7 +137,7 @@ impl Settings {
         self.language = lang_name(l).into();
     }
 
-    /// `EndingManager.Awake`: запоминаем просмотренную концовку.
+    
     pub fn add_mita_end(&mut self, id: &str) {
         self.mita_end.push(id.to_string());
     }
@@ -146,7 +146,7 @@ impl Settings {
         self.mita_end.iter().any(|e| e == id)
     }
 
-    /// Число разных просмотренных концовок (без `Ending_NetShut`, как в `Boot.Start`).
+    
     pub fn distinct_seen_without_netshut(&self) -> usize {
         let mut v: Vec<&String> = self.mita_end.iter().filter(|e| *e != "Ending_NetShut").collect();
         v.sort();
@@ -154,8 +154,8 @@ impl Settings {
         v.len()
     }
 
-    /// Открыты ли все 24 концовки (`Boot.Start`: `mitaEnd.Distinct()` без `Ending_NetShut` ≥ 24) — тогда виден `Data0`,
-    /// а слот `Data0` запускает режим `Ending_Completed`, где открывается «ひみつのこと.txt».
+    
+    
     pub fn all_endings_seen(&self) -> bool {
         self.distinct_seen_without_netshut() >= 24
     }
@@ -164,7 +164,7 @@ impl Settings {
         std::fs::write(path, serde_json::to_string_pretty(self).map_err(std::io::Error::other)?)
     }
 
-    /// `IsSettingDataExists` + `Load`; `None`, если файла нет (первый запуск).
+    
     pub fn load(path: &Path) -> Option<Self> {
         serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
     }
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn haishin_speed_defaults_to_zero_and_roundtrips() {
-        // `SaveRelayer`: `ES3.Load("HAISHINSPEED", ..., 0)`; в старых файлах поля нет
+        
         let s: Settings = serde_json::from_str(r#"{"language":"Ru","mita_end":[],"adieu":false}"#).unwrap();
         assert_eq!(s.haishin_speed, 0);
         let mut s = s;
@@ -212,12 +212,12 @@ mod tests {
 
     #[test]
     fn volume_defaults_match_settings_cs() {
-        // `Settings.cs`: `public float BgmVolume = 0.6f; public float SeVolume = 0.8f;`
-        // (`SettingData` — те же 0.6/0.8). Громкость канала не масштабируется ещё раз.
+        
+        
         let s = Settings::default();
         assert_eq!(s.bgm_volume, 60);
         assert_eq!(s.se_volume, 80);
-        // старый файл без полей получает те же значения
+        
         let old: Settings = serde_json::from_str(r#"{"language":"Ru","mita_end":[],"adieu":false}"#).unwrap();
         assert_eq!(old.bgm_volume, 60);
         assert_eq!(old.se_volume, 80);

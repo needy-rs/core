@@ -21,7 +21,7 @@ const YAMI_HIGH: &[&str] = &[
 ];
 const YAMI_LOW: &[&str] = &["Event_Advice", "Event_Amecalling_Kawaii", "Event_Cheerup", "Event_Flower"];
 
-/// Все id, которые может вернуть функция (для проверок наличия классов в оригинале).
+
 pub fn all_candidate_ids() -> Vec<&'static str> {
     let mut v: Vec<&str> = vec![
         "Kenjo_1", "Kenjo_2", "Kenjo_3", "Kenjo_4", "StressHi_FollowHi_1", "StressHi_FollowHi_2",
@@ -35,16 +35,16 @@ pub fn all_candidate_ids() -> Vec<&'static str> {
     v
 }
 
-/// Классы, которых нет в сборке оригинала: `AddEventQueue(string)` лишь пишет «No event» и ничего не запускает.
+
 pub const MISSING_IN_ORIGINAL: &[&str] = &["Event_MuchaGag"];
 
-/// `true`, если событие реально запустится (в оригинале есть класс).
+
 pub fn is_playable(id: &str) -> bool {
     !MISSING_IN_ORIGINAL.contains(&id)
 }
 
-/// Порт `Event_Uzagarami_Kaiwa.getUniqueUzagaramiId`.
-/// `day_actions` = `dayActionHistory`, `events_done` = `eventsHistory`.
+
+
 pub fn pick(
     st: &StatusManager,
     day_actions: &[String],
@@ -91,7 +91,7 @@ pub fn pick(
     if f > 10_000 && !last12.iter().any(|s| s.contains('_')) {
         l.push("Event_HaishinSiyou");
     }
-    // `Enumerable.Except`: множество без уже сыгранных, порядок первого вхождения
+    
     let except = |list: &[&str]| -> Vec<String> {
         let mut out: Vec<String> = vec![];
         for s in list {
@@ -113,8 +113,8 @@ pub fn pick(
     src.swap_remove(i)
 }
 
-/// Порт `Event_Uzagarami_Dokuhaku.getUniqueUzagaramiId`: `LineWeekDay003..152` без уже сыгранных.
-/// Условие `Stress >= 60` в оригинале вызывает `endEvent()` без `return`, выбор идёт дальше.
+
+
 pub fn pick_dokuhaku(events_done: &[String], roll: &mut dyn FnMut(u32) -> u32) -> String {
     let pool: Vec<String> = (3..=152)
         .map(|i| format!("LineWeekDay{i:03}"))
@@ -138,11 +138,11 @@ mod tests {
     fn pool_by_stats() {
         let mut st = StatusManager::new();
         st.set(StatusType::Follower, 1000);
-        st.set(StatusType::Yami, 2); // Kenjo_1..4 + YamiLow
-        // с roll=0 берётся первый элемент пула
+        st.set(StatusType::Yami, 2); 
+        
         assert_eq!(first(&st, &[], &[]), "Kenjo_1");
         let done: Vec<String> = ["Kenjo_1", "Kenjo_2", "Kenjo_3", "Kenjo_4"].iter().map(|s| s.to_string()).collect();
-        assert_eq!(first(&st, &[], &done), "Event_Anxiety"); // FollowerLow идёт раньше YamiLow
+        assert_eq!(first(&st, &[], &done), "Event_Anxiety"); 
     }
 
     #[test]
@@ -152,11 +152,11 @@ mod tests {
         st.set(StatusType::Yami, 50);
         st.set(StatusType::Love, 40);
         st.set(StatusType::Stress, 30);
-        // доступно только FollowerLow (5) — heijou не добавляется
-        let streamed = vec!["Zatudan_1".to_string(), "OdekakeShibuya".to_string()]; // стрим есть в окне 12, но не последний
+        
+        let streamed = vec!["Zatudan_1".to_string(), "OdekakeShibuya".to_string()]; 
         let r = first(&st, &streamed, &[]);
         assert!(FOLLOWER_LOW.contains(&r.as_str()), "{r}");
-        // всё сыграно: FollowerLow + HEIJOU исчерпаны -> tekiTalk
+        
         let mut done: Vec<String> = FOLLOWER_LOW.iter().map(|s| s.to_string()).collect();
         let r = first(&st, &streamed, &done);
         assert!(HEIJOU.contains(&r.as_str()), "{r}");
@@ -175,14 +175,14 @@ mod tests {
             all.push(pick(&st, &acts, &[], &mut |n| i % n));
         }
         assert!(all.iter().any(|s| s == "Event_Egosastop"));
-        // без этого действия в последних 3 — Egosastop не попадает
+        
         let none: Vec<String> = vec![];
         let mut seen = false;
         for i in 0..40u32 {
             seen |= pick(&st, &none, &[], &mut |n| i % n) == "Event_Egosastop";
         }
         assert!(!seen);
-        // Kasoworry только если последняя команда — стрим (есть `_`)
+        
         st.set(StatusType::Stress, 30);
         let stream_last = vec!["Zatudan_1".to_string()];
         let seen = (0..40u32).any(|i| pick(&st, &stream_last, &[], &mut |n| i % n) == "Event_Kasoworry");

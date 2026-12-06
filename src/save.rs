@@ -12,7 +12,7 @@ struct StatusSave {
     todays_delta: i32,
 }
 
-/// Снимок состояния игры (аналог `EventManager.Save` + ES3-данных).
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SaveData {
     version: u32,
@@ -51,7 +51,7 @@ fn sorted(set: &std::collections::HashSet<Alpha>) -> Vec<(String, i32)> {
 }
 
 fn alpha_from(v: &[(String, i32)]) -> std::collections::HashSet<Alpha> {
-    // `Alpha` держит &'static str — интернируем загруженные имена.
+    
     v.iter().map(|(t, l)| (&*Box::leak(t.clone().into_boxed_str()), *l)).collect()
 }
 
@@ -106,15 +106,15 @@ impl SaveData {
         }
         g.flags = self.flags.clone();
         g.neta.got_alpha = alpha_from(&self.got_alpha);
-        // `Game::new` уже кладёт стартовую плашку; в старых сохранениях порта её нет — без неё
-        // `NetaChoose` пуст (в оригинале `StartOver` всегда даёт `Zatudan` 1)
+        
+        
         g.neta.got_alpha.insert(("Zatudan", 1));
         g.neta.used_alpha = alpha_from(&self.used_alpha);
         g.in_night_bonus = self.in_night_bonus;
         g.is_gedatsu = self.is_gedatsu;
         g.has_angel5 = self.has_angel5 || g.neta.used_alpha.contains(&("Angel", 5));
-        // `SlotData` оригинала не хранит `Moved`/`executingAction`: после загрузки ход свободен.
-        // Иначе сохранение, сделанное во время обучающего JINE, оставляло бы кнопки заблокированными.
+        
+        
         g.moved = false;
         g.day_action_history = self.day_action_history.clone();
         g.events_history = self.events_history.clone();
@@ -124,7 +124,7 @@ impl SaveData {
         g.achievements = self.achievements.clone();
         g.midokumushi = self.midokumushi;
         g.tweet_queue = self.tweet_queue.clone();
-        let _ = StatusType::DayIndex; // тип статусов — единый источник имён
+        let _ = StatusType::DayIndex; 
         Ok(g)
     }
 }
@@ -177,7 +177,7 @@ mod tests {
         assert!(r.flags.is_wrist_cut && r.flags.wishlist == 2);
         assert!(r.neta.got_alpha.contains(&("Angel", 1)));
         assert!(r.neta.used_alpha.contains(&("PR", 1)));
-        // `SlotData` не хранит `Moved`: после загрузки ход свободен (как `StatusManager` в оригинале)
+        
         assert!(r.has_angel5 && !r.moved);
         assert_eq!(r.day_action_history, g.day_action_history);
         assert_eq!(r.events_history, vec!["Event_Sea".to_string()]);

@@ -4,15 +4,15 @@ use crate::scene::{layout_slots, Layout, Rect, SpriteRef};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
-    /// «И потом…»: клик ставит `DayPart = 3` (начало ночной сцены концовки).
+    
     Maturo,
-    /// «Идти к вечеру/ночи/завтра»: клик запускает событие `TimePassing{n}`.
+    
     TimePassing(i32),
-    /// Конец дня: клик запускает `DayPassing`.
+    
     DayPassing,
-    /// Обычное уведомление приложения (JINE и др.): клик открывает окно.
+    
     App(String),
-    /// «Новые твиты»: клик показывает очередь твитов.
+    
     Poketter,
     Uraura,
 }
@@ -21,25 +21,25 @@ pub enum Kind {
 pub struct Notification {
     pub id: u32,
     pub kind: Kind,
-    /// Иконка (`Daypart0..3`, `Jine`, ...).
+    
     pub app: String,
-    /// Спрайт иконки из `LoadAppData.ReadAppContent(app).appIcon`; `None` — приложение без иконки.
+    
     pub icon: Option<SpriteRef>,
     pub text: String,
-    /// Момент показа: `Notification.Show()` выезжает 0.1 с (`DOLocalMoveX(-320, OutQuad)`).
+    
     pub born: std::time::Instant,
 }
 
-/// Результат клика по уведомлению.
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Click {
-    /// События, которые нужно поставить в очередь (`AddEvent`).
+    
     pub events: Vec<String>,
-    /// Показать очередь твитов Poketter (`shootTweetAll`).
+    
     pub shoot_tweets: bool,
-    /// `EventManager.ClearEventQueue()`.
+    
     pub clear_event_queue: bool,
-    /// Остановить BGM (`Uratter`).
+    
     pub stop_bgm: bool,
 }
 
@@ -47,15 +47,15 @@ pub struct Click {
 pub struct Notifications {
     list: Vec<Notification>,
     next_id: u32,
-    /// Звуки (`SE_piyo`, `SE_jine_recieve`, `SE_result_start`), которые должен проиграть UI.
+    
     pub sounds: Vec<&'static str>,
-    /// Оригинал вызывает `ClearEventQueue` при показе уведомлений времени/дня.
+    
     pub clear_event_queue: bool,
-    /// Язык текстов времени/дня (`Settings.CurrentLanguage`); `None` — японский.
+    
     pub lang: Option<crate::stream::Lang>,
 }
 
-/// Иконка конечной части дня: 1 → Daypart1, 2 → Daypart2, 3 → Daypart3, иначе Daypart0.
+
 fn daypart_icon(n: i32) -> &'static str {
     match n {
         1 => "Daypart1",
@@ -78,8 +78,8 @@ fn sprite(png: &str, rect: [f32; 4]) -> SpriteRef {
     SpriteRef { png: png.into(), rect: Some(rect), border: [0.0; 4], pivot: [0.5, 0.5], ppu: 1.0 }
 }
 
-/// Иконка приложения для уведомления (`Notification.GetAppIcon` → `ReadAppContent(app).appIcon`).
-/// Спрайты и их вырезки — из `Apps.asset` (`appIcon`): JINE, Poketter, часы части дня, `CommentIcon`.
+
+
 pub fn app_icon(app: &str) -> Option<SpriteRef> {
     match app {
         "Jine" => Some(sprite("icon_desktop_jine2_0.png", [0.076120496, 0.076120496, 63.847755, 63.847755])),
@@ -93,7 +93,7 @@ pub fn app_icon(app: &str) -> Option<SpriteRef> {
     }
 }
 
-/// Текстуры, которые нужны плашке уведомления: `tuuti.png` и иконки из [`app_icon`].
+
 pub const TEXTURES: [&str; 8] = [
     "tuuti.png",
     "icon_desktop_jine2_0.png",
@@ -105,10 +105,10 @@ pub const TEXTURES: [&str; 8] = [
     "windowbase_icon.png",
 ];
 
-/// Прямоугольники стека уведомлений. `NotificationParent` в сцене: `VerticalLayoutGroup`
-/// (spacing 8, `ChildAlignment` 8 — нижнее-правое), RectTransform 1436×1020 в точке (0, 30)
-/// от центра холста 1920×1080. Дети 320×52: первый (старое) сверху, новый — внизу;
-/// правый край на 242 px от края экрана (над панелью задач).
+
+
+
+
 pub fn slot_rects(count: usize) -> Vec<Rect> {
     let parent = Rect { x: 242.0, y: 60.0, w: 1436.0, h: 1020.0 };
     let layout = Layout { vertical: true, pad: [0.0; 4], spacing: 8.0, align: 8, control_w: false, control_h: false, expand_w: false, expand_h: false };
@@ -142,20 +142,20 @@ impl Notifications {
         std::mem::take(&mut self.sounds)
     }
 
-    /// Убрать плашку «идти дальше»: тело `Action_*`/`NadeNade` ещё идёт, `TimePass` повторится после него
-    /// (`ExecuteActionConfirmed` вызывает `TimePass()` уже после `endEvent()` и `ApplyStatus`).
+    
+    
     pub fn take_time_passing(&mut self) -> bool {
         let before = self.list.len();
         self.list.retain(|n| !matches!(n.kind, Kind::TimePassing(_)));
         before != self.list.len()
     }
 
-    /// `AddMaturoNotifier`.
+    
     pub fn add_maturo(&mut self, en: bool) {
         self.add_maturo_lang(if en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
     }
 
-    /// `AddMaturoNotifier` на языке игрока: JP «そして……», CN «然后», остальные — «...».
+    
     pub fn add_maturo_lang(&mut self, lang: crate::stream::Lang) {
         use crate::stream::Lang;
         let text = match lang {
@@ -167,12 +167,12 @@ impl Notifications {
         self.push(Kind::Maturo, "Daypart3", text.into());
     }
 
-    /// `AddTimePassingNotifier(time)`: цель = `time + DayPart`.
+    
     pub fn add_time_passing(&mut self, time: i32, day_part: i32, sys: &Table, en: bool) {
         self.add_time_passing_lang(time, day_part, sys, if en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
     }
 
-    /// То же с языком игрока (`Settings.CurrentLanguage`): текст `System_GO_Daypart1/2/NextDay`.
+    
     pub fn add_time_passing_lang(&mut self, time: i32, day_part: i32, sys: &Table, lang: crate::stream::Lang) {
         self.sounds.push("SE_piyo");
         let dest = time + day_part;
@@ -180,12 +180,12 @@ impl Notifications {
         self.clear_event_queue = true;
     }
 
-    /// `AddDayPassingNotifier`: всегда «Завтра» (иконка `Daypart0`).
+    
     pub fn add_day_passing(&mut self, sys: &Table, en: bool) {
         self.add_day_passing_lang(sys, if en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
     }
 
-    /// `AddDayPassingNotifier` с языком игрока.
+    
     pub fn add_day_passing_lang(&mut self, sys: &Table, lang: crate::stream::Lang) {
         self.sounds.push("SE_piyo");
         self.push(Kind::DayPassing, "Daypart0", dest_text_lang(3, sys, lang));
@@ -197,18 +197,18 @@ impl Notifications {
         self.push(Kind::Uraura, "None", text.into());
     }
 
-    /// `Clean`: убрать все уведомления.
+    
     pub fn clean(&mut self) {
         self.list.clear();
     }
 
-    /// Обычное уведомление приложения (`AddNotifier`).
+    
     fn add_app(&mut self, app: &str, text: String) -> u32 {
         self.push(Kind::App(app.into()), app, text)
     }
 
-    /// Подписка на `JineManager.OnChangeHistory`: сообщение не от игрока и не разделитель.
-    /// Если JINE закрыт или свёрнут — появляется уведомление; окно JINE поднимается.
+    
+    
     pub fn on_jine_message(&mut self, g: &mut Game, from_player_or_separator: bool, text: &str) {
         if from_player_or_separator {
             return;
@@ -220,13 +220,13 @@ impl Notifications {
         g.windows.touched("Jine");
     }
 
-    /// Подписка на `PoketterManager.OnAddQueue`. Возвращает `true`, если твиты нужно сразу показать.
+    
     pub fn on_tweet_queued(&mut self, g: &mut Game, queue_len: usize, sys: &Table, en: bool) -> bool {
         let lang = if en { crate::stream::Lang::En } else { crate::stream::Lang::Jp };
         self.on_tweet_queued_lang(g, queue_len, sys, lang)
     }
 
-    /// То же с языком игрока: `SystemTextType.New_Tweet_Button`.
+    
     pub fn on_tweet_queued_lang(&mut self, g: &mut Game, queue_len: usize, sys: &Table, lang: crate::stream::Lang) -> bool {
         let ending_blocks = matches!(g.flags.now_ending_name.as_deref(), Some("Yarisute") | Some("Av"));
         if g.executing_action.is_some() || ending_blocks || g.status.get(crate::status::StatusType::DayIndex) == 1 {
@@ -235,7 +235,7 @@ impl Notifications {
         if !g.windows.is_app_open("Poketter") || !g.windows.is_app_open("Result") {
             let tmpl = sys.find("New_Tweet_Button").map(|r| crate::stream::body(r, lang).to_string()).unwrap_or_default();
             let text = tmpl.replace('X', &queue_len.to_string());
-            // `ReplacePoketterNotifier`: одно уведомление на приложение — обновляется
+            
             if let Some(n) = self.list.iter_mut().find(|n| n.kind == Kind::Poketter) {
                 n.text = text;
             } else {
@@ -249,13 +249,13 @@ impl Notifications {
         }
     }
 
-    /// `OnRemoveQueue`: уведомление Poketter убирается, когда очередь твитов опустела.
+    
     pub fn on_tweet_queue_removed(&mut self) {
         self.list.retain(|n| n.kind != Kind::Poketter);
     }
 
-    /// `WindowManager.OnAdd`: уведомление приложения исчезает, когда окно открылось.
-    /// `AddNotifier` подписывается на `OnAdd` и для Poketter (`ReplacePoketterNotifier`).
+    
+    
     pub fn on_window_added(&mut self, app: &str) {
         self.list.retain(|n| match &n.kind {
             Kind::App(a) => a != app,
@@ -264,7 +264,7 @@ impl Notifications {
         });
     }
 
-    /// Клик по уведомлению.
+    
     pub fn click(&mut self, id: u32, g: &mut Game) -> Option<Click> {
         let i = self.list.iter().position(|n| n.id == id)?;
         let n = self.list[i].clone();
@@ -347,7 +347,7 @@ mod tests {
         let mut n = Notifications::new();
         n.add_maturo(true);
         assert_eq!(n.list()[0].text, "...");
-        // язык игрока: JP — «そして……», CN — «然后», остальные (Ru) — «...»
+        
         let mut jp = Notifications::new();
         jp.add_maturo_lang(crate::stream::Lang::Jp);
         assert_eq!(jp.list()[0].text, "そして……");
@@ -368,16 +368,16 @@ mod tests {
     fn jine_notifier_only_when_window_closed_and_replaced_by_window() {
         let mut g = Game::new();
         let mut n = Notifications::new();
-        n.on_jine_message(&mut g, true, "от игрока"); // игнорируется
+        n.on_jine_message(&mut g, true, "от игрока"); 
         assert!(n.is_empty());
         n.on_jine_message(&mut g, false, "hello");
         assert_eq!(n.len(), 1);
         assert_eq!(n.list()[0].kind, Kind::App("Jine".into()));
-        // клик открывает окно, уведомление исчезает
+        
         let id = n.list()[0].id;
         n.click(id, &mut g);
         assert!(g.windows.is_app_open("Jine") && n.is_empty());
-        // окно открыто — нового уведомления нет, но окно поднимается
+        
         n.on_jine_message(&mut g, false, "again");
         assert!(n.is_empty());
         assert_eq!(n.take_sounds().iter().filter(|s| **s == "SE_jine_recieve").count(), 2);
@@ -405,7 +405,7 @@ mod tests {
         g.executing_action = Some("Zatudan_1".into());
         n.on_tweet_queued(&mut g, 1, &sys, true);
         assert!(n.is_empty(), "во время выполнения команды твиты не уведомляют");
-        // оба окна открыты — твиты показываются сразу
+        
         g.executing_action = None;
         g.windows.new_window("Poketter", false);
         g.windows.new_window("Result", false);
@@ -431,14 +431,14 @@ mod tests {
         assert_eq!(jine.png, "icon_desktop_jine2_0.png");
         let poke = app_icon("Poketter").expect("иконка Poketter");
         assert_eq!(poke.png, "icon_desktop_twitter_0.png");
-        // часы части дня: 0 — день, 1 — вечер, 2/3 — ночь
+        
         assert_eq!(app_icon("Daypart0").unwrap().png, "icon_watch_noon_0.png");
         assert_eq!(app_icon("Daypart1").unwrap().png, "icon_watch_evening_0.png");
         assert_eq!(app_icon("Daypart2").unwrap().png, "icon_watch_night_0.png");
         assert_eq!(app_icon("Daypart3").unwrap().png, "icon_watch_night_0.png");
         assert_eq!(app_icon("None").unwrap().png, "CommentIcon_0.png");
         assert!(app_icon("TaskManager").is_none(), "без appIcon — пустая иконка");
-        // уведомление заполняет иконку по app при создании
+        
         let mut g = Game::new();
         let mut n = Notifications::new();
         n.on_jine_message(&mut g, false, "hi");
@@ -452,17 +452,17 @@ mod tests {
         n.on_jine_message(&mut g, false, "hello");
         let id = n.list()[0].id;
         assert!(n.list()[0].icon.is_some());
-        // клик открывает окно приложения (`WindowManager.NewWindow(app)`)
+        
         n.click(id, &mut g);
         assert!(g.windows.is_app_open("Jine"));
         assert!(n.is_empty());
-        // `WindowManager.OnAdd` уничтожает уведомление этого же app, даже если окно открыто извне
+        
         g.windows.close_app("Jine");
         n.on_jine_message(&mut g, false, "again");
         assert_eq!(n.len(), 1);
         n.on_window_added("Jine");
         assert!(n.is_empty());
-        // уведомление другого приложения остаётся
+        
         let sys = master::system_text();
         n.add_day_passing(&sys, true);
         n.on_window_added("Jine");
@@ -482,7 +482,7 @@ mod tests {
         n.on_tweet_queued(&mut g, 2, &sys, true);
         n.on_tweet_queue_removed();
         assert!(n.is_empty(), "`OnRemoveQueue` убирает плашку");
-        // текст «новые твиты» — из systemtext на языке игрока
+        
         n.on_tweet_queued_lang(&mut g, 2, &sys, crate::stream::Lang::Ru);
         assert_eq!(n.list()[0].text, "Новых цвитов: 2");
     }
@@ -491,7 +491,7 @@ mod tests {
     fn uraura_notifier_slides_in_and_click_opens_uratter() {
         let mut g = Game::new();
         let mut n = Notifications::new();
-        // `AddUrauraNotifier(Ending_Happy_System001)`
+        
         n.add_uraura("У @raincandy_U новые подписчики.");
         assert_eq!(n.len(), 1);
         assert_eq!(n.list()[0].kind, Kind::Uraura);
@@ -510,11 +510,11 @@ mod tests {
     fn notifier_stack_is_bottom_right_above_taskbar() {        assert!(slot_rects(0).is_empty());
         let r = slot_rects(3);
         assert_eq!(r.len(), 3);
-        // правый край 1678 = 1920 − 242 (боковая полоса), ширина 320, высота 52, шаг 52+8
+        
         for s in &r {
             assert_eq!((s.x, s.w, s.h), (1358.0, 320.0, 52.0));
         }
-        // первый (самый старый) сверху, новый — внизу у панели задач
+        
         assert_eq!(r[0].y, 180.0);
         assert_eq!(r[1].y, 120.0);
         assert_eq!(r[2].y, 60.0);

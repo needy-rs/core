@@ -1,5 +1,5 @@
-//! Проигрыватель видео `Resources/videos/*.m4v` (`VideoPlayer` оригинала): кадры декодирует внешний `ffmpeg`
-//! (rawvideo rgb24 в канал), отдельный поток читает их, основной берёт кадр по времени воспроизведения.
+
+
 
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -12,12 +12,12 @@ pub struct Video {
     pub h: usize,
     pub fps: f32,
     pub started: f64,
-    /// Номер уже выданного кадра.
+    
     pub shown: i64,
     last: Vec<u8>,
 }
 
-/// Размер и частота кадров файла через `ffprobe`.
+
 pub fn probe(path: &str) -> Option<(usize, usize, f32)> {
     let out = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=p=0", path]).output().ok()?;
     let s = String::from_utf8_lossy(&out.stdout);
@@ -29,7 +29,7 @@ pub fn probe(path: &str) -> Option<(usize, usize, f32)> {
 }
 
 impl Video {
-    /// Запуск; `max_w` уменьшает большие ролики (`INTERNETOVERDOSE` 1920×1440).
+    
     pub fn open(path: &str, max_w: usize, now: f64) -> Option<Self> {
         let (w0, h0, fps) = probe(path)?;
         let (w, h) = if w0 > max_w { (max_w, (h0 * max_w / w0) & !1) } else { (w0, h0) };
@@ -45,7 +45,7 @@ impl Video {
         Some(Self { child, rx, w, h, fps, started: now, shown: -1, last: vec![] })
     }
 
-    /// Кадр на момент `now` (пропускает отстающие), `None` пока нового нет или ролик кончился.
+    
     pub fn frame(&mut self, now: f64) -> Option<&[u8]> {
         let want = ((now - self.started) * self.fps as f64) as i64;
         let mut got = false;

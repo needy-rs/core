@@ -5,7 +5,7 @@ use crate::settings::Settings;
 use crate::stream::{body_with, Lang};
 use std::path::{Path, PathBuf};
 
-/// Аналог `GetRequestAsync` в `Ending_Happy`: доступен ли weibo.com (TCP на 443, таймаут 4 с).
+
 pub fn internet_ok() -> bool {
     use std::net::{TcpStream, ToSocketAddrs};
     use std::time::Duration;
@@ -16,7 +16,7 @@ pub fn internet_ok() -> bool {
         .is_some_and(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(4)).is_ok())
 }
 
-/// Все `EndingType` оригинала в порядке enum (без `Ending_None`).
+
 pub const ENDING_TYPES: [&str; 26] = [
     "Ending_Completed", "Ending_Grand", "Ending_Happy", "Ending_Meta", "Ending_Normal", "Ending_Bad", "Ending_Work",
     "Ending_Needy", "Ending_Yami", "Ending_Av", "Ending_Healthy", "Ending_Lust", "Ending_Ntr", "Ending_Sukisuki",
@@ -24,7 +24,7 @@ pub const ENDING_TYPES: [&str; 26] = [
     "Ending_NetShut", "Ending_Jisatu", "Ending_Jikka", "Ending_Ginga", "Ending_DarkAngel", "Ending_Ideon",
 ];
 
-/// Слоты автосохранений: `Data{slot}_Day{day}.json` — по одному файлу на каждый день (`EventManager.Save(day)`).
+
 pub struct Slots {
     dir: PathBuf,
 }
@@ -42,7 +42,7 @@ impl Slots {
         self.dir.join(Self::file_name(slot, day))
     }
 
-    /// `SaveRelayer.IsSlotDataExists`.
+    
     pub fn exists(&self, slot: u32, day: u32) -> bool {
         self.path(slot, day).exists()
     }
@@ -55,7 +55,7 @@ impl Slots {
         save::load_from(&self.dir.join(name))
     }
 
-    /// Дни из выпадающего списка: найденные 30..=2 по убыванию, затем всегда `Day1` (`SetChosenDayText`).
+    
     pub fn days(&self, slot: u32) -> Vec<u32> {
         let mut v: Vec<u32> = (2..=30).rev().filter(|d| self.exists(slot, *d)).collect();
         v.push(1);
@@ -65,9 +65,9 @@ impl Slots {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
-    /// Слот пуст (`ame`).
+    
     Ame,
-    /// В слоте есть игра (`ten`).
+    
     Ten,
 }
 
@@ -82,22 +82,22 @@ pub enum Screen {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// «Начать новую игру» в слоте (`StartGame`, `isBackToLoad = false`).
+    
     NewGame { slot: u32 },
-    /// «Продолжить» с сохранения (`Resume`, `isBackToLoad = true`).
+    
     Resume { slot: u32, file: String },
     Quit,
 }
 
-/// Подписи кнопок выбора дня (`SetChosenDayText`).
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DayMenu {
     pub days: Vec<u32>,
     pub chosen: u32,
     pub icon: Icon,
-    /// Кнопка «Новая игра» поверх уже существующего сохранения (`Start_Menu_Newgame01`).
+    
     pub new_account_button: bool,
-    /// Подпись основной кнопки: `Start_Menu_Newgame00` или `Start_Menu_Continue`.
+    
     pub start_label: &'static str,
 }
 
@@ -107,7 +107,7 @@ pub struct Boot {
     chosen_day: u32,
 }
 
-/// Результат старта (`Boot.Start`): подсказка, видимость `Data0`, автозагрузка по `adieu`.
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct StartInfo {
     pub hint: bool,
@@ -115,20 +115,20 @@ pub struct StartInfo {
     pub auto_resume: Option<Action>,
 }
 
-/// Таймлайн загрузки: (мс от начала, событие). BIOS ~9.4 с, затем заставка.
+
 pub fn boot_timeline(app_data_cached: bool) -> Vec<(u32, &'static str)> {
     let mut t = vec![];
     let mut at = 0u32;
     if !app_data_cached {
-        at += 3000; // `Bios.alpha = 0` на 3 с, пока грузятся ассеты
+        at += 3000; 
     }
     t.push((at, "SE_BIOS_piko"));
     at += 1400;
     t.push((at, "SE_BIOS_HDD"));
-    at += 8000; // набор «Booting Windose20....» 8 с
+    at += 8000; 
     t.push((at, "splash"));
     t.push((at, "SE_Boot"));
-    at += 2200 + 7000 + 200; // fade-in, пауза, fade-out
+    at += 2200 + 7000 + 200; 
     t.push((at, "login"));
     t
 }
@@ -144,7 +144,7 @@ pub fn start(settings: &Settings, slots_dir: &Path) -> (Boot, StartInfo) {
 }
 
 impl Boot {
-    /// Кнопка «OK» на предупреждении → выбор слота.
+    
     pub fn accept(&mut self) -> bool {
         if self.screen == Screen::Caution {
             self.screen = Screen::ChooseUser;
@@ -153,24 +153,24 @@ impl Boot {
         false
     }
 
-    /// «Cancel» на предупреждении закрывает игру.
+    
     pub fn cancel(&mut self) -> Option<Action> {
         (self.screen == Screen::Caution).then_some(Action::Quit)
     }
 
-    /// Иконки слотов 1..=3 (`WaitChooseUser`).
+    
     pub fn slot_icons(&self) -> [Icon; 3] {
         [1, 2, 3].map(|s| if self.slots.exists(s, 1) { Icon::Ten } else { Icon::Ame })
     }
 
-    /// Выбор слота → экран выбора дня.
+    
     pub fn choose_slot(&mut self, slot: u32) -> Option<DayMenu> {
         if self.screen != Screen::ChooseUser || !(1..=3).contains(&slot) {
             return None;
         }
         self.screen = Screen::ChooseDay { slot };
         let days = self.slots.days(slot);
-        self.chosen_day = days[0]; // `days.value == 0` — самый поздний день
+        self.chosen_day = days[0]; 
         Some(self.menu(slot))
     }
 
@@ -202,7 +202,7 @@ impl Boot {
         false
     }
 
-    /// Основная кнопка: `Day1` — новая игра, иначе продолжить с выбранного дня.
+    
     pub fn press_start(&mut self) -> Option<Action> {
         let Screen::ChooseDay { slot } = self.screen else { return None };
         self.screen = Screen::Welcome;
@@ -213,7 +213,7 @@ impl Boot {
         })
     }
 
-    /// «Новая игра» поверх существующего сохранения.
+    
     pub fn press_new_account(&mut self) -> Option<Action> {
         let Screen::ChooseDay { slot } = self.screen else { return None };
         if !self.slots.exists(slot, 1) {
@@ -232,7 +232,7 @@ pub struct GalleryEntry {
     pub achieved: bool,
 }
 
-/// Галерея концовок (`ShowEnds`): все, кроме `None`, `Completed` и `NetShut`.
+
 pub fn ending_gallery(settings: &Settings, endings: &Table, lang: Lang) -> Vec<GalleryEntry> {
     ENDING_TYPES
         .iter()
@@ -300,9 +300,9 @@ mod tests {
         let m = b.choose_day(3).unwrap();
         assert_eq!(m.chosen, 3);
         assert_eq!(b.press_start(), Some(Action::Resume { slot: 1, file: "Data1_Day3.json".into() }));
-        // загрузка файла работает
+        
         assert!(slots.load_file("Data1_Day3.json").is_ok());
-        // назад → выбор слота; Day1 → новая игра; кнопка «новая игра»
+        
         let mut b2 = start(&Settings::default(), &d).0;
         b2.accept();
         b2.choose_slot(1);

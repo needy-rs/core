@@ -1,16 +1,16 @@
-//! Постэффекты `PostEffectManager` — строго по выгруженным профилям Volume.
-//!
-//! Тела `PostEffect_*.shader` в выгрузке вырезаны (DummyShaderTextExporter оставил
-//! passthrough), поэтому шейдер собирается из **активных компонентов Volume** профиля
-//! (`data/postfx_profiles.json`, генератор `tools/extract_profiles.py`) и стандартной
-//! семантики URP: Vignette, ColorAdjustments, Bloom, ChromaticAberration, LensDistortion,
-//! ShadowsMidtonesHighlights, WhiteBalance, ColorCurves, SplitToning, ChannelMixer.
-//! Кастомные `PostEffect_*` (RgbBlockNoise, HorizontalBlockNoise, Dizziness, CrtBlur,
-//! Inverse, EdgeDetect, Photopsia, SinPattern, Warp, HorizontalWarp, Boxes, Rainbow,
-//! ColorBoost, PatternDodge, RgbHorizontalShift, HorizontalPixelSort, HappyParticle)
-//! реализованы минимально по названию и параметрам компонента — это приближение.
-//!
-//! Вес Volume = `weight`, как в URP: `mix(исходный кадр, эффект, weight)`.
+
+
+
+
+
+
+
+
+
+
+
+
+
 use serde_json::Value;
 
 const PROFILES: &str = include_str!("../data/postfx_profiles.json");
@@ -19,7 +19,7 @@ fn profiles() -> Value {
     serde_json::from_str(PROFILES).expect("data/postfx_profiles.json")
 }
 
-/// Каноническое имя типа эффекта по ключу `shader_kind` (нижний регистр).
+
 pub fn canonical(kind: &str) -> Option<&'static str> {
     Some(match kind.to_ascii_lowercase().as_str() {
         "od" => "OD",
@@ -41,20 +41,20 @@ pub fn canonical(kind: &str) -> Option<&'static str> {
         "bloomlight" => "BloomLight",
         "kakusei" => "Kakusei",
         "powapowa" => "Powapowa",
-        // `App_Ending_Netshut`/`PostEffectManagerLV1` (`VaporWaveAnimator_netshut` + `netshut1` Volume)
+        
         "netshut" => "NetShut",
         _ => return None,
     })
 }
 
-/// Вес Volume из сцены (для `SetShader` без последующего `SetShaderWeight`).
+
 pub fn default_weight(effect: &str) -> f32 {
     let d = profiles();
     d.get(effect).and_then(|e| e.get("weight")).and_then(Value::as_f64).unwrap_or(1.0) as f32
 }
 
-/// Точная семантика `switch` в `PostEffectManager.Start`: какие Volume включает/выключает тип.
-/// `active` — уже включённые Volume (некоторые типы не выключают прежние, а добавляются).
+
+
 pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
     fn add(a: &mut Vec<&'static str>, k: &'static str) {
         if !a.contains(&k) {
@@ -81,7 +81,7 @@ pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
             active.retain(|k| *k != "OD" && *k != "Psyche" && *k != "Weed");
             add(active, "GoCrazy");
         }
-        // эти три выключают все прочие Volume (см. длинный список в switch)
+        
         "SatujinNoise" => {
             active.clear();
             add(active, "SatujinNoise");
@@ -94,7 +94,7 @@ pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
             active.clear();
             add(active, "Yugami");
         }
-        // включают только себя, прежние Volume не трогают
+        
         "Anmaku" => add(active, "Anmaku"),
         "Otona" => add(active, "Otona"),
         "Noisy" => add(active, "Noisy"),
@@ -103,14 +103,14 @@ pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
         "BloomLight" => add(active, "BloomLight"),
         "Kakusei" => add(active, "Kakusei"),
         "Powapowa" => add(active, "Powapowa"),
-        // `Ending_NetShut`: Volume `netshut1` включён только в окне `App_Ending_Netshut`
+        
         "NetShut" => add(active, "NetShut"),
-        // WristCut/Gatagata/ChoosingComment: `break` без действий, SatujinGata/нет case
+        
         _ => {}
     }
 }
 
-/// DOTween-кривые, встречающиеся в исходниках (`SetEase`).
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ease {
     Linear,
@@ -129,7 +129,7 @@ impl Ease {
         }
     }
 
-    /// `t` в [0,1].
+    
     pub fn eval(self, t: f32) -> f32 {
         let t = t.clamp(0.0, 1.0);
         match self {
@@ -153,7 +153,7 @@ impl Ease {
     }
 }
 
-/// Взвешенный твин `DOTween.To(() => weight, ..., to, dur).SetEase(ease)`.
+
 #[derive(Debug, Clone, Copy)]
 pub struct Tween {
     pub from: f32,
@@ -168,7 +168,7 @@ impl Tween {
         Self { from, to, dur: dur.max(0.001), t0: now, ease }
     }
 
-    /// Значение веса и признак завершения.
+    
     pub fn sample(&self, now: f64) -> (f32, bool) {
         let t = ((now - self.t0) / self.dur as f64) as f32;
         if t >= 1.0 - 1e-5 {
@@ -206,8 +206,8 @@ fn vec4(p: &Value, k: &str, d: [f32; 4]) -> (String, String) {
     (format!("{},{},{}", g(0), g(1), g(2)), fnum(*v.get(3).unwrap_or(&d[3])))
 }
 
-/// Категория компонента: 0 — геометрия (правит `u`), 1 — сэмплирование (пишет `col`),
-/// 2 — цветокоррекция (преобразует `col`).
+
+
 fn category(name: &str) -> u8 {
     match name {
         "LensDistortion" | "Warp" | "HorizontalWarp" | "Dizziness" | "HorizontalNoise"
@@ -219,10 +219,10 @@ fn category(name: &str) -> u8 {
     }
 }
 
-/// Тело одного компонента. Возвращает GLSL-операторы (со своей областью видимости).
+
 fn component(name: &str, p: &Value) -> String {
     match name {
-        // ---- геометрия ----
+        
         "LensDistortion" => {
             let inten = pf(p, "intensity", 0.0);
             let xm = pf(p, "xMultiplier", 1.0);
@@ -273,7 +273,7 @@ fn component(name: &str, p: &Value) -> String {
                 fnum(block), fnum(inten)
             )
         }
-        // ---- сэмплирование ----
+        
         "RgbBlockNoise" => {
             let inten = pf(p, "intensity", 0.0);
             let block = pf(p, "blockSize", 32.0).max(1.0);
@@ -368,7 +368,7 @@ fn component(name: &str, p: &Value) -> String {
                 fnum(width), fnum(inten)
             )
         }
-        // ---- цветокоррекция ----
+        
         "Inverse" => {
             let inten = pf(p, "intensity", 0.0);
             format!("col = mix(col, vec3(1.0) - col, clamp({},0.0,1.0));", fnum(inten))
@@ -448,7 +448,7 @@ fn component(name: &str, p: &Value) -> String {
             )
         }
         "ColorCurves" => {
-            // master-кривая InvertVolume Profile запекается функцией curveMaster()
+            
             "{ float l = clamp(dot(col, vec3(0.299,0.587,0.114)), 0.0, 1.0); float l2 = curveMaster(l); col *= l2 / max(l, 0.001); }".to_string()
         }
         "Bloom" => {
@@ -464,9 +464,9 @@ fn component(name: &str, p: &Value) -> String {
     }
 }
 
-/// `VaporWaveAnimator_netshut`/`netshut1` (`App_Ending_Netshut`): профиль собран из отдельных
-/// MonoBehaviour-компонентов, а не из `VolumeProfile` в сцене, поэтому в `postfx_profiles.json`
-/// его нет. Повторяем визуальный слой боковых панелей/сетки/волны и анимируем по `time`.
+
+
+
 const NETSHUT_FRAG: &str = "#version 100\n\
 precision mediump float;\n\
 varying vec2 uv;\n\
@@ -494,7 +494,7 @@ col *= 1.0 + 0.03 * sin(t * 1.4723927);\n\
 gl_FragColor = vec4(mix(base, col, clamp(weight, 0.0, 1.0)), 1.0);\n\
 }\n";
 
-/// Полный GLSL-фрагмент для профиля эффекта (None — профиля нет в выгрузке).
+
 pub fn fragment_source(effect: &str) -> Option<String> {
     if effect == "NetShut" {
         return Some(NETSHUT_FRAG.to_string());
@@ -542,16 +542,16 @@ mod tests {
 
     #[test]
     fn ease_curves_match_dotween() {
-        // InExpo: 2^(10*(t-1)), медленный старт, резкий финиш
+        
         assert!((Ease::InExpo.eval(0.0) - 0.0).abs() < 1e-6);
         assert!((Ease::InExpo.eval(1.0) - 1.0).abs() < 1e-6);
         assert!(Ease::InExpo.eval(0.5) < 0.05);
         assert!(Ease::InExpo.eval(0.9) > 0.4);
-        // OutQuad: 1-(1-t)^2
+        
         assert!((Ease::OutQuad.eval(0.5) - 0.75).abs() < 1e-6);
-        // Linear
+        
         assert!((Ease::Linear.eval(0.37) - 0.37).abs() < 1e-6);
-        // OutExpo доходит до 1
+        
         assert!((Ease::OutExpo.eval(1.0) - 1.0).abs() < 1e-6);
     }
 
@@ -568,7 +568,7 @@ mod tests {
 
     #[test]
     fn day_passing_noise_uses_lcd_volume() {
-        // `DayPassing2D.Noise` — Volume с профилем `LCD` (вес 0.02→1→0 анимируется кодом)
+        
         let d = profiles();
         let e = &d["DayPassingNoise"];
         assert_eq!(e["profile"].as_str(), Some("LCD"));
@@ -583,8 +583,8 @@ mod tests {
 
     #[test]
     fn poem_noise_uses_poem_volume() {
-        // `Poem.YamiNoise` — Volume с профилем `poem.asset` (Bloom, CrtBlur, HappyParticle,
-        // SidePanel*, HorizontalNoise, Boxes); вес 0.2→1 в `StartPoem`
+        
+        
         let d = profiles();
         let e = &d["PoemNoise"];
         assert_eq!(e["profile"].as_str(), Some("poem"));
@@ -619,37 +619,37 @@ mod tests {
             let got = d.get(effect).and_then(|e| e.get("profile")).and_then(Value::as_str);
             assert_eq!(got, Some(profile), "{effect}");
         }
-        // OD/OD2/OD3 — разные профили, а не один
+        
         assert_ne!(d["OD"]["profile"], d["OD2"]["profile"]);
         assert_ne!(d["OD2"]["profile"], d["OD3"]["profile"]);
     }
 
     #[test]
     fn switch_semantics_stack_and_clear_like_source() {
-        // PlayKimeLove: SetShader(Otona) + SetShader(OD) — оба Volume активны
+        
         let mut a = vec![];
         switch_enable(&mut a, "Otona");
         switch_enable(&mut a, "OD");
         assert_eq!(a, vec!["Otona", "OD"]);
-        // OD/OD2/OD3 включаются независимо (switch не выключает overdosePron)
+        
         let mut b = vec![];
         switch_enable(&mut b, "OD");
         switch_enable(&mut b, "OD2");
         switch_enable(&mut b, "OD3");
         assert_eq!(b, vec!["OD", "OD2", "OD3"]);
-        // SatujinNoise/horror/Yugami выключают все прочие Volume
+        
         let mut c = vec!["Psyche", "Weed"];
         switch_enable(&mut c, "SatujinNoise");
         assert_eq!(c, vec!["SatujinNoise"]);
-        // WristCut — no-op
+        
         let mut d = vec!["Invert"];
         switch_enable(&mut d, "WristCut");
         assert_eq!(d, vec!["Invert"]);
-        // Psyche выключает OD и Weed, но оставляет Otona (в switch их не трогают)
+        
         let mut e = vec!["OD", "Weed", "Otona"];
         switch_enable(&mut e, "Psyche");
         assert_eq!(e, vec!["Otona", "Psyche"]);
-        // Kenjo не приходит из событий; очистка делается на завершении calm (desktop)
+        
     }
 
     #[test]
@@ -678,8 +678,8 @@ mod tests {
 
     #[test]
     fn netshut_vaporwave_shader_exists() {
-        // `VaporWaveAnimator_netshut` собран из MonoBehaviour-компонентов (`netshut1`), а не из профиля в
-        // `postfx_profiles.json`; для него есть собственный анимированный фрагмент.
+        
+        
         assert_eq!(canonical("netshut"), Some("NetShut"));
         let src = fragment_source("NetShut").expect("NetShut GLSL");
         assert!(src.contains("void main()") && src.contains("clamp(weight"));
@@ -692,7 +692,7 @@ mod tests {
 
     #[test]
     fn od_profiles_carry_different_component_values() {
-        // RgbBlockNoise инстансы отличаются по intensity/blockSize
+        
         let d = profiles();
         let od = &d["OD"]["components"];
         let block = od.as_array().unwrap().iter().find(|c| c["name"] == "RgbBlockNoise").unwrap();

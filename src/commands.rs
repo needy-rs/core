@@ -1,7 +1,7 @@
 use crate::status::{StatusManager, StatusType};
 
-/// Порт `CommandManager.ChooseCommand(ActionType)` (кроме `Haishin`, для него см. `Game::start_haishin`):
-/// какая именно команда (`Cmd.Id`) выполняется для кнопки действия. `None` = `CmdType.Error`.
+
+
 pub fn choose_command(action: &str, st: &StatusManager, is_today_gangimari: bool) -> Option<String> {
     use StatusType::*;
     let yami = st.get(Yami);
@@ -76,9 +76,9 @@ pub fn choose_command(action: &str, st: &StatusManager, is_today_gangimari: bool
     }
 }
 
-/// `Action_Okusuri*` (передоз `Daypass`/`Puron`/`HiPuron`, `Happa`, `Psyche`) в конце события ставят
-/// `StatusManager.isTodayGangimari = true` — в этот день на карте появляется станция `Ginga`
-/// (`Odekake.Awake`). Умеренные дозы и обычные команды флаг не трогают.
+
+
+
 pub fn sets_gangimari(cmd_id: &str) -> bool {
     cmd_id.starts_with("OkusuriDaypassOverdose")
         || cmd_id.starts_with("OkusuriPuronOverdose")

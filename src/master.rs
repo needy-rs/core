@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-/// Строка любой мастер-таблицы (`Resources/master/*.asset`): поля как в оригинале (PascalCase).
+
 #[derive(Debug, Clone)]
 pub struct Row(pub Map<String, Value>);
 
@@ -47,13 +47,13 @@ tables! {
     tweet => "tweet", yakujo => "yakujo",
 }
 
-/// Таблица `systemtext`, разобранная один раз.
+
 pub fn system_text_cached() -> &'static Table {
     static T: std::sync::OnceLock<Table> = std::sync::OnceLock::new();
     T.get_or_init(system_text)
 }
 
-/// Короткий алиас таблицы `kusocomment` (комментарии зрителей, `NgoEx.Kome`).
+
 pub fn kusocomment_alias() -> Table {
     kuso_comment()
 }

@@ -1,7 +1,7 @@
 use crate::master::{Row, Table};
 use crate::stream::{body, Lang};
 
-/// Ответ в треде (`KitsuneResView.SetData`).
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Res {
     pub handle: String,
@@ -13,11 +13,11 @@ pub struct Res {
 pub struct Thread {
     pub title: String,
     pub replies: Vec<Res>,
-    /// Кнопки ответа скрыты (концовки и хоррор: тред только для чтения).
+    
     pub read_only: bool,
 }
 
-/// `KitsuneView.ThreadRank`: имя группы ответов по числу подписчиков.
+
 pub fn thread_rank(f: i32) -> &'static str {
     if f > 500_000 {
         if f > 1_000_000 {
@@ -57,9 +57,9 @@ pub struct Ctx<'a> {
     pub day: i32,
     pub day_part: i32,
     pub horror: bool,
-    /// `nowEnding` без префикса (`Yami`, `Ideon`, ...).
+    
     pub ending: Option<&'a str>,
-    /// `EventManager.KituneJien`: «моё» сообщение лисы, показывается как ответ №11.
+    
     pub jien: &'a str,
 }
 
@@ -77,8 +77,8 @@ fn replies_for(kitune: &Table, rank: &str, sys: &Table, lang: Lang) -> Vec<Res> 
         .collect()
 }
 
-/// Порт `KitsuneView.UpdateContents(num)`: какой тред показать.
-/// `num` нужен только в хорроре на 27-й день (`-1` — ничего не показывать).
+
+
 pub fn update_contents(c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lang) -> Option<Thread> {
     let (text, read_only): (String, bool) = if c.ending == Some("Yami") {
         ("Charisma".into(), true)
@@ -112,7 +112,7 @@ pub fn update_contents(c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lan
     Some(Thread { title, replies, read_only })
 }
 
-/// Порт `KitsuneView.Jien`: «самореклама» лисы — новый ответ с номером `Random.Range(0, 900) + 11`.
+
 pub fn jien(sys: &Table, kitune: &Table, lang: Lang, roll: &mut dyn FnMut(u32) -> u32) -> Res {
     let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
     Res { handle, no: roll(900) as i64 + 11, text: text_of(kitune, "Kitune_Ending_Charisma_12", lang) }
@@ -148,7 +148,7 @@ mod tests {
         assert_eq!(t.replies.len(), 10);
         assert_eq!(t.replies.iter().map(|r| r.no).collect::<Vec<_>>(), (1..=10).collect::<Vec<i64>>());
         assert!(t.replies.iter().all(|r| r.handle == "Anonymous" && !r.text.is_empty()));
-        // Legend3 → заголовок «Legend» (цифра отрезается), другие ответы
+        
         let l = update_contents(&ctx(2_000_000), -1, &sys, &k, Lang::En).unwrap();
         assert_eq!(l.title, "Bow down to our internet angel");
         assert_ne!(l.replies[0].text, t.replies[0].text);

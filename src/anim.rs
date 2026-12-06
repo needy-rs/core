@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 const ANIMS_JSON: &str = include_str!("../data/anims.json");
 
-/// Спрайтовый `AnimationClip` оригинала: ключевые кадры `(время, файл)` в `assets/tex/`.
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Clip {
     pub stop: f32,
@@ -12,7 +12,7 @@ pub struct Clip {
     pub tracks: Vec<Track>,
 }
 
-/// Дорожка клипа: свой объект (`path` в иерархии) и его кадры.
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Track {
     pub path: String,
@@ -20,7 +20,7 @@ pub struct Track {
 }
 
 impl Track {
-    /// Unity держит значение ключа до следующего.
+    
     fn frame_at(&self, t: f32) -> &str {
         let mut cur = &self.frames[0].1;
         for (kt, f) in &self.frames {
@@ -39,12 +39,12 @@ impl Clip {
         if self.looped && self.stop > 0.0 { t.rem_euclid(self.stop) } else { t.max(0.0) }
     }
 
-    /// Кадр основной (первой) дорожки в момент `t`; цикл — по модулю `stop`.
+    
     pub fn frame_at(&self, t: f32) -> &str {
         self.tracks[0].frame_at(self.wrap(t))
     }
 
-    /// Кадры всех дорожек (путь объекта, файл) в момент `t`.
+    
     pub fn frames_at(&self, t: f32) -> Vec<(&str, &str)> {
         let t = self.wrap(t);
         self.tracks.iter().map(|tr| (tr.path.as_str(), tr.frame_at(t))).collect()
@@ -76,10 +76,10 @@ mod tests {
         let c = load();
         let clip = &c["stream_ame_idle_normal_g"];
         assert_eq!(clip.frame_at(0.0), "stream_ame_idle_normal_000_9.png");
-        assert_eq!(clip.frame_at(0.5), "stream_ame_idle_normal_000_9.png"); // удержание до 0.6833
+        assert_eq!(clip.frame_at(0.5), "stream_ame_idle_normal_000_9.png"); 
         assert_eq!(clip.frame_at(0.7), "stream_ame_idle_normal_005_3.png");
         assert!(clip.looped);
-        // цикл: через длину клипа возвращаемся к началу
+        
         assert_eq!(clip.frame_at(clip.stop + 0.1), clip.frame_at(0.1));
     }
 
