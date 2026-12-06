@@ -49,15 +49,3 @@ ffmpeg или исходного `.m4v`.
 - Ассеты ищутся относительно exe: если рядом нет `assets/`, `desktop` переключает cwd
   на папку бинарника. `settings.json` и `saves/` лежат в cwd.
 
-## Конвенции и гочи
-
-- Комментарии в коде и коммиты — по-русски.
-- Никогда не коммить `assets/`, `assets_export/`, `decomp/`, `data/*.json`, `dist/`,
-  `saves/`, `settings.json`.
-- Логический канвас — 1920×1080 (`CANVAS_W`/`CANVAS_H` в `src/scene.rs`), окно масштабируется.
-- Игровые строки/сцены живут в `data/*.json`, не хардкодь их в Rust.
-- Отладка через env `NEEDY_*`: `NEEDY_SHOT` + `NEEDY_SHOT_FRAME` (скриншот),
-  `NEEDY_SCRIPT`, `NEEDY_NOINTERACTIVE`, `NEEDY_AUDIO_LOG`, `NEEDY_TEX_LOG` и др.
-  Полный список: `grep -rho 'NEEDY_[A-Z_0-9]*' src | sort -u`.
-- Дистрибутивы: `tools/release.sh`, `tools/bundle.sh` (Linux one-file),
-  `tools/bundle-win.sh` (нужен `cargo-xwin`).
