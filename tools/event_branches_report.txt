@@ -1,0 +1,96 @@
+Нераспознанное в ветвях JINE (в JSON не попало):
+
+Event_Dialog Event_Dialog_JINE001_Option001: point++;
+Event_Dialog Event_Dialog_JINE002_Option001: point++;
+Event_Dialog Event_Dialog_JINE003_Option001: point++;
+Event_Dialog Event_Dialog_JINE004_Option001: point++;
+Event_Dialog Event_Dialog_JINE005_Option001: point++;
+Event_Dialog Event_Dialog_JINE006_Option001: point++;
+Event_Dialog Event_Dialog_JINE007_Option001: point++;
+Event_Dialog Event_Dialog_JINE008_Option001: point++;
+Event_Hairstyle Event_Hairstyle_JINE001_Option001: PostEffectManager.Instance.AnmakuWeight(1f);
+Event_Hairstyle Event_Hairstyle_JINE001_Option001: PostEffectManager.Instance.ResetShader();
+Event_Hairstyle Event_Hairstyle_JINE001_Option002: PostEffectManager.Instance.AnmakuWeight(1f);
+Event_Hairstyle Event_Hairstyle_JINE001_Option002: PostEffectManager.Instance.ResetShader();
+Event_Hairstyle Event_Hairstyle_JINE001_Option003: PostEffectManager.Instance.AnmakuWeight(1f);
+Event_Hairstyle Event_Hairstyle_JINE001_Option003: PostEffectManager.Instance.ResetShader();
+Event_Hairstyle Event_Hairstyle_JINE001_Option004: PostEffectManager.Instance.AnmakuWeight(1f);
+Event_Hairstyle Event_Hairstyle_JINE001_Option004: PostEffectManager.Instance.ResetShader();
+Event_Kurorekishi Event_Kurorekisi001_Option001: _disposable.Dispose();
+Event_Kurorekishi Event_Kurorekisi005_Option001: _disposable.Dispose();
+Event_LoveJINE Event_LoveJINE_JINE001_Option001: await SingletonMonoBehaviour<EventManager>.Instance.ExecuteActionConfirmed(ActionType.PlayMakeLove, CmdType.Pl
+Event_LoveJINE Event_LoveJINE_JINE001_Option002: SingletonMonoBehaviour<EventManager>.Instance.SetShortcutState(isEnable: true);
+Event_LoveJINE Event_LoveJINE_JINE001_Option003: SingletonMonoBehaviour<EventManager>.Instance.SetShortcutState(isEnable: true);
+Event_MV_shuroku Event_Song_LINE004_pi: SingletonMonoBehaviour<EventManager>.Instance.ClearEventQueue();
+Event_Manicure Event_Manicure_JINE001_Option1: SingletonMonoBehaviour<WebCamManager>.Instance.WatchSp();
+Event_Manicure Event_Manicure_JINE001_Option1: SingletonMonoBehaviour<WebCamManager>.Instance.RandomizeAmeAnimation();
+Event_Manicure Event_Manicure_JINE001_Option2: SingletonMonoBehaviour<WebCamManager>.Instance.WatchSp();
+Event_Manicure Event_Manicure_JINE001_Option2: SingletonMonoBehaviour<WebCamManager>.Instance.RandomizeAmeAnimation();
+Event_Manicure Event_Manicure_JINE001_Option3: SingletonMonoBehaviour<WebCamManager>.Instance.WatchSp();
+Event_Manicure Event_Manicure_JINE001_Option3: SingletonMonoBehaviour<WebCamManager>.Instance.RandomizeAmeAnimation();
+Event_Manicure Event_Manicure_JINE001_Option4: SingletonMonoBehaviour<WebCamManager>.Instance.WatchSp();
+Event_Manicure Event_Manicure_JINE001_Option4: SingletonMonoBehaviour<WebCamManager>.Instance.RandomizeAmeAnimation();
+Event_Okusan Event_Okusan002_Option1: SingletonMonoBehaviour<EventManager>.Instance.SetShortcutState(isEnable: false);
+Event_Okusan Event_Okusan002_Option1: SingletonMonoBehaviour<WindowManager>.Instance.Uncloseable(w);
+Event_Okusan Event_Okusan002_Option2: await SingletonMonoBehaviour<EventManager>.Instance.ExecuteActionConfirmed(ActionType.PlayIchatuku, CmdType.Pl
+Event_Okusan Event_Okusan002_Option3: await SingletonMonoBehaviour<EventManager>.Instance.ExecuteActionConfirmed(ActionType.PlayMakeLove, CmdType.Pl
+Event_Pinojien Event_Pinojien_JINE001_Option001: string message = JineDataConverter.GetJineTextFromTypeId(m.Value.id);
+Event_Pinojien Event_Pinojien_JINE001_Option001: await SingletonMonoBehaviour<JineManager>.Instance.AddJineHistory(new JineData(JineUserType.ame, JineType.Even
+Event_Pinojien Event_Pinojien_JINE001_Option001: SingletonMonoBehaviour<EventManager>.Instance.KituneJien = message;
+Event_Sea Event_Sea_JINE002_Option002: SingletonMonoBehaviour<EventManager>.Instance.SetShortcutState(isEnable: true);
+Event_Wishlist_day1 Event_Wishlist_JINE002_Option001: SingletonMonoBehaviour<EventManager>.Instance.wishlist = 1;
+Event_Wishlist_day1 Event_Wishlist_JINE002_Option002: SingletonMonoBehaviour<EventManager>.Instance.wishlist = 2;
+Event_Wishlist_day1 Event_Wishlist_JINE002_Option003: SingletonMonoBehaviour<EventManager>.Instance.wishlist = 3;
+Event_Wishlist_day1 Event_Wishlist_JINE002_Option004: SingletonMonoBehaviour<EventManager>.Instance.wishlist = 4;
+Scenario_horror_day1_day Ending_KowaiInternet_Day1_LINE009_pi: SingletonMonoBehaviour<WebCamManager>.Instance.PlayAnim(SingletonMonoBehaviour<EventManager>.Instance.Platform
+Scenario_horror_day1_day Ending_KowaiInternet_Day1_LINE009_pi: float weight = 0f;
+Scenario_horror_day1_day Ending_KowaiInternet_Day1_LINE009_pi: PostEffectManager.Instance.SetShader(EffectType.OD3);
+Scenario_horror_day1_day Ending_KowaiInternet_Day1_LINE009_pi: await DOTween.To(() => weight, (float x) =>
+Scenario_horror_day1_day Ending_KowaiInternet_Day1_LINE009_pi: PostEffectManager.Instance.SetShaderWeight(x);
+Scenario_horror_day1_day Ending_KowaiInternet_Day1_LINE009_pi: }, 0.2f, 1.2f).SetEase(Ease.InExpo).Play();
+Scenario_horror_day1_day Ending_KowaiInternet_Day1_LINE009_pi: PostEffectManager.Instance.ResetShaderCalmly();
+Scenario_horror_day1_day Ending_KowaiInternet_Day1_LINE009_pi: SingletonMonoBehaviour<StatusManager>.Instance.timePassing(2);
+Scenario_horror_day1_day Ending_KowaiInternet_Day1_LINE009_pi: SingletonMonoBehaviour<EventManager>.Instance.AddEventQueue<Action_HaishinStart>();
+Scenario_horror_day4_day Ending_KowaiInternet_Day4_LINE003_pi: SingletonMonoBehaviour<EventManager>.Instance.SetShortcutState(isEnable: false, 0f);
+Scenario_horror_day4_day Ending_KowaiInternet_Day4_LINE003_pi: GameObject.Find("HakkyoShortCutParent").GetComponent<CanvasGroup>().alpha = 1f;
+Scenario_horror_day4_day Ending_KowaiInternet_Day4_LINE003_pi: GameObject.Find("HakkyoShortCutParent").GetComponent<CanvasGroup>().interactable = true;
+Scenario_horror_day4_day Ending_KowaiInternet_Day4_LINE003_pi: GameObject.Find("HakkyoShortCutParent").GetComponent<CanvasGroup>().blocksRaycasts = true;
+Scenario_horror_day4_day Ending_KowaiInternet_Day4_LINE003_pi: SingletonMonoBehaviour<TaskbarManager>.Instance.SetTaskbarInteractive(interactive: true);
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: SingletonMonoBehaviour<WindowManager>.Instance.GetNakamiFromApp(AppType.Poketter).GetComponent<PoketterView2D>
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: SingletonMonoBehaviour<WindowManager>.Instance.GetNakamiFromApp(AppType.Poketter).GetComponent<PoketterView2D>
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: SingletonMonoBehaviour<WindowManager>.Instance.GetNakamiFromApp(AppType.Poketter).GetComponent<PoketterView2D>
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: SingletonMonoBehaviour<WindowManager>.Instance.GetNakamiFromApp(AppType.Poketter).GetComponent<PoketterView2D>
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: SingletonMonoBehaviour<WindowManager>.Instance.GetNakamiFromApp(AppType.Poketter).GetComponent<PoketterView2D>
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: SingletonMonoBehaviour<StatusManager>.Instance.timePassing(2);
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: SingletonMonoBehaviour<WindowManager>.Instance.MinifyApp(AppType.Jine);
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: SingletonMonoBehaviour<WindowManager>.Instance.MinifyApp(AppType.Poketter);
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: SingletonMonoBehaviour<CommandManager>.Instance.disableAllCommands();
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: PostEffectManager.Instance.SetShader(EffectType.Psyche);
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: PostEffectManager.Instance.SetShaderWeight(1f);
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: PostEffectManager.Instance.ResetShaderCalmly();
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: HaishinFirstAnimation.LoadHaishinFirstAnimation().Forget();
+Scenario_horror_day4_day_hakkyoed Ending_KowaiInternet_Day4_LINE020_pi: SingletonMonoBehaviour<WindowManager>.Instance.UnMovable(AppType.Broadcast);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE006_pi: PostEffectManager.Instance.SetShaderWeight(0.05f);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE014_pi: panel.localScale = new Vector3(1f, -1f, 1f);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE014_pi: panel.localScale = new Vector3(1f, 1f, 1f);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE014_pi: panel.localScale = new Vector3(1f, -1f, 1f);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE014_pi: panel.localScale = new Vector3(1f, 1f, 1f);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: PostEffectManager.Instance.SetShaderWeight(0.02f);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: PostEffectManager.Instance.SetShader(EffectType.Yugami);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: float weight = 0f;
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: await DOTween.To(() => weight, (float x) =>
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: PostEffectManager.Instance.SetShaderWeight(x);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: }, 1f, 2.2f).SetEase(Ease.OutExpo).Play();
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: SingletonMonoBehaviour<StatusManager>.Instance.timePassing(2);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: GameObject.Find("EndingCover").transform.Find("water").gameObject.SetActive(value: false);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: PostEffectManager.Instance.ResetShader();
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: SingletonMonoBehaviour<TaskbarManager>.Instance.SetTaskbarInteractive(interactive: false);
+Scenario_horror_day5_day Ending_KowaiInternet_Day5_LINE023_pi: SingletonMonoBehaviour<EventManager>.Instance.AddEventQueue<Action_HaishinDark>();
+Scenario_jikka Scenario_jikka_LINE004_pi: SingletonMonoBehaviour<StatusManager>.Instance.UpdateStatusMaxToNumber(StatusType.Love, 120);
+Scenario_loop1_day0_night_AfterHaisin Day0_JINE023_Oprtion001: SingletonMonoBehaviour<EventManager>.Instance.AddEventQueue<DayPassing>();
+Scenario_loop1_day0_night_AfterHaisin Day0_JINE023_Oprtion002: SingletonMonoBehaviour<EventManager>.Instance.AddEventQueue<DayPassing>();
+Scenario_loop1_day1_day Day1_JINE008_Option001: SingletonMonoBehaviour<StatusManager>.Instance.Moved.Value = false;
+Scenario_loop1_day1_day Day1_JINE008_Option001: SingletonMonoBehaviour<EventManager>.Instance.SetShortcutState(isEnable: true);
+Scenario_loop1_day1_day Day1_JINE008_Option001: SingletonMonoBehaviour<WebCamManager>.Instance.RandomizeAmeAnimation();
+Scenario_loop1_day1_day Day1_JINE008_Option001: SingletonMonoBehaviour<TooltipManager>.Instance.ShowTutorial(TooltipType.tooltip_firstStamp);
+Scenario_loop1_day1_day ?: условие не по id варианта, ветвь пропущена: (CollectionAddEvent<JineData> x) => x.Value.responseType == ResponseType.Stamp && x.Value.

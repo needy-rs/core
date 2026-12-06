@@ -1,0 +1,88 @@
+//! Проигрыватель видео `Resources/videos/*.m4v` (`VideoPlayer` оригинала): кадры декодирует внешний `ffmpeg`
+//! (rawvideo rgb24 в канал), отдельный поток читает их, основной берёт кадр по времени воспроизведения.
+
+use std::io::Read;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{sync_channel, Receiver};
+
+pub struct Video {
+    child: Child,
+    rx: Receiver<Vec<u8>>,
+    pub w: usize,
+    pub h: usize,
+    pub fps: f32,
+    pub started: f64,
+    /// Номер уже выданного кадра.
+    pub shown: i64,
+    last: Vec<u8>,
+}
+
+/// Размер и частота кадров файла через `ffprobe`.
+pub fn probe(path: &str) -> Option<(usize, usize, f32)> {
+    let out = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=p=0", path]).output().ok()?;
+    let s = String::from_utf8_lossy(&out.stdout);
+    let mut it = s.trim().split(',');
+    let w = it.next()?.parse().ok()?;
+    let h = it.next()?.parse().ok()?;
+    let (a, b) = it.next()?.split_once('/')?;
+    Some((w, h, a.parse::<f32>().ok()? / b.parse::<f32>().ok()?.max(1.0)))
+}
+
+impl Video {
+    /// Запуск; `max_w` уменьшает большие ролики (`INTERNETOVERDOSE` 1920×1440).
+    pub fn open(path: &str, max_w: usize, now: f64) -> Option<Self> {
+        let (w0, h0, fps) = probe(path)?;
+        let (w, h) = if w0 > max_w { (max_w, (h0 * max_w / w0) & !1) } else { (w0, h0) };
+        let mut child = Command::new("ffmpeg")
+            .args(["-v", "quiet", "-i", path, "-vf", &format!("scale={w}:{h}"), "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
+            .stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::null()).spawn().ok()?;
+        let mut out = child.stdout.take()?;
+        let (tx, rx) = sync_channel::<Vec<u8>>(8);
+        std::thread::spawn(move || loop {
+            let mut buf = vec![0u8; w * h * 4];
+            if out.read_exact(&mut buf).is_err() || tx.send(buf).is_err() { break; }
+        });
+        Some(Self { child, rx, w, h, fps, started: now, shown: -1, last: vec![] })
+    }
+
+    /// Кадр на момент `now` (пропускает отстающие), `None` пока нового нет или ролик кончился.
+    pub fn frame(&mut self, now: f64) -> Option<&[u8]> {
+        let want = ((now - self.started) * self.fps as f64) as i64;
+        let mut got = false;
+        while self.shown < want {
+            match self.rx.try_recv() {
+                Ok(f) => { self.last = f; self.shown += 1; got = true; }
+                Err(_) => break,
+            }
+        }
+        got.then_some(self.last.as_slice())
+    }
+
+    pub fn finished(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(Some(_))) && self.rx.try_recv().is_err()
+    }
+}
+
+impl Drop for Video {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plays_psyche_clip_frames() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets_export/ExportedProject/Assets/Resources/videos/psyche1.m4v");
+        let Some((w, h, fps)) = probe(path) else { return };
+        assert_eq!((w, h, fps as u32), (360, 202, 30));
+        let mut v = Video::open(path, 1280, 0.0).expect("ffmpeg");
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let f = v.frame(1.0).expect("кадр").to_vec();
+        assert_eq!(f.len(), 360 * 202 * 4);
+        assert!(f.iter().any(|b| *b != 0), "кадр не чёрный");
+    }
+}

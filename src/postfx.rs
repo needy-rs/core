@@ -1,0 +1,704 @@
+//! Постэффекты `PostEffectManager` — строго по выгруженным профилям Volume.
+//!
+//! Тела `PostEffect_*.shader` в выгрузке вырезаны (DummyShaderTextExporter оставил
+//! passthrough), поэтому шейдер собирается из **активных компонентов Volume** профиля
+//! (`data/postfx_profiles.json`, генератор `tools/extract_profiles.py`) и стандартной
+//! семантики URP: Vignette, ColorAdjustments, Bloom, ChromaticAberration, LensDistortion,
+//! ShadowsMidtonesHighlights, WhiteBalance, ColorCurves, SplitToning, ChannelMixer.
+//! Кастомные `PostEffect_*` (RgbBlockNoise, HorizontalBlockNoise, Dizziness, CrtBlur,
+//! Inverse, EdgeDetect, Photopsia, SinPattern, Warp, HorizontalWarp, Boxes, Rainbow,
+//! ColorBoost, PatternDodge, RgbHorizontalShift, HorizontalPixelSort, HappyParticle)
+//! реализованы минимально по названию и параметрам компонента — это приближение.
+//!
+//! Вес Volume = `weight`, как в URP: `mix(исходный кадр, эффект, weight)`.
+use serde_json::Value;
+
+const PROFILES: &str = include_str!("../data/postfx_profiles.json");
+
+fn profiles() -> Value {
+    serde_json::from_str(PROFILES).expect("data/postfx_profiles.json")
+}
+
+/// Каноническое имя типа эффекта по ключу `shader_kind` (нижний регистр).
+pub fn canonical(kind: &str) -> Option<&'static str> {
+    Some(match kind.to_ascii_lowercase().as_str() {
+        "od" => "OD",
+        "od2" => "OD2",
+        "od3" => "OD3",
+        "psyche" => "Psyche",
+        "weed" => "Weed",
+        "gocrazy" => "GoCrazy",
+        "kyouizon" => "Kyouizon",
+        "bleeding" => "Bleeding",
+        "satujinnoise" => "SatujinNoise",
+        "satujingata" => "SatujinGata",
+        "anmaku" => "Anmaku",
+        "otona" => "Otona",
+        "noisy" => "Noisy",
+        "invert" => "Invert",
+        "horror" => "horror",
+        "yugami" => "Yugami",
+        "bloomlight" => "BloomLight",
+        "kakusei" => "Kakusei",
+        "powapowa" => "Powapowa",
+        // `App_Ending_Netshut`/`PostEffectManagerLV1` (`VaporWaveAnimator_netshut` + `netshut1` Volume)
+        "netshut" => "NetShut",
+        _ => return None,
+    })
+}
+
+/// Вес Volume из сцены (для `SetShader` без последующего `SetShaderWeight`).
+pub fn default_weight(effect: &str) -> f32 {
+    let d = profiles();
+    d.get(effect).and_then(|e| e.get("weight")).and_then(Value::as_f64).unwrap_or(1.0) as f32
+}
+
+/// Точная семантика `switch` в `PostEffectManager.Start`: какие Volume включает/выключает тип.
+/// `active` — уже включённые Volume (некоторые типы не выключают прежние, а добавляются).
+pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
+    fn add(a: &mut Vec<&'static str>, k: &'static str) {
+        if !a.contains(&k) {
+            a.push(k);
+        }
+    }
+    match effect {
+        "OD" => {
+            active.retain(|k| *k != "Psyche" && *k != "Weed");
+            add(active, "OD");
+        }
+        "OD2" => add(active, "OD2"),
+        "OD3" => add(active, "OD3"),
+        "Invert" => add(active, "Invert"),
+        "Psyche" => {
+            active.retain(|k| *k != "OD" && *k != "Weed");
+            add(active, "Psyche");
+        }
+        "Weed" => {
+            active.retain(|k| *k != "OD" && *k != "Psyche");
+            add(active, "Weed");
+        }
+        "GoCrazy" => {
+            active.retain(|k| *k != "OD" && *k != "Psyche" && *k != "Weed");
+            add(active, "GoCrazy");
+        }
+        // эти три выключают все прочие Volume (см. длинный список в switch)
+        "SatujinNoise" => {
+            active.clear();
+            add(active, "SatujinNoise");
+        }
+        "horror" => {
+            active.clear();
+            add(active, "horror");
+        }
+        "Yugami" => {
+            active.clear();
+            add(active, "Yugami");
+        }
+        // включают только себя, прежние Volume не трогают
+        "Anmaku" => add(active, "Anmaku"),
+        "Otona" => add(active, "Otona"),
+        "Noisy" => add(active, "Noisy"),
+        "Kyouizon" => add(active, "Kyouizon"),
+        "Bleeding" => add(active, "Bleeding"),
+        "BloomLight" => add(active, "BloomLight"),
+        "Kakusei" => add(active, "Kakusei"),
+        "Powapowa" => add(active, "Powapowa"),
+        // `Ending_NetShut`: Volume `netshut1` включён только в окне `App_Ending_Netshut`
+        "NetShut" => add(active, "NetShut"),
+        // WristCut/Gatagata/ChoosingComment: `break` без действий, SatujinGata/нет case
+        _ => {}
+    }
+}
+
+/// DOTween-кривые, встречающиеся в исходниках (`SetEase`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ease {
+    Linear,
+    InExpo,
+    OutQuad,
+    OutExpo,
+}
+
+impl Ease {
+    pub fn parse(name: &str) -> Ease {
+        match name {
+            "InExpo" => Ease::InExpo,
+            "OutQuad" => Ease::OutQuad,
+            "OutExpo" => Ease::OutExpo,
+            _ => Ease::Linear,
+        }
+    }
+
+    /// `t` в [0,1].
+    pub fn eval(self, t: f32) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        match self {
+            Ease::Linear => t,
+            Ease::InExpo => {
+                if t <= 0.0 {
+                    0.0
+                } else {
+                    2f32.powf(10.0 * (t - 1.0))
+                }
+            }
+            Ease::OutQuad => 1.0 - (1.0 - t) * (1.0 - t),
+            Ease::OutExpo => {
+                if t >= 1.0 {
+                    1.0
+                } else {
+                    1.0 - 2f32.powf(-10.0 * t)
+                }
+            }
+        }
+    }
+}
+
+/// Взвешенный твин `DOTween.To(() => weight, ..., to, dur).SetEase(ease)`.
+#[derive(Debug, Clone, Copy)]
+pub struct Tween {
+    pub from: f32,
+    pub to: f32,
+    pub dur: f32,
+    pub t0: f64,
+    pub ease: Ease,
+}
+
+impl Tween {
+    pub fn new(from: f32, to: f32, dur: f32, ease: Ease, now: f64) -> Self {
+        Self { from, to, dur: dur.max(0.001), t0: now, ease }
+    }
+
+    /// Значение веса и признак завершения.
+    pub fn sample(&self, now: f64) -> (f32, bool) {
+        let t = ((now - self.t0) / self.dur as f64) as f32;
+        if t >= 1.0 - 1e-5 {
+            (self.to, true)
+        } else {
+            (self.from + (self.to - self.from) * self.ease.eval(t), false)
+        }
+    }
+}
+
+fn fnum(x: f32) -> String {
+    format!("{x:.6}")
+}
+
+fn pf(p: &Value, k: &str, d: f32) -> f32 {
+    p.get(k).and_then(Value::as_f64).map(|x| x as f32).unwrap_or(d)
+}
+
+fn pv(p: &Value, k: &str, d: &[f32]) -> Vec<f32> {
+    match p.get(k).and_then(Value::as_array) {
+        Some(a) if !a.is_empty() => a.iter().filter_map(Value::as_f64).map(|x| x as f32).collect(),
+        _ => d.to_vec(),
+    }
+}
+
+fn vec2(p: &Value, k: &str, d: [f32; 2]) -> String {
+    let v = pv(p, k, &d);
+    let g = |i: usize| fnum(*v.get(i).unwrap_or(&d[i]));
+    format!("vec2({}, {})", g(0), g(1))
+}
+
+fn vec4(p: &Value, k: &str, d: [f32; 4]) -> (String, String) {
+    let v = pv(p, k, &d);
+    let g = |i: usize| fnum(*v.get(i).unwrap_or(&d[i]));
+    (format!("{},{},{}", g(0), g(1), g(2)), fnum(*v.get(3).unwrap_or(&d[3])))
+}
+
+/// Категория компонента: 0 — геометрия (правит `u`), 1 — сэмплирование (пишет `col`),
+/// 2 — цветокоррекция (преобразует `col`).
+fn category(name: &str) -> u8 {
+    match name {
+        "LensDistortion" | "Warp" | "HorizontalWarp" | "Dizziness" | "HorizontalNoise"
+        | "HorizontalBlockNoise" => 0,
+        "RgbBlockNoise" | "ChromaticAberration" | "CrtBlur" | "RgbHorizontalShift" | "Boxes"
+        | "PatternDodge" | "Photopsia" | "Rainbow" | "HappyParticle" | "MotionBlur"
+        | "EdgeDetect" | "HorizontalPixelSort" => 1,
+        _ => 2,
+    }
+}
+
+/// Тело одного компонента. Возвращает GLSL-операторы (со своей областью видимости).
+fn component(name: &str, p: &Value) -> String {
+    match name {
+        // ---- геометрия ----
+        "LensDistortion" => {
+            let inten = pf(p, "intensity", 0.0);
+            let xm = pf(p, "xMultiplier", 1.0);
+            let ym = pf(p, "yMultiplier", 1.0);
+            let scale = pf(p, "scale", 1.0);
+            let c = vec2(p, "center", [0.5, 0.5]);
+            format!(
+                "{{ vec2 d = u - {c}; float r2 = dot(d,d); float k = 1.0 + {} * r2 * {}; u = {c} + vec2(d.x/{}, d.y/{}) * k; }}",
+                fnum(inten), fnum(scale), fnum(xm.max(0.001)), fnum(ym.max(0.001))
+            )
+        }
+        "Warp" => {
+            let inten = pf(p, "intensity", 0.0);
+            format!(
+                "{{ vec2 d = u - 0.5; u = 0.5 + d * (1.0 + {} * dot(d,d)); }}",
+                fnum(inten)
+            )
+        }
+        "HorizontalWarp" => {
+            let inten = pf(p, "intensity", 0.0);
+            let uv = pf(p, "uvScale", 0.5);
+            let speed = pf(p, "speed", 0.02);
+            let noise = pf(p, "noiseScale", 0.05);
+            format!(
+                "{{ u.x += sin(u.y * {} * 6.2831 + time * {} * 6.2831) * {} * {}; }}",
+                fnum(uv), fnum(speed), fnum(noise), fnum(inten)
+            )
+        }
+        "Dizziness" => {
+            let inten = pf(p, "intensity", 0.0);
+            format!(
+                "{{ float a = {} * 0.05; u += vec2(sin(u.y*9.0 + time*2.0), cos(u.x*9.0 + time*2.0)) * a; }}",
+                fnum(inten)
+            )
+        }
+        "HorizontalNoise" => {
+            let inten = pf(p, "intensity", 0.0);
+            format!(
+                "{{ float row = floor(u.y * 240.0); u.x += (h1(row + floor(time*30.0)) - 0.5) * {}; }}",
+                fnum(inten)
+            )
+        }
+        "HorizontalBlockNoise" => {
+            let inten = pf(p, "intensity", 0.0);
+            let block = pf(p, "blockSize", 32.0).max(1.0);
+            format!(
+                "{{ float cells = 800.0 / {}; float row = floor(u.y * cells); u.x += (h1(row + floor(time*20.0)) - 0.5) * {} / cells; }}",
+                fnum(block), fnum(inten)
+            )
+        }
+        // ---- сэмплирование ----
+        "RgbBlockNoise" => {
+            let inten = pf(p, "intensity", 0.0);
+            let block = pf(p, "blockSize", 32.0).max(1.0);
+            let shift = pf(p, "shiftScale", 0.0);
+            let sat = pf(p, "saturation", 1.0);
+            let light = pf(p, "lightness", 1.0);
+            format!(
+                "{{ float cells = 800.0 / {}; vec2 cell = floor(u * cells); float n = h2(cell + floor(time*20.0)); vec2 off = vec2((n-0.5)*{}, 0.0); vec3 s; s.r = texture2D(Texture, u + off + vec2({},0.0)).r; s.g = texture2D(Texture, u + off).g; s.b = texture2D(Texture, u + off - vec2({},0.0)).b; float l = dot(s, vec3(0.299,0.587,0.114)); s = mix(vec3(l), s, {}) * {}; col = mix(col, s, clamp({},0.0,1.0)); }}",
+                fnum(block), fnum(shift), fnum(shift), fnum(shift), fnum(sat), fnum(light), fnum(inten)
+            )
+        }
+        "ChromaticAberration" => {
+            let inten = pf(p, "intensity", 0.0);
+            format!(
+                "{{ vec2 d = u - 0.5; float a = {} * 0.01; col.r = texture2D(Texture, u + vec2(a,0.0)).r; col.g = texture2D(Texture, u).g; col.b = texture2D(Texture, u - vec2(a,0.0)).b; }}",
+                fnum(inten)
+            )
+        }
+        "CrtBlur" => {
+            let inten = pf(p, "intensity", 0.0);
+            format!(
+                "{{ float px = 1.0/640.0; vec3 b = col; b += texture2D(Texture, u+vec2(px,0.0)).rgb; b += texture2D(Texture, u-vec2(px,0.0)).rgb; b += texture2D(Texture, u+vec2(2.0*px,0.0)).rgb; b += texture2D(Texture, u-vec2(2.0*px,0.0)).rgb; col = mix(col, b/5.0, clamp({}*0.5, 0.0, 1.0)); }}",
+                fnum(inten)
+            )
+        }
+        "RgbHorizontalShift" => {
+            let inten = pf(p, "intensity", 0.0);
+            format!(
+                "{{ float n = h1(floor(u.y*300.0) + floor(time*10.0)) - 0.5; vec2 d = vec2(n*{}, 0.0); col.r = texture2D(Texture, u+d).r; col.g = texture2D(Texture, u).g; col.b = texture2D(Texture, u-d).b; }}",
+                fnum(inten)
+            )
+        }
+        "Boxes" => {
+            let inten = pf(p, "intensity", 0.0);
+            let scale = vec2(p, "scale", [1.0, 1.0]);
+            format!(
+                "{{ vec2 cell = floor(u * {scale}); float n = h2(cell + floor(time*8.0)); col = mix(col, col*(0.5+n), clamp({}*0.6, 0.0, 1.0)); }}",
+                fnum(inten)
+            )
+        }
+        "PatternDodge" => {
+            let inten = pf(p, "intensity", 0.0);
+            let scale = pf(p, "scale", 1.0).max(0.001);
+            format!(
+                "{{ vec2 cell = floor(u * {}); float n = h2(cell); float dodge = 1.0 - (1.0-col.r)*(1.0-n); col = mix(col, vec3(dodge), clamp({},0.0,1.0)); }}",
+                fnum(scale), fnum(inten)
+            )
+        }
+        "Photopsia" => {
+            let inten = pf(p, "intensity", 0.0);
+            let grid = pf(p, "gridResolution", 32.0);
+            format!(
+                "{{ vec2 cell = floor(u * {}); float n = h2(cell + floor(time*12.0)); float on = step(0.92, n); col += on * {} * vec3(0.9,0.9,1.0); }}",
+                fnum(grid), fnum(inten)
+            )
+        }
+        "Rainbow" => {
+            let inten = pf(p, "intensity", 0.0);
+            let scale = vec2(p, "scale", [1.0, 1.0]);
+            format!(
+                "{{ vec3 rc = 0.5 + 0.5*cos(6.2831*(vec3(0.0,0.333,0.667) + u.x*{}.x + time*0.1)); col = mix(col, col*rc*1.5, clamp({},0.0,1.0)); }}",
+                scale, fnum(inten)
+            )
+        }
+        "HappyParticle" => {
+            let inten = pf(p, "intensity", 0.0);
+            format!(
+                "{{ vec2 cell = floor(u*48.0); float n = h2(cell + floor(time*6.0)); col += step(0.985, n) * {}; }}",
+                fnum(inten)
+            )
+        }
+        "MotionBlur" => {
+            let inten = pf(p, "intensity", 0.0);
+            let clamp = pf(p, "clamp", 0.05);
+            format!(
+                "{{ float px = {} * 0.25; vec3 b = col; b += texture2D(Texture,u-vec2(px,0.0)).rgb; b += texture2D(Texture,u-vec2(2.0*px,0.0)).rgb; b += texture2D(Texture,u-vec2(3.0*px,0.0)).rgb; b += texture2D(Texture,u-vec2(4.0*px,0.0)).rgb; col = mix(col, b/5.0, clamp({},0.0,1.0)); }}",
+                fnum(clamp), fnum(inten)
+            )
+        }
+        "EdgeDetect" => {
+            let inten = pf(p, "intensity", 0.0);
+            format!(
+                "{{ vec2 px = vec2(1.0/640.0,1.0/360.0); vec3 dx = texture2D(Texture,u+vec2(px.x,0.0)).rgb - texture2D(Texture,u-vec2(px.x,0.0)).rgb; vec3 dy = texture2D(Texture,u+vec2(0.0,px.y)).rgb - texture2D(Texture,u-vec2(0.0,px.y)).rgb; float e = clamp(length(dx)+length(dy), 0.0, 1.0); col = mix(col, vec3(e), clamp({},0.0,1.0)); }}",
+                fnum(inten)
+            )
+        }
+        "HorizontalPixelSort" => {
+            let inten = pf(p, "intensity", 0.0);
+            let width = pf(p, "width", 25.0);
+            format!(
+                "{{ float stepx = {} / 800.0; float row = floor(u.y*360.0); float n = h1(row + floor(time*8.0)); vec2 u2 = vec2(floor(u.x/stepx)*stepx + n*stepx, u.y); col = mix(col, texture2D(Texture,u2).rgb, clamp({},0.0,1.0)); }}",
+                fnum(width), fnum(inten)
+            )
+        }
+        // ---- цветокоррекция ----
+        "Inverse" => {
+            let inten = pf(p, "intensity", 0.0);
+            format!("col = mix(col, vec3(1.0) - col, clamp({},0.0,1.0));", fnum(inten))
+        }
+        "ColorBoost" => {
+            let hue = pf(p, "hueShift", 0.0);
+            let sat = pf(p, "saturationShift", 0.0);
+            let bright = pf(p, "brightnessShift", 0.0);
+            format!(
+                "{{ vec3 hsv = rgb2hsv(col); hsv.x = fract(hsv.x + {}); hsv.y = clamp(hsv.y + {}, 0.0, 1.0); hsv.z = clamp(hsv.z + {}, 0.0, 8.0); col = hsv2rgb(hsv); }}",
+                fnum(hue), fnum(sat), fnum(bright)
+            )
+        }
+        "ColorAdjustments" => {
+            let expo = pf(p, "postExposure", 0.0);
+            let contrast = pf(p, "contrast", 0.0);
+            let sat = pf(p, "saturation", 0.0);
+            let (filter, _) = vec4(p, "colorFilter", [1.0, 1.0, 1.0, 1.0]);
+            format!(
+                "{{ col *= vec3({filter}); col *= pow(2.0, {}); float l = dot(col, vec3(0.299,0.587,0.114)); col = mix(vec3(l), col, 1.0 + {}); col = (col - 0.5) * max(1.0 + {}, 0.0) + 0.5; }}",
+                fnum(expo), fnum(sat), fnum(contrast)
+            )
+        }
+        "Vignette" => {
+            let inten = pf(p, "intensity", 0.0);
+            let smooth = pf(p, "smoothness", 0.2);
+            let (color, _) = vec4(p, "color", [0.0, 0.0, 0.0, 1.0]);
+            let c = vec2(p, "center", [0.5, 0.5]);
+            format!(
+                "{{ vec2 d = (u - {c}) * vec2(1.0,0.9); float dist = clamp(length(d)*1.6, 0.0, 1.0); float v = smoothstep(1.0 - {}, 1.0, dist) * {}; col = mix(col, vec3({color}), v); }}",
+                fnum(smooth), fnum(inten)
+            )
+        }
+        "SinPattern" => {
+            let inten = pf(p, "intensity", 0.0);
+            let scale = vec2(p, "scale", [1.0, 1.0]);
+            format!(
+                "{{ float s = sin((u.x*{}.x + u.y*{}.y) * 6.2831 + time*2.0) * 0.5 + 0.5; col *= 1.0 + {} * (s - 0.5); }}",
+                scale, scale, fnum(inten)
+            )
+        }
+        "SplitToning" => {
+            let (sh, _) = vec4(p, "shadows", [0.5, 0.5, 0.5, 1.0]);
+            let (hi, _) = vec4(p, "highlights", [0.5, 0.5, 0.5, 1.0]);
+            format!(
+                "{{ float l = dot(col, vec3(0.299,0.587,0.114)); vec3 t = mix(vec3({sh}), vec3({hi}), l); col += (t - 0.5) * 0.25; }}"
+            )
+        }
+        "WhiteBalance" => {
+            let temp = pf(p, "temperature", 0.0);
+            let tint = pf(p, "tint", 0.0);
+            format!(
+                "{{ col.r *= 1.0 + {} * 0.1; col.b *= 1.0 - {} * 0.1; col.g *= 1.0 + {} * 0.1; }}",
+                fnum(temp), fnum(temp), fnum(tint)
+            )
+        }
+        "ShadowsMidtonesHighlights" => {
+            let (sh, sa) = vec4(p, "shadows", [1.0, 1.0, 1.0, 0.0]);
+            let (mid, ma) = vec4(p, "midtones", [1.0, 1.0, 1.0, 0.0]);
+            let (hi, ha) = vec4(p, "highlights", [1.0, 1.0, 1.0, 0.0]);
+            let ss = pf(p, "shadowsStart", 0.0);
+            let se = pf(p, "shadowsEnd", 0.3);
+            let hs = pf(p, "highlightsStart", 0.55);
+            let he = pf(p, "highlightsEnd", 1.0);
+            format!(
+                "{{ float l = dot(col, vec3(0.299,0.587,0.114)); float sw = 1.0 - smoothstep({}, {}, l); float hw = smoothstep({}, {}, l); float mw = max(1.0 - sw - hw, 0.0); vec3 tint = vec3({sh})*sw + vec3({mid})*mw + vec3({hi})*hw; float off = {sa}*sw + {ma}*mw + {ha}*hw; col = col * tint + off * 0.1; }}",
+                fnum(ss), fnum(se.max(ss + 0.001)), fnum(hs), fnum(he.max(hs + 0.001))
+            )
+        }
+        "ChannelMixer" => {
+            let m = |k: &str, d: f32| fnum(pf(p, k, d) / 100.0);
+            format!(
+                "{{ col = vec3(dot(col, vec3({},{},{})), dot(col, vec3({},{},{})), dot(col, vec3({},{},{}))); }}",
+                m("redOutRedIn", 100.0), m("redOutGreenIn", 0.0), m("redOutBlueIn", 0.0),
+                m("greenOutRedIn", 0.0), m("greenOutGreenIn", 100.0), m("greenOutBlueIn", 0.0),
+                m("blueOutRedIn", 0.0), m("blueOutGreenIn", 0.0), m("blueOutBlueIn", 100.0)
+            )
+        }
+        "ColorCurves" => {
+            // master-кривая InvertVolume Profile запекается функцией curveMaster()
+            "{ float l = clamp(dot(col, vec3(0.299,0.587,0.114)), 0.0, 1.0); float l2 = curveMaster(l); col *= l2 / max(l, 0.001); }".to_string()
+        }
+        "Bloom" => {
+            let threshold = pf(p, "threshold", 0.9);
+            let inten = pf(p, "intensity", 1.0);
+            let (tint, _) = vec4(p, "tint", [1.0, 1.0, 1.0, 1.0]);
+            format!(
+                "{{ vec3 g = vec3(0.0); for (int i = 0; i < 8; i++) {{ float a = float(i) * 0.785398; vec2 o = vec2(cos(a), sin(a)) * 0.01; g += max(texture2D(Texture, u + o).rgb - vec3({}), 0.0); }} g = g / 8.0; col += g * {} * vec3({}); }}",
+                fnum(threshold), fnum(inten), tint
+            )
+        }
+        _ => String::new(),
+    }
+}
+
+/// `VaporWaveAnimator_netshut`/`netshut1` (`App_Ending_Netshut`): профиль собран из отдельных
+/// MonoBehaviour-компонентов, а не из `VolumeProfile` в сцене, поэтому в `postfx_profiles.json`
+/// его нет. Повторяем визуальный слой боковых панелей/сетки/волны и анимируем по `time`.
+const NETSHUT_FRAG: &str = "#version 100\n\
+precision mediump float;\n\
+varying vec2 uv;\n\
+uniform sampler2D Texture;\n\
+uniform float weight;\n\
+uniform float time;\n\
+void main() {\n\
+vec3 base = texture2D(Texture, uv).rgb;\n\
+float t = time;\n\
+float side = smoothstep(0.30, 0.335, abs(uv.x - 0.5));\n\
+float grad = smoothstep(0.0, 0.55, abs(uv.x - 0.5));\n\
+vec3 panel = mix(vec3(0.0, 0.0049, 0.151), vec3(0.5, 0.3569, 0.4549), grad * 0.6);\n\
+float depth = 1.0 - uv.y;\n\
+float gy = abs(fract(depth * 10.0 + t * 2.0) - 0.5);\n\
+float gx = abs(fract((uv.x - 0.5) * 26.0 / (0.25 + depth)) - 0.5);\n\
+float line = 1.0 - smoothstep(0.43, 0.5, min(gx, gy * 0.7));\n\
+panel += vec3(0.0, 0.85, 1.0) * line * (0.35 + 0.15 * sin(t * 3.0));\n\
+float wave = sin(uv.y * 30.0 + t * 4.0 + sin(uv.x * 14.0 + t * 2.0));\n\
+panel += vec3(0.1, 0.0, 0.4) * 0.2 * wave;\n\
+vec2 hp = vec2((uv.x - 0.5) * 1.6, uv.y - 0.72);\n\
+float heart = step(abs(hp.x), 0.03) * step(abs(hp.y), 0.03);\n\
+panel += vec3(1.0, 0.0, 1.0) * heart * 0.45 * (0.6 + 0.4 * sin(t * 5.0));\n\
+vec3 col = mix(base, panel, side);\n\
+col *= 1.0 + 0.03 * sin(t * 1.4723927);\n\
+gl_FragColor = vec4(mix(base, col, clamp(weight, 0.0, 1.0)), 1.0);\n\
+}\n";
+
+/// Полный GLSL-фрагмент для профиля эффекта (None — профиля нет в выгрузке).
+pub fn fragment_source(effect: &str) -> Option<String> {
+    if effect == "NetShut" {
+        return Some(NETSHUT_FRAG.to_string());
+    }
+    let data = profiles();
+    let e = data.get(effect)?;
+    let comps = e.get("components")?.as_array()?;
+
+    let mut geo = String::new();
+    let mut sampling = String::new();
+    let mut grade = String::new();
+    for c in comps {
+        let name = c.get("name").and_then(Value::as_str).unwrap_or("");
+        let empty = Value::Null;
+        let p = c.get("params").unwrap_or(&empty);
+        let stmt = component(name, p);
+        if stmt.is_empty() {
+            continue;
+        }
+        match category(name) {
+            0 => geo.push_str(&stmt),
+            1 => sampling.push_str(&stmt),
+            _ => grade.push_str(&stmt),
+        }
+    }
+
+    let src = format!(
+        "#version 100\nprecision mediump float;\n\
+varying vec2 uv;\nuniform sampler2D Texture;\nuniform float weight;\nuniform float time;\n\
+float h1(float n) {{ return fract(sin(n) * 43758.5453); }}\n\
+float h2(vec2 p) {{ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }}\n\
+vec3 rgb2hsv(vec3 c) {{ float mx = max(c.r, max(c.g, c.b)); float mn = min(c.r, min(c.g, c.b)); float d = mx - mn; float h = 0.0; if (d > 0.0001) {{ if (mx == c.r) h = mod((c.g - c.b) / d, 6.0); else if (mx == c.g) h = (c.b - c.r) / d + 2.0; else h = (c.r - c.g) / d + 4.0; }} float s = mx <= 0.0001 ? 0.0 : d / mx; return vec3(h / 6.0, s, mx); }}\n\
+vec3 hsv2rgb(vec3 c) {{ vec3 p = abs(fract(c.xxx + vec3(0.0, 0.666667, 0.333333)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }}\n\
+float curveMaster(float x) {{ if (x < 0.1021021) return mix(0.0, 0.9807692, x / 0.1021021); if (x < 0.23723723) return mix(0.9807692, 0.0, (x - 0.1021021) / (0.23723723 - 0.1021021)); return mix(0.0, 0.1025641, (x - 0.23723723) / (1.0 - 0.23723723)); }}\n\
+void main() {{\n\
+vec3 base = texture2D(Texture, uv).rgb;\nvec2 u = uv;\nvec3 col = base;\n{geo}{sampling}{grade}\
+col = clamp(col, 0.0, 8.0);\ngl_FragColor = vec4(mix(base, col, clamp(weight, 0.0, 1.0)), 1.0);\n}}\n"
+    );
+    Some(src)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ease_curves_match_dotween() {
+        // InExpo: 2^(10*(t-1)), медленный старт, резкий финиш
+        assert!((Ease::InExpo.eval(0.0) - 0.0).abs() < 1e-6);
+        assert!((Ease::InExpo.eval(1.0) - 1.0).abs() < 1e-6);
+        assert!(Ease::InExpo.eval(0.5) < 0.05);
+        assert!(Ease::InExpo.eval(0.9) > 0.4);
+        // OutQuad: 1-(1-t)^2
+        assert!((Ease::OutQuad.eval(0.5) - 0.75).abs() < 1e-6);
+        // Linear
+        assert!((Ease::Linear.eval(0.37) - 0.37).abs() < 1e-6);
+        // OutExpo доходит до 1
+        assert!((Ease::OutExpo.eval(1.0) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn tween_samples_from_start_to_target() {
+        let tw = Tween::new(0.0, 1.0, 1.2, Ease::InExpo, 100.0);
+        let (v0, done0) = tw.sample(100.0);
+        assert!((v0 - 0.0).abs() < 1e-6 && !done0);
+        let (mid, _) = tw.sample(100.0 + 0.6);
+        assert!(mid < 0.05, "InExpo в середине ещё мал: {mid}");
+        let (v1, done1) = tw.sample(100.0 + 1.2);
+        assert!((v1 - 1.0).abs() < 1e-6 && done1);
+    }
+
+    #[test]
+    fn day_passing_noise_uses_lcd_volume() {
+        // `DayPassing2D.Noise` — Volume с профилем `LCD` (вес 0.02→1→0 анимируется кодом)
+        let d = profiles();
+        let e = &d["DayPassingNoise"];
+        assert_eq!(e["profile"].as_str(), Some("LCD"));
+        let names: Vec<&str> = e["components"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
+        for n in ["Vignette", "CrtBlur", "HorizontalNoise"] {
+            assert!(names.contains(&n), "нет {n}: {names:?}");
+        }
+        let src = fragment_source("DayPassingNoise").unwrap();
+        assert!(src.contains("smoothstep"), "Vignette");
+        assert!(src.contains("h1("), "HorizontalNoise");
+    }
+
+    #[test]
+    fn poem_noise_uses_poem_volume() {
+        // `Poem.YamiNoise` — Volume с профилем `poem.asset` (Bloom, CrtBlur, HappyParticle,
+        // SidePanel*, HorizontalNoise, Boxes); вес 0.2→1 в `StartPoem`
+        let d = profiles();
+        let e = &d["PoemNoise"];
+        assert_eq!(e["profile"].as_str(), Some("poem"));
+        let names: Vec<&str> = e["components"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
+        for n in ["Bloom", "CrtBlur", "HorizontalNoise", "Boxes"] {
+            assert!(names.contains(&n), "нет {n}: {names:?}");
+        }
+        let src = fragment_source("PoemNoise").unwrap();
+        assert!(src.contains("texture2D(Texture, u + o)"), "Bloom");
+        assert!(src.contains("h1("), "HorizontalNoise");
+    }
+
+    #[test]
+    fn profile_types_map_to_their_volume_profile() {
+        let d = profiles();
+        for (effect, profile) in [
+            ("OD", "02_Overdose Volume"),
+            ("OD2", "02_Overdose Pron"),
+            ("OD3", "02_Overdose Hyporon"),
+            ("Psyche", "01_Psychedelic Volume"),
+            ("Weed", "03_Weed Volume"),
+            ("Noisy", "04_Colorful Noise"),
+            ("GoCrazy", "hakkyou"),
+            ("Bleeding", "PostEffectManagerBleeding"),
+            ("Otona", "PostEffectOtona"),
+            ("horror", "PostEffectManager Profile"),
+            ("Yugami", "PostEffectManager Profile 1"),
+            ("BloomLight", "BloomLight"),
+            ("Kakusei", "kakusei"),
+            ("Powapowa", "powapowa"),
+        ] {
+            let got = d.get(effect).and_then(|e| e.get("profile")).and_then(Value::as_str);
+            assert_eq!(got, Some(profile), "{effect}");
+        }
+        // OD/OD2/OD3 — разные профили, а не один
+        assert_ne!(d["OD"]["profile"], d["OD2"]["profile"]);
+        assert_ne!(d["OD2"]["profile"], d["OD3"]["profile"]);
+    }
+
+    #[test]
+    fn switch_semantics_stack_and_clear_like_source() {
+        // PlayKimeLove: SetShader(Otona) + SetShader(OD) — оба Volume активны
+        let mut a = vec![];
+        switch_enable(&mut a, "Otona");
+        switch_enable(&mut a, "OD");
+        assert_eq!(a, vec!["Otona", "OD"]);
+        // OD/OD2/OD3 включаются независимо (switch не выключает overdosePron)
+        let mut b = vec![];
+        switch_enable(&mut b, "OD");
+        switch_enable(&mut b, "OD2");
+        switch_enable(&mut b, "OD3");
+        assert_eq!(b, vec!["OD", "OD2", "OD3"]);
+        // SatujinNoise/horror/Yugami выключают все прочие Volume
+        let mut c = vec!["Psyche", "Weed"];
+        switch_enable(&mut c, "SatujinNoise");
+        assert_eq!(c, vec!["SatujinNoise"]);
+        // WristCut — no-op
+        let mut d = vec!["Invert"];
+        switch_enable(&mut d, "WristCut");
+        assert_eq!(d, vec!["Invert"]);
+        // Psyche выключает OD и Weed, но оставляет Otona (в switch их не трогают)
+        let mut e = vec!["OD", "Weed", "Otona"];
+        switch_enable(&mut e, "Psyche");
+        assert_eq!(e, vec!["Otona", "Psyche"]);
+        // Kenjo не приходит из событий; очистка делается на завершении calm (desktop)
+    }
+
+    #[test]
+    fn every_switch_case_has_a_profile_or_is_noop() {
+        let d = profiles();
+        for e in ["OD", "OD2", "OD3", "Invert", "Psyche", "Weed", "GoCrazy", "SatujinNoise",
+                  "horror", "Yugami", "Anmaku", "Otona", "Noisy", "Kyouizon", "Bleeding",
+                  "BloomLight", "Kakusei", "Powapowa"] {
+            assert!(d.get(e).is_some(), "нет профиля для {e}");
+        }
+        for e in ["WristCut", "Gatagata", "ChoosingComment"] {
+            assert!(d.get(e).is_none(), "{e} не должен рисоваться");
+        }
+    }
+
+    #[test]
+    fn all_profiles_generate_glsl() {
+        let d = profiles();
+        for effect in d.as_object().unwrap().keys() {
+            let src = fragment_source(effect).unwrap_or_else(|| panic!("нет GLSL для {effect}"));
+            assert!(src.contains("void main()"), "{effect}");
+            assert!(src.contains("mix(base, col, clamp(weight"), "{effect}");
+        }
+        assert!(fragment_source("Nope").is_none());
+    }
+
+    #[test]
+    fn netshut_vaporwave_shader_exists() {
+        // `VaporWaveAnimator_netshut` собран из MonoBehaviour-компонентов (`netshut1`), а не из профиля в
+        // `postfx_profiles.json`; для него есть собственный анимированный фрагмент.
+        assert_eq!(canonical("netshut"), Some("NetShut"));
+        let src = fragment_source("NetShut").expect("NetShut GLSL");
+        assert!(src.contains("void main()") && src.contains("clamp(weight"));
+        assert!(src.contains("side") && src.contains("sin(t"), "панели и анимация по time");
+        let mut active = vec![];
+        switch_enable(&mut active, "NetShut");
+        assert_eq!(active, vec!["NetShut"]);
+        assert!((default_weight("NetShut") - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn od_profiles_carry_different_component_values() {
+        // RgbBlockNoise инстансы отличаются по intensity/blockSize
+        let d = profiles();
+        let od = &d["OD"]["components"];
+        let block = od.as_array().unwrap().iter().find(|c| c["name"] == "RgbBlockNoise").unwrap();
+        assert!((block["params"]["blockSize"].as_f64().unwrap() - 20.0).abs() < 1e-6);
+        let od2 = &d["OD2"]["components"];
+        let block2 = od2.as_array().unwrap().iter().find(|c| c["name"] == "RgbBlockNoise").unwrap();
+        assert!((block2["params"]["blockSize"].as_f64().unwrap() - 5.0).abs() < 1e-6);
+    }
+}

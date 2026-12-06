@@ -1,0 +1,150 @@
+use crate::master::Table;
+use crate::stream::{body, Lang};
+
+/// Порт `NgoEx.EgosaString(lang, type, jouken)`: случайная запись с данным `Type`+`Jouken`, иначе `""`.
+pub fn random_line(t: &Table, lang: Lang, ty: &str, jouken: &str, roll: &mut dyn FnMut(u32) -> u32) -> String {
+    let pool: Vec<_> = t.0.iter().filter(|r| r.str("Type") == ty && r.str("Jouken") == jouken).collect();
+    if pool.is_empty() {
+        return String::new();
+    }
+    body(pool[roll(pool.len() as u32) as usize % pool.len()], lang).to_string()
+}
+
+/// Порт `EgosaString(lang, order, type, jouken)`: запись по порядку внутри группы.
+pub fn ordered_line(t: &Table, lang: Lang, order: usize, ty: &str, jouken: &str) -> String {
+    t.0.iter()
+        .filter(|r| r.str("Type") == ty && r.str("Jouken") == jouken)
+        .nth(order)
+        .map(|r| body(r, lang).to_string())
+        .unwrap_or_default()
+}
+
+/// `EgosaView.getFollowerRank`.
+pub fn follower_rank(followers: i32) -> &'static str {
+    if followers < 10_000 {
+        "small"
+    } else if followers < 100_000 {
+        "middle"
+    } else {
+        "large"
+    }
+}
+
+/// `EgosaView.ContentCount`: `max((int)log10(f) - 4, 1)`.
+pub fn content_count(followers: i32) -> usize {
+    ((followers.max(1) as f32).log10() as i32 - 4).max(1) as usize
+}
+
+pub struct EgosaCtx<'a> {
+    pub followers: i32,
+    pub day: i32,
+    pub day_part: i32,
+    pub horror: bool,
+    /// Последняя команда дня с `_` в id (`dayActionHistory.FindLast(Contains("_"))`).
+    pub last_haishin_cmd: Option<&'a str>,
+    /// Подсказка следующего действия — `PR` ур. 5 для `InternetPoketterEgosa`.
+    pub hint_pr5: bool,
+}
+
+/// Содержимое страницы 2ch (`UpdateContents` / `UpdateHorror`), строки в порядке показа.
+pub fn page(t: &Table, lang: Lang, c: &EgosaCtx, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
+    let mut out = vec![];
+    if c.horror {
+        let hd = c.day - 24;
+        if hd == 2 && c.day_part == 0 {
+            for i in 0..10 {
+                out.push(ordered_line(t, lang, i, "horror", "horrorday2Before"));
+            }
+        }
+        if hd == 2 && c.day_part != 0 {
+            for i in 0..8 {
+                out.push(ordered_line(t, lang, i, "horror", "horrorday2Afterr"));
+            }
+        }
+        if hd == 1 {
+            if let Some(cmd) = c.last_haishin_cmd {
+                out.push(random_line(t, lang, "haisin", cmd, roll));
+            }
+            for i in 0..2 {
+                out.push(ordered_line(t, lang, i, "horror", "horrorday1"));
+            }
+        }
+        return out;
+    }
+    if let Some(cmd) = c.last_haishin_cmd {
+        out.push(random_line(t, lang, "haisin", cmd, roll));
+    }
+    out.push(random_line(t, lang, "follower", follower_rank(c.followers), roll));
+    for _ in 0..content_count(c.followers) {
+        out.push(random_line(t, lang, "random", "random", roll));
+    }
+    if c.hint_pr5 {
+        out.push(random_line(t, lang, "NetaGet_PR5", "NetaGet_PR5", roll));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::master;
+
+    fn ctx(f: i32) -> EgosaCtx<'static> {
+        EgosaCtx { followers: f, day: 5, day_part: 0, horror: false, last_haishin_cmd: None, hint_pr5: false }
+    }
+
+    #[test]
+    fn counts_and_ranks() {
+        assert_eq!(content_count(1), 1);
+        assert_eq!(content_count(99_999), 1); // log10=4.99 -> 4-4=0 -> max 1
+        assert_eq!(content_count(100_000), 1);
+        assert_eq!(content_count(1_000_000), 2);
+        // как в Unity: int -> float округляет 9_999_999 до 10_000_000, log10 = 7
+        assert_eq!(content_count(9_999_999), 3);
+        assert_eq!(follower_rank(9_999), "small");
+        assert_eq!(follower_rank(10_000), "middle");
+        assert_eq!(follower_rank(100_000), "large");
+    }
+
+    #[test]
+    fn normal_page_layout() {
+        let t = master::egosa();
+        let mut roll = |_n: u32| 0;
+        let p = page(&t, Lang::En, &ctx(500), &mut roll);
+        assert_eq!(p.len(), 2); // follower-реплика + 1 случайная
+        assert!(p.iter().all(|s| !s.is_empty()));
+        let mut c = ctx(5_000_000);
+        c.last_haishin_cmd = Some("Zatudan_1");
+        c.hint_pr5 = true;
+        let p = page(&t, Lang::En, &c, &mut roll);
+        assert_eq!(p.len(), 1 + 1 + 2 + 1); // haishin + follower + 2 random + PR5
+        assert!(!p[0].is_empty());
+    }
+
+    #[test]
+    fn horror_pages_use_group_sizes() {
+        let t = master::egosa();
+        let mut roll = |_n: u32| 0;
+        let mut c = ctx(1000);
+        c.horror = true;
+        c.day = 26; // horror day 2
+        assert_eq!(page(&t, Lang::En, &c, &mut roll).len(), 10);
+        assert!(page(&t, Lang::En, &c, &mut roll).iter().all(|s| !s.is_empty()));
+        c.day_part = 1;
+        let p = page(&t, Lang::En, &c, &mut roll);
+        assert_eq!(p.len(), 8);
+        assert!(p.iter().all(|s| !s.is_empty()));
+        c.day = 25; // horror day 1
+        assert_eq!(page(&t, Lang::En, &c, &mut roll).len(), 2);
+        c.day = 27;
+        assert!(page(&t, Lang::En, &c, &mut roll).is_empty());
+    }
+
+    #[test]
+    fn missing_group_is_empty_string() {
+        let t = master::egosa();
+        let mut roll = |_n: u32| 0;
+        assert_eq!(random_line(&t, Lang::En, "nope", "nope", &mut roll), "");
+        assert_eq!(ordered_line(&t, Lang::En, 99, "horror", "horrorday1"), "");
+    }
+}

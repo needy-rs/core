@@ -1,0 +1,202 @@
+use crate::master::{Row, Table};
+use crate::stream::{body, Lang};
+
+/// Ответ в треде (`KitsuneResView.SetData`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Res {
+    pub handle: String,
+    pub no: i64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Thread {
+    pub title: String,
+    pub replies: Vec<Res>,
+    /// Кнопки ответа скрыты (концовки и хоррор: тред только для чтения).
+    pub read_only: bool,
+}
+
+/// `KitsuneView.ThreadRank`: имя группы ответов по числу подписчиков.
+pub fn thread_rank(f: i32) -> &'static str {
+    if f > 500_000 {
+        if f > 1_000_000 {
+            "Legend3"
+        } else if f > 750_000 {
+            "Legend2"
+        } else {
+            "Legend1"
+        }
+    } else if f > 100_000 {
+        if f > 400_000 {
+            "Angel3"
+        } else if f > 200_000 {
+            "Angel2"
+        } else {
+            "Angel1"
+        }
+    } else if f > 10_000 {
+        if f > 80_000 {
+            "Shuueki3"
+        } else if f > 40_000 {
+            "Shuueki2"
+        } else {
+            "Shuueki1"
+        }
+    } else if f > 5_000 {
+        "Normal3"
+    } else if f > 2_000 {
+        "Normal2"
+    } else {
+        "Normal1"
+    }
+}
+
+pub struct Ctx<'a> {
+    pub followers: i32,
+    pub day: i32,
+    pub day_part: i32,
+    pub horror: bool,
+    /// `nowEnding` без префикса (`Yami`, `Ideon`, ...).
+    pub ending: Option<&'a str>,
+    /// `EventManager.KituneJien`: «моё» сообщение лисы, показывается как ответ №11.
+    pub jien: &'a str,
+}
+
+fn text_of(kitune: &Table, id: &str, lang: Lang) -> String {
+    kitune.find(id).map(|r| body(r, lang).to_string()).unwrap_or_default()
+}
+
+fn replies_for(kitune: &Table, rank: &str, sys: &Table, lang: Lang) -> Vec<Res> {
+    let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
+    kitune
+        .0
+        .iter()
+        .filter(|r: &&Row| r.str("FollowerRank") == rank)
+        .map(|r| Res { handle: handle.clone(), no: r.int("ResNumber"), text: body(r, lang).to_string() })
+        .collect()
+}
+
+/// Порт `KitsuneView.UpdateContents(num)`: какой тред показать.
+/// `num` нужен только в хорроре на 27-й день (`-1` — ничего не показывать).
+pub fn update_contents(c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lang) -> Option<Thread> {
+    let (text, read_only): (String, bool) = if c.ending == Some("Yami") {
+        ("Charisma".into(), true)
+    } else if c.ending == Some("Ideon") {
+        ("Ideon".into(), true)
+    } else if c.horror {
+        let mut t = String::new();
+        if c.day == 26 {
+            t = if c.day_part != 0 { "Horror_Day2_AfterHaishin" } else { "Horror_Day2_BeforeHaishin" }.into();
+        }
+        if c.day == 27 {
+            t = match num {
+                -1 => return None,
+                0 => "Horror_Day3_first",
+                1 => "Horror_Day3_second",
+                _ => "Horror_Day3_third",
+            }
+            .into();
+        }
+        (t, true)
+    } else {
+        (thread_rank(c.followers).into(), false)
+    };
+    let id = format!("Suretai_{}", text.trim_end_matches(['1', '2', '3']));
+    let title = sys.find(&id).map(|r| body(r, lang).to_string()).unwrap_or_default();
+    let mut replies = replies_for(kitune, &text, sys, lang);
+    if !c.jien.is_empty() {
+        let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
+        replies.push(Res { handle, no: 11, text: c.jien.to_string() });
+    }
+    Some(Thread { title, replies, read_only })
+}
+
+/// Порт `KitsuneView.Jien`: «самореклама» лисы — новый ответ с номером `Random.Range(0, 900) + 11`.
+pub fn jien(sys: &Table, kitune: &Table, lang: Lang, roll: &mut dyn FnMut(u32) -> u32) -> Res {
+    let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
+    Res { handle, no: roll(900) as i64 + 11, text: text_of(kitune, "Kitune_Ending_Charisma_12", lang) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::master;
+
+    fn ctx(f: i32) -> Ctx<'static> {
+        Ctx { followers: f, day: 5, day_part: 0, horror: false, ending: None, jien: "" }
+    }
+
+    #[test]
+    fn rank_thresholds() {
+        let cases = [
+            (1, "Normal1"), (2000, "Normal1"), (2001, "Normal2"), (5001, "Normal3"), (10_000, "Normal3"),
+            (10_001, "Shuueki1"), (40_001, "Shuueki2"), (80_001, "Shuueki3"), (100_001, "Angel1"),
+            (200_001, "Angel2"), (400_001, "Angel3"), (500_001, "Legend1"), (750_001, "Legend2"), (1_000_001, "Legend3"),
+        ];
+        for (f, r) in cases {
+            assert_eq!(thread_rank(f), r, "{f}");
+        }
+    }
+
+    #[test]
+    fn normal_thread_title_and_ten_replies() {
+        let (sys, k) = (master::system_text(), master::kitune());
+        let t = update_contents(&ctx(1000), -1, &sys, &k, Lang::En).unwrap();
+        assert_eq!(t.title, "Anyone here know KAngel?");
+        assert!(!t.read_only);
+        assert_eq!(t.replies.len(), 10);
+        assert_eq!(t.replies.iter().map(|r| r.no).collect::<Vec<_>>(), (1..=10).collect::<Vec<i64>>());
+        assert!(t.replies.iter().all(|r| r.handle == "Anonymous" && !r.text.is_empty()));
+        // Legend3 → заголовок «Legend» (цифра отрезается), другие ответы
+        let l = update_contents(&ctx(2_000_000), -1, &sys, &k, Lang::En).unwrap();
+        assert_eq!(l.title, "Bow down to our internet angel");
+        assert_ne!(l.replies[0].text, t.replies[0].text);
+    }
+
+    #[test]
+    fn jien_reply_added_as_number_11() {
+        let (sys, k) = (master::system_text(), master::kitune());
+        let mut c = ctx(1000);
+        c.jien = "лиса была здесь";
+        let t = update_contents(&c, -1, &sys, &k, Lang::En).unwrap();
+        assert_eq!(t.replies.len(), 11);
+        assert_eq!((t.replies[10].no, t.replies[10].text.as_str()), (11, "лиса была здесь"));
+    }
+
+    #[test]
+    fn endings_and_horror_threads_are_read_only() {
+        let (sys, k) = (master::system_text(), master::kitune());
+        let mut c = ctx(1000);
+        c.ending = Some("Yami");
+        let t = update_contents(&c, -1, &sys, &k, Lang::En).unwrap();
+        assert_eq!((t.title.as_str(), t.replies.len(), t.read_only), ("Anyone here remember KAngel?", 21, true));
+        c.ending = Some("Ideon");
+        let t = update_contents(&c, -1, &sys, &k, Lang::En).unwrap();
+        assert_eq!((t.replies.len(), t.read_only), (10, true));
+        assert!(t.title.contains("World's Top Streamer"));
+        let mut h = Ctx { followers: 1000, day: 26, day_part: 0, horror: true, ending: None, jien: "" };
+        let before = update_contents(&h, -1, &sys, &k, Lang::En).unwrap();
+        assert!(before.title.contains("pukes on ca"));
+        h.day_part = 1;
+        let after = update_contents(&h, -1, &sys, &k, Lang::En).unwrap();
+        assert!(after.title.contains("in-toilet"));
+        h.day = 27;
+        assert!(update_contents(&h, -1, &sys, &k, Lang::En).is_none());
+        for (n, title) in [(0, "Ok honest opinions about puKAngel?"), (1, "OMGkawaiiAngel"), (2, "Favorite KAngel moments?"), (7, "Favorite KAngel moments?")] {
+            let t = update_contents(&h, n, &sys, &k, Lang::En).unwrap();
+            assert_eq!(t.title, title);
+            assert_eq!(t.replies.len(), 5);
+        }
+    }
+
+    #[test]
+    fn jien_number_range_and_text() {
+        let (sys, k) = (master::system_text(), master::kitune());
+        let lo = jien(&sys, &k, Lang::En, &mut |_| 0);
+        let hi = jien(&sys, &k, Lang::En, &mut |n| n - 1);
+        assert_eq!((lo.no, hi.no), (11, 910));
+        assert_eq!(lo.text, k.find("Kitune_Ending_Charisma_12").unwrap().str("BodyEn"));
+        assert!(!lo.text.is_empty() && lo.handle == "Anonymous");
+    }
+}

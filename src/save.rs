@@ -1,0 +1,207 @@
+use crate::events::{Alpha, EventFlags};
+use crate::game::Game;
+use crate::status::StatusType;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+struct StatusSave {
+    name: String,
+    current: i32,
+    max: i32,
+    todays_delta: i32,
+}
+
+/// Снимок состояния игры (аналог `EventManager.Save` + ES3-данных).
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SaveData {
+    version: u32,
+    statuses: Vec<StatusSave>,
+    flags: EventFlags,
+    got_alpha: Vec<(String, i32)>,
+    used_alpha: Vec<(String, i32)>,
+    in_night_bonus: bool,
+    is_gedatsu: bool,
+    has_angel5: bool,
+    moved: bool,
+    #[serde(default)]
+    day_action_history: Vec<String>,
+    #[serde(default)]
+    events_history: Vec<String>,
+    #[serde(default)]
+    tweet_history: Vec<String>,
+    #[serde(default)]
+    first_date: Option<String>,
+    #[serde(default)]
+    trauma: Option<u32>,
+    #[serde(default)]
+    achievements: Vec<String>,
+    #[serde(default)]
+    midokumushi: i32,
+    #[serde(default)]
+    tweet_queue: Vec<(String, bool)>,
+}
+
+const VERSION: u32 = 1;
+
+fn sorted(set: &std::collections::HashSet<Alpha>) -> Vec<(String, i32)> {
+    let mut v: Vec<_> = set.iter().map(|(t, l)| (t.to_string(), *l)).collect();
+    v.sort();
+    v
+}
+
+fn alpha_from(v: &[(String, i32)]) -> std::collections::HashSet<Alpha> {
+    // `Alpha` держит &'static str — интернируем загруженные имена.
+    v.iter().map(|(t, l)| (&*Box::leak(t.clone().into_boxed_str()), *l)).collect()
+}
+
+impl SaveData {
+    pub fn capture(g: &Game) -> Self {
+        Self {
+            version: VERSION,
+            statuses: g
+                .status
+                .statuses
+                .iter()
+                .map(|s| StatusSave {
+                    name: format!("{:?}", s.ty),
+                    current: s.current,
+                    max: s.max,
+                    todays_delta: s.todays_delta,
+                })
+                .collect(),
+            flags: g.flags.clone(),
+            got_alpha: sorted(&g.neta.got_alpha),
+            used_alpha: sorted(&g.neta.used_alpha),
+            in_night_bonus: g.in_night_bonus,
+            is_gedatsu: g.is_gedatsu,
+            has_angel5: g.has_angel5,
+            moved: g.moved,
+            day_action_history: g.day_action_history.clone(),
+            events_history: g.events_history.clone(),
+            tweet_history: g.tweet_history.clone(),
+            first_date: g.first_date.clone(),
+            trauma: g.trauma,
+            achievements: g.achievements.clone(),
+            midokumushi: g.midokumushi,
+            tweet_queue: g.tweet_queue.clone(),
+        }
+    }
+
+    pub fn restore(&self) -> Result<Game, String> {
+        if self.version != VERSION {
+            return Err(format!("неподдерживаемая версия сохранения: {}", self.version));
+        }
+        let mut g = Game::new();
+        for s in &self.statuses {
+            let st = g
+                .status
+                .statuses
+                .iter_mut()
+                .find(|x| format!("{:?}", x.ty) == s.name)
+                .ok_or_else(|| format!("неизвестный статус: {}", s.name))?;
+            st.current = s.current;
+            st.max = s.max;
+            st.todays_delta = s.todays_delta;
+        }
+        g.flags = self.flags.clone();
+        g.neta.got_alpha = alpha_from(&self.got_alpha);
+        // `Game::new` уже кладёт стартовую плашку; в старых сохранениях порта её нет — без неё
+        // `NetaChoose` пуст (в оригинале `StartOver` всегда даёт `Zatudan` 1)
+        g.neta.got_alpha.insert(("Zatudan", 1));
+        g.neta.used_alpha = alpha_from(&self.used_alpha);
+        g.in_night_bonus = self.in_night_bonus;
+        g.is_gedatsu = self.is_gedatsu;
+        g.has_angel5 = self.has_angel5 || g.neta.used_alpha.contains(&("Angel", 5));
+        // `SlotData` оригинала не хранит `Moved`/`executingAction`: после загрузки ход свободен.
+        // Иначе сохранение, сделанное во время обучающего JINE, оставляло бы кнопки заблокированными.
+        g.moved = false;
+        g.day_action_history = self.day_action_history.clone();
+        g.events_history = self.events_history.clone();
+        g.tweet_history = self.tweet_history.clone();
+        g.first_date = self.first_date.clone();
+        g.trauma = self.trauma;
+        g.achievements = self.achievements.clone();
+        g.midokumushi = self.midokumushi;
+        g.tweet_queue = self.tweet_queue.clone();
+        let _ = StatusType::DayIndex; // тип статусов — единый источник имён
+        Ok(g)
+    }
+}
+
+pub fn save_to(g: &Game, path: &Path) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        if !dir.as_os_str().is_empty() {
+            std::fs::create_dir_all(dir)?;
+        }
+    }
+    let json = serde_json::to_string_pretty(&SaveData::capture(g)).map_err(std::io::Error::other)?;
+    std::fs::write(path, json)
+}
+
+pub fn load_from(path: &Path) -> Result<Game, String> {
+    let txt = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let d: SaveData = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
+    d.restore()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::status::StatusType::*;
+
+    #[test]
+    fn save_roundtrip_keeps_everything() {
+        let mut g = Game::new();
+        g.execute_action("Zatudan_1");
+        g.status.set(Follower, 12345);
+        g.status.set_max(Stress, 120);
+        g.flags.is_wrist_cut = true;
+        g.flags.wishlist = 2;
+        g.neta.got_alpha.insert(("Angel", 1));
+        g.neta.used_alpha.insert(("PR", 1));
+        g.has_angel5 = true;
+        g.day_action_history.push("X_1".into());
+        g.events_history.push("Event_Sea".into());
+        g.tweet_history.push("Tweet019".into());
+        g.first_date = Some("OdekakeShibuya".into());
+        g.trauma = Some(3);
+        let path = std::env::temp_dir().join("needy_save_test.json");
+        save_to(&g, &path).unwrap();
+        let r = load_from(&path).unwrap();
+        for (a, b) in g.status.statuses.iter().zip(&r.status.statuses) {
+            assert_eq!((a.ty, a.current, a.max, a.todays_delta), (b.ty, b.current, b.max, b.todays_delta));
+        }
+        assert_eq!(r.status.get(Follower), 12345);
+        assert_eq!(r.status.get_max(Stress), 120);
+        assert!(r.flags.is_wrist_cut && r.flags.wishlist == 2);
+        assert!(r.neta.got_alpha.contains(&("Angel", 1)));
+        assert!(r.neta.used_alpha.contains(&("PR", 1)));
+        // `SlotData` не хранит `Moved`: после загрузки ход свободен (как `StatusManager` в оригинале)
+        assert!(r.has_angel5 && !r.moved);
+        assert_eq!(r.day_action_history, g.day_action_history);
+        assert_eq!(r.events_history, vec!["Event_Sea".to_string()]);
+        assert_eq!(r.tweet_history, vec!["Tweet019".to_string()]);
+        assert_eq!((r.first_date.as_deref(), r.trauma), (Some("OdekakeShibuya"), Some(3)));
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn rejects_bad_version_and_status() {
+        let g = Game::new();
+        let mut d = SaveData::capture(&g);
+        d.version = 99;
+        assert!(d.restore().is_err());
+        let mut d = SaveData::capture(&g);
+        d.statuses[0].name = "Bogus".into();
+        assert!(d.restore().unwrap_err().contains("Bogus"));
+    }
+
+    #[test]
+    fn old_saves_without_starting_chip_get_zatudan_level1() {
+        let g = Game::new();
+        let mut d = SaveData::capture(&g);
+        d.got_alpha.clear();
+        assert!(d.restore().unwrap().neta.got_alpha.contains(&("Zatudan", 1)));
+    }
+}
