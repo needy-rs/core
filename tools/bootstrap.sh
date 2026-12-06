@@ -49,7 +49,6 @@ python3 tools/extract_event_branches.py
 python3 tools/extract_event_ops.py --write
 python3 tools/extract_event_meta.py
 python3 tools/extract_event_ops2.py
-python3 tools/extract_scenarios.py || true
 python3 tools/extract_live.py
 python3 tools/extract_profiles.py
 python3 tools/extract_shaders.py
