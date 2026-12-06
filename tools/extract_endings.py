@@ -21,16 +21,16 @@ def wait_ms(expr):
 
 def parse_body(body):
     cues = []
-    # После `StartOption` каждый вариант ответа даёт свой `.Subscribe`-обработчик,
-    # и все они ведут к одному продолжению (`eventContinue1`, ...). В C# они висят
-    # параллельно, но экстрактор видит их как последовательные строки и размножает
-    # ветку (Ending_Work: 3×3×3 = 81 повтор Achievement). Берём обработчик только
-    # первого варианта, остальные блоки пропускаем.
+
+
+
+
+
     option_open = False
     kept_option_handler = False
     skip_handler = False
-    # локальные строки из `NgoEx.SystemTextFromType(SystemTextType.X, ...)`: нужны для
-    # `StartPoem(poem)`/`AddJineHistoryFromString(jine)` (`Ending_Megaten`)
+
+
     text_vars = {}
     loop_repeat = 1
     for raw in body.split("\n"):
@@ -116,7 +116,7 @@ def parse_body(body):
         if re.search(r"WindowManager>\.Instance\.CleanAll\(\)", ln):
             cues.append({"close_all": True}); continue
         if "yearsPass(" in ln:
-            # `IDayPassing.yearsPass(bool isBackObi = true)`: `false` только у Ending_Yami_AfterHaishin
+
             cues.append({"years_pass": "isBackObi: false" not in ln}); continue
         m = re.search(r"StatusManager>\.Instance\.timePassing\((\d*)\)", ln)
         if m:
@@ -149,9 +149,9 @@ def parse_body(body):
             cues.append({"call": m.group(1)}); continue
         if re.search(r"\bendEvent\(\)", ln):
             cues.append({"end": True}); continue
-    # Параллельные `.Subscribe`-ветки иногда дают подряд одинаковые вызовы
-    # (`Ending_Meta.startCast`: две кнопки обе зовут `end()`). В C# сработает
-    # только одна — склеиваем соседние одинаковые `call`.
+
+
+
     deduped = []
     for c in cues:
         if deduped and "call" in c and c == deduped[-1]:

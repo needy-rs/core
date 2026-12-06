@@ -1,16 +1,16 @@
-"""Выгрузка префабов `StatusTooltip2D` и его строк в `data/tooltip_prefabs.json`.
 
-`TooltipManager`/`StatusTooltip2D` создают строки `DiffParent` из отдельных префабов:
-`StatusdiffComponent2D`, `MainStatusdiffComponent2D`, `FollowerdiffComponent2D` и
-`Bonus2D` (через `FollowerDiffComponent2D._bonusPrefab`). Здесь они сохраняются
-деревьями в том же формате, что и `data/prefabs.json` (`export_scene.export`).
-"""
+
+
+
+
+
+
 import json
 import os
 import sys
 
 sys.path.insert(0, "tools")
-import export_scene as E  # noqa: E402
+import export_scene as E
 
 FILES = {
     "status_tooltip": "StatusTooltip2D",

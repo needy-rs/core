@@ -1,17 +1,17 @@
-"""Извлекает побочные действия событий (`Event_*`/`Scenario_*`/`Status_*`/`ChipGet_*`) в data/event_ops.json.
 
-Формат значения — список ops в порядке выполнения:
-  ["jine", id] ["wait", "Constants.FAST"|"мс"] ["se"/"bgm"/"window"/"close"/"anim"/"tweet"/"clean"/"webcam", id]
-  ["stat", имя, дельта] ["tdelta"/"time", n] ["ending", имя] ["notify", n] ["unclose", app]
-  у любой op третий элемент — `cond` (`isHorror`, `stat:Stress>=10`) для блока под `if`.
 
-Класс без `StartOption`/`OnChangeHistory` обрабатывается целиком: подписки `OnChangeHistory`/`Message`
-и вложенные `ObserveEveryValueChanged` вырезаются, распознанные `if` разворачиваются в `cond`, нераспознанные
-условия/циклы пропускаются и попадают в отчёт. Ветвящиеся классы (`StartOption`/`OnChangeHistory`) не
-перегенерируются — их тела уже в data/event_branches.json; в отчёт идут оставшиеся линейные действия.
 
-`jine` остаются только для пейсинга: реплики уже в data/scenarios.json и идут диалогом.
-"""
+
+
+
+
+
+
+
+
+
+
+
 import collections
 import glob
 import json
@@ -25,7 +25,7 @@ REPORT = 'tools/event_ops_report.txt'
 RE_CLASS = re.compile(r'public\s+(?:sealed\s+|abstract\s+|partial\s+)*class\s+(\w+)\s*:\s*NgoEvent')
 RE_METHOD = re.compile(r'\b(?:private|public|protected)\s+(?:async\s+)?(?:void|UniTask)\s+(\w+)\s*\(')
 
-# (regex, функция) — op из вызова в исходнике
+
 OPS = [
     (re.compile(r'AddJineHistory\(JineType\.(\w+)\)'), lambda m: ['jine', m.group(1)]),
     (re.compile(r'addEventSeparator\(JineType\.(\w+)\)'), lambda m: ['sep', m.group(1)]),
@@ -36,8 +36,8 @@ OPS = [
     (re.compile(r'Clean(All|OnCommand)\(\)'), lambda m: ['clean', 'CleanAll' if m.group(1) == 'All' else 'CleanOnCommand']),
     (re.compile(r'AddQueueWithK(?:o|u)?soreps\(TweetType\.(\w+)'), lambda m: ['tweet', m.group(1)]),
     (re.compile(r'AddTweet\(TweetType\.(\w+)'), lambda m: ['tweet', m.group(1)]),
-    # `SetBaseAnim` меняет `baseAnim` (её возвращает `PlayCurrentAnim` после каждого JINE),
-    # `PlayAnim` — разовый клип; это разные эффекты в порте (`Fx::AnimBase`/`Fx::Anim`).
+
+
     (re.compile(r'SetBaseAnim\("(\w+)"\)'), lambda m: ['anim_base', m.group(1)]),
     (re.compile(r'PlayAnim\("(\w+)"\)'), lambda m: ['anim', m.group(1)]),
     (re.compile(r'WebCamManager>\.Instance\.GoOut\(\)'), lambda m: ['webcam', 'GoOut']),
@@ -58,17 +58,17 @@ RE_COND = [
     (re.compile(r'StatusType\.(\w+)\)?\s*\.?\s*(?:get\(\)|\.Value)?\s*(==|!=|>=|<=|>|<)\s*(-?\d+)'), lambda m: f'stat:{m.group(1)}{m.group(2)}{m.group(3)}'),
 ]
 
-# op, которые не являются действиями: `stamp`/`sep` — диалог и разделители из scenarios.json,
-# `call` — вызов метода класса (его тело разворачивается отдельно)
+
+
 SKIP_KINDS = {'stamp', 'sep'}
-# op с понятной рантайм-семантикой (остальное — статы/время/концовки — применяется другими данными)
+
 FX_KINDS = {'se', 'bgm', 'window', 'close', 'clean', 'anim', 'anim_base', 'tweet', 'webcam'}
-# op, которые вообще нечего хранить в event_ops (только для отчёта)
+
 MEANINGFUL = FX_KINDS | {'stat', 'statmax', 'tdelta', 'time', 'morning', 'ending', 'callending', 'notify'}
-# классы, линейную часть которых перегенерируем, даже если старый дамп содержал условные op:
-# у Event_Dialog твит выбирается по `point` в `lastTweet()` (три твита подряд из старого дампа — ошибка).
+
+
 LINEAR_OVERRIDE = {'Event_Dialog'}
-# классы со специальной обработкой в порте: их данные не трогаем
+
 MANUAL_KEEP = {'Scenario_loop1_day0_night_AfterHaisin'}
 
 
@@ -88,7 +88,7 @@ class Report:
 
 
 def match_brace(src, i):
-    """`src[i] == '{'` → позиция после парной `}`."""
+
     depth = 0
     while i < len(src):
         c = src[i]
@@ -107,7 +107,7 @@ def match_brace(src, i):
 
 
 def match_paren(src, i):
-    """`src[i] == '('` → позиция после парной `)`."""
+
     depth = 0
     while i < len(src):
         c = src[i]
@@ -141,7 +141,7 @@ def skip_ws(src, i):
 
 
 def statement_end(src, i):
-    """Конец выражения: `;` вне (), [], {}."""
+
     par = brk = cur = 0
     while i < len(src):
         c = src[i]
@@ -170,7 +170,7 @@ def statement_end(src, i):
 
 
 def cond_of(text):
-    """Условие `if` как строка cond: `isHorror`, `stat:X>=N`, конъюнкция через ` && `. None — не распознано."""
+
     parts = []
     for piece in text.split('&&'):
         piece = piece.strip().strip('()').strip()
@@ -201,7 +201,7 @@ def ops_of(stmt):
 
 
 def parse(src, i, end, out, cls, report, cond=None):
-    """Рекурсивно разбирает блок `[i, end)` в ops. `cond` — условие объемлющего `if`."""
+
     while i < end:
         i = skip_ws(src, i)
         if i >= end:
@@ -262,7 +262,7 @@ def ops_of_safe(block, cls):
 
 
 def strip_subscriptions(src):
-    """Вырезает тела `<...>.Subscribe(...)` (ветви выбора и реактивные подписки)."""
+
     cuts = []
     for m in re.finditer(r'\.Subscribe\(', src):
         b = src.find('{', m.end())
@@ -287,14 +287,14 @@ def method_body(src, name):
 
 
 def collect(src, cls, report, seen=()):
-    """Линейные ops: startEvent + вызванные им методы класса (без ветвлений)."""
+
     body = method_body(src, 'startEvent')
     if body is None:
         return []
     body = strip_subscriptions(body)
     out = []
     parse(body, 0, len(body), out, cls, report)
-    # методы класса, которые не разворачиваются: их fx остаются в отчёте
+
     for name in set(re.findall(r'\b(\w+)\(\)', src)):
         if name in {'startEvent'}:
             continue
@@ -304,7 +304,7 @@ def collect(src, cls, report, seen=()):
         fx = [op for op in ops_of_safe(strip_subscriptions(mb), cls) if op[0] in FX_KINDS]
         if fx:
             report.add(cls, f'метод {name}() не разворачивается: ' + ', '.join(f'{o[0]}:{o[1]}' for o in fx))
-    # вызовы методов этого класса (`eventContinue1()`), тело которых не ветвится
+
     for name in set(re.findall(r'\b(\w+)\(\);', body)):
         if name in seen or name == 'startEvent':
             continue
@@ -318,8 +318,8 @@ def collect(src, cls, report, seen=()):
 
 
 def trim(ops):
-    """Убирает хвост после последнего осмысленного действия: jine/wait после него двигают только
-    время уже завершённого события."""
+
+
     last = -1
     for i, o in enumerate(ops):
         if o[0] in MEANINGFUL:
@@ -332,7 +332,7 @@ def main():
     try:
         event_ops = json.load(open(OUT, encoding='utf-8'))
     except FileNotFoundError:
-        event_ops = {}  # первый запуск: база ещё не создана
+        event_ops = {}
     branches = json.load(open('data/event_branches.json', encoding='utf-8'))
     report = Report()
     simple, branched = {}, {}
@@ -354,10 +354,10 @@ def main():
         if old and cls in MANUAL_KEEP:
             continue
         if old and cls not in LINEAR_OVERRIDE:
-            # старый дамп — линейный скан файла: линейная часть + хвосты call-методов + подписки.
-            # Всё, что теперь покрыто линейной частью и ветвями, выкидываем; неразобранный остаток
-            # (реактивные подписки, циклы) не теряем: у ветвящихся классов дописываем в конец,
-            # у простых — оставляем старый дамп целиком.
+
+
+
+
             have = collections.Counter((o[0], o[1] if len(o) > 1 else '') for o in ops)
             for ev in (branches.get(cls) or {}).values():
                 have.update((o[0], o[1]) for o in ev if len(o) >= 2)
@@ -401,8 +401,8 @@ def main():
 
 
 def extract(src, cls, report):
-    """Линейные ops класса. Ветвящиеся классы — только код вне подписок выбора; их тела ветвей
-    лежат в data/event_branches.json (`call`-методы по-прежнему не разворачиваются)."""
+
+
     if 'StartOption' in src or 'OnChangeHistory' in src:
         return trim(collect(src, cls, report))
     return trim(collect(src, cls, report))

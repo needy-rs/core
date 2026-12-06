@@ -7,9 +7,9 @@ for m in glob.glob(A + "GameObject/*.prefab.meta"):
     g = re.search(r"guid: (\w+)", open(m, encoding="utf-8").read()).group(1)
     guid2prefab[g] = m[:-5]
 raw = open(A + "Resources_moved/Apps.asset", encoding="utf-8").read()
-# `Apps.asset` содержит три списка: `AppList` (общий), `AppDiffForCERO_D` (цензурная версия)
-# и `AppDiffForSteam` (Steam/ПК). Для порта PC берём последний: при совпадении `appType`
-# запись из `AppDiffForSteam` перекрывает общую и цензурную (у препаратов — полноценные префабы).
+
+
+
 parts = re.split(r"\n  (AppList|AppDiffForCERO_D|AppDiffForSteam):\n", raw)
 sections = {parts[i]: parts[i + 1] for i in range(1, len(parts) - 1, 2)}
 order = [name for name in ("AppList", "AppDiffForCERO_D", "AppDiffForSteam") if name in sections]
@@ -34,13 +34,13 @@ for app, pf in by_app.items():
 base = E.export(None, None, path=A + "GameObject/WindowBase2D.prefab", quiet=True)
 base3d = E.export(None, None, path=A + "GameObject/WindowBase.prefab", quiet=True)
 extra = {n: E.export(None, None, path=A + "GameObject/%s.prefab" % n, quiet=True) for n in ("App_Jine_Ame_2D", "App_Jine_Pi_2D", "TweetPrefab2D", "Notification")}
-# экран концовки (`EndingManager`): синий экран, полоса достижений и блоки-плитки
+
 ending = E.export(None, None, path=A + "GameObject/EndingBlue.prefab", quiet=True)
 ending_blocks = {
     name: E.export(None, None, path=A + "GameObject/EndingBlock%s.prefab" % name, quiet=True)
     for name in ("Achieved", "Unachieved", "JustAchieved")
 }
-# галерея после концовки (`ChooseZip.unity` / `EndingOmake`): окно «the end», 30 ZIP-папок и картинки
+
 omake = E.export(None, None, path=A + "ChooseZip.unity", quiet=True)
 omake_zip = E.export(None, None, path=A + "GameObject/EndingZip.prefab", quiet=True)
 omake_picture = E.export(None, None, path=A + "GameObject/MyPictureContent.prefab", quiet=True)

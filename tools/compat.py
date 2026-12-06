@@ -1,14 +1,14 @@
-"""Совместимость порта с декомпиляцией: классы игры, их покрытие и явная карта соответствий.
 
-Метрика не «упоминание имени», а статус каждого класса:
-  ported      — поведение перенесено (Rust/данные)
-  equivalent  — движковый/презентационный хелпер, заменён функцией порта (where)
-  dead        — класс нигде не вызывается и не висит на ассетах
-  out_of_scope— сторонний плагин, платформа, тест/дебаг (с причиной)
-  todo        — ещё не разобран
-В знаменатель входят ported/equivalent/dead/todo (все игровые классы),
-out_of_scope исключается с явной причиной в data/compat_map.json.
-"""
+
+
+
+
+
+
+
+
+
+
 import glob
 import json
 import os
@@ -52,8 +52,8 @@ def collect_data_names():
             for v in x:
                 walk(v)
 
-    # только поведенческие данные; в scene_main/scene_bios/prefabs имена узлов совпадают
-    # с классами компонентов и давали ложное «ported»
+
+
     skip = {"scene_main.json", "scene_bios.json", "prefabs.json"}
     for f in glob.glob("data/*.json"):
         if os.path.basename(f) in skip:
@@ -70,7 +70,7 @@ def collect_rust():
 
 
 def collect_refs(cls, rust):
-    # ссылки в коде декомпиляции (без собственного файла)
+
     for name, c in cls.items():
         stem = os.path.splitext(os.path.basename(c["file"]))[0]
         n = 0
@@ -80,7 +80,7 @@ def collect_refs(cls, rust):
             t = open(f, encoding="utf-8").read()
             n += len(re.findall(r"\b" + re.escape(name) + r"\b", t))
         c["refs"] = n
-    # ссылки на скрипт в ассетах: guid берём из экспортированных .cs.meta (в decomp их нет)
+
     guid = {}
     for f in glob.glob("assets_export/**/Scripts/**/*.cs.meta", recursive=True):
         m = re.search(r"guid: ([0-9a-f]{32})", open(f, encoding="utf-8").read())
@@ -113,7 +113,7 @@ def main():
     AUTO_PLATFORM = re.compile(r"(Steam|PlayStation|Nintendo|Switch|Vibration|ControllerGuide|GamePad|Trophy|Tropy|PlatformDefine|PlatformDiff|ImageChangerForPlatform|PlayStationInputDisable)")
     AUTO_MASTER = re.compile(r"(Master$|DataStore$|^Load\w+Data$|^LoadNetaData$|^LoadPictures$|TypeToData(Asset)?$|Data$|Definition$|^MusicTitle$)")
 
-    # мастера и загрузчики уже живут в data/*.json; где именно — фиксируем в карте
+
     MASTER_DATA = {
         "ActMaster": "data/act.json", "CmdMaster": "data/cmd.json", "CommandMaster": "data/cmd.json",
         "EgosaMaster": "data/egosa.json", "EndingMaster": "data/ending.json", "EndingTextMaster": "data/ending_text.json",

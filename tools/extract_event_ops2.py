@@ -1,15 +1,15 @@
-"""Дополняет data/event_ops.json побочными операциями событий, которые ещё не описаны.
 
-Берёт только классы БЕЗ ветвлений (OnChangeHistory / StartOption / switch / if): там порядок
-действий линейный, и его можно выполнять по времени. Ветвящиеся и условные события пропускает —
-их нужно выписывать вручную по исходнику.
-"""
+
+
+
+
+
 import glob, json, os, re
 
 try:
     OPS = json.load(open('data/event_ops.json'))
 except FileNotFoundError:
-    OPS = {}  # первый запуск
+    OPS = {}
 DE = {os.path.basename(p)[:-3]: open(p, encoding='utf-8').read() for p in glob.glob('decomp/ngov3/*.cs')}
 
 RE_JINE = re.compile(r'AddJineHistory\(JineType\.(\w+)\)')

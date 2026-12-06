@@ -1,11 +1,11 @@
-"""data/neta.json из Resources/AlphaNetas.asset (+ спрайты плашек в assets/scene).
 
-Помимо японских `genre`/`name` пишем Id мастер-таблиц (`genre_id` — `CmdType`,
-`name_id` — `TenCommentType`): код на языке игрока берёт `Label*` из `cmd`
-(`NgoEx.CmdName`) и `Body*` из `tencomment` (`NgoEx.TenTalk`), как
-`LoadNetaData.ReadNetaContent` + `NetaChipAlpha.Show`. Спрайты уровней
-(`_l1`..`_l5`, `graybg`) копируются из Texture2D в assets/scene.
-"""
+
+
+
+
+
+
+
 import os, re, json, sys, shutil
 sys.path.insert(0, "tools")
 import export_scene as E
@@ -27,7 +27,7 @@ for blk in t.split("\n  - NetaGenreJP: ")[1:]:
 json.dump(out, open("data/neta.json", "w"), ensure_ascii=False)
 print(len(out), "neta rows;", sorted({o["alpha"] for o in out}))
 
-# `NetaChipAlpha`: `graybg` и `_l1`..`_l5` — спрайты ChipAlpha.prefab
+
 spr = E.build_sprite_index()
 chip = open(E.A + "GameObject/ChipAlpha.prefab", encoding="utf-8").read()
 copied = []
@@ -42,7 +42,7 @@ for key in ("graybg", "_l1", "_l2", "_l3", "_l4", "_l5"):
         copied.append(png)
 print("chip sprites:", ", ".join(copied))
 
-# `GraphManager.Initialize`: `icon.sprite = LoadStatusData.ReadstatusContent(type).StatusIcon` (statuses.asset)
+
 st = open(E.A + "Resources/statuses.asset", encoding="utf-8").read()
 icons = []
 for m in re.finditer(r"StatusType: (\d+)\n    StatusIcon: \{fileID: \d+, guid: (\w+)", st):

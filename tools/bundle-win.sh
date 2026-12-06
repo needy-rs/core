@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Windows-сборка порта (x86_64-pc-windows-msvc) + zip с assets.
-#   ./tools/bundle-win.sh
-# Результат: dist/needy-win64.zip
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,7 +14,6 @@ out="dist/needy-win64"
 rm -rf "$out"
 mkdir -p "$out"
 cp target/x86_64-pc-windows-msvc/release/desktop.exe "$out/needy.exe"
-# assets рядом с exe: порт portable, сам переключится в свою папку
 cp -al assets "$out/assets"
 cat > "$out/README.txt" <<'EOF'
 NEEDY GIRL OVERDOSE — Rust-порт, Windows x86_64
@@ -27,7 +23,6 @@ assets лежат рядом, settings.json и saves/ создаются в эт
 EOF
 (cd dist && 7z a -tzip -mx=1 needy-win64.zip needy-win64 >/dev/null)
 
-# один exe: launcher_win + несжатый tar (needy.exe + assets)
 one="dist/needy-win64-one.exe"
 payload="dist/.win-one.tar"
 tar -h -C "$out" -cf "$payload" needy.exe assets

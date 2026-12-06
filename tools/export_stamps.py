@@ -1,4 +1,4 @@
-"""data/stamps.json: спрайты стикеров по языкам из Resources/StampTypeToData.asset (+ копии PNG в assets/scene)."""
+
 import re, sys, json, os, shutil
 sys.path.insert(0, 'tools')
 import export_scene as E

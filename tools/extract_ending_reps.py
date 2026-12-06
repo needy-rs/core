@@ -1,8 +1,8 @@
-"""Статические списки концовок: Content → ячейки TweetPrefabStatic2D/KusoRepStatic2D → id твитов и ответов.
 
-`PoketterCellStatic2D.tweetType` и `KusoRepViewStatic2D.kRepType` хранятся только в YAML префабов,
-поэтому сопоставляем GameObject id из `data/prefabs.json` с полями MonoBehaviour.
-"""
+
+
+
+
 import re, json, sys
 sys.path.insert(0, "tools")
 from export_scene import enum_names

@@ -20,7 +20,7 @@ def parse(sec):
     return out
 
 
-# `Apps.asset`: `AppList` (общий) + `AppDiffForSteam` (ПК-версия; перекрывает цензурную `AppDiffForCERO_D`).
+
 parts = re.split(r"\n  (AppList|AppDiffForCERO_D|AppDiffForSteam):\n", t)
 sections = {parts[i]: parts[i + 1] for i in range(1, len(parts) - 1, 2)}
 apps = parse(sections.get("AppList", ""))

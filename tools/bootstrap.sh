@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Собирает data/ и assets/ из ВАШЕЙ выгрузки игры (assets_export) и декомпиляции (decomp).
-# В репозитории нет ни ассетов, ни текстов, ни декомпилированного кода.
-#
-#   1) AssetRipper: экспорт игры в assets_export/ExportedProject
-#   2) ILSpy/Il2CppDumper: decomp/ngov3/*.cs (и decomp/NGO/*.cs)
-#   3) ./tools/bootstrap.sh
-#   4) cargo run --release --bin desktop
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,7 +22,6 @@ python3 tools/export_scene.py WindowUITestScene data/scene_main.json
 python3 tools/export_scene.py BiosToLoad data/scene_bios.json
 python3 tools/export_prefabs.py
 python3 tools/extract_apps.py
-# `extract_ending_bgm` читает `data/sounds.json`, поэтому конвертируем звук заранее
 python3 tools/convert_sounds.py
 
 echo "== данные окон/игр"
@@ -68,7 +60,6 @@ if [[ -d "$A/Font" ]]; then cp -a "$A/Font/." assets/font/; fi
 if [[ -d "$A/Resources/cursor" ]]; then cp -a "$A/Resources/cursor/." assets/cursor/; fi
 if [[ -d "$A/Resources/videos" ]]; then cp -a "$A/Resources/videos/." assets/videos/; fi
 
-# Зеркальный 9-slice-пузырь подсказки (Tooltip2D.m_FlipX): делаем из обычного.
 if [[ -f assets/scene/tooltip_balloon.png && ! -f assets/scene/tooltip_balloon_l.png ]]; then
   if command -v ffmpeg >/dev/null; then
     ffmpeg -y -loglevel error -i assets/scene/tooltip_balloon.png -vf hflip assets/scene/tooltip_balloon_l.png

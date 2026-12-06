@@ -1,25 +1,25 @@
-"""Резолвит Volume-профили PostEffectManager и выгружает активные компоненты в data/postfx_profiles.json.
 
-Источник: сцена assets_export/.../Scenes/Window2DTestScene.unity (единственная выгрузка,
-где есть компонент PostEffectManager с сериализованными ссылками на Volume), .asset-файлы
-Volume и компонентов (MonoBehaviour/*.asset).
 
-Формат:
-{
-  "EffectType": {
-    "profile": "02_Overdose Volume",
-    "components": [ {"name": "RgbBlockNoise", "params": {...}}, ... ]   # только active=1
-  },
-  ...
-}
-"""
+
+
+
+
+
+
+
+
+
+
+
+
+
 import re, os, glob, json
 
 ROOT = "assets_export/ExportedProject/Assets"
 MB = os.path.join(ROOT, "MonoBehaviour")
 SCENE = os.path.join(ROOT, "Scenes/Window2DTestScene.unity")
 
-# guid -> path для всех asset
+
 guid_file = {}
 for meta in glob.glob(os.path.join(ROOT, "**/*.asset.meta"), recursive=True):
     mt = open(meta, encoding="utf-8", errors="ignore").read()
@@ -29,7 +29,7 @@ for meta in glob.glob(os.path.join(ROOT, "**/*.asset.meta"), recursive=True):
 
 
 def parse_components(path):
-    """MonoBehaviour Volume/Profile: список guid компонентов."""
+
     txt = open(path, encoding="utf-8", errors="ignore").read()
     name = re.search(r"m_Name:\s*(.*)", txt)
     name = name.group(1).strip() if name else os.path.basename(path)
@@ -50,7 +50,7 @@ def num(s):
 
 
 def parse_component(path):
-    """Компонент VolumeComponent: name, active, параметры."""
+
     txt = open(path, encoding="utf-8", errors="ignore").read()
     nm = re.search(r"m_Name:\s*(.*)", txt)
     name = nm.group(1).strip() if nm else os.path.basename(path)
@@ -68,7 +68,7 @@ def parse_component(path):
                 i += 1
                 continue
             if val == "":
-                # возможно вложенный m_Value на следующем уровне
+
                 j = i + 1
                 got = False
                 while j < len(lines) and (lines[j].startswith("    ") or lines[j].strip() == ""):
@@ -83,7 +83,7 @@ def parse_component(path):
                         break
                     j += 1
                 if not got:
-                    # вложенный объект целиком (например color/tint)
+
                     obj = parse_brace_block(lines, i + 1)
                     if obj is not None:
                         params[key] = obj
@@ -102,12 +102,12 @@ def vec(s):
 
 
 def parse_brace_block(lines, start):
-    """Если под ключом идёт m_Value с многострочным объектом — вернуть список чисел."""
+
     return None
 
 
 def parse_master_curve(txt):
-    """Точки master-кривой ColorCurves: [(time,value), ...]."""
+
     m = re.search(r"^  master:\s*$(.*?)^  red:", txt, re.M | re.S)
     if not m:
         return []
@@ -161,10 +161,10 @@ def main():
             "weight": float(wm.group(1)) if wm else 1.0,
             "components": [{"name": c["name"], "params": c["params"]} for c in comps],
         }
-    # Volume `Noise` из `DayPassing2D` (смена дня / `yearsPass`) ссылается на профиль `LCD`,
-    # а не на один из `EffectType`; вес анимируется кодом (`Noise.weight` 0.02→1→0).
-    # `YamiNoise` из `Poem` (сцена `Window2DTestScene`) — профиль `poem.asset`: Bloom, CrtBlur,
-    # HappyParticle, SidePanel*, HorizontalNoise, Boxes; вес 0.2→1 ведёт `Poem.StartPoem`.
+
+
+
+
     for extra, guid in {"DayPassingNoise": "00c10ae7e25275c4db634508718d3e48", "PoemNoise": "bc44ded828bbe1e459d590570681fd8e"}.items():
         name, comps = load_profile(guid)
         result[extra] = {

@@ -1,14 +1,14 @@
-#!/usr/bin/env python3
-"""Сборка исходников порта без комментариев (для release-архива).
 
-Комментарии не попадают в бинарник (их удаляет компилятор), но если нужен
-«чистый» исходник для поставки — этот скрипт делает копию дерева и вырезает
-//, ///, //! и /* */, не трогая строки, raw-строки, char-литералы и лайфтаймы.
 
-Использование:
-    python3 tools/strip_comments.py src dist/needy-src
-    python3 tools/strip_comments.py --self-test
-"""
+
+
+
+
+
+
+
+
+
 import os
 import shutil
 import sys
@@ -23,7 +23,7 @@ def strip_rust(text: str) -> str:
 
     while i < n:
         c = text[i]
-        # line comment
+
         if c == "/" and i + 1 < n and text[i + 1] == "/":
             j = text.find("\n", i)
             if j < 0:
@@ -31,7 +31,7 @@ def strip_rust(text: str) -> str:
             out.append("\n")
             i = j + 1
             continue
-        # block comment (nested, как в Rust)
+
         if c == "/" and i + 1 < n and text[i + 1] == "*":
             depth, j = 1, i + 2
             while j < n and depth:
@@ -46,7 +46,7 @@ def strip_rust(text: str) -> str:
             emit_newlines(text[i:j])
             i = j
             continue
-        # raw string: r"..." / r#"..."# / br#"..."#
+
         raw_start = None
         if c == "r" and i + 1 < n:
             raw_start = i + 1
@@ -66,7 +66,7 @@ def strip_rust(text: str) -> str:
                 out.append(text[i:end])
                 i = end
                 continue
-        # byte string / обычная строка
+
         if c == "b" and i + 1 < n and text[i + 1] == '"':
             i += 1
             c = '"'
@@ -84,9 +84,9 @@ def strip_rust(text: str) -> str:
             out.append(text[i:j])
             i = j
             continue
-        # char-литерал или лайфтайм
+
         if c == "'":
-            # '\n' / '\'' / 'a' — литерал; 'a — лайфтайм
+
             if i + 1 < n and text[i + 1] == "\\":
                 j = i + 2
                 while j < n and text[j] != "'":

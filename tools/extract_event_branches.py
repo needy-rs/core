@@ -1,20 +1,20 @@
-"""Извлекает ветви выбора JINE-диалогов в data/event_branches.json.
 
-Ветвь — тело подписки `OnChangeHistory.Where(x.Value.id == JineType.<опция>).Subscribe(async _ => ...)`
-из декомпилированных `Event_*`/`Scenario_*`: последовательность операций, которую оригинал выполняет
-после выбора варианта (реплики, паузы, статы, окна, звук, концовки). Ключ — id варианта (`*_Option*`),
-значение — ops в порядке следования, формат как у data/event_ops.json:
 
-  ["jine", id] ["wait", "Constants.FAST"|"мс"] ["stat", имя, дельта] ["tdelta", n]
-  ["ending", имя] ["achv", ачивка] ["callending"] ["end"] ["call", метод]
-  ["se"/"bgm"/"window"/"close"/"tweet"/"anim"/"sep"/"unclose", id] ["stamp"]
 
-Распознанные `if` внутри ветви дают cond-суффикс у ops блока (isHorror, сравнение стата);
-нераспознанное (счётчики, freeMessage, вызовы чужих API) — в tools/event_branches_report.txt,
-в JSON не попадает. Тела вложенных `ObserveEveryValueChanged(...).Subscribe` разворачиваются
-inline после остального тела; подписки `OnChangeHistory`/`Message` вырезаются целиком
-(их ветви извлекаются отдельными проходами).
-"""
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import glob
 import json
 import os
@@ -52,7 +52,7 @@ RE_OPS = [
     (re.compile(r'Uncloseable\(AppType\.(\w+)\)'), lambda m: ['unclose', m.group(1)]),
 ]
 
-# распознаваемые условия `if`: isHorror, сравнение стата с числом
+
 RE_COND = [
     (re.compile(r'EventManager>\.Instance\.isHorror'), lambda m: 'isHorror'),
     (re.compile(r'StatusType\.(\w+)\)\s*\.?\s*(?:get\(\)|\.Value)?\s*(==|!=|>=|<=|>|<)\s*(\d+)'), lambda m: f'stat:{m.group(1)}{m.group(2)}{m.group(3)}'),
@@ -60,7 +60,7 @@ RE_COND = [
 
 
 def lambda_body(src, start):
-    """Тело блока, начинающегося с `{` на позиции start: (текст, позиция после закрывающей `}`)."""
+
     depth = 0
     i = start
     instr = False
@@ -99,8 +99,8 @@ class Report:
 
 
 def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
-    """ops тела ветви. Вложенные ObserveEveryValueChanged-подписки — inline,
-    OnChangeHistory/Message-подписки и блоки StartOption/if — вырезаются целиком."""
+
+
     ops = []
     lines = [(m.start(), m.end(), m.group(0)) for m in re.finditer(r'[^\n]+', body)]
     i = 0
@@ -109,17 +109,17 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
         if not s or s.startswith('//'):
             i += 1
             continue
-        # известный шум: закрывашки блоков и элементы списков JineType
+
         if s in ('{', '}', '});', '}).AddTo(compositeDisposable);', ');') or re.fullmatch(r'JineType\.\w+,?', s):
             i += 1
             continue
-        # блок StartOption(...) — регистрация следующей группы выбора, не эффект
+
         if 'StartOption' in s:
             while i < len(lines) and '});' not in lines[i][2]:
                 i += 1
             i += 1
             continue
-        # вложенная подписка: ObserveEveryValueChanged → inline, OnChangeHistory/Message → вырезать
+
         is_nested = ('ObserveEveryValueChanged' in s) or ('.Subscribe(' in s and ('OnChangeHistory' in s or '.Message' in s))
         if is_nested:
             j = body.find('.Subscribe(', lines[i][1])
@@ -133,12 +133,12 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
                 ops += [o for o in parse_ops(sub, methods, cls, opt, report, method_bodies, depth)]
             elif '.Message' in s:
                 report.add(cls, opt, f'подписка Message (свободный ввод игрока) пропущена: {s[:60]}')
-            # OnChangeHistory: ветви следующей группы извлекаются отдельным проходом
+
             i += 1
             while i < len(lines) and lines[i][0] < end:
                 i += 1
             continue
-        # `if (...)`: распознанное условие → cond у ops блока; иначе блок в отчёт
+
         if s.startswith('if (') or s.startswith('} else') or s.startswith('else'):
             cond = None
             for rc, fn in RE_COND:
@@ -161,10 +161,10 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
                 while i < len(lines) and lines[i][0] < end:
                     i += 1
                 continue
-            # однострочный `if (…) statement;` без блока
+
             i += 1
             continue
-        # op-строки идут раньше вызовов методов: `endEvent()`/`GoOut()` из базового класса — тоже op
+
         op = None
         for rx, fn in RE_OPS:
             m = rx.search(s)
@@ -175,13 +175,13 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
             ops.append(op)
             i += 1
             continue
-        # вызов метода этого же класса: хвост диалога уже отражён в scenarios.json
+
         m = re.fullmatch(r'(?:await\s+)?(\w+)\(\);', s)
         if m and m.group(1) in methods:
             name = m.group(1)
             mb = (method_bodies or {}).get(name)
-            # `*_pi`-ветвь играется линейно (единственная опция): хвост `call`-метода можно
-            # развернуть на месте, если в нём нет своих ветвей выбора
+
+
             if (mb is not None and '_Option' not in opt and depth < 4
                     and 'StartOption' not in mb and 'OnChangeHistory' not in mb):
                 sub = parse_ops(mb, methods, cls, opt, report, method_bodies, depth + 1)
@@ -196,7 +196,7 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
 
 
 def where_ids(cond):
-    """Ключи ветви: все `x.Value.id == JineType.X` (могут идти через `||`). None — условие не по id."""
+
     ids = RE_ID.findall(cond)
     rest = re.sub(r'^\s*\(CollectionAddEvent<JineData>\s*\w+\)\s*=>', '', cond)
     rest = RE_ID.sub('', rest).replace('||', '').replace(' ', '').replace('(', '').replace(')', '')
@@ -231,7 +231,7 @@ def lambda_body_end(src, start):
 
 
 def class_methods(src):
-    """Методы события и базового `NgoEvent` (`GoOut`, `endEvent`, `DelaySkippable`, ...)."""
+
     base = open('decomp/ngov3/NgoEvent.cs', encoding='utf-8').read()
     names = set(RE_METHOD.findall(src)) | set(RE_METHOD.findall(base))
     return names - COMMON_MEMBERS

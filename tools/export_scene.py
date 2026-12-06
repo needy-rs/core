@@ -22,7 +22,7 @@ def build_sprite_index():
         idx[sg] = {"png": tex_guid2png[tx.group(1)], "rect": [float(x) for x in r.groups()] if r else None,
                    "border": [float(x) for x in b.groups()] if b else [0, 0, 0, 0],
                    "pivot": [float(x) for x in p.groups()] if p else [0.5, 0.5], "ppu": float(ppu.group(1)) if ppu else 100.0}
-    for g, f in tex_guid2png.items():   # PNG целиком (одиночный спрайт)
+    for g, f in tex_guid2png.items():
         idx.setdefault(g, {"png": f, "rect": None, "border": [0, 0, 0, 0], "pivot": [0.5, 0.5], "ppu": 100.0})
     return idx
 
@@ -35,7 +35,7 @@ def fileref(body, key):
     return (m.group(1), m.group(2)) if m else (None, None)
 
 def enum_names(path):
-    """Имена значений enum (в порядке объявления, с неявной нумерацией как в C#)."""
+
     t = open(path, encoding="utf-8").read()
     body = t[t.index("{", t.index("enum ")) + 1:t.rindex("}")]
     out, nxt = {}, 0
@@ -85,7 +85,7 @@ def export(scene, out, path=None, quiet=False):
             go[x["go"]]["xf"] = {k: v for k, v in x.items() if k not in ("go",)}
             go[x["go"]]["xf_id"] = fid
     sys_targets = []
-    # компоненты
+
     for gid, g in go.items():
         for cid in g["comps"]:
             if cid not in objs: continue
@@ -95,7 +95,7 @@ def export(scene, out, path=None, quiet=False):
                 cls = guid2cls().get(mg.group(1)) if mg else None
                 if cls:
                     g.setdefault("scripts", []).append(cls)
-            # выключенные (`m_Enabled: 0`) группы раскладки ничего не раскладывают
+
             if c == 114 and "d3e719b59ab71ba3f6b398058c866280" in b and re.search(r"m_Script: \{fileID: (1297475563|-405508275)", b) and not re.search(r"^  m_Enabled: 0", b, re.M):
                 def vi(k): return int(val(b, k, "0"))
                 g["layout"] = {"vertical": "1297475563" in b.split("m_Script:")[1].split("}")[0],
@@ -111,7 +111,7 @@ def export(scene, out, path=None, quiet=False):
                              "corner": vi2("m_StartCorner"), "axis": vi2("m_StartAxis"), "align": vi2("m_ChildAlignment"),
                              "pad": [vi2("m_Left"), vi2("m_Right"), vi2("m_Top"), vi2("m_Bottom")]}
             if c == 114 and cls == "LabelLangChanger":
-                # подпись по `SystemTextType` (`LabelLangChanger.AddLabel`): записываем Id таблицы systemtext в узел с TMP
+
                 tm = re.search(r"^  type: (\d+)", b, re.M)
                 lf, _ = fileref(b, "label")
                 if tm and lf and lf in objs:
@@ -146,13 +146,13 @@ def export(scene, out, path=None, quiet=False):
                              "halign": int(val(b, "m_HorizontalAlignment", "1")), "valign": int(val(b, "m_VerticalAlignment", "256")),
                              "wrap": val(b, "m_enableWordWrapping", "1") == "1"}
                 mg = re.search(r"m_margin: \{x: ([-\d.e]+), y: ([-\d.e]+), z: ([-\d.e]+), w: ([-\d.e]+)\}", b)
-                if mg and any(float(v) != 0 for v in mg.groups()): g["tmp"]["margin"] = [float(v) for v in mg.groups()]  # лево, верх, право, низ
+                if mg and any(float(v) != 0 for v in mg.groups()): g["tmp"]["margin"] = [float(v) for v in mg.groups()]
             elif c == 212:
                 fid_, guid = fileref(b, "m_Sprite")
                 g["sprite_renderer"] = {"sprite": spr.get(guid), "color": color(b, "m_Color"), "order": int(val(b, "m_SortingOrder", "0")),
                                          "flip_x": val(b, "m_FlipX", "0") == "1", "flip_y": val(b, "m_FlipY", "0") == "1",
                                          "draw_mode": int(val(b, "m_DrawMode", "0")), "enabled": val(b, "m_Enabled", "1") == "1"}
-            elif c == 114 and "2c9ec13d0881590a5ea9f9d57d076018" in b:   # Shortcut
+            elif c == 114 and "2c9ec13d0881590a5ea9f9d57d076018" in b:
                 at = int(val(b, "appType", "-1"))
                 acts = re.findall(r"- (\d+)", b.split("actionList:")[1].split("label:")[0]) if "actionList:" in b else []
                 g["shortcut"] = {"app": app_names.get(at, str(at)), "actions": [act_names.get(int(a), a) for a in acts]}
@@ -163,7 +163,7 @@ def export(scene, out, path=None, quiet=False):
                 g["canvas_group"] = {"alpha": float(val(b, "m_Alpha", "1"))}
             elif c == 223:
                 g["canvas"] = {"mode": int(val(b, "m_RenderMode", "0")), "order": int(val(b, "m_SortingOrder", "0"))}
-    # дерево
+
     xf_to_go = {fid: x["go"] for fid, x in xf.items()}
     roots = []
     for tgo, sid in sys_targets:
@@ -173,7 +173,7 @@ def export(scene, out, path=None, quiet=False):
         if not x: continue
         parent = xf_to_go.get(x["father"])
         (go[parent]["children"] if parent in go else roots).append(gid)
-    # порядок детей — по m_Children родителя
+
     for fid, x in xf.items():
         g = go.get(x["go"])
         if not g: continue

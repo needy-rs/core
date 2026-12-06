@@ -27,7 +27,7 @@ def split_args(s):
     return out
 
 def text_ids(expr):
-    """TenTalk("x", _lang) / Kome("x", _lang) / строки, склеенные через ___ -> список id."""
+
     ids = re.findall(r'NgoEx\.(?:TenTalk|Kome|KusoTalk)\("([^"]+)"', expr)
     return ids
 
@@ -57,7 +57,7 @@ def parse_playing(inner):
     bad = "isBadComment" in named
     if pos and pos[0] in ("true", "false") and "isBadComment" not in named:
         pass
-    # положения: nakami, [difftype, delta, additional, henji, henjiAnim, animation, isLoopAnim, color]
+
     nakami = pos[0] if pos else '""'
     rest = pos[1:]
     d = {"k": "jimaku" if jim == "true" else "comment", "text": text_ids(nakami), "bad": bad}
@@ -71,8 +71,8 @@ def parse_playing(inner):
         d["anim"] = re.findall(r'"([^"]*)"', rest[5]) if len(rest) > 5 else []
     if "isLoopAnim" in named:
         d["loop"] = named["isLoopAnim"] == "true"
-    # `Playing` по умолчанию `Tension/1` (обычный комментарий), `isBadComment` — `Stress/-1`.
-    # Эти поля нужны `LiveComment.sakujo` (`delta != 0 && diffStatusType != Tension`)
+
+
     if d["k"] == "comment":
         if bad:
             d["stat"] = "Stress"

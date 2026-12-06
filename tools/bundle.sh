@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Один запускаемый файл: ELF-лаунчер + tar.zst (needy + assets).
-#   ./tools/bundle.sh
-# Результат: dist/needy-one
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,7 +9,6 @@ stage="$(mktemp -d dist/.stage.XXXXXX)"
 payload="$(mktemp -u dist/.payload.XXXXXX)"
 trap 'rm -rf "$stage" "$payload"' EXIT
 cp target/release/desktop "$stage/needy"
-# hardlink: временная папка не занимает вторые 868 МБ
 cp -al assets "$stage/assets"
 
 echo "== tar.zst (assets $(du -sh assets | cut -f1))"

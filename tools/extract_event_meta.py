@@ -4,8 +4,8 @@ flag_re = re.compile(S + r"(\w+) = ([^;]+);")
 
 
 def strip_subscribe_bodies(src):
-    """Убирает тела лямбд `.Subscribe(... => {...})`: присваивания и вызовы внутри
-    реакций на выбор варианта относятся к ветке, а не к мете события."""
+
+
     out, pos = [], 0
     while True:
         j = src.find(".Subscribe(", pos)
@@ -61,8 +61,8 @@ for p in sorted(glob.glob("decomp/ngov3/*.cs")):
     if not m:
         continue
     name = m.group(1)
-    # присваивания внутри реакций `.Subscribe(... => {...})` — эффекты ветвей выбора,
-    # при старте события применяться не должны (например `nowEnding` у Event_Jisatumisui)
+
+
     t_flags = strip_subscribe_bodies(t)
     flags = []
     for k, v in flag_re.findall(t_flags):

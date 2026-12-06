@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Сборка release-бинарника порта.
-#   ./tools/release.sh          — dist/needy (бинарник) + подсказка про assets
-#   ./tools/release.sh --bundle — dist/needy-linux-x86_64/ (бинарник + assets, hardlink)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,7 +12,6 @@ if [[ "${1:-}" == "--bundle" ]]; then
   rm -rf "$out"
   mkdir -p "$out"
   cp dist/needy "$out/needy"
-  # hardlink: не занимает вторые 868 МБ, но папка должна лежать на том же диске
   cp -al assets "$out/assets"
   cat > "$out/README.txt" <<'EOF'
 NEEDY GIRL OVERDOSE — Rust-порт (release)

@@ -1,11 +1,11 @@
-"""Выгрузка `TooltipCaller` из префабов приложений (`export_prefabs.py` сохраняет только имена скриптов).
 
-Для каждого узла с компонентом `TooltipCaller` пишем поля, которые читает `TooltipCaller.OnPointerEnter`:
-`isShowTooltip`, `isTutorial`, `isHoming`, `type` (enum `TooltipType`) и `textNakami` (текст для `type == None`).
-Идентификатор узла — `fileID` GameObject, тот же, что в `data/prefabs.json`.
 
-Результат: `data/tooltips.json` → {"apps": {app: {node_id: {...}}}}.
-"""
+
+
+
+
+
+
 import json
 import re
 import sys
