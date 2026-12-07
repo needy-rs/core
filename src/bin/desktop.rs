@@ -14,6 +14,67 @@ fn conf() -> Conf {
     Conf { window_title: "NEEDY GIRL OVERDOSE (Rust) — рабочий стол".into(), window_width: 1280, window_height: 720, ..Default::default() }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Viewport {
+    k: f32,
+    ox: f32,
+    oy: f32,
+}
+
+fn viewport_for(sw: f32, sh: f32) -> Viewport {
+    if sw < 1.0 || sh < 1.0 {
+        return Viewport { k: 1.0, ox: 0.0, oy: 0.0 };
+    }
+    let k = (sw / CANVAS_W).min(sh / CANVAS_H).max(1e-4);
+    let ox = (sw - CANVAS_W * k) * 0.5;
+    let oy = (sh - CANVAS_H * k) * 0.5;
+    Viewport { k, ox, oy }
+}
+
+fn viewport() -> Viewport {
+    viewport_for(screen_width(), screen_height())
+}
+
+fn camera_for(sw: f32, sh: f32, v: Viewport) -> Camera2D {
+    if sw < 1.0 || sh < 1.0 {
+        return Camera2D::default();
+    }
+    Camera2D { target: vec2(sw * 0.5 - v.ox, sh * 0.5 - v.oy), zoom: vec2(2.0 / sw, 2.0 / sh), ..Default::default() }
+}
+
+impl Viewport {
+    fn to_canvas(self, x: f32, y: f32) -> (f32, f32) {
+        ((x - self.ox) / self.k, CANVAS_H - (y - self.oy) / self.k)
+    }
+
+    fn to_screen(self, x: f32, y: f32) -> (f32, f32) {
+        (x * self.k + self.ox, (CANVAS_H - y) * self.k + self.oy)
+    }
+}
+
+fn draw_letterbox(v: Viewport) {
+    let (sw, sh) = (screen_width(), screen_height());
+    let black = Color::new(0.0, 0.0, 0.0, 1.0);
+    if v.ox > 0.0 {
+        draw_rectangle(0.0, 0.0, v.ox, sh, black);
+        draw_rectangle(sw - v.ox, 0.0, v.ox, sh, black);
+    }
+    if v.oy > 0.0 {
+        draw_rectangle(0.0, 0.0, sw, v.oy, black);
+        draw_rectangle(0.0, sh - v.oy, sw, v.oy, black);
+    }
+}
+
+fn reset_scissor() {
+    unsafe { get_internal_gl().quad_gl.scissor(None); }
+}
+
+fn mouse_in_canvas_rect(r: SRect) -> bool {
+    let (mx, my) = mouse_position();
+    let (cx, cy) = viewport().to_canvas(mx, my);
+    cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h
+}
+
 thread_local! {
     static FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
     static FONTS: std::cell::RefCell<HashMap<&'static str, Font>> = std::cell::RefCell::new(HashMap::new());
@@ -705,10 +766,11 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
     
     
     let views = scene::clip_views(list);
+    let vp = viewport();
     let mut clip: Option<(i32, i32, i32, i32)> = None;
     for it in list {
         if !views.is_empty() {
-            let want = scene::clip_for(&views, &it.path).map(|c| scene::clip_px(c, k, screen_dpi_scale()));
+            let want = scene::clip_for(&views, &it.path).map(|c| scene::clip_px_at(c, k, screen_dpi_scale(), vp.ox, vp.oy));
             if want != clip {
                 clip = want;
                 unsafe { get_internal_gl().quad_gl.scissor(clip); }
@@ -1021,8 +1083,10 @@ const CP_LANGS: [needy::stream::Lang; 11] = [needy::stream::Lang::Jp, needy::str
 
 fn apply_resolution(r: &str) {
     match r {
-        "FullScreen" => { set_fullscreen(true); request_new_screen_size(1920.0, 1080.0); }
-        "Window" => { set_fullscreen(false); request_new_screen_size(1920.0, 1080.0); }
+        "FullScreen" => { set_fullscreen(true); }
+        // 1920x1080 client + decorations does not fit a 1080p work area: the WM
+        // shrinks or shifts the window and part of the canvas ends up off-screen.
+        "Window" => { set_fullscreen(false); request_new_screen_size(1600.0, 900.0); }
         _ => { set_fullscreen(false); request_new_screen_size(960.0, 540.0); }
     }
 }
@@ -2304,17 +2368,19 @@ async fn main() {
     let mut res_applied = false;
     loop {
         clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
+        let view = viewport();
+        set_camera(&camera_for(screen_width(), screen_height(), view));
         
         if !g.windows.is_app_open("ControlPanel") { retain_current_font(); }
         if !res_applied && frame > 2 { res_applied = true; apply_resolution(&settings.resolution); }
         
         g.notifications.lang = Some(needy::settings::current_lang());
         if boot_stage < 3 {
-            let k = (screen_width() / CANVAS_W).min(screen_height() / CANVAS_H);
+            let k = view.k;
             boot_frames += 1;
             let mut roots_b = scene::bios_scene();
             let mut click_b: Option<(f32, f32)> = None;
-            if is_mouse_button_pressed(MouseButton::Left) { let (mx, my) = mouse_position(); click_b = Some((mx / k, CANVAS_H - my / k)); }            let only = ["Bios", "Splash", "Login"][boot_stage as usize];
+            if is_mouse_button_pressed(MouseButton::Left) { let (mx, my) = mouse_position(); click_b = Some(view.to_canvas(mx, my)); }            let only = ["Bios", "Splash", "Login"][boot_stage as usize];
             
             scene::set_active(&mut roots_b, "nso", needy::settings::current_lang() == needy::stream::Lang::En);
             
@@ -2443,7 +2509,7 @@ async fn main() {
                     let max_scroll = dd_max_scroll(dm.days.len());
                     let list = dd_list_rect(r, dm.days.len());
                     let (mx, my) = mouse_position();
-                    let pt = (mx / k, CANVAS_H - my / k);
+                    let pt = view.to_canvas(mx, my);
                     let over = pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= list.y && pt.1 <= r.y + r.h;
                     if over {
                         boot_dd_scroll = (boot_dd_scroll - mouse_wheel().1 * DD_ROW_H * 2.0).clamp(0.0, max_scroll);
@@ -2501,11 +2567,12 @@ async fn main() {
                 let lay = scene::Layout { vertical: false, pad: [0.0; 4], spacing: 8.0, align: 4, control_w: false, control_h: false, expand_w: false, expand_h: false };
                 let slots = scene::layout_slots(&lay, strip, &vec![[32.0, 40.0]; gal.len()]);
                 let (mx, my) = mouse_position();
+                let (ptx, pty) = view.to_canvas(mx, my);
                 let mut tip: Option<String> = None;
                 for (e, r) in gal.iter().zip(&slots) {
                     let (x, y, w, h) = (r.x * k, (CANVAS_H - r.y - r.h) * k, r.w * k, r.h * k);
                     draw_rectangle(x, y, w, h, if e.achieved { Color::new(1.0, 1.0, 1.0, 1.0) } else { Color::new(0.09, 0.0, 0.996, 1.0) });
-                    if mx >= x && mx <= x + w && my >= y && my <= y + h { tip = Some(format!("{}\n{}", e.name, e.jisseki)); boot_gal_hover = true; }
+                    if ptx >= r.x && ptx <= r.x + r.w && pty >= r.y && pty <= r.y + r.h { tip = Some(format!("{}\n{}", e.name, e.jisseki)); boot_gal_hover = true; }
                 }
                 if let Some(t) = tip {
                     
@@ -2518,7 +2585,7 @@ async fn main() {
                     }
                     let bw = lines.iter().map(|l| measure(l)).fold(0.0_f32, f32::max) + 16.0;
                     let bh = lines.len() as f32 * 22.0 * k + 10.0 * k;
-                    let (bx, by) = ((mx + 12.0).min(screen_width() - bw).max(0.0), (my - bh - 8.0).max(0.0));
+                    let (bx, by) = ((mx - view.ox + 12.0).min(CANVAS_W * k - bw).max(-view.ox), (my - view.oy - bh - 8.0).max(-view.oy));
                     draw_rectangle(bx, by, bw, bh, Color::new(0.1, 0.0, 0.15, 0.92));
                     for (i, l) in lines.iter().enumerate() { text(l, bx + 8.0, by + (22.0 + i as f32 * 22.0) * k, 18.0 * k, WHITE); }
                 }
@@ -2722,9 +2789,12 @@ async fn main() {
             if let Some(f) = &viewer { draw_viewer(&tex, f); }
             
             
+            set_default_camera();
+            reset_scissor();
+            draw_letterbox(view);
             if boot_stage >= 2 && welcome.is_none() {
                 if !boot_cursor_shown { boot_cursor_shown = true; boot_center = 1; }
-                let pt = cursor_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); (mx / k, CANVAS_H - my / k) });
+                let pt = cursor_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
                 let inside = |r: SRect| pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= r.y && pt.1 <= r.y + r.h;
                 let mut over_click = boot_hits.iter().any(|h| inside(h.rect));
                 for n in ["OK", "Cancel", "data1", "data2", "data3", "Dropdown", "kettei", "Back", "button_setting", "button_picture", "button_livestream_generator"] {
@@ -2733,7 +2803,7 @@ async fn main() {
                 over_click |= boot_gal_hover;
                 let kind = cursor::pick(cursor::Hover { over_clickable: over_click, edge: None, waiting: false, denied: false });
                 
-                let at = if boot_center > 0 { boot_center -= 1; (CANVAS_W * 0.5 * k, CANVAS_H * 0.5 * k) } else { (pt.0 * k, (CANVAS_H - pt.1) * k) };
+                let at = if boot_center > 0 { boot_center -= 1; view.to_screen(CANVAS_W * 0.5, CANVAS_H * 0.5) } else { view.to_screen(pt.0, pt.1) };
                 if std::env::var("NEEDY_CURSOR_DEBUG").is_ok() { eprintln!("CURSOR {kind:?} canvas={pt:?} click={over_click}"); }
                 draw_cursor(&cursor_tex, kind, at);
             }
@@ -2745,7 +2815,7 @@ async fn main() {
         }
         
         if let Some(om) = omake.as_mut() {
-            let k = (screen_width() / CANVAS_W).min(screen_height() / CANVAS_H);
+            let k = view.k;
             
             if let Some(z) = om.open {
                 let pics = scene::omake_pics(z);
@@ -2768,7 +2838,7 @@ async fn main() {
             draw_items(&items, &tex, k);
             let (mx, my) = mouse_position();
             
-            let mut pt = cursor_at.unwrap_or_else(|| (mx / k, CANVAS_H - my / k));
+            let mut pt = cursor_at.unwrap_or_else(|| view.to_canvas(mx, my));
             let mut clicked = is_mouse_button_pressed(MouseButton::Left) && !stand_ui;
             
             if (frame == 10 && std::env::var("NEEDY_OMAKE_CLICK").is_ok()) || (frame == 150 && std::env::var("NEEDY_OMAKE_CLICK2").is_ok()) {
@@ -2828,9 +2898,12 @@ async fn main() {
             }
             
             
+            set_default_camera();
+            reset_scissor();
+            draw_letterbox(view);
             let kind = gallery_cursor(&hits, viewer.is_some(), pt);
             if std::env::var("NEEDY_CURSOR_DEBUG").is_ok() { eprintln!("CURSOR {kind:?} canvas={pt:?} omake"); }
-            draw_cursor(&cursor_tex, kind, (pt.0 * k, (CANVAS_H - pt.1) * k));
+            draw_cursor(&cursor_tex, kind, view.to_screen(pt.0, pt.1));
             frame += 1;
             if let Some(p) = shot.as_deref() { if frame == shot_frame { get_screen_data().export_png(p); break; } }
             finish_frame(&mut tex, &audio, clips.len());
@@ -2839,13 +2912,13 @@ async fn main() {
         }
         
         if let Some(scr) = ending_screen.as_mut() {
-            let k = (screen_width() / CANVAS_W).min(screen_height() / CANVAS_H);
+            let k = view.k;
             let (items, blocks) = scene::ending_screen_items(&prefabs, &scr.id, &settings.mita_end);
             ensure_item_tex(&items, &mut tex).await;
             draw_items(&items, &tex, k);
             
             let (mx, my) = mouse_position();
-            let pt = (mx / k, CANVAS_H - my / k);
+            let pt = view.to_canvas(mx, my);
             if let Some(b) = blocks.iter().find(|b| pt.0 >= b.rect.x && pt.0 <= b.rect.x + b.rect.w && pt.1 >= b.rect.y && pt.1 <= b.rect.y + b.rect.h) {
                 let t = needy::master::ending();
                 let lang = needy::settings::current_lang();
@@ -2855,8 +2928,8 @@ async fn main() {
                 let lines: Vec<&str> = label.lines().collect();
                 let bw = lines.iter().map(|l| needy::ui::text_width(l, 18.0)).fold(0.0_f32, f32::max) * k + 16.0;
                 let bh = (lines.len() as f32 * 22.0 + 10.0) * k;
-                let bx = (mx + 12.0).min(screen_width() - bw).max(0.0);
-                let by = (my - bh - 8.0).max(0.0);
+                let bx = (mx - view.ox + 12.0).min(CANVAS_W * k - bw).max(-view.ox);
+                let by = (my - view.oy - bh - 8.0).max(-view.oy);
                 draw_rectangle(bx, by, bw, bh, Color::new(0.0, 0.0, 0.1, 0.92));
                 for (i, l) in lines.iter().enumerate() { text(l, bx + 8.0, by + (22.0 + i as f32 * 22.0) * k, 18.0 * k, WHITE); }
             }
@@ -2918,13 +2991,16 @@ async fn main() {
                     }
                 }
             }
+            set_default_camera();
+            reset_scissor();
+            draw_letterbox(view);
             frame += 1;
             if let Some(p) = shot.as_deref() { if frame == shot_frame { get_screen_data().export_png(p); break; } }
             finish_frame(&mut tex, &audio, clips.len());
             next_frame().await;
             continue;
         }
-        let k = (screen_width() / CANVAS_W).min(screen_height() / CANVAS_H);
+        let k = view.k;
         
         let tutorial_at_start = tips.tutorial.is_some();
         
@@ -2932,7 +3008,7 @@ async fn main() {
         if let Some((kind, r)) = cp_drag.clone() {
             if is_mouse_button_down(MouseButton::Left) {
                 if let Some(c) = cp.as_mut() {
-                    let mx = mouse_position().0 / k;
+                    let mx = (mouse_position().0 - view.ox) / k;
                     let v = (((mx - r.x) / r.w.max(1.0)) * 100.0).round().clamp(0.0, 100.0) as i32;
                     let changed = if kind == "cp:bgm" { let old = c.bgm; c.bgm = v; old != v } else { let old = c.se; c.se = v; old != v };
                     if changed {
@@ -3336,14 +3412,13 @@ async fn main() {
         
         
         if let Some(r) = live_scroll_rect {
-            let (mx, my) = mouse_position();
-            if mx >= r.x * k && mx <= (r.x + r.w) * k && my >= (CANVAS_H - r.y - r.h) * k && my <= (CANVAS_H - r.y) * k {
+            if mouse_in_canvas_rect(r) {
                 live_scroll += mouse_wheel().1 * 40.0;
             }
         }
         live_scroll = live_scroll.clamp(0.0, scene::stream_scroll_limit(&live_comments));
         let (hmx, hmy) = mouse_position();
-        let hover_point = hover_at.unwrap_or((hmx / k, CANVAS_H - hmy / k));
+        let hover_point = hover_at.unwrap_or(view.to_canvas(hmx, hmy));
         
         let mut hover_tip: Option<scene::HoverTip> = None;
         
@@ -3617,8 +3692,7 @@ async fn main() {
                 let e = poke_state.entry(app.clone()).or_insert((0.0, 0usize));
                 let view_h = (rect.h - 90.0).max(40.0);
                 let mut max = (scene::poke_content_height(&tweets, e.1) - view_h).max(0.0);
-                let (mx, my) = mouse_position();
-                if mx >= rect.x * k && mx <= (rect.x + rect.w) * k && my >= (CANVAS_H - rect.y - rect.h) * k && my <= (CANVAS_H - rect.y) * k {
+                if mouse_in_canvas_rect(rect) {
                     e.0 = (e.0 - mouse_wheel().1 * 40.0).clamp(0.0, max);
                 }
                 
@@ -3652,8 +3726,7 @@ async fn main() {
                     jine_last_from_player = from_player;
                 }
                 jine_content_h = content_h;
-                let (mx, my) = mouse_position();
-                if mx >= rect.x * k && mx <= (rect.x + rect.w) * k && my >= (CANVAS_H - rect.y - rect.h) * k && my <= (CANVAS_H - rect.y) * k {
+                if mouse_in_canvas_rect(rect) {
                     jine_scroll = (jine_scroll + mouse_wheel().1 * 40.0).clamp(0.0, limit);
                 }
                 jine_scroll = jine_scroll.clamp(0.0, limit);
@@ -3703,36 +3776,32 @@ async fn main() {
             let dv = (app == "Dinder").then(|| deck.as_ref().map(|d| scene::DinderView { front: d.front().to_string(), chosen: d.chosen })).flatten();
             
             let page_scroll = if scene::TEXT_PAGES.contains(&app.as_str()) {
-                let (mx, my) = mouse_position();
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
-                if mx >= rect.x * k && mx <= (rect.x + rect.w) * k && my >= (CANVAS_H - rect.y - rect.h) * k && my <= (CANVAS_H - rect.y) * k {
+                if mouse_in_canvas_rect(rect) {
                     e.0 -= mouse_wheel().1 * 40.0;
                 }
                 e.0 = e.0.clamp(0.0, e.1);
                 e.0
             } else if app == "App_Ending_Grand" || app == "App_Ending_Netshut" {
-                let (mx, my) = mouse_position();
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
                 let max = (scene::ending_content_height(&app) - (rect.h - 40.0).max(40.0)).max(0.0);
-                if mx >= rect.x * k && mx <= (rect.x + rect.w) * k && my >= (CANVAS_H - rect.y - rect.h) * k && my <= (CANVAS_H - rect.y) * k {
+                if mouse_in_canvas_rect(rect) {
                     e.0 -= mouse_wheel().1 * 40.0;
                 }
                 e.0 = e.0.clamp(0.0, max);
                 e.0
             } else if app == "EgosaResult" {
-                let (mx, my) = mouse_position();
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
                 let max = (scene::egosa_content_height(&egosa_page) - (rect.h - 80.0).max(40.0)).max(0.0);
-                if mx >= rect.x * k && mx <= (rect.x + rect.w) * k && my >= (CANVAS_H - rect.y - rect.h) * k && my <= (CANVAS_H - rect.y) * k {
+                if mouse_in_canvas_rect(rect) {
                     e.0 -= mouse_wheel().1 * 40.0;
                 }
                 e.0 = e.0.clamp(0.0, max);
                 e.0
             } else if app == "Keijiban" {
                 
-                let (mx, my) = mouse_position();
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
-                if mx >= rect.x * k && mx <= (rect.x + rect.w) * k && my >= (CANVAS_H - rect.y - rect.h) * k && my <= (CANVAS_H - rect.y) * k {
+                if mouse_in_canvas_rect(rect) {
                     e.0 -= mouse_wheel().1 * 40.0;
                 }
                 e.0.max(0.0)
@@ -3953,7 +4022,7 @@ async fn main() {
         }
         if let Some(tip) = active_tip.filter(|_| chip_get.as_ref().is_none_or(|c| !c.blocks_clicks())) {
             
-            let cursor = hover_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); (mx / k, CANVAS_H - my / k) });
+            let cursor = hover_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
             
             let measure = |s: &str, size: f32| FONT.with(|f| measure_advance(s, f.borrow().as_ref(), size * k) / k);
             let items = scene::tooltip_layout(tip, cursor, scene::Rect { x: 0.0, y: 0.0, w: CANVAS_W, h: CANVAS_H }, &measure);
@@ -4023,7 +4092,7 @@ async fn main() {
                 }
             }
         }
-        if is_mouse_button_pressed(MouseButton::Left) { let (mx, my) = mouse_position(); click = Some((mx / k, CANVAS_H - my / k)); }
+        if is_mouse_button_pressed(MouseButton::Left) { let (mx, my) = mouse_position(); click = Some(view.to_canvas(mx, my)); }
         
         if viewer.is_some() && click.is_some() { viewer = None; click = None; }
         if let Some(target) = forced_click.take() {
@@ -4752,7 +4821,7 @@ async fn main() {
         
         {
             let (mx, my) = mouse_position();
-            let (cx, cy) = (mx / k, CANVAS_H - my / k);
+            let (cx, cy) = view.to_canvas(mx, my);
             
             live_hover = None;
             
@@ -5976,7 +6045,7 @@ async fn main() {
         if let Some(mut d) = drag.clone() {
             if is_mouse_button_down(MouseButton::Left) {
                 let (mx, my) = mouse_position();
-                let (cx, cy) = (mx / k, CANVAS_H - my / k);
+                let (cx, cy) = view.to_canvas(mx, my);
                 let sc = if titles.get(&d.app).is_some_and(|a| a.is2d) { 0.926 } else { 1.0 };
                 g.windows.move_window(&d.app, (cx - d.x) / sc, (cy - d.y) / sc);
                 
@@ -6007,8 +6076,9 @@ async fn main() {
         if let Some((app, e, (sx, sy), orig, is2d)) = resize.clone() {
             if is_mouse_button_down(MouseButton::Left) {
                 let (mx, my) = mouse_position();
+                let (cx, cy) = view.to_canvas(mx, my);
                 let sc = if is2d { 0.926 } else { 1.0 };
-                g.windows.resize_window(&app, orig, e, (mx / k - sx) / sc, (CANVAS_H - my / k - sy) / sc, is2d);
+                g.windows.resize_window(&app, orig, e, (cx - sx) / sc, (cy - sy) / sc, is2d);
             } else {
                 resize = None;
             }
@@ -6031,7 +6101,7 @@ async fn main() {
         
         {
             let (mx, my) = mouse_position();
-            let (px, py) = hover_at.unwrap_or((mx / k, CANVAS_H - my / k));
+            let (px, py) = hover_at.unwrap_or_else(|| view.to_canvas(mx, my));
             if let Some(h) = hits.iter().find(|h| h.app == "TextEditor") {
                 if px >= h.rect.x && px <= h.rect.x + h.rect.w && py >= h.rect.y && py <= h.rect.y + h.rect.h {
                     if g.windows.get("Webcam").is_some_and(|w| w.state != State::Minimized) {
@@ -6326,8 +6396,9 @@ async fn main() {
         
         if let Some(v) = video.as_mut() {
             if let Some(f) = v.frame(get_time()) { video_tex.update(&Image { bytes: f.to_vec(), width: v.w as u16, height: v.h as u16 }); }
-            let sc = if video_inside { (screen_width() / v.w as f32).min(screen_height() / v.h as f32) } else { screen_width() / v.w as f32 };
-            draw_texture_ex(&video_tex, (screen_width() - v.w as f32 * sc) / 2.0, (screen_height() - v.h as f32 * sc) / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(v.w as f32 * sc, v.h as f32 * sc)), ..Default::default() });
+            let (cw, ch) = (CANVAS_W * k, CANVAS_H * k);
+            let sc = if video_inside { (cw / v.w as f32).min(ch / v.h as f32) } else { cw / v.w as f32 };
+            draw_texture_ex(&video_tex, (cw - v.w as f32 * sc) / 2.0, (ch - v.h as f32 * sc) / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(v.w as f32 * sc, v.h as f32 * sc)), ..Default::default() });
         }
         if let Some(tw) = shader_tween {
             let (v, done) = tw.sample(get_time());
@@ -6338,6 +6409,10 @@ async fn main() {
                 shader_fade_out = false;
             }
         }
+        // PostFX снимает весь экран и рисует полноэкранный квад: возвращаемся
+        // в экранные координаты, иначе эффект уедет вместе с letterbox.
+        set_default_camera();
+        reset_scissor();
         if shader_w > 0.003 {
             for k in &shader_active {
                 if let Some(fx) = post_fx.get(*k) { fx.apply(shader_w); }
@@ -6358,7 +6433,8 @@ async fn main() {
         
         
         {
-            let pt = cursor_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); (mx / k, CANVAS_H - my / k) });
+            draw_letterbox(view);
+            let pt = cursor_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
             let edge = resize.as_ref().map(|r| r.1).or_else(|| edge_at(&hits, pt.0, pt.1).map(|(_, e, _)| e));
             let inside = |r: SRect| pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= r.y && pt.1 <= r.y + r.h;
             
@@ -6376,7 +6452,7 @@ async fn main() {
             let waiting = cursor_waiting(g.executing_action.is_some(), busy);
             let kind = cursor::pick(cursor::Hover { over_clickable, edge, waiting, denied });
             if std::env::var("NEEDY_CURSOR_DEBUG").is_ok() { eprintln!("CURSOR {kind:?} canvas={pt:?} edge={edge:?} click={over_clickable} exec={:?} busy={busy} denied={denied}", g.executing_action); }
-            draw_cursor(&cursor_tex, kind, (pt.0 * k, (CANVAS_H - pt.1) * k));
+            draw_cursor(&cursor_tex, kind, view.to_screen(pt.0, pt.1));
         }
         
         let mut toast_expired = false;
@@ -6387,8 +6463,8 @@ async fn main() {
                 let size = 24.0 * k;
                 let w = FONT.with(|f| measure_advance(msg, f.borrow().as_ref(), size));
                 let pad = 16.0 * k;
-                let x = (screen_width() - (w + pad * 2.0)) / 2.0;
-                let y = 110.0 * k;
+                let x = view.ox + (CANVAS_W * k - (w + pad * 2.0)) / 2.0;
+                let y = view.oy + 110.0 * k;
                 draw_rectangle(x, y, w + pad * 2.0, size + pad, Color::new(0.16, 0.12, 0.22, 0.88 * alpha));
                 text(msg, x + pad, y + size, size, Color::new(1.0, 0.96, 0.82, alpha));
             } else {
@@ -6400,9 +6476,9 @@ async fn main() {
         }
         
         if show_hud {
-            text(&hud, 8.0, 18.0, 16.0, RED);
-            text(&status_line, 8.0, 38.0, 16.0, RED);
-            if !last_click.is_empty() { text(&last_click, 8.0, 58.0, 14.0, RED); }
+            text(&hud, view.ox + 8.0, view.oy + 18.0, 16.0, RED);
+            text(&status_line, view.ox + 8.0, view.oy + 38.0, 16.0, RED);
+            if !last_click.is_empty() { text(&last_click, view.ox + 8.0, view.oy + 58.0, 14.0, RED); }
         }
         
         
@@ -6424,6 +6500,42 @@ mod manual_tests {
     use super::*;
 
     fn m() -> Manual { Manual::default() }
+
+    #[test]
+    fn viewport_centers_canvas_and_mouse_mapping_roundtrips() {
+        for (sw, sh) in [(1920.0, 1080.0), (960.0, 540.0), (1912.0, 1050.0), (2560.0, 1080.0), (1920.0, 1200.0), (1366.0, 768.0)] {
+            let v = viewport_for(sw, sh);
+            assert!(v.k > 0.0);
+            assert!((CANVAS_W * v.k + 2.0 * v.ox - sw).abs() < 1e-2, "{sw}x{sh}: canvas не отцентрован по X, {v:?}");
+            assert!((CANVAS_H * v.k + 2.0 * v.oy - sh).abs() < 1e-2, "{sw}x{sh}: canvas не отцентрован по Y, {v:?}");
+            assert!(v.ox >= -1e-3 && v.oy >= -1e-3, "{sw}x{sh}: отрицательные поля, {v:?}");
+            for (x, y) in [(0.0, 0.0), (CANVAS_W, CANVAS_H), (960.0, 540.0), (123.5, 456.7)] {
+                let (sx, sy) = v.to_screen(x, y);
+                let (rx, ry) = v.to_canvas(sx, sy);
+                assert!((rx - x).abs() < 1e-3 && (ry - y).abs() < 1e-3, "{sw}x{sh}: roundtrip ({x},{y}) -> ({rx},{ry})");
+            }
+        }
+        let v = viewport_for(1912.0, 1050.0);
+        assert!((v.k - 1050.0 / 1080.0).abs() < 1e-6, "k должен упираться в высоту: {v:?}");
+        assert!(v.ox > 20.0 && v.oy.abs() < 1e-6, "поля должны быть по бокам, а не сверху: {v:?}");
+        assert!((v.to_screen(0.0, CANVAS_H).0 - v.ox).abs() < 1e-3);
+        assert!((v.to_screen(CANVAS_W, 0.0).0 - (1912.0 - v.ox)).abs() < 1e-3);
+        assert!(v.to_screen(CANVAS_W, CANVAS_H).1.abs() < 1e-3);
+        assert!((v.to_screen(0.0, 0.0).1 - 1050.0).abs() < 1e-3);
+        let tiny = viewport_for(0.0, 0.0);
+        assert_eq!((tiny.k, tiny.ox, tiny.oy), (1.0, 0.0, 0.0), "свёрнутое окно не должно давать NaN/деление на ноль");
+    }
+
+    #[test]
+    fn viewport_camera_is_pixel_perfect_and_offset() {
+        let v = viewport_for(1912.0, 1050.0);
+        let cam = camera_for(1912.0, 1050.0, v);
+        assert!((cam.zoom.x * 1912.0 - 2.0).abs() < 1e-4, "камера не 1:1 по X: {:?}", cam.zoom);
+        assert!((cam.zoom.y * 1050.0 - 2.0).abs() < 1e-4, "камера не 1:1 по Y: {:?}", cam.zoom);
+        let sx = 1912.0 * 0.5 + (0.0 - cam.target.x) * cam.zoom.x * 1912.0 * 0.5;
+        let sy = 1050.0 * 0.5 + (0.0 - cam.target.y) * cam.zoom.y * 1050.0 * 0.5;
+        assert!((sx - v.ox).abs() < 1e-2 && (sy - v.oy).abs() < 1e-2, "камера не совпала с вьюпортом: ({sx},{sy}) vs {v:?}");
+    }
 
     
     #[test]

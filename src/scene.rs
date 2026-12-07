@@ -2737,10 +2737,15 @@ pub fn clip_views(list: &[Item]) -> Vec<(String, Rect)> {
 
 
 pub fn clip_px(c: Rect, k: f32, d: f32) -> (i32, i32, i32, i32) {
-    let x0 = (c.x * k * d).floor() as i32;
-    let y0 = ((CANVAS_H - c.y - c.h) * k * d).floor() as i32;
-    let x1 = ((c.x + c.w) * k * d).ceil() as i32;
-    let y1 = ((CANVAS_H - c.y) * k * d).ceil() as i32;
+    clip_px_at(c, k, d, 0.0, 0.0)
+}
+
+/// Как `clip_px`, но с учётом смещения вьюпорта (letterbox).
+pub fn clip_px_at(c: Rect, k: f32, d: f32, ox: f32, oy: f32) -> (i32, i32, i32, i32) {
+    let x0 = ((ox + c.x * k) * d).floor() as i32;
+    let y0 = ((oy + (CANVAS_H - c.y - c.h) * k) * d).floor() as i32;
+    let x1 = ((ox + (c.x + c.w) * k) * d).ceil() as i32;
+    let y1 = ((oy + (CANVAS_H - c.y) * k) * d).ceil() as i32;
     (x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
 }
 
@@ -7254,6 +7259,21 @@ mod tests {
         
         let (_, _, w, h) = clip_px(Rect { x: 0.0, y: 0.0, w: 10.0, h: -4.0 }, 1.0, 1.0);
         assert_eq!((w, h), (10, 0));
+    }
+
+    #[test]
+    fn clip_px_accounts_for_letterbox_offset_and_dpi() {
+        let c = Rect { x: 100.0, y: 200.0, w: 300.0, h: 400.0 };
+        let (x, y, w, h) = clip_px(c, 0.5, 1.0);
+        let (ox, oy) = (40.0, 15.0);
+        let (px, py, pw, ph) = clip_px_at(c, 0.5, 1.0, ox, oy);
+        assert!((px - (x + ox as i32)).abs() <= 1, "смещение X не учтено: {px} vs {}", x + 40);
+        assert!((py - (y + oy as i32)).abs() <= 1, "смещение Y не учтено: {py} vs {}", y + 15);
+        assert_eq!((pw, ph), (w, h), "размер клипа не должен зависеть от смещения");
+        
+        let (qx, qy, qw, qh) = clip_px_at(c, 0.5, 2.0, ox, oy);
+        assert!((qx - (px * 2)).abs() <= 2 && (qy - (py * 2)).abs() <= 2, "dpi не применён к смещению: {qx},{qy}");
+        assert!((qw - pw * 2).abs() <= 3 && (qh - ph * 2).abs() <= 3, "dpi не применён к размеру: {qw}x{qh}");
     }
 
     #[test]
