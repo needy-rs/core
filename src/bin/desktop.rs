@@ -625,6 +625,18 @@ fn pill_tekiryou(app: &str) -> Option<i32> {
     }
 }
 
+/// SFX перетаскивания окна таблеток, как `MovableObject` в оригинале:
+/// `SE_pill_guiiin` на начало движения и `SE_poko` на отпускание.
+/// В оригинале `PlaySeByType` играет one-shot (SE не looped), `StopByType`
+/// на `OnEndDrag` обрывает его, если таскание было короче клипа.
+fn pill_drag_cues(app: &str) -> Option<(&'static str, &'static str)> {
+    matches!(
+        app,
+        "Pills" | "PillDypass" | "PillPuron" | "PillHipron" | "PillHappa" | "PillPsyche" | "PillPuron_Horror"
+    )
+    .then_some(("SE_pill_guiiin", "SE_poko"))
+}
+
 
 fn pill_shake_offset(t: f32) -> f32 {
     if !(0.0..0.3).contains(&t) {
@@ -1592,6 +1604,17 @@ fn action_block_text(b: needy::game::ActionBlock) -> String {
 
 
 
+#[derive(Debug, Clone)]
+struct WindowDrag {
+    app: String,
+    x: f32,
+    y: f32,
+    
+    moved: bool,
+    
+    guiiin: bool,
+}
+
 #[derive(Debug, Clone, Default)]
 struct ActionPost {
     due: u64,
@@ -2198,7 +2221,7 @@ async fn main() {
     
     let mut just_loaded = false;
     let mut boot_frames = 0u32;
-    let mut drag: Option<(String, f32, f32)> = None;
+    let mut drag: Option<WindowDrag> = None;
     
     let mut resize: Option<(String, needy::windows::Edge, (f32, f32), (f32, f32, f32, f32), bool)> = None;
     let mut boot_slot = 1u32;
@@ -4403,7 +4426,7 @@ async fn main() {
                 }
             } else if let Some(app) = act.strip_prefix("win:grab:") {
                 do_action = None;
-                drag = click.map(|(cx, cy)| (app.to_string(), cx, cy));
+                drag = click.map(|(cx, cy)| WindowDrag { app: app.to_string(), x: cx, y: cy, moved: false, guiiin: false });
             } else if let Some(app) = act.strip_prefix("win:close:") {
                 do_action = None;
                 
@@ -5899,14 +5922,29 @@ async fn main() {
             }
         } }
         
-        if let Some((app, px, py)) = drag.clone() {
+        if let Some(mut d) = drag.clone() {
             if is_mouse_button_down(MouseButton::Left) {
                 let (mx, my) = mouse_position();
                 let (cx, cy) = (mx / k, CANVAS_H - my / k);
-                let sc = if titles.get(&app).is_some_and(|a| a.is2d) { 0.926 } else { 1.0 };
-                g.windows.move_window(&app, (cx - px) / sc, (cy - py) / sc);
-                drag = Some((app, cx, cy));
+                let sc = if titles.get(&d.app).is_some_and(|a| a.is2d) { 0.926 } else { 1.0 };
+                g.windows.move_window(&d.app, (cx - d.x) / sc, (cy - d.y) / sc);
+                
+                if !d.moved && (cx != d.x || cy != d.y) {
+                    d.moved = true;
+                    if let Some((start, _)) = pill_drag_cues(&d.app) {
+                        want_se.push(start.into());
+                        d.guiiin = true;
+                    }
+                }
+                d.x = cx;
+                d.y = cy;
+                drag = Some(d);
             } else {
+                
+                if let Some((start, release)) = pill_drag_cues(&d.app) {
+                    if d.guiiin { want_stop_type.push(start.into()); }
+                    if d.moved { want_se.push(release.into()); }
+                }
                 drag = None;
             }
         }
@@ -6520,6 +6558,16 @@ mod manual_tests {
         assert_eq!(pill_shake_offset(0.2), -10.0, "второй повтор повторяет сдвиг");
         assert_eq!(pill_shake_offset(0.25), 10.0);
         assert_eq!(pill_shake_offset(0.3), 0.0, "после 300 мс лист на месте");
+    }
+
+    #[test]
+    fn pill_windows_use_movable_object_drag_sfx() {
+        for app in ["Pills", "PillDypass", "PillPuron", "PillHipron", "PillHappa", "PillPsyche", "PillPuron_Horror"] {
+            assert_eq!(pill_drag_cues(app), Some(("SE_pill_guiiin", "SE_poko")), "{app}");
+        }
+        for app in ["Webcam", "TaskManager", "TimePassDialog", "Pill", "Pillow"] {
+            assert_eq!(pill_drag_cues(app), None, "{app}");
+        }
     }
 
     #[test]
