@@ -6495,7 +6495,14 @@ async fn main() {
                 let nsz = 90.0 * k;
                 let nw = FONT.with(|ft| measure_advance(&n, ft.borrow().as_ref(), nsz));
                 let cur = i == f.label_day;
-                text(&n, cx - nw / 2.0, (540.0 + needy::daypass::HEART_Y * needy::daypass::COVER_SCALE) * k + nsz * 0.35, nsz, Color::new(1.0, 1.0, 1.0, a * if cur { 1.0 } else { 0.45 }));
+                let number_y = (540.0 + needy::daypass::HEART_Y * needy::daypass::COVER_SCALE) * k + nsz * 0.35;
+                text(&n, cx - nw / 2.0, number_y, nsz, Color::new(1.0, 1.0, 1.0, a * if cur { 1.0 } else { 0.45 }));
+                // Маленькие «▶ ▶ ▶» под числом, как Text (TMP) в DayPassing2D.
+                let arrow = "▶ ▶ ▶";
+                let asz = 24.0 * k;
+                let aw = FONT.with(|ft| measure_advance(arrow, ft.borrow().as_ref(), asz));
+                let arrow_a = a * if cur { 0.9 } else { 0.45 };
+                text(arrow, cx - aw / 2.0, number_y + 26.0 * k, asz, Color::new(0.556, 0.556, 0.556, arrow_a));
             }
             
             if let Some(Some(t)) = tex.get("icon_pinkheart.png") {
