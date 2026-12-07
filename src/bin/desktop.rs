@@ -78,6 +78,9 @@ fn mouse_in_canvas_rect(r: SRect) -> bool {
 thread_local! {
     static FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
     static FONTS: std::cell::RefCell<HashMap<&'static str, Font>> = std::cell::RefCell::new(HashMap::new());
+    static FONT_KEY: std::cell::Cell<&'static str> = const { std::cell::Cell::new("jp") };
+    static FALLBACK_FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
+    static COVERAGE: std::cell::RefCell<HashMap<&'static str, fontdue::Font>> = std::cell::RefCell::new(HashMap::new());
     static EMOJI_TEX: std::cell::RefCell<Option<Texture2D>> = const { std::cell::RefCell::new(None) };
     
     
@@ -525,12 +528,80 @@ fn ending_full_id(name: &str) -> String {
 }
 
 fn apply_font(l: needy::stream::Lang) {
-    let f = FONTS.with(|m| m.borrow().get(font_key(l)).cloned().or_else(|| m.borrow().get("jp").cloned()));
+    let key = font_key(l);
+    let (f, used) = FONTS.with(|m| {
+        let m = m.borrow();
+        match m.get(key).cloned() {
+            Some(f) => (Some(f), key),
+            None => (m.get("jp").cloned(), "jp"),
+        }
+    });
     FONT.with(|c| *c.borrow_mut() = f);
+    FONT_KEY.set(used);
 }
 
 fn emoji_px(size: f32) -> f32 {
     size.max(6.0)
+}
+
+/// Проверяет, есть ли глиф в TTF. `fontdue` уже есть в зависимостях macroquad,
+/// так что это не тянет новый парсер. Кэш ленивый: шрифты читаются один раз.
+fn coverage_has(key: &'static str, ch: char) -> bool {
+    let loaded = COVERAGE.with(|m| m.borrow().contains_key(key));
+    if !loaded {
+        if let Ok(bytes) = std::fs::read(font_path(key)) {
+            if let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()) {
+                COVERAGE.with(|m| { m.borrow_mut().insert(key, font); });
+            }
+        }
+    }
+    COVERAGE.with(|m| m.borrow().get(key).is_some_and(|f| f.has_glyph(ch)))
+}
+
+/// Ключ шрифта для символа: основной, если он умеет этот глиф, иначе PixelMplus.
+/// Это чинит символы вроде `▶`/`◀`, которых нет в zpix/Liberation, но которые
+/// есть в японском пиксельном шрифте.
+fn char_font_key(ch: char, primary: &'static str) -> &'static str {
+    if coverage_has(primary, ch) {
+        primary
+    } else if primary != "jp" && coverage_has("jp", ch) {
+        "jp"
+    } else {
+        primary
+    }
+}
+
+fn fallback_font() -> Option<Font> {
+    FALLBACK_FONT.with(|f| f.borrow().clone())
+}
+
+fn font_for_char_key(key: &'static str, primary: Option<&Font>, primary_key: &'static str) -> Option<Font> {
+    if key == primary_key {
+        primary.cloned()
+    } else if key == "jp" {
+        fallback_font()
+    } else {
+        primary.cloned()
+    }
+}
+
+/// Если весь «эмодзи»-юникод есть в обычных шрифтах, рисуем его текстом:
+/// так `▶` из `system_skip` берётся из PixelMplus, а не превращается в
+/// квадратную emoji-кнопку play из атласа.
+fn emoji_has_text_fallback(raw: &str, primary_key: &'static str) -> bool {
+    !raw.is_empty() && raw.chars().all(|ch| coverage_has(primary_key, ch) || (primary_key != "jp" && coverage_has("jp", ch)))
+}
+
+fn text_runs(text: &str, primary_key: &'static str) -> Vec<(&'static str, String)> {
+    let mut out: Vec<(&'static str, String)> = vec![];
+    for ch in text.chars() {
+        let key = char_font_key(ch, primary_key);
+        match out.last_mut() {
+            Some((k, s)) if *k == key => s.push(ch),
+            _ => out.push((key, ch.to_string())),
+        }
+    }
+    out
 }
 
 /// Ширина строки с учётом эмодзи вместо tofu-глифов шрифта.
@@ -539,11 +610,26 @@ fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
     if EMOJI_TEX.with(|c| c.borrow().is_none()) {
         return measure_text(t, font, size as u16, 1.0).width;
     }
+    let primary_key = FONT_KEY.get();
     let mut width = 0.0;
     for seg in needy::emoji::segments(t, needy::emoji::map()) {
         match seg {
-            needy::emoji::Segment::Text(s) => width += measure_text(s, font, size as u16, 1.0).width,
-            needy::emoji::Segment::Emoji { sprite, .. } => width += sprite.w * size / EMOJI_CELL,
+            needy::emoji::Segment::Text(s) => {
+                for (key, run) in text_runs(s, primary_key) {
+                    let f = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
+                    width += measure_text(&run, f.as_ref(), size as u16, 1.0).width;
+                }
+            }
+            needy::emoji::Segment::Emoji { text: raw, sprite } => {
+                if emoji_has_text_fallback(raw, primary_key) {
+                    for (key, run) in text_runs(raw, primary_key) {
+                        let f = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
+                        width += measure_text(&run, f.as_ref(), size as u16, 1.0).width;
+                    }
+                } else {
+                    width += sprite.w * size / EMOJI_CELL;
+                }
+            }
         }
     }
     width
@@ -575,26 +661,25 @@ fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
         let f = f.borrow();
         let font = f.as_ref();
         let size = emoji_px(size);
-        if EMOJI_TEX.with(|c| c.borrow().is_none()) {
-            draw_text_ex(t, x, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
-            return;
-        }
-        let segs = needy::emoji::segments(t, needy::emoji::map());
-        if segs.len() <= 1 && !matches!(segs.first(), Some(needy::emoji::Segment::Emoji { .. })) {
-            draw_text_ex(t, x, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
-            return;
-        }
+        let primary_key = FONT_KEY.get();
         let mut cx = x;
-        for seg in segs {
+        for seg in needy::emoji::segments(t, needy::emoji::map()) {
             match seg {
                 needy::emoji::Segment::Text(s) => {
-                    if !s.is_empty() {
-                        draw_text_ex(s, cx, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
-                        cx += measure_text(s, font, size as u16, 1.0).width;
+                    for (key, run) in text_runs(s, primary_key) {
+                        let run_font = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
+                        draw_text_ex(&run, cx, y, TextParams { font: run_font.as_ref(), font_size: size as u16, color: c, ..Default::default() });
+                        cx += measure_text(&run, run_font.as_ref(), size as u16, 1.0).width;
                     }
                 }
                 needy::emoji::Segment::Emoji { text: raw, sprite } => {
-                    if !draw_emoji(sprite, cx, y, size, c) {
+                    if emoji_has_text_fallback(raw, primary_key) {
+                        for (key, run) in text_runs(raw, primary_key) {
+                            let run_font = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
+                            draw_text_ex(&run, cx, y, TextParams { font: run_font.as_ref(), font_size: size as u16, color: c, ..Default::default() });
+                            cx += measure_text(&run, run_font.as_ref(), size as u16, 1.0).width;
+                        }
+                    } else if !draw_emoji(sprite, cx, y, size, c) {
                         draw_text_ex(raw, cx, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
                         cx += measure_text(raw, font, size as u16, 1.0).width;
                     } else {
@@ -778,6 +863,11 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
         }
         let r = it.rect;
         let (x, y, w, h) = (r.x * k, (CANVAS_H - (r.y + r.h)) * k, r.w * k, r.h * k);
+        // Экранные координаты для пересечения с clip считаем без letterbox-смещения:
+        // сам clip_px_at уже включает ox/oy для scissor, а draw_items рисует через
+        // камеру, которая добавляет это смещение ещё раз. Иначе клипнутые
+        // картинки (фон JINE и т.п.) съезжают при изменении размера окна.
+        let clip_local = scene::clip_for(&views, &it.path).map(|c| scene::clip_px_at(c, k, screen_dpi_scale(), 0.0, 0.0));
         match &it.kind {
             Kind::Image { sprite, color, sliced } => {
                 let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
@@ -792,7 +882,7 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
                         
                         let (x, y, w, h) = (x, y, w, h);
                         let (mut x, mut y, mut w, mut h) = (x, y, w, h);
-                        if let Some((cx, cy, cw, ch)) = clip {
+                        if let Some((cx, cy, cw, ch)) = clip_local {
                             let (cx0, cy0) = (cx as f32, cy as f32);
                             let (cx1, cy1) = ((cx + cw) as f32, (cy + ch) as f32);
                             let (ix, iy) = (x.max(cx0), y.max(cy0));
@@ -845,11 +935,13 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
             }
             Kind::Text { text: t, size, color, align } => {
                 
-                let saved = label_font_key(&it.path).and_then(|k| FONTS.with(|m| m.borrow().get(k).cloned())).map(|f| FONT.with(|c| c.replace(Some(f))));
+                let label_key = label_font_key(&it.path);
+                let saved = label_key.and_then(|k| FONTS.with(|m| m.borrow().get(k).cloned())).map(|f| FONT.with(|c| c.replace(Some(f))));
+                let saved_key = if saved.is_some() { label_key.map(|k| FONT_KEY.replace(k)) } else { None };
                 
                 
                 let jimaku = it.path.contains("/jimaku/");
-                let wrap = align & 16 != 0 && label_font_key(&it.path).is_none() && !jimaku;
+                let wrap = align & 16 != 0 && label_key.is_none() && !jimaku;
                 let (row, col) = ((align & 15) / 3, (align & 15) % 3);
                 let mut sz = (*size * k).max(6.0);
                 let measure = |t: &str, sz: f32| FONT.with(|f| measure_advance(t, f.borrow().as_ref(), sz));
@@ -884,6 +976,7 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
                     text(l, lx, base, sz, c);
                 }
                 if let Some(prev) = saved { FONT.with(|c| *c.borrow_mut() = prev); }
+                if let Some(prev) = saved_key { FONT_KEY.set(prev); }
             }
         }
     }
@@ -1602,6 +1695,11 @@ async fn ensure_font(key: &'static str) {
     if let Ok(f) = load_ttf_font(font_path(key)).await { FONTS.with(|m| m.borrow_mut().insert(key, f)); }
 }
 
+async fn ensure_fallback_font() {
+    if FALLBACK_FONT.with(|f| f.borrow().is_some()) { return; }
+    if let Ok(f) = load_ttf_font(font_path("jp")).await { FALLBACK_FONT.with(|c| *c.borrow_mut() = Some(f)); }
+}
+
 async fn ensure_emoji_tex() {
     if EMOJI_TEX.with(|t| t.borrow().is_some()) { return; }
     if let Ok(t) = load_texture(&format!("assets/scene/{EMOJI_PNG}")).await {
@@ -2000,6 +2098,7 @@ async fn main() {
         }
     }
     apply_font(needy::settings::current_lang());
+    ensure_fallback_font().await;
     ensure_emoji_tex().await;
     let mut roots = scene::main_scene();
     let only = std::env::var("NEEDY_ROOT").unwrap_or_else(|_| "MainPanel".into());
@@ -6551,8 +6650,12 @@ async fn main() {
         finish_frame(&mut tex, &audio, clips.len());
         next_frame().await;
     }
+    // thread-local GL-ресурсы живут дольше GL-контекста: если дать им
+    // отработать Drop после возврата из main, glDeleteTextures упадёт.
     FONT.with(|c| { if let Some(f) = c.borrow_mut().take() { std::mem::forget(f); } });
     FONTS.with(|m| { for (_, f) in m.borrow_mut().drain() { std::mem::forget(f); } });
+    FALLBACK_FONT.with(|c| { if let Some(f) = c.borrow_mut().take() { std::mem::forget(f); } });
+    EMOJI_TEX.with(|c| { if let Some(t) = c.borrow_mut().take() { std::mem::forget(t); } });
 }
 
 #[cfg(test)]
@@ -6584,6 +6687,15 @@ mod manual_tests {
         assert!((v.to_screen(0.0, 0.0).1 - 1050.0).abs() < 1e-3);
         let tiny = viewport_for(0.0, 0.0);
         assert_eq!((tiny.k, tiny.ox, tiny.oy), (1.0, 0.0, 0.0), "свёрнутое окно не должно давать NaN/деление на ноль");
+    }
+
+    #[test]
+    fn skip_triangle_prefers_pixel_font_over_emoji_sprite() {
+        assert!(emoji_has_text_fallback("▶", "zh"), "▶ есть в PixelMplus");
+        assert!(!emoji_has_text_fallback("💙", "zh"), "💙 нет ни в zpix, ни в PixelMplus");
+        let runs = text_runs("▶пропустить", "zh");
+        assert_eq!(runs.first().map(|(k, s)| (*k, s.as_str())), Some(("jp", "▶")));
+        assert!(runs.iter().skip(1).all(|(k, _)| *k == "zh"), "{runs:?}");
     }
 
     #[test]
