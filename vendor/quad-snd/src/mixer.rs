@@ -1,0 +1,586 @@
+use crate::{AudioContext, AudioFxParams, PlaySoundParams};
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::mpsc;
+
+const SAMPLE_RATE: f32 = 44100.0;
+const MAX_DELAY_SECONDS: f32 = 1.5;
+const MAX_DELAY_FRAMES: usize = (SAMPLE_RATE * MAX_DELAY_SECONDS) as usize;
+
+/// Topology-preserving state variable filter state (one per channel).
+#[derive(Debug, Default, Clone, Copy)]
+struct Svf {
+    ic1: f32,
+    ic2: f32,
+}
+
+impl Svf {
+    fn reset(&mut self) {
+        self.ic1 = 0.0;
+        self.ic2 = 0.0;
+    }
+
+    /// TPT SVF lowpass output.
+    #[inline]
+    fn lowpass(&mut self, x: f32, g: f32, k: f32) -> f32 {
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let a2 = g * a1;
+        let a3 = g * a2;
+        let v3 = x - self.ic2;
+        let v1 = a1 * self.ic1 + a2 * v3;
+        let v2 = self.ic2 + a2 * self.ic1 + a3 * v3;
+        self.ic1 = 2.0 * v1 - self.ic1;
+        self.ic2 = 2.0 * v2 - self.ic2;
+        v2
+    }
+
+    /// TPT SVF highpass output.
+    #[inline]
+    fn highpass(&mut self, x: f32, g: f32, k: f32) -> f32 {
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let a2 = g * a1;
+        let a3 = g * a2;
+        let v3 = x - self.ic2;
+        let v1 = a1 * self.ic1 + a2 * v3;
+        let v2 = self.ic2 + a2 * self.ic1 + a3 * v3;
+        self.ic1 = 2.0 * v1 - self.ic1;
+        self.ic2 = 2.0 * v2 - self.ic2;
+        x - k * v1 - v2
+    }
+}
+
+enum AudioMessage {
+    AddSound(u32, Vec<f32>),
+    Play(u32, u32, bool, f32),
+    Stop(u32),
+    StopAll(u32),
+    SetVolume(u32, f32),
+    SetVolumeAll(u32, f32),
+    Delete(u32),
+    SetAudioFx(AudioFxParams),
+}
+
+#[derive(Debug)]
+pub struct SoundState {
+    sound_id: u32,
+    play_id: u32,
+    /// Position in frames (a frame is one stereo pair).
+    position: f64,
+    data: Arc<[f32]>,
+    looped: bool,
+    volume: f32,
+}
+
+pub struct Mixer {
+    rx: mpsc::Receiver<AudioMessage>,
+    sounds: HashMap<u32, Arc<[f32]>>,
+    mixer_state: Vec<SoundState>,
+    fx: AudioFxParams,
+    filter_l: Svf,
+    filter_r: Svf,
+    highpass_l: Svf,
+    highpass_r: Svf,
+    delay_buf: Vec<f32>,
+    delay_write: usize,
+}
+
+pub struct MixerBuilder {
+    rx: mpsc::Receiver<AudioMessage>,
+}
+
+pub struct MixerControl {
+    tx: mpsc::Sender<AudioMessage>,
+    sound_id: Cell<u32>,
+    play_id: Cell<u32>,
+}
+
+pub struct Playback {
+    play_id: u32,
+}
+
+impl Playback {
+    pub fn stop(self, ctx: &AudioContext) {
+        ctx.mixer_ctrl.send(AudioMessage::Stop(self.play_id));
+    }
+
+    pub fn set_volume(&self, ctx: &AudioContext, volume: f32) {
+        ctx.mixer_ctrl
+            .send(AudioMessage::SetVolume(self.play_id, volume));
+    }
+}
+
+impl MixerControl {
+    pub fn load(&self, data: &[u8]) -> u32 {
+        let sound_id = self.sound_id.get();
+
+        let samples = load_samples_from_file(data).unwrap();
+
+        self.tx
+            .send(crate::mixer::AudioMessage::AddSound(sound_id, samples))
+            .unwrap_or_else(|_| println!("Audio thread died"));
+        self.sound_id.set(sound_id + 1);
+
+        sound_id
+    }
+
+    pub fn play(&self, sound_id: u32, params: PlaySoundParams) -> Playback {
+        let play_id = self.play_id.get();
+
+        self.send(AudioMessage::Play(
+            sound_id,
+            play_id,
+            params.looped,
+            params.volume,
+        ));
+
+        self.play_id.set(play_id + 1);
+
+        Playback { play_id }
+    }
+
+    pub fn stop(&self, play_id: u32) {
+        self.send(AudioMessage::Stop(play_id));
+    }
+
+    pub fn stop_all(&self, sound_id: u32) {
+        self.send(AudioMessage::StopAll(sound_id));
+    }
+
+    pub fn set_volume_all(&self, sound_id: u32, volume: f32) {
+        self.send(AudioMessage::SetVolumeAll(sound_id, volume));
+    }
+
+    pub fn delete(&self, sound_id: u32) {
+        self.send(AudioMessage::Delete(sound_id));
+    }
+
+    /// Update the global mixer effects. Cheap and safe to call every frame.
+    pub fn set_audio_fx(&self, fx: AudioFxParams) {
+        self.send(AudioMessage::SetAudioFx(fx));
+    }
+
+    fn send(&self, message: AudioMessage) {
+        self.tx
+            .send(message)
+            .unwrap_or_else(|_| println!("Audio thread died"))
+    }
+}
+
+impl MixerBuilder {
+    pub fn build(self) -> Mixer {
+        Mixer {
+            rx: self.rx,
+            sounds: HashMap::new(),
+            mixer_state: vec![],
+            fx: AudioFxParams::default(),
+            filter_l: Svf::default(),
+            filter_r: Svf::default(),
+            highpass_l: Svf::default(),
+            highpass_r: Svf::default(),
+            delay_buf: vec![0.0; MAX_DELAY_FRAMES * 2],
+            delay_write: 0,
+        }
+    }
+}
+
+impl Mixer {
+    pub fn new() -> (MixerBuilder, MixerControl) {
+        let (tx, rx) = mpsc::channel();
+
+        (
+            MixerBuilder { rx },
+            MixerControl {
+                tx,
+                sound_id: Cell::new(0),
+                play_id: Cell::new(0),
+            },
+        )
+    }
+
+    fn mix_sounds(&mut self, output: &mut [f32], frames: usize) {
+        let pitch = self.fx.pitch.max(0.01) as f64;
+        let mut i = 0;
+
+        while i < self.mixer_state.len() {
+            let done = {
+                let sound = &mut self.mixer_state[i];
+                let len = sound.data.len() / 2;
+                if len == 0 {
+                    true
+                } else {
+                    let volume = sound.volume;
+                    let looped = sound.looped;
+                    let mut done = false;
+
+                    for f in 0..frames {
+                        if sound.position >= len as f64 {
+                            if looped {
+                                sound.position -= len as f64;
+                            } else {
+                                done = true;
+                                break;
+                            }
+                        }
+
+                        let idx = sound.position as usize;
+                        if idx >= len {
+                            if looped {
+                                sound.position = 0.0;
+                            } else {
+                                done = true;
+                                break;
+                            }
+                        }
+
+                        let idx = sound.position as usize;
+                        let frac = (sound.position - idx as f64) as f32;
+                        let next = if idx + 1 < len {
+                            idx + 1
+                        } else if looped {
+                            0
+                        } else {
+                            idx
+                        };
+
+                        let l0 = sound.data[idx * 2];
+                        let r0 = sound.data[idx * 2 + 1];
+                        let l1 = sound.data[next * 2];
+                        let r1 = sound.data[next * 2 + 1];
+
+                        output[f * 2] += (l0 + (l1 - l0) * frac) * volume;
+                        output[f * 2 + 1] += (r0 + (r1 - r0) * frac) * volume;
+
+                        sound.position += pitch;
+                    }
+
+                    if !looped && sound.position >= len as f64 {
+                        done = true;
+                    }
+
+                    done
+                }
+            };
+
+            if done {
+                self.mixer_state.swap_remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    fn apply_fx(&mut self, output: &mut [f32], frames: usize) {
+        let fx = self.fx;
+
+        let lp_active = fx.lowpass_cutoff > 20.0 && fx.lowpass_cutoff < SAMPLE_RATE * 0.49;
+        let hp_active = fx.highpass_cutoff > 20.0 && fx.highpass_cutoff < SAMPLE_RATE * 0.49;
+        let lp_g = svf_g(fx.lowpass_cutoff);
+        let hp_g = svf_g(fx.highpass_cutoff);
+        let lp_k = 1.0 / fx.lowpass_q.clamp(0.5, 20.0);
+        // The original mixer only drives the lowpass resonance; keep the
+        // highpass at a neutral Butterworth response.
+        let hp_k = std::f32::consts::SQRT_2;
+
+        let echo_wet = fx.echo_wet.clamp(0.0, 1.0);
+        let echo_dry = 1.0 - echo_wet;
+        let echo_decay = fx.echo_decay.clamp(0.0, 0.95);
+        let delay_frames = ((fx.echo_delay_ms.clamp(1.0, MAX_DELAY_SECONDS * 1000.0)
+            / 1000.0)
+            * SAMPLE_RATE) as usize;
+        let delay_frames = delay_frames.clamp(1, MAX_DELAY_FRAMES - 1);
+        let delay_mask = self.delay_buf.len() / 2;
+
+        for f in 0..frames {
+            let mut l = output[f * 2];
+            let mut r = output[f * 2 + 1];
+
+            if hp_active {
+                l = self.highpass_l.highpass(l, hp_g, hp_k);
+                r = self.highpass_r.highpass(r, hp_g, hp_k);
+            }
+            if lp_active {
+                l = self.filter_l.lowpass(l, lp_g, lp_k);
+                r = self.filter_r.lowpass(r, lp_g, lp_k);
+            }
+
+            let read = (self.delay_write + delay_mask - delay_frames) % delay_mask;
+            let dl = self.delay_buf[read * 2];
+            let dr = self.delay_buf[read * 2 + 1];
+
+            // Feed the (filtered) dry signal into the delay line.
+            self.delay_buf[self.delay_write * 2] = l + dl * echo_decay;
+            self.delay_buf[self.delay_write * 2 + 1] = r + dr * echo_decay;
+            self.delay_write = (self.delay_write + 1) % delay_mask;
+
+            output[f * 2] = l * echo_dry + dl * echo_wet;
+            output[f * 2 + 1] = r * echo_dry + dr * echo_wet;
+        }
+    }
+
+    pub fn fill_audio_buffer(&mut self, buffer: &mut [f32], frames: usize) {
+        while let Ok(message) = self.rx.try_recv() {
+            match message {
+                AudioMessage::AddSound(id, data) => {
+                    self.sounds.insert(id, data.into());
+                }
+                AudioMessage::Play(sound_id, play_id, looped, volume) => {
+                    if let Some(data) = self.sounds.get(&sound_id) {
+                        self.mixer_state.push(SoundState {
+                            sound_id,
+                            play_id,
+                            position: 0.0,
+                            data: data.clone(),
+                            looped,
+                            volume,
+                        });
+                    }
+                }
+                AudioMessage::Stop(play_id) => {
+                    if let Some(i) = self.mixer_state.iter().position(|s| s.play_id == play_id) {
+                        self.mixer_state.swap_remove(i);
+                    }
+                }
+                AudioMessage::StopAll(sound_id) => {
+                    for i in (0..self.mixer_state.len()).rev() {
+                        if self.mixer_state[i].sound_id == sound_id {
+                            self.mixer_state.swap_remove(i);
+                        }
+                    }
+                }
+                AudioMessage::SetVolume(play_id, volume) => {
+                    if let Some(sound) = self.mixer_state.iter_mut().find(|s| s.play_id == play_id)
+                    {
+                        sound.volume = volume;
+                    }
+                }
+                AudioMessage::SetVolumeAll(sound_id, volume) => {
+                    for sound in self
+                        .mixer_state
+                        .iter_mut()
+                        .filter(|s| s.sound_id == sound_id)
+                    {
+                        sound.volume = volume;
+                    }
+                }
+                AudioMessage::Delete(sound_id) => {
+                    for i in (0..self.mixer_state.len()).rev() {
+                        if self.mixer_state[i].sound_id == sound_id {
+                            self.mixer_state.swap_remove(i);
+                        }
+                    }
+                    self.sounds.remove(&sound_id);
+                }
+                AudioMessage::SetAudioFx(fx) => {
+                    // Dropping the echo should not let an old tail bleed into the
+                    // next effect when it re-enables.
+                    if fx.echo_wet <= 0.0 && self.fx.echo_wet > 0.0 {
+                        self.delay_buf.fill(0.0);
+                        self.delay_write = 0;
+                    }
+                    self.fx = fx;
+                    // Large parameter jumps can leave stale filter state ringing.
+                    if fx.lowpass_cutoff >= SAMPLE_RATE * 0.49 && fx.highpass_cutoff <= 20.0 {
+                        self.filter_l.reset();
+                        self.filter_r.reset();
+                        self.highpass_l.reset();
+                        self.highpass_r.reset();
+                    }
+                }
+            }
+        }
+
+        // zeroize the buffer
+        buffer.fill(0.0);
+
+        let frames = frames.min(buffer.len() / 2);
+        if frames == 0 {
+            return;
+        }
+
+        self.mix_sounds(buffer, frames);
+        self.apply_fx(buffer, frames);
+    }
+}
+
+#[inline]
+fn svf_g(cutoff: f32) -> f32 {
+    (std::f32::consts::PI * cutoff.clamp(10.0, SAMPLE_RATE * 0.49) / SAMPLE_RATE).tan()
+}
+
+/// Parse ogg/wav/etc and get  resampled to 44100, 2 channel data
+pub fn load_samples_from_file(bytes: &[u8]) -> Result<Vec<f32>, ()> {
+    let mut audio_stream = {
+        let file = std::io::Cursor::new(bytes);
+        audrey::Reader::new(file).unwrap()
+    };
+
+    let description = audio_stream.description();
+    let channels_count = description.channel_count();
+    assert!(channels_count == 1 || channels_count == 2);
+
+    let mut frames: Vec<f32> = Vec::with_capacity(4096);
+    let mut samples_iterator = audio_stream
+        .samples::<f32>()
+        .map(std::result::Result::unwrap);
+
+    // audrey's frame docs: "TODO: Should consider changing this behaviour to check the audio file's actual number of channels and automatically convert to F's number of channels while reading".
+    // lets fix this TODO here
+    if channels_count == 1 {
+        frames.extend(samples_iterator.flat_map(|sample| [sample, sample]));
+    } else if channels_count == 2 {
+        frames.extend(samples_iterator);
+    }
+
+    let sample_rate = description.sample_rate();
+
+    // stupid nearest-neighbor resampler
+    if sample_rate != 44100 {
+        let mut new_length = ((44100 as f32 / sample_rate as f32) * frames.len() as f32) as usize;
+
+        // `new_length` must be an even number
+        new_length -= new_length % 2;
+
+        let mut resampled = vec![0.0; new_length];
+
+        for (n, sample) in resampled.chunks_exact_mut(2).enumerate() {
+            let ix = 2 * ((n as f32 / new_length as f32) * frames.len() as f32) as usize;
+            sample[0] = frames[ix];
+            sample[1] = frames[ix + 1];
+        }
+        return Ok(resampled);
+    }
+
+    Ok(frames)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mixer() -> (Mixer, MixerControl) {
+        let (builder, control) = Mixer::new();
+        (builder.build(), control)
+    }
+
+    fn ramp(frames: usize) -> Vec<f32> {
+        let mut data = Vec::with_capacity(frames * 2);
+        for i in 0..frames {
+            data.push(i as f32);
+            data.push(i as f32);
+        }
+        data
+    }
+
+    #[test]
+    fn fractional_pitch_advances_playback_position() {
+        let (mut m, c) = mixer();
+        m.sounds.insert(0, ramp(8).into());
+        c.play(
+            0,
+            PlaySoundParams {
+                looped: true,
+                volume: 1.0,
+            },
+        );
+        c.set_audio_fx(AudioFxParams {
+            pitch: 2.0,
+            ..Default::default()
+        });
+
+        let mut buf = vec![0.0; 8 * 2];
+        m.fill_audio_buffer(&mut buf, 8);
+
+        let left: Vec<f32> = buf.chunks_exact(2).map(|f| f[0]).collect();
+        assert_eq!(left, vec![0.0, 2.0, 4.0, 6.0, 0.0, 2.0, 4.0, 6.0]);
+    }
+
+    #[test]
+    fn half_speed_pitch_repeats_samples() {
+        let (mut m, c) = mixer();
+        m.sounds.insert(0, ramp(8).into());
+        c.play(
+            0,
+            PlaySoundParams {
+                looped: true,
+                volume: 1.0,
+            },
+        );
+        c.set_audio_fx(AudioFxParams {
+            pitch: 0.5,
+            ..Default::default()
+        });
+
+        let mut buf = vec![0.0; 8 * 2];
+        m.fill_audio_buffer(&mut buf, 8);
+
+        let left: Vec<f32> = buf.chunks_exact(2).map(|f| f[0]).collect();
+        assert_eq!(left, vec![0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]);
+    }
+
+    #[test]
+    fn echo_repeats_the_dry_signal_after_the_delay() {
+        let (mut m, c) = mixer();
+        let mut data = vec![0.0; 1000 * 2];
+        data[0] = 1.0;
+        data[1] = 1.0;
+        m.sounds.insert(0, data.into());
+        c.play(
+            0,
+            PlaySoundParams {
+                looped: false,
+                volume: 1.0,
+            },
+        );
+        c.set_audio_fx(AudioFxParams {
+            echo_wet: 0.5,
+            echo_delay_ms: 10.0, // ~441 frames
+            echo_decay: 0.5,
+            ..Default::default()
+        });
+
+        let mut buf = vec![0.0; 700 * 2];
+        m.fill_audio_buffer(&mut buf, 700);
+
+        assert!((buf[0] - 0.5).abs() < 1e-6, "dry {}", buf[0]);
+        assert!(buf[5 * 2].abs() < 1e-6, "before delay {}", buf[10]);
+        let expected = (SAMPLE_RATE * 0.01) as usize;
+        let echo = buf[(expected - 2) * 2..(expected + 3) * 2]
+            .iter()
+            .fold(0.0f32, |a, b| a.max(b.abs()));
+        assert!((echo - 0.5).abs() < 1e-6, "echo {echo}");
+    }
+
+    #[test]
+    fn lowpass_attenuates_high_frequencies() {
+        let (mut m, c) = mixer();
+        // Nyquist-rate square wave, 200 frames.
+        let mut data = Vec::with_capacity(400);
+        for i in 0..200 {
+            let v = if i % 2 == 0 { 1.0 } else { -1.0 };
+            data.push(v);
+            data.push(v);
+        }
+        m.sounds.insert(0, data.into());
+        c.play(
+            0,
+            PlaySoundParams {
+                looped: false,
+                volume: 1.0,
+            },
+        );
+        c.set_audio_fx(AudioFxParams {
+            lowpass_cutoff: 1000.0,
+            lowpass_q: 0.707,
+            ..Default::default()
+        });
+
+        let mut buf = vec![0.0; 200 * 2];
+        m.fill_audio_buffer(&mut buf, 200);
+
+        let peak = buf.iter().fold(0.0f32, |a, b| a.max(b.abs()));
+        assert!(peak < 0.5, "lowpass peak {peak}");
+        assert!(buf.iter().all(|s| s.is_finite()));
+    }
+}

@@ -239,12 +239,86 @@ pub fn mainloop_bgm(day: i32, followers: i32, horror: bool) -> Option<&'static s
 
 
 
-pub fn shader_audio_gain(_effect: &str, _weight: f32) -> f32 {
-    1.0
-}
-
 
 pub const SHADER_AUDIO_EFFECTS: [&str; 8] = ["Weed", "Psyche", "OD", "OD2", "OD3", "WristCut", "GoCrazy", "Kyouizon"];
+
+/// Parameters for the master audio effect chain.
+///
+/// The original game drives a mixer through `ShaderAudioFader`; this is the
+/// subset of that mixer the port can reproduce: playback pitch, a resonant
+/// lowpass, a highpass and a feedback echo. `flange` (Weed) and `distortion`
+/// (GoCrazy/Kyouizon) are not modelled yet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AudioFx {
+    pub pitch: f32,
+    pub lowpass_cutoff: f32,
+    pub lowpass_q: f32,
+    pub echo_wet: f32,
+    pub echo_delay_ms: f32,
+    pub echo_decay: f32,
+    pub highpass_cutoff: f32,
+}
+
+impl Default for AudioFx {
+    fn default() -> Self {
+        Self {
+            pitch: 1.0,
+            lowpass_cutoff: 22_000.0,
+            lowpass_q: 1.0,
+            echo_wet: 0.0,
+            echo_delay_ms: 500.0,
+            echo_decay: 0.0,
+            highpass_cutoff: 10.0,
+        }
+    }
+}
+
+/// Compute the audio effect for the currently active post effect `effect` at
+/// weight `weight` (0..1). Any effect without an audio mapping resets to the
+/// neutral state, matching `ShaderAudioFader`'s Kenjo/default branch.
+pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
+    let w = weight.clamp(0.0, 1.0);
+    let mut fx = AudioFx::default();
+
+    match effect.unwrap_or("") {
+        "OD" | "OD2" | "OD3" => {
+            fx.pitch = 1.0 + w * 2.0;
+            fx.lowpass_cutoff = 22_000.0 - w * 15_000.0;
+            fx.lowpass_q = 1.0 + w * 10.0;
+            fx.echo_wet = w;
+            fx.echo_delay_ms = 800.0 + w * 100.0;
+            fx.echo_decay = 0.7 - w / 3.0;
+        }
+        "Psyche" => {
+            fx.pitch = 1.0 + w;
+            fx.lowpass_cutoff = 2_000.0;
+            fx.lowpass_q = 5.0 + w * 2.0;
+            fx.highpass_cutoff = 1_000.0;
+        }
+        "Weed" => {
+            fx.pitch = 1.0 - w / 1.5;
+            fx.lowpass_cutoff = 22_000.0;
+            // Flange is not implemented by the mixer yet.
+        }
+        "WristCut" => {
+            fx.pitch = 1.0 - w * 0.9;
+            fx.highpass_cutoff = 10.0 + w * 3_000.0;
+            fx.echo_wet = w;
+            fx.echo_delay_ms = 150.0 - w * 10.0;
+            fx.echo_decay = 0.6;
+        }
+        "GoCrazy" | "Kyouizon" => {
+            fx.pitch = 1.0 + w / 10.0;
+            fx.highpass_cutoff = 10.0 + w * 5_000.0;
+            fx.echo_wet = w;
+            fx.echo_decay = 0.6;
+            // Distortion is not implemented by the mixer yet.
+        }
+        _ => {}
+    }
+
+    fx
+}
 
 #[cfg(test)]
 mod tests {
@@ -428,16 +502,112 @@ mod tests {
         assert_eq!(ch.se, vec![BOOT_SE_PIKO.to_string(), BOOT_SE_CAUTION.to_string()]);
     }
 
+    fn approx(a: f32, b: f32) {
+        assert!((a - b).abs() < 1e-4, "{a} != {b}");
+    }
+
     #[test]
-    fn shader_audio_fader_is_honest_noop_on_macroquad() {
-        
-        
+    fn shader_fx_od_matches_fader_curve() {
+        for effect in ["OD", "OD2", "OD3"] {
+            let fx = shader_fx(Some(effect), 0.0);
+            approx(fx.pitch, 1.0);
+            approx(fx.lowpass_cutoff, 22_000.0);
+            approx(fx.echo_wet, 0.0);
+            approx(fx.echo_delay_ms, 800.0);
+            approx(fx.echo_decay, 0.7);
+            approx(fx.lowpass_q, 1.0);
+            approx(fx.highpass_cutoff, 10.0);
+
+            let half = shader_fx(Some(effect), 0.5);
+            approx(half.pitch, 2.0);
+            approx(half.lowpass_cutoff, 14_500.0);
+            approx(half.lowpass_q, 6.0);
+            approx(half.echo_wet, 0.5);
+            approx(half.echo_delay_ms, 850.0);
+            approx(half.echo_decay, 0.7 - 0.5 / 3.0);
+            approx(half.highpass_cutoff, 10.0);
+
+            let full = shader_fx(Some(effect), 1.0);
+            approx(full.pitch, 3.0);
+            approx(full.lowpass_cutoff, 7_000.0);
+            approx(full.lowpass_q, 11.0);
+            approx(full.echo_wet, 1.0);
+            approx(full.echo_delay_ms, 900.0);
+            approx(full.echo_decay, 0.7 - 1.0 / 3.0);
+        }
+    }
+
+    #[test]
+    fn shader_fx_psyche_is_resonant_bandpass() {
+        let fx = shader_fx(Some("Psyche"), 0.0);
+        approx(fx.pitch, 1.0);
+        approx(fx.lowpass_cutoff, 2_000.0);
+        approx(fx.lowpass_q, 5.0);
+        approx(fx.highpass_cutoff, 1_000.0);
+        approx(fx.echo_wet, 0.0);
+
+        let full = shader_fx(Some("Psyche"), 1.0);
+        approx(full.pitch, 2.0);
+        approx(full.lowpass_q, 7.0);
+        approx(full.lowpass_cutoff, 2_000.0);
+        approx(full.highpass_cutoff, 1_000.0);
+    }
+
+    #[test]
+    fn shader_fx_weed_slows_pitch_only() {
+        let fx = shader_fx(Some("Weed"), 1.0);
+        approx(fx.pitch, 1.0 - 1.0 / 1.5);
+        approx(fx.lowpass_cutoff, 22_000.0);
+        approx(fx.echo_wet, 0.0);
+        approx(fx.highpass_cutoff, 10.0);
+    }
+
+    #[test]
+    fn shader_fx_wristcut_and_gocrazy() {
+        let wrist = shader_fx(Some("WristCut"), 1.0);
+        approx(wrist.pitch, 0.1);
+        approx(wrist.highpass_cutoff, 3_010.0);
+        approx(wrist.echo_wet, 1.0);
+        approx(wrist.echo_delay_ms, 140.0);
+        approx(wrist.echo_decay, 0.6);
+
+        for effect in ["GoCrazy", "Kyouizon"] {
+            let fx = shader_fx(Some(effect), 1.0);
+            approx(fx.pitch, 1.1);
+            approx(fx.highpass_cutoff, 5_010.0);
+            approx(fx.echo_wet, 1.0);
+            approx(fx.echo_decay, 0.6);
+        }
+    }
+
+    #[test]
+    fn shader_fx_default_and_reset_are_neutral() {
+        let neutral = AudioFx::default();
+        for effect in [None, Some("Kenjo"), Some("NetShut"), Some("Anmaku")] {
+            assert_eq!(shader_fx(effect, 1.0), neutral, "{effect:?}");
+        }
+        assert_eq!(shader_fx(Some("OD"), 0.0).pitch, 1.0);
+
+        // Any active effect fades back to the neutral state at weight 0.
         for effect in SHADER_AUDIO_EFFECTS {
-            for w in [0.0, 0.2, 1.0] {
-                assert_eq!(shader_audio_gain(effect, w), 1.0, "{effect}/{w}");
+            let fx = shader_fx(Some(effect), 0.0);
+            approx(fx.pitch, 1.0);
+            approx(fx.echo_wet, 0.0);
+            if effect != "Psyche" {
+                approx(fx.lowpass_cutoff, 22_000.0);
+            }
+            match effect {
+                // Every branch except Psyche resets to a near-inaudible 10 Hz highpass.
+                "Psyche" => approx(fx.highpass_cutoff, 1_000.0),
+                _ => approx(fx.highpass_cutoff, 10.0),
             }
         }
-        assert_eq!(shader_audio_gain("Kenjo", 1.0), 1.0);
+    }
+
+    #[test]
+    fn shader_fx_clamps_weight() {
+        assert_eq!(shader_fx(Some("OD"), 2.0), shader_fx(Some("OD"), 1.0));
+        assert_eq!(shader_fx(Some("OD"), -1.0), shader_fx(Some("OD"), 0.0));
     }
 
     #[test]

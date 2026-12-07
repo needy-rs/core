@@ -1258,27 +1258,25 @@ fn cp_action(act: &str, rect: SRect, cx: f32, cp: &mut Cp) -> Option<bool> {
 
 struct Audio {
     catalog: Vec<needy::audio::Sound>,
-    loaded: HashMap<String, macroquad::audio::Sound>,
-    
+    loaded: HashMap<String, quad_snd::Sound>,
+    ctx: Option<quad_snd::AudioContext>,
+
     channels: needy::audio::Channels,
-    
+
     bgm_vol: f32,
     se_vol: f32,
-    
+
     se_last: HashMap<String, f64>,
-    
-    
+
     looping_se: HashSet<String>,
-    
+
     keep_audio: bool,
+
+    /// Last effect pushed to the mixer, used to avoid redundant messages/logs.
+    fx: needy::audio::AudioFx,
 }
 
-
-
-
 const SE_TTL: f64 = 35.0;
-
-
 
 fn stale_se(se_last: &HashMap<String, f64>, bgm: Option<&str>, looping: &HashSet<String>, now: f64) -> Vec<String> {
     let mut stale: Vec<String> = se_last
@@ -1290,13 +1288,54 @@ fn stale_se(se_last: &HashMap<String, f64>, bgm: Option<&str>, looping: &HashSet
     stale
 }
 
+fn fx_params(fx: needy::audio::AudioFx) -> quad_snd::AudioFxParams {
+    quad_snd::AudioFxParams {
+        pitch: fx.pitch,
+        lowpass_cutoff: fx.lowpass_cutoff,
+        lowpass_q: fx.lowpass_q,
+        echo_wet: fx.echo_wet,
+        echo_delay_ms: fx.echo_delay_ms,
+        echo_decay: fx.echo_decay,
+        highpass_cutoff: fx.highpass_cutoff,
+    }
+}
+
 impl Audio {
-    async fn load(&mut self, id: &str) -> Option<&macroquad::audio::Sound> {
+    fn ensure_ctx(&mut self) -> &quad_snd::AudioContext {
+        if self.ctx.is_none() {
+            let ctx = quad_snd::AudioContext::new();
+            ctx.set_audio_fx(fx_params(self.fx));
+            self.ctx = Some(ctx);
+        }
+        self.ctx.as_ref().unwrap()
+    }
+
+    fn unload(&mut self, id: &str) {
+        if let Some(s) = self.loaded.remove(id) {
+            if let Some(ctx) = &self.ctx {
+                s.stop(ctx);
+                s.delete(ctx);
+            }
+        }
+    }
+
+    async fn load(&mut self, id: &str) -> Option<&quad_snd::Sound> {
         if !self.loaded.contains_key(id) {
-            let sd = needy::audio::find(&self.catalog, id)?;
-            let snd = macroquad::audio::load_sound(&needy::audio::path(sd)).await.ok()?;
+            let (file, path) = {
+                let sd = needy::audio::find(&self.catalog, id)?;
+                (sd.file.clone(), needy::audio::path(sd))
+            };
+            let bytes = match std::fs::read(&path) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO load failed {id} ({path}): {e}"); }
+                    return None;
+                }
+            };
+            let ctx = self.ensure_ctx();
+            let snd = quad_snd::Sound::load(ctx, &bytes);
             self.loaded.insert(id.to_string(), snd);
-            if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO loaded {id} ({})", sd.file); }
+            if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO loaded {id} ({file})"); }
         }
         self.loaded.get(id)
     }
@@ -1305,8 +1344,6 @@ impl Audio {
         self.se_looped(id, false).await;
     }
 
-    
-    
     async fn se_looped(&mut self, id: &str, looped: bool) {
         
         let vol = needy::audio::find(&self.catalog, id)
@@ -1315,116 +1352,137 @@ impl Audio {
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO se {id} vol {vol} loop {looped}"); }
         self.channels.play_se(id);
         if looped { self.looping_se.insert(id.to_string()); }
-        if let Some(s) = self.load(id).await {
-            macroquad::audio::play_sound(s, macroquad::audio::PlaySoundParams { looped, volume: vol });
+        if self.load(id).await.is_some() {
+            if let (Some(ctx), Some(s)) = (self.ctx.as_ref(), self.loaded.get(id)) {
+                s.play(ctx, quad_snd::PlaySoundParams { looped, volume: vol });
+            }
         }
         let now = get_time();
         self.se_last.insert(id.to_string(), now);
         self.evict_se(now);
     }
 
-    
-    
-    
     async fn enter_ending_screen(&mut self) {
         let (stop_all, se) = needy::audio::ending_screen_audio();
         if stop_all { self.stop_all(); }
         self.se(se).await;
     }
 
-    
     fn evict_se(&mut self, now: f64) {
         if self.keep_audio { return; }
         for id in stale_se(&self.se_last, self.channels.bgm.as_deref(), &self.looping_se, now) {
-            if let Some(s) = self.loaded.remove(&id) { macroquad::audio::stop_sound(&s); }
+            self.unload(&id);
             self.se_last.remove(&id);
             if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO evict se {id}"); }
         }
     }
 
-    
-    
     async fn bgm(&mut self, id: &str, looped: bool) {
         let previous = match self.channels.switch_bgm(id) {
             needy::audio::BgmUpdate::Unchanged => return,
             needy::audio::BgmUpdate::Switched { previous } => previous,
         };
         
-        
         let volume = needy::audio::find(&self.catalog, id)
             .map_or(needy::audio::mixer_gain("BGM_REGULAR"), |s| s.volume())
             * self.bgm_vol;
         
         if let Some(old) = previous {
-            if let Some(s) = self.loaded.get(&old) { macroquad::audio::stop_sound(s); }
-            
-            if !self.keep_audio { self.loaded.remove(&old); }
+            if self.keep_audio {
+                if let Some(s) = self.loaded.get(&old) {
+                    if let Some(ctx) = &self.ctx { s.stop(ctx); }
+                }
+            } else {
+                self.unload(&old);
+            }
             self.se_last.remove(&old);
             if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop bgm {old} (unloaded)"); }
         }
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO bgm {id} vol {volume} loop {looped}"); }
-        if let Some(s) = self.load(id).await {
-            macroquad::audio::play_sound(s, macroquad::audio::PlaySoundParams { looped, volume });
+        if self.load(id).await.is_some() {
+            if let (Some(ctx), Some(s)) = (self.ctx.as_ref(), self.loaded.get(id)) {
+                s.play(ctx, quad_snd::PlaySoundParams { looped, volume });
+            }
         }
     }
 
-    
     fn set_volumes(&mut self, bgm: f32, se: f32) {
         self.bgm_vol = bgm;
         self.se_vol = se;
         
         let bgm_id = self.channels.bgm.clone();
-        if let Some(id) = bgm_id.as_ref() {
-            let cat = needy::audio::find(&self.catalog, id).map_or(needy::audio::mixer_gain("BGM_REGULAR"), |s| s.volume());
-            if let Some(s) = self.loaded.get(id) { macroquad::audio::set_sound_volume(s, bgm * cat); }
-        }
-        
-        for (id, s) in &self.loaded {
-            if Some(id) == bgm_id.as_ref() { continue; }
-            let cat = needy::audio::find(&self.catalog, id).map_or(needy::audio::mixer_gain("SE_REGULAR"), |x| x.volume());
-            macroquad::audio::set_sound_volume(s, se * cat);
+        if let Some(ctx) = &self.ctx {
+            if let Some(id) = bgm_id.as_ref() {
+                let cat = needy::audio::find(&self.catalog, id).map_or(needy::audio::mixer_gain("BGM_REGULAR"), |s| s.volume());
+                if let Some(s) = self.loaded.get(id) { s.set_volume(ctx, bgm * cat); }
+            }
+            
+            for (id, s) in &self.loaded {
+                if Some(id) == bgm_id.as_ref() { continue; }
+                let cat = needy::audio::find(&self.catalog, id).map_or(needy::audio::mixer_gain("SE_REGULAR"), |x| x.volume());
+                s.set_volume(ctx, se * cat);
+            }
         }
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO volumes bgm {bgm:.3} se {se:.3}"); }
     }
 
-    
+    /// Push the current shader audio effect to the mixer. Sent only when the
+    /// parameters actually change (the shader weight is tweened per frame).
+    fn set_shader_fx(&mut self, fx: needy::audio::AudioFx) {
+        if fx == self.fx { return; }
+        self.fx = fx;
+        if let Some(ctx) = &self.ctx {
+            ctx.set_audio_fx(fx_params(fx));
+        }
+        if std::env::var("NEEDY_AUDIO_LOG").is_ok() {
+            eprintln!("AUDIO fx pitch={:.3} lowpass={:.0} q={:.2} echo={:.2}/{:.0}ms/decay={:.2} highpass={:.0}",
+                fx.pitch, fx.lowpass_cutoff, fx.lowpass_q, fx.echo_wet, fx.echo_delay_ms, fx.echo_decay, fx.highpass_cutoff);
+        }
+    }
+
     fn stop(&mut self) {
         if let Some(old) = self.channels.stop_bgm() {
-            if let Some(s) = self.loaded.get(&old) { macroquad::audio::stop_sound(s); }
-            if !self.keep_audio { self.loaded.remove(&old); }
+            if self.keep_audio {
+                if let Some(s) = self.loaded.get(&old) {
+                    if let Some(ctx) = &self.ctx { s.stop(ctx); }
+                }
+            } else {
+                self.unload(&old);
+            }
             self.se_last.remove(&old);
             if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop bgm {old} (unloaded)"); }
         }
     }
 
-    
     fn stop_by_type(&mut self, id: &str) {
         let category = needy::audio::find(&self.catalog, id).map_or("", |s| s.category.as_str());
         if self.channels.stop_by_type(id, category) {
-            if let Some(s) = self.loaded.get(id) { macroquad::audio::stop_sound(s); }
-            
             if needy::audio::stop_target(category) == needy::audio::StopTarget::Bgm && !self.keep_audio {
-                self.loaded.remove(id);
+                self.unload(id);
                 self.se_last.remove(id);
+            } else if let Some(s) = self.loaded.get(id) {
+                if let Some(ctx) = &self.ctx { s.stop(ctx); }
             }
             self.looping_se.remove(id);
             if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop-type {id}"); }
         }
     }
 
-    
     fn stop_all(&mut self) {
         self.channels.stop_all();
-        for s in self.loaded.values() { macroquad::audio::stop_sound(s); }
+        if let Some(ctx) = &self.ctx {
+            for s in self.loaded.values() { s.stop(ctx); }
+        }
         
-        if !self.keep_audio { self.loaded.clear(); }
+        if !self.keep_audio {
+            let ids: Vec<String> = self.loaded.keys().cloned().collect();
+            for id in ids { self.unload(&id); }
+        }
         self.se_last.clear();
         self.looping_se.clear();
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop-all (unloaded)"); }
     }
 }
-
-
 
 const TEX_GRACE_TICKS: u64 = 4;
 
@@ -2052,7 +2110,7 @@ async fn main() {
     
     let mut ten_clip = String::from(needy::webcam::STREAM_DEFAULT_CLIP);
     let mut ten_t0 = 0f32;
-    let mut audio = Audio { catalog: needy::audio::catalog(), loaded: HashMap::new(), channels: needy::audio::Channels::default(), bgm_vol: 1.0, se_vol: 1.0, se_last: HashMap::new(), looping_se: HashSet::new(), keep_audio: std::env::var("NEEDY_AUDIO_KEEP").is_ok() };
+    let mut audio = Audio { catalog: needy::audio::catalog(), loaded: HashMap::new(), ctx: None, channels: needy::audio::Channels::default(), bgm_vol: 1.0, se_vol: 1.0, se_last: HashMap::new(), looping_se: HashSet::new(), keep_audio: std::env::var("NEEDY_AUDIO_KEEP").is_ok(), fx: needy::audio::AudioFx::default() };
     
     let mut want_bgm: Option<(String, bool)> = None;
     
@@ -6409,6 +6467,8 @@ async fn main() {
                 shader_fade_out = false;
             }
         }
+        let audio_fx = needy::audio::shader_fx(shader_active.last().copied(), shader_w);
+        audio.set_shader_fx(audio_fx);
         // PostFX снимает весь экран и рисует полноэкранный квад: возвращаемся
         // в экранные координаты, иначе эффект уедет вместе с letterbox.
         set_default_camera();
@@ -7180,7 +7240,7 @@ mod mem_tests {
     fn set(v: &[&str]) -> HashSet<String> { v.iter().map(|s| s.to_string()).collect() }
 
     fn dummy_audio() -> Audio {
-        Audio { catalog: vec![], loaded: HashMap::new(), channels: needy::audio::Channels::default(), bgm_vol: 1.0, se_vol: 1.0, se_last: HashMap::new(), looping_se: HashSet::new(), keep_audio: false }
+        Audio { catalog: vec![], loaded: HashMap::new(), ctx: None, channels: needy::audio::Channels::default(), bgm_vol: 1.0, se_vol: 1.0, se_last: HashMap::new(), looping_se: HashSet::new(), keep_audio: false, fx: needy::audio::AudioFx::default() }
     }
 
     #[test]
