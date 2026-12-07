@@ -1,101 +1,88 @@
-# needy-rs / core
+<h1 align="center">Needy.rs</h1>
 
-Rust-порт NEEDY GIRL OVERDOSE на macroquad. В репозитории **только исходный код порта и
-инструменты выгрузки**. Ассетов, текстов, декомпилированного кода и собранных бандлов здесь нет:
-их нужно получить из **своей** копии игры.
+<p align="center">
+  A fun project with one goal: make a Rust port of <b>Needy Streamer Overload</b>.
+</p>
 
-## Что нужно
+| Start | Gameplay |
+| :---: | :---: |
+| <img src="photos/start.png" width="480" alt="Start screen"> | <img src="photos/example.png" width="480" alt="Gameplay example"> |
 
-- Rust (stable) и `cargo`;
-- Python 3 + `pyyaml`;
-- [AssetRipper](https://github.com/AssetRipper/AssetRipper) — выгрузка ресурсов;
-- ILSpy (`ilspycmd`) — декомпиляция `Assembly-CSharp.dll` и `NGO.dll`;
-- `ffmpeg`/`ffprobe` — видео и таблица длин звуков;
-- `zstd`, `7z` — one-file-сборки (опционально);
-- `cargo-xwin` — Windows-сборка (опционально).
+---
 
-## 1. Выгрузка игры
 
-1. Скопируйте установленную игру в отдельную папку (не трогайте оригинал).
-2. AssetRipper → Export → `assets_export/ExportedProject` (структура `Assets/...`).
-   Нужны как минимум `Texture2D`, `AudioClip`, `Font`, `Resources`, `Scenes`, `GameObject`,
-   `Sprite`, `AnimationClip`, `AnimatorController`, `StreamingAssets`.
-3. Декомпилируйте сборки в `decomp/`:
-   - `decomp/ngov3/*.cs` — классы `ngov3` (`Action_*`, `Event_*`, `Scenario_*`, `TooltipManager`, ...);
-   - `decomp/NGO/*.cs` — `NGO` (`SystemTextType`, `AlphaType`, `CmdType`, ...).
 
-Ожидаемая структура:
+## Why does this project exist?
 
-```
-assets_export/ExportedProject/Assets/...
-decomp/ngov3/*.cs
-decomp/NGO/*.cs
-```
+Mostly for fun. But in many ways it is already better than the original.
 
-## 2. Генерация данных и ассетов
+| | Needy Girl Overdose | Needy.rs |
+|---|---:|---:|
+| RAM, start | ~1.44–1.47 GB | ~321 MB |
+| Install size | ~1.3 GB | ~734 MB (assets + data + binary) |
+
+And.. we have some bug-fixes in Needy.rs , 
+
+## What you need
+
+To build the project, you need:
+
+- Rust (stable) and Cargo;
+- Python 3 + PyYAML;
+- a copy of **NEEDY GIRL OVERDOSE** (for assets and text);
+- [AssetRipper](https://github.com/AssetRipper/AssetRipper) for asset export;
+- ILSpy (`ilspycmd`) for decompiling `Assembly-CSharp.dll` and `NGO.dll`;
+- `ffmpeg` / `ffprobe` for video and audio duration tables;
+- `zstd` and `7z` for one-file builds (optional);
+- `cargo-xwin` for Windows builds (optional).
+
+## How to build
+
+1. Export the game assets and decompile the assemblies (see **What you need**).
+
+2. Generate the port's data and assets:
 
 ```bash
 python3 -m pip install pyyaml
 ./tools/bootstrap.sh
 ```
 
-Скрипт заполняет `data/*.json` и `assets/{scene,tex,audio,font,cursor,videos,tinder}`.
-Он не выкладывает и не скачивает игру — только читает вашу выгрузку.
-Без `data/` сборка не начнётся (`include_str!`), это ожидаемо: сначала `bootstrap.sh`.
+`bootstrap.sh` expects `assets_export/ExportedProject/Assets` and `decomp/{ngov3,NGO}`.
+It generates `data/*.json` and `assets/{scene,tex,audio,font,cursor,videos,tinder}`.
+It does not download or redistribute the game.
 
-Отдельно: картинки «マイピクチャ» лежат в `StreamingAssets/aa/...bundle`; их нужно
-экспортировать AssetStudio/AssetRipper в PNG и положить в `assets/scene/pics/`
-(см. предупреждение в конце `bootstrap.sh`).
-
-Небольшие таблицы, которые нельзя вывести автоматически, лежат в `tools/data_src/`
-(`action_events`, `action_tweets`, `read_anim`, `kusoreps`, `pictures`, `scenarios`); `bootstrap.sh` копирует их в `data/`.
-
-## 3. Сборка и запуск
+3. Build and run:
 
 ```bash
 cargo run --release --bin desktop
 ```
 
-`cargo test` дополнительно проверяет соответствие декомпиляции (`decomp/ngov3`) — без неё
-часть parity-тестов не запустится; сборка и сама игра от `decomp/` не зависят.
-
-Linux:
+4. Run the tests (they also need `decomp/` for parity checks):
 
 ```bash
-cargo build --release --bin desktop
-./dist/needy          # portable: бинарник + assets рядом
-./tools/bundle.sh     # dist/needy-one (один файл)
+cargo test
 ```
 
-Windows (из Linux, MSVC target):
+5. Optional bundles:
 
 ```bash
-cargo install cargo-xwin --locked
-rustup target add x86_64-pc-windows-msvc
-./tools/bundle-win.sh # dist/needy-win64, zip и needy-win64-one.exe
+./tools/bundle.sh       # Linux: dist/needy + dist/needy-one
+./tools/bundle-win.sh   # Windows: dist/needy-win64 + one-file exe
 ```
 
-## Что где
+The game looks for `assets/` next to the executable and falls back to the current
+directory. `settings.json` and `saves/` are created in the working directory.
 
-- `src/` — порт: сцены, окна, JINE, Poketter, стрим, события, концовки, звук, память;
-- `data/` — **генерируется** `bootstrap.sh` (в git не входит);
-- `assets/` — **генерируется** из вашей выгрузки (в git не входит);
-- `tools/` — экстракторы и конвертеры (`bootstrap.sh` — точка входа);
-- отладочные стенды — переменные окружения `NEEDY_*` (см. `src/bin/desktop.rs`).
+## Licenses and ownership
 
-## Совместимость
-
-```bash
-python3 tools/compat.py
-```
-
-Метрика сверяет классы `decomp/ngov3` с портом и данными; на текущем срезе —
-**739/739 = 100%** в заявленных границах (без сторонних плагинов, платформы, тестов и
-невозможного без AudioMixer `ShaderAudioFader`).
-
-## Важно
-
-- Не выкладывайте в этот репозиторий `assets/`, `assets_export/`, `decomp/`, `data/*.json`,
-  `dist/`, `saves/`, `settings.json` — они уже в `.gitignore`.
-- Ассеты и текст игры принадлежат правообладателю; для сборки нужна собственная легальная копия.
-- Код порта распространяется по **GNU GPL v3.0** (см. `LICENSE`). Это не меняет прав на ассеты и текст игры: они принадлежат правообладателю и в репозиторий не входят.
+- **Port code** — GNU GPL v3.0, see [`LICENSE`](LICENSE). If you distribute a binary,
+  you must also make the corresponding source available under the GPL.
+- **Original game** — *NEEDY GIRL OVERDOSE* / *NEEDY STREAMER OVERLOAD*, including its
+  characters, art, music, voice, text, trademarks and other assets, belongs to its
+  respective rights holders. None of it is covered by the GPL.
+- **Game assets** — `assets/`, `assets_export/`, `decomp/` and generated `data/*.json`
+  are produced from your own local copy of the game and are gitignored. Do not
+  redistribute them.
+- **Third-party Rust crates** — each dependency keeps its own license (mostly
+  MIT/Apache-2.0). See `Cargo.lock` and the crate metadata. The vendored `quad-snd`
+  crate keeps its original MIT/Apache-2.0 license.

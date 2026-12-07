@@ -6497,7 +6497,6 @@ async fn main() {
                 let cur = i == f.label_day;
                 let number_y = (540.0 + needy::daypass::HEART_Y * needy::daypass::COVER_SCALE) * k + nsz * 0.35;
                 text(&n, cx - nw / 2.0, number_y, nsz, Color::new(1.0, 1.0, 1.0, a * if cur { 1.0 } else { 0.45 }));
-                // Маленькие «▶ ▶ ▶» под числом, как Text (TMP) в DayPassing2D.
                 let arrow = "▶ ▶ ▶";
                 let asz = 24.0 * k;
                 let aw = FONT.with(|ft| measure_advance(arrow, ft.borrow().as_ref(), asz));
