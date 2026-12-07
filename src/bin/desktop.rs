@@ -6535,10 +6535,10 @@ async fn main() {
                 let number_y = (540.0 + needy::daypass::HEART_Y * needy::daypass::COVER_SCALE) * k + nsz * 0.35;
                 text(&n, cx - nw / 2.0, number_y, nsz, Color::new(1.0, 1.0, 1.0, a * if cur { 1.0 } else { 0.45 }));
                 let arrow = "▶ ▶ ▶";
-                let asz = 24.0 * k;
+                let asz = 28.0 * k;
                 let aw = FONT.with(|ft| measure_advance(arrow, ft.borrow().as_ref(), asz));
-                let arrow_a = a * if cur { 0.9 } else { 0.45 };
-                text(arrow, cx - aw / 2.0, number_y + 26.0 * k, asz, Color::new(0.556, 0.556, 0.556, arrow_a));
+                let arrow_a = a * if cur { 1.0 } else { 0.55 };
+                text(arrow, cx - aw / 2.0, number_y + 30.0 * k, asz, Color::new(0.60, 0.60, 0.60, arrow_a));
             }
             
             if let Some(Some(t)) = tex.get("icon_pinkheart.png") {
