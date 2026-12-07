@@ -1110,12 +1110,41 @@ fn enq(r: &mut Runner, q: &mut Vec<String>, n: &str) {
 
 
 
-fn push_jine_msg(msgs: &mut Vec<(bool, String)>, part_tag: &mut Option<i32>, part: i32, from_ame: bool, text: String) {
+fn jine_notify_text(raw: &str) -> Option<String> {
+    let text = if let Some(id) = raw.strip_prefix("\u{1}line:") {
+        needy::scene::jine_line_text_lang(id, needy::settings::current_lang())
+    } else if raw.starts_with('\u{1}') {
+        
+        return None;
+    } else {
+        raw.to_string()
+    };
+    let text = needy::scene::strip_rich(&text);
+    (!text.trim().is_empty()).then_some(text)
+}
+
+
+/// `NotificationManager.Awake` reacts to `JineManager.OnChangeHistory`: все
+/// сообщения Ame (`JineUserType.ame`, не `pi`/сепараторы) дают звук
+/// `SE_jine_recieve` и плашку, если окно JINE закрыто или свёрнуто.
+fn push_jine_msg(g: &mut Game, msgs: &mut Vec<(bool, String)>, births: &mut Vec<f64>, part_tag: &mut Option<i32>, part: i32, from_ame: bool, text: String) {
+    push_jine_msg_at(g, msgs, births, part_tag, part, from_ame, text, get_time());
+}
+
+fn push_jine_msg_at(g: &mut Game, msgs: &mut Vec<(bool, String)>, births: &mut Vec<f64>, part_tag: &mut Option<i32>, part: i32, from_ame: bool, text: String, now: f64) {
     if *part_tag != Some(part) {
         msgs.push((true, format!("\u{1}part:{part}")));
+        births.push(now);
         *part_tag = Some(part);
     }
+    let note = from_ame.then(|| jine_notify_text(&text)).flatten();
     msgs.push((from_ame, text));
+    births.push(now);
+    if let Some(note) = note {
+        let mut n = std::mem::take(&mut g.notifications);
+        n.on_jine_message(g, false, &note);
+        g.notifications = n;
+    }
 }
 
 
@@ -2293,6 +2322,7 @@ async fn main() {
     let mut pb_prompt: Vec<String> = vec![];
     let line_t = needy::master::line();
     let mut jine_msgs: Vec<(bool, String)> = vec![];
+    let mut jine_births: Vec<f64> = vec![];
     let mut jine_opts: Vec<String> = vec![];
     let mut jine_input: Option<String> = None;
     
@@ -3031,7 +3061,7 @@ async fn main() {
                         needy_prompt = None;
                         live_s = None;
                         timeline = needy::poketter::Timeline::default();
-                        jine_msgs.clear();
+                        jine_msgs.clear(); jine_births.clear();
                         jine_opts.clear();
                         tekitou = needy::jine::Tekitouhenji::new();
                         poke_state.clear();
@@ -3125,7 +3155,7 @@ async fn main() {
                     needy_prompt = None;
                     live_s = None;
                     timeline = needy::poketter::Timeline::default();
-                    jine_msgs.clear();
+                    jine_msgs.clear(); jine_births.clear();
                     jine_opts.clear();
                     tekitou = needy::jine::Tekitouhenji::new();
                     poke_state.clear();
@@ -3888,7 +3918,7 @@ async fn main() {
                 }
                 jine_scroll = jine_scroll.clamp(0.0, limit);
             }
-            let jv = (app == "Jine").then(|| scene::JineView { msgs: jine_msgs.clone(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll, read_last: !jine_last_from_player || frame.saturating_sub(jine_last_frame) > 48 });
+            let jv = (app == "Jine").then(|| scene::JineView { msgs: jine_msgs.clone(), births: jine_births.clone(), now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll, read_last: !jine_last_from_player || frame.saturating_sub(jine_last_frame) > 48 });
             let nv = (app == "NetaChoose").then(|| neta::view(&g.neta, neta_page, neta_chosen));
             if app == "Dinder" && deck.is_none() { deck = needy::dinder::Deck::new(needy::dinder::card_files(), &mut roll); }
             let kc = needy::keijiban::Ctx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, ending: g.flags.now_ending_name.as_deref(), jien: "" };
@@ -4609,7 +4639,7 @@ async fn main() {
                             g = loaded; boot_slot = n; runner = Runner::new();
                             last_saved_day = g.status.get(StatusType::DayIndex);
                             
-                            jine_msgs.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
+                            jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
                             tekitou = needy::jine::Tekitouhenji::new();
                             timeline = needy::poketter::Timeline::default(); live_s = None; live_comments.clear();
                             fx_queue.clear(); daypass = None; yearspass = None;
@@ -4626,7 +4656,7 @@ async fn main() {
                     ["new", n] => if let Ok(n) = n.parse::<u32>() {
                         g = Game::new(); boot_slot = n; runner = Runner::new();
                         last_saved_day = -1;
-                        jine_msgs.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
+                        jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
                         tekitou = needy::jine::Tekitouhenji::new();
                         timeline = needy::poketter::Timeline::default(); live_s = None; live_comments.clear();
                         fx_queue.clear(); daypass = None; yearspass = None;
@@ -4640,12 +4670,13 @@ async fn main() {
                 }
             } else if let Some(i) = act.strip_prefix("jine:opt:").and_then(|i| i.parse::<usize>().ok()) {
                 do_action = None;
-                if let Some(t) = jine_opts.get(i).cloned() { push_jine_msg(&mut jine_msgs, &mut jine_part, g.status.get(StatusType::DayPart), false, t); want_se.push("SE_jine_send_stamp".into()); forced_pick = Some(i); }
+                if let Some(t) = jine_opts.get(i).cloned() { let jine_day = g.status.get(StatusType::DayPart); push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, t); want_se.push("SE_jine_send_stamp".into()); forced_pick = Some(i); }
             } else if let Some(i) = act.strip_prefix("jine:stamp:").and_then(|i| i.parse::<usize>().ok()) {
                 do_action = None;
                 if frame >= jine_stamp_lock {
                     if let Some(f) = scene::stamp_file(i, needy::settings::current_lang()) {
-                        push_jine_msg(&mut jine_msgs, &mut jine_part, g.status.get(StatusType::DayPart), false, format!("\u{1}stamp:{f}"));
+                        let jine_day = g.status.get(StatusType::DayPart);
+                        push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, format!("\u{1}stamp:{f}"));
                         want_se.push("SE_jine_send_stamp".into());
                         jine_stamp_lock = frame + 30;
                         
@@ -4789,7 +4820,7 @@ async fn main() {
                 needy_prompt = None;
                 live_s = None;
                 timeline = needy::poketter::Timeline::default();
-                jine_msgs.clear();
+                jine_msgs.clear(); jine_births.clear();
                 jine_opts.clear();
                 tekitou = needy::jine::Tekitouhenji::new();
                 poke_state.clear();
@@ -4839,7 +4870,7 @@ async fn main() {
                 needy_prompt = None;
                 live_s = None;
                 timeline = needy::poketter::Timeline::default();
-                jine_msgs.clear();
+                jine_msgs.clear(); jine_births.clear();
                 jine_opts.clear();
                 tekitou = needy::jine::Tekitouhenji::new();
                 poke_state.clear();
@@ -5261,7 +5292,8 @@ async fn main() {
                         
                         if is_badtrip_od(&id) && stress_before > 80 {
                             want_se.push("SE_jine_send_stamp".into());
-                            push_jine_msg(&mut jine_msgs, &mut jine_part, g.status.get(StatusType::DayPart), true, jine_token(&line_t, "Event_Badtrip_Sihan_JINE001", ""));
+                            let jine_day = g.status.get(StatusType::DayPart);
+                            push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, true, jine_token(&line_t, "Event_Badtrip_Sihan_JINE001", ""));
                             if !g.windows.is_app_open("Jine") { g.windows.new_window("Jine", false); }
                             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("JINE badtrip for {id} stress={stress_before}"); }
                         }
@@ -5444,7 +5476,8 @@ async fn main() {
                 if p.id == "OdekakeZikka" {
                     
                     want_se.push("SE_jine_send_stamp".into());
-                    push_jine_msg(&mut jine_msgs, &mut jine_part, g.status.get(StatusType::DayPart), true, jine_token(&line_t, "Event_Hometown_JINE001", ""));
+                    let jine_day = g.status.get(StatusType::DayPart);
+                    push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, true, jine_token(&line_t, "Event_Hometown_JINE001", ""));
                     g.add_tweet(&tweets_t, "Event_Hometown_Tweet001");
                 } else {
                     tid = g.command_tweet(&tweets_t, &p.id, &mut roll).or_else(|| Some(tweet_of(&g, &p.id))).unwrap_or_default();
@@ -5453,7 +5486,8 @@ async fn main() {
                     if p.id != "OdekakeHospital" {
                         let line = needy::goout::back_jine(roll(5));
                         want_se.push("SE_jine_send_stamp".into());
-                        push_jine_msg(&mut jine_msgs, &mut jine_part, g.status.get(StatusType::DayPart), true, jine_token(&line_t, line, ""));
+                        let jine_day = g.status.get(StatusType::DayPart);
+                        push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, true, jine_token(&line_t, line, ""));
                         if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT jine {line} total {}", jine_msgs.len()); }
                     }
                 }
@@ -5596,13 +5630,13 @@ async fn main() {
                     needy::jine::Reply::Line(id) => {
                         
                         want_se.push("SE_jine_send_stamp".into());
-                        push_jine_msg(&mut jine_msgs, &mut jine_part, part, true, jine_token(&line_t, id, ""));
+                        push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, jine_token(&line_t, id, ""));
                         if std::env::var("NEEDY_JINE_LOG").is_ok() { eprintln!("JINE auto line {id}"); }
                     }
                     needy::jine::Reply::Stamp(ty) => {
                         
                         if let Some(f) = scene::stamp_file_type(ty, needy::settings::current_lang()) {
-                            push_jine_msg(&mut jine_msgs, &mut jine_part, part, true, format!("\u{1}stamp:{f}"));
+                            push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, format!("\u{1}stamp:{f}"));
                             if std::env::var("NEEDY_JINE_LOG").is_ok() { eprintln!("JINE auto stamp {ty} -> {f}"); }
                         }
                     }
@@ -5617,6 +5651,7 @@ async fn main() {
                 last_day = day;
                 
                 jine_msgs.push((true, format!("\u{1}day:{day}")));
+                jine_births.push(get_time());
                 jine_part = None;
                 if let Some(b) = needy::audio::mainloop_bgm(day, g.status.get(StatusType::Follower), g.flags.is_horror) { want_bgm = Some((b.to_string(), true)); }
                 
@@ -5812,6 +5847,7 @@ async fn main() {
                             
                             if l.speaker.eq_ignore_ascii_case("separator") {
                                 jine_msgs.push((true, format!("\u{1}sepline:{}", l.id)));
+                                jine_births.push(get_time());
                             } else {
                                 let tok = jine_token(&line_t, &l.id, &l.text);
                                 
@@ -5821,7 +5857,7 @@ async fn main() {
                                 if from_ame {
                                     jine_hold = (jine_hold_ms(&jine_hold_text(&tok), needy::settings::current_lang()) * 60 / 1000).max(1);
                                 }
-                                push_jine_msg(&mut jine_msgs, &mut jine_part, part, from_ame, tok);
+                                push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, from_ame, tok);
                             }
                             if let Some(i) = line_image(&line_t, &l.id) { img_new.push(i); }
                             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE say {} [{}]", l.id, l.speaker); }
@@ -5860,7 +5896,7 @@ async fn main() {
             let id = ending_q.remove(0);
             if id == "Ending_Needy" {
                 let (e, st) = needy::needy_end::NeedyEnding::start(&mut g);
-                for i in &st.lines { push_jine_msg(&mut jine_msgs, &mut jine_part, part, true, jine_token(&line_t, i, "")); }
+                for i in &st.lines { push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, jine_token(&line_t, i, "")); }
                 if !g.windows.is_app_open("Jine") && !g.windows.is_app_open("Broadcast") { g.windows.new_window("Jine", false); }
                 needy_night_started = false;
                 needy = Some(e);
@@ -5930,7 +5966,7 @@ async fn main() {
                         jine_send = false;
                         
                         if !needy_input.is_empty() {
-                            push_jine_msg(&mut jine_msgs, &mut jine_part, part, false, needy_input.clone());
+                            push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, false, needy_input.clone());
                             want_se.push("SE_jine_send_stamp".into());
                             step = e.text(&g, &needy_input);
                             needy_input.clear();
@@ -5941,7 +5977,7 @@ async fn main() {
             }
             if let Some(st) = step {
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("NEEDY step: {} lines, prompt {:?}, outcome {:?}", st.lines.len(), st.prompt.as_ref().map(|p| format!("{p:?}").chars().take(40).collect::<String>()), st.outcome); }
-                for i in &st.lines { push_jine_msg(&mut jine_msgs, &mut jine_part, part, true, jine_token(&line_t, i, &lt(i))); if let Some(im) = line_image(&line_t, i) { img_new.push(im); } }
+                for i in &st.lines { push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, jine_token(&line_t, i, &lt(i))); if let Some(im) = line_image(&line_t, i) { img_new.push(im); } }
                 needy_prompt = st.prompt.clone();
                 match st.outcome {
                     Some(Outcome::Alive) => { status_line = "Needy: Alive route".into(); g.windows.new_window("AsobuNeedy", false); }
@@ -5976,8 +6012,9 @@ async fn main() {
                         if who == "separator" {
                             
                             jine_msgs.push((true, format!("\u{1}sepline:{j}")));
+                            jine_births.push(get_time());
                         } else if !t.is_empty() {
-                            push_jine_msg(&mut jine_msgs, &mut jine_part, part, who.contains("ame"), jine_token(&line_t, &j, &t));
+                            push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, who.contains("ame"), jine_token(&line_t, &j, &t));
                             want_se.push("SE_jine_send_stamp".into());
                         }
                         if let Some(i) = line_image(&line_t, &j) { img_new.push(i); }
@@ -6013,7 +6050,7 @@ async fn main() {
                         
                         let t = needy::poem::text(sys_text, &id, needy::settings::current_lang());
                         for _ in 0..count {
-                            push_jine_msg(&mut jine_msgs, &mut jine_part, part, true, t.clone());
+                            push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, t.clone());
                         }
                         if !g.windows.is_app_open("Jine") && !g.windows.is_app_open("Broadcast") { g.windows.new_window("Jine", false); }
                     }
@@ -6283,7 +6320,7 @@ async fn main() {
                 Ok(n) => {
                     g = n; runner = Runner::new();
                     last_saved_day = g.status.get(StatusType::DayIndex);
-                    jine_msgs.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
+                    jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
                     tekitou = needy::jine::Tekitouhenji::new();
                     timeline = needy::poketter::Timeline::default(); live_s = None; live_comments.clear();
                     fx_queue.clear(); daypass = None; yearspass = None;
@@ -6400,7 +6437,7 @@ async fn main() {
                         needy_prompt = None;
                         live_s = None;
                         timeline = needy::poketter::Timeline::default();
-                        jine_msgs.clear();
+                        jine_msgs.clear(); jine_births.clear();
                         jine_opts.clear();
                         tekitou = needy::jine::Tekitouhenji::new();
                         poke_state.clear();
@@ -7135,6 +7172,68 @@ mod manual_tests {
         assert!(!ratios.contains(&"×1.2"), "SNS-бонус не взят: {:?}", f.bonuses);
         assert!(ratios.contains(&"×0.95"), "はるまげ度 → 0.95: {:?}", f.bonuses);
         assert!(chip_tooltip(&g, "ASMR", 99).is_none());
+    }
+}
+
+#[cfg(test)]
+mod jine_notify_tests {
+    use super::*;
+
+    #[test]
+    fn ame_message_notifies_only_when_jine_closed() {
+        let mut g = Game::new();
+        let (mut msgs, mut births) = (vec![], vec![]);
+        let mut part = None;
+        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "привет".into(), 10.0);
+        assert_eq!(g.notifications.len(), 1, "закрытое JINE — плашка");
+        assert_eq!(g.notifications.list()[0].kind, needy::notifications::Kind::App("Jine".into()));
+        assert_eq!(g.notifications.list()[0].text, "привет");
+        assert_eq!(msgs.len(), 2, "сепаратор daypart + сообщение");
+        assert_eq!(births, vec![10.0, 10.0], "у каждой ячейки своё время рождения");
+        assert_eq!(g.notifications.take_sounds(), vec!["SE_jine_recieve"]);
+
+        g.windows.new_window("Jine", false);
+        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "второе".into(), 11.0);
+        assert_eq!(g.notifications.len(), 1, "открытое окно не плодит плашку");
+        assert_eq!(g.notifications.take_sounds(), vec!["SE_jine_recieve"], "звук прихода остаётся");
+
+        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, false, "ответ".into(), 12.0);
+        assert_eq!(g.notifications.len(), 1, "от игрока — без плашки");
+        assert!(g.notifications.take_sounds().is_empty(), "и без звука прихода");
+    }
+
+    #[test]
+    fn minimized_jine_counts_as_closed_and_gets_notified() {
+        let mut g = Game::new();
+        g.windows.new_window("Jine", false);
+        g.windows.minimize("Jine");
+        assert!(!g.windows.is_app_open("Jine"));
+        let (mut msgs, mut births) = (vec![], vec![]);
+        let mut part = None;
+        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "свернуто".into(), 1.0);
+        assert_eq!(g.notifications.len(), 1, "minimized → Closed в источнике");
+        assert!(g.windows.is_app_open("Jine"), "Touched() разворачивает окно, как в WindowManager");
+    }
+
+    #[test]
+    fn notifier_text_resolves_line_tokens_and_skips_stamps() {
+        let id = "Day0_JINE002";
+        let expected = needy::scene::strip_rich(&needy::scene::jine_line_text_lang(id, needy::settings::current_lang()));
+        assert!(!expected.is_empty(), "строка есть в data/line.json");
+        let mut g = Game::new();
+        let (mut msgs, mut births) = (vec![], vec![]);
+        let mut part = None;
+        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, format!("\u{1}line:{id}"), 1.0);
+        assert_eq!(g.notifications.list().last().unwrap().text, expected);
+
+        let mut g = Game::new();
+        let (mut msgs, mut births) = (vec![], vec![]);
+        let mut part = None;
+        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "\u{1}stamp:ok_5.png".into(), 1.0);
+        assert_eq!(g.notifications.len(), 0, "стикер не даёт пустую плашку");
+        assert!(jine_notify_text("\u{1}stamp:ok_5.png").is_none());
+        assert!(jine_notify_text("\u{1}day:3").is_none());
+        assert_eq!(jine_notify_text("простой текст").as_deref(), Some("простой текст"));
     }
 }
 

@@ -2346,6 +2346,8 @@ pub struct PokeView {
 
 pub struct JineData {
     pub msgs: Vec<(bool, String)>,
+    pub births: Vec<f64>,
+    pub now: f64,
     pub options: Vec<String>,
     pub input: Option<String>,
     pub scroll: f32,
@@ -2996,6 +2998,21 @@ const JINE_PI_BALLOON: [f32; 4] = [0.29803923, 0.9647059, 0.3254902, 1.0];
 
 const JINE_SEPARATOR: [f32; 4] = [0.8039216, 0.9254902, 0.99215686, 1.0];
 
+/// `JineCell2D.setData`: `cellalpha.SetAlpha(0f)` → `DOFade(0.4f, 1f)`.
+/// Важно: сигнатура Fader2D — `DOFade(duration, endValue)`, то есть это
+/// 0 → 1 за 0.4 с (тот же тайминг у `JineCell.setData` на CanvasGroup).
+pub const JINE_MSG_FADE_SEC: f64 = 0.4;
+/// `JineCell2D.setDay` / `setDayPart`: `DOFade(0.2f, 1f)` → 0 → 1 за 0.2 с.
+pub const JINE_SEPARATOR_FADE_SEC: f64 = 0.2;
+
+/// Множитель альфы ячейки JINE, появившейся `age` секунд назад.
+/// Стандартный easing DOTween — OutQuad (`Fader2D.DOFade` его не задаёт).
+pub fn jine_msg_fade(separator: bool, age: f64) -> f32 {
+    let dur = if separator { JINE_SEPARATOR_FADE_SEC } else { JINE_MSG_FADE_SEC };
+    let t = (age.max(0.0) / dur).clamp(0.0, 1.0);
+    (1.0 - (1.0 - t) * (1.0 - t)) as f32
+}
+
 
 fn stamp_lang_key(l: crate::stream::Lang) -> &'static str {
     use crate::stream::Lang::*;
@@ -3251,22 +3268,25 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits:
             break;
         }
         let cell_top = y + ch;
+        let fade = j.births.get(idx).map_or(1.0, |&born| {
+            jine_msg_fade(matches!(&cell.kind, JineMsg::Day(_) | JineMsg::Part(_)), j.now - born)
+        });
         match &cell.kind {
             JineMsg::Stamp(file) => {
                 let h = 112.0f32;
                 let x = if *from_ame { content_x } else { content_right - h };
                 let sprite = SpriteRef { png: file.to_string(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
-                out.push(Item { path: "jine/stampmsg".into(), rect: Rect { x, y: cell_top - h, w: h, h }, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false } });
+                out.push(Item { path: "jine/stampmsg".into(), rect: Rect { x, y: cell_top - h, w: h, h }, alpha: fade, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false } });
             }
             JineMsg::Day(_) | JineMsg::Part(_) | JineMsg::Separator(_) => {
                 let bx = content_x + (content_w - cell.w) / 2.0;
                 let by = cell_top - cell.h;
                 let pill = SpriteRef { png: "JINE_date.png".into(), rect: None, border: [7.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
-                out.push(Item { path: "jine/separator".into(), rect: Rect { x: bx, y: by, w: cell.w, h: cell.h }, alpha: 1.0, kind: Kind::Image { sprite: Some(pill), color: JINE_SEPARATOR, sliced: true } });
+                out.push(Item { path: "jine/separator".into(), rect: Rect { x: bx, y: by, w: cell.w, h: cell.h }, alpha: fade, kind: Kind::Image { sprite: Some(pill), color: JINE_SEPARATOR, sliced: true } });
                 let line_h = cell.size * 1.35;
                 let block_top = by + (cell.h + cell.lines.len() as f32 * line_h) / 2.0;
                 for (i, l) in cell.lines.iter().enumerate() {
-                    out.push(Item { path: "jine/separatortext".into(), rect: Rect { x: bx + 6.0, y: block_top - (i as f32 + 1.0) * line_h, w: cell.w - 12.0, h: line_h }, alpha: 1.0, kind: Kind::Text { text: l.clone(), size: cell.size, color: JINE_TEXT_COLOR, align: 1 } });
+                    out.push(Item { path: "jine/separatortext".into(), rect: Rect { x: bx + 6.0, y: block_top - (i as f32 + 1.0) * line_h, w: cell.w - 12.0, h: line_h }, alpha: fade, kind: Kind::Text { text: l.clone(), size: cell.size, color: JINE_TEXT_COLOR, align: 1 } });
                 }
             }
             JineMsg::Text { ame, .. } => {
@@ -3276,29 +3296,29 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits:
                     let s = SpriteRef { png: "JINE_date.png".into(), rect: None, border: [7.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
                     (Some(s), if *ame { JINE_AME_BALLOON } else { JINE_PI_BALLOON })
                 });
-                out.push(Item { path: "jine/balloon".into(), rect: Rect { x: bx, y: by, w: cell.w, h: cell.h }, alpha: 1.0, kind: Kind::Image { sprite, color, sliced: true } });
+                out.push(Item { path: "jine/balloon".into(), rect: Rect { x: bx, y: by, w: cell.w, h: cell.h }, alpha: fade, kind: Kind::Image { sprite, color, sliced: true } });
                 if let Some((sprite, c)) = tail_of(if *ame { &j.ame } else { &j.pi }) {
                     let tail = if *ame {
                         Rect { x: bx - 7.69, y: cell_top - 24.0, w: 8.0, h: 24.0 }
                     } else {
                         Rect { x: bx + cell.w, y: cell_top - 24.0, w: 8.0, h: 24.0 }
                     };
-                    out.push(Item { path: "jine/tail".into(), rect: tail, alpha: 1.0, kind: Kind::Image { sprite, color: c, sliced: false } });
+                    out.push(Item { path: "jine/tail".into(), rect: tail, alpha: fade, kind: Kind::Image { sprite, color: c, sliced: false } });
                 }
                 if *ame {
                     if let Some((sprite, c)) = sprite_of(&j.ame, "Icon2D") {
-                        out.push(Item { path: "jine/icon".into(), rect: Rect { x: content_x, y: cell_top - 50.0, w: 50.0, h: 50.0 }, alpha: 1.0, kind: Kind::Image { sprite, color: c, sliced: false } });
+                        out.push(Item { path: "jine/icon".into(), rect: Rect { x: content_x, y: cell_top - 50.0, w: 50.0, h: 50.0 }, alpha: fade, kind: Kind::Image { sprite, color: c, sliced: false } });
                     }
                 }
                 let line_h = cell.size * 1.35;
                 let block_top = if *ame { by + cell.h - 8.0 } else { by + (cell.h + cell.lines.len() as f32 * line_h) / 2.0 };
                 for (i, l) in cell.lines.iter().enumerate() {
-                    out.push(Item { path: "jine/text".into(), rect: Rect { x: bx + 15.0, y: block_top - (i as f32 + 1.0) * line_h, w: (cell.w - 30.0).max(10.0), h: line_h }, alpha: 1.0, kind: Kind::Text { text: l.clone(), size: cell.size, color: JINE_TEXT_COLOR, align: 0 } });
+                    out.push(Item { path: "jine/text".into(), rect: Rect { x: bx + 15.0, y: block_top - (i as f32 + 1.0) * line_h, w: (cell.w - 30.0).max(10.0), h: line_h }, alpha: fade, kind: Kind::Text { text: l.clone(), size: cell.size, color: JINE_TEXT_COLOR, align: 0 } });
                 }
                 
                 if !*ame && (idx + 1 < j.msgs.len() || j.read_last) {
                     if let Some(t) = sys_text("JINE_Kidoku") {
-                        out.push(Item { path: "jine/kidoku".into(), rect: Rect { x: bx, y: by - 36.0, w: 40.0, h: 16.0 }, alpha: 1.0, kind: Kind::Text { text: t, size: 16.0, color: [1.0; 4], align: 0 } });
+                        out.push(Item { path: "jine/kidoku".into(), rect: Rect { x: bx, y: by - 36.0, w: 40.0, h: 16.0 }, alpha: fade, kind: Kind::Text { text: t, size: 16.0, color: [1.0; 4], align: 0 } });
                     }
                 }
             }
@@ -3321,6 +3341,11 @@ pub struct JineView {
     
     
     pub msgs: Vec<(bool, String)>,
+    /// Время появления каждого сообщения (сек, как `get_time()`).
+    /// Параллельно `msgs`; пусто/короче — такие сообщения показываются сразу.
+    pub births: Vec<f64>,
+    /// Текущее время для анимации появления.
+    pub now: f64,
     
     pub options: Vec<String>,
     
@@ -5000,7 +5025,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             over.poke = Some(PokeData { tweets: v.tweets.clone(), day: v.day, cell: c.clone(), scroll: v.scroll, extra: v.extra, clip_bottom: v.clip_bottom, anims: v.anims.clone(), loading: v.loading.clone() });
         }
         if let (Some(v), Some(a), Some(pi)) = (jine, p.extra.get("App_Jine_Ame_2D").and_then(|t| t.first()), p.extra.get("App_Jine_Pi_2D").and_then(|t| t.first())) {
-            over.jine = Some(JineData { msgs: v.msgs.clone(), options: v.options.clone(), input: v.input.clone(), scroll: v.scroll, read_last: v.read_last, ame: a.clone(), pi: pi.clone() });
+            over.jine = Some(JineData { msgs: v.msgs.clone(), births: v.births.clone(), now: v.now, options: v.options.clone(), input: v.input.clone(), scroll: v.scroll, read_last: v.read_last, ame: a.clone(), pi: pi.clone() });
         }
         
         action_state_overrides(n, d.disabled.unwrap_or(&[]), d.hidden.unwrap_or(&[]), &mut over);
@@ -7674,6 +7699,51 @@ mod jine_scroll_tests {
 
     fn has(items: &[Item], t: &str) -> bool {
         items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == t))
+    }
+
+    #[test]
+    fn jine_message_fade_matches_jine_cell2d() {
+        assert_eq!(jine_msg_fade(false, 0.0), 0.0);
+        assert_eq!(jine_msg_fade(false, 0.4), 1.0, "JineCell2D.setData: DOFade(0.4f, 1f)");
+        assert_eq!(jine_msg_fade(false, 5.0), 1.0);
+        assert_eq!(jine_msg_fade(true, 0.0), 0.0);
+        assert_eq!(jine_msg_fade(true, 0.2), 1.0, "setDay/setDayPart: DOFade(0.2f, 1f)");
+        let mid_msg = jine_msg_fade(false, 0.2);
+        let mid_sep = jine_msg_fade(true, 0.1);
+        assert!(mid_msg > 0.0 && mid_msg < 1.0, "середина анимации: {mid_msg}");
+        assert!(mid_sep > 0.0 && mid_sep < 1.0, "середина анимации сепаратора: {mid_sep}");
+        assert_eq!(jine_msg_fade(false, -1.0), 0.0, "до рождения — прозрачно");
+    }
+
+    #[test]
+    fn jine_new_cell_fades_in_while_old_cells_stay_opaque() {
+        let v = JineView { msgs: vec![(true, "old".into()), (true, "new".into())], births: vec![0.0, 0.2], now: 0.4, ..Default::default() };
+        let items = layout(&v);
+        let alpha_of = |items: &[Item], text: &str| {
+            items.iter().find(|i| matches!(&i.kind, Kind::Text { text: t, .. } if t == text)).map(|i| i.alpha).unwrap()
+        };
+        assert_eq!(alpha_of(&items, "old"), 1.0);
+        assert!(alpha_of(&items, "new") > 0.0 && alpha_of(&items, "new") < 1.0, "новая ячейка ещё проявляется");
+        let done = JineView { msgs: vec![(true, "new".into())], births: vec![0.0], now: 0.4, ..Default::default() };
+        assert_eq!(alpha_of(&layout(&done), "new"), 1.0, "0.4 с прошло — уже непрозрачное");
+        let v = JineView { msgs: vec![(true, "new".into())], births: vec![0.2], now: 0.2, ..Default::default() };
+        let items = layout(&v);
+        assert_eq!(alpha_of(&items, "new"), 0.0, "в кадр рождения ячейка прозрачна");
+        
+        let plain = JineView { msgs: vec![(true, "no birth".into())], ..Default::default() };
+        assert_eq!(layout(&plain).iter().find(|i| i.path == "jine/balloon").unwrap().alpha, 1.0);
+    }
+
+    #[test]
+    fn jine_separator_fades_faster_than_message() {
+        let v = JineView { msgs: vec![(true, "\u{1}day:4".into()), (true, "\u{1}part:1".into())], births: vec![0.0, 0.0], now: 0.05, ..Default::default() };
+        let items = layout(&v);
+        assert!(items.iter().filter(|i| i.path == "jine/separator").all(|i| i.alpha > 0.0 && i.alpha < 1.0));
+        let msg = JineView { msgs: vec![(true, "hi".into())], births: vec![0.0], now: 0.05, ..Default::default() };
+        let msg_items = layout(&msg);
+        let sep_alpha = items.iter().find(|i| i.path == "jine/separator").unwrap().alpha;
+        let msg_alpha = msg_items.iter().find(|i| i.path == "jine/balloon").unwrap().alpha;
+        assert!(sep_alpha > msg_alpha, "0.2 с у сепаратора против 0.4 с у сообщения");
     }
 
     #[test]
