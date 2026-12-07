@@ -48,6 +48,9 @@ python3 tools/extract_shaders.py
 echo "== звук (таблица PCM)"
 python3 tools/sound_pcm.py
 
+echo "== эмодзи (атлас TMP)"
+python3 tools/export_emoji.py
+
 echo "== небольшие таблицы порта (не текст игры)"
 cp tools/data_src/*.json data/
 

@@ -1,0 +1,304 @@
+//! Карта спрайтов эмодзи из TMP-атласа `EmojiData` и разбиение текста на
+//! обычные фрагменты и эмодзи-последовательности.
+//!
+//! `data/emoji.json` генерируется `tools/export_emoji.py` из
+//! `EmojiData_v14_google_apple.asset` (`spriteInfoList`). Ключ — кодпоинты
+//! через дефис (`1f499`, `2764-fe0f`, `1f468-200d-1f469-200d-1f467`).
+
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+/// Прямоугольник эмодзи в атласе. `y` — в координатах Unity (снизу вверх).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct Sprite {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+#[derive(Debug, Default)]
+pub struct EmojiMap {
+    by_key: HashMap<String, Sprite>,
+    /// Ключи без селектора вариации (`fe0f`/`fe0e`), чтобы `❤` находил `2764-fe0f`.
+    by_norm: HashMap<String, Sprite>,
+    max_len: usize,
+}
+
+impl EmojiMap {
+    /// Разбирает JSON вида `{"1f499": {"x": 1, "y": 2, "w": 64, "h": 64}}`.
+    pub fn from_json(json: &str) -> Self {
+        let raw: HashMap<String, Sprite> = serde_json::from_str(json).unwrap_or_default();
+        let mut map = Self::default();
+        // Порядок нужен для детерминированного выбора при совпадении
+        // нормализованных ключей (`2764` и `2764-fe0f`).
+        let mut rows: Vec<(String, Sprite)> = raw.into_iter().collect();
+        rows.sort_by(|a, b| canonical_key(&a.0).cmp(&canonical_key(&b.0)));
+        for (name, sprite) in rows {
+            map.insert(name, sprite);
+        }
+        map
+    }
+
+    fn insert(&mut self, name: String, sprite: Sprite) {
+        let key = canonical_key(&name);
+        if key.is_empty() {
+            return;
+        }
+        let len = key.split('-').count();
+        self.max_len = self.max_len.max(len);
+        let norm = normalize_key(&key);
+        self.by_norm.entry(norm).or_insert(sprite);
+        self.by_key.entry(key).or_insert(sprite);
+    }
+
+    pub fn get(&self, key: &str) -> Option<Sprite> {
+        self.get_codepoints(key)
+    }
+
+    pub fn len(&self) -> usize {
+        self.by_key.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_key.is_empty()
+    }
+
+    fn get_codepoints(&self, raw: &str) -> Option<Sprite> {
+        let key = raw
+            .chars()
+            .map(|c| format!("{:04x}", c as u32))
+            .collect::<Vec<_>>()
+            .join("-");
+        self.by_key
+            .get(&key)
+            .or_else(|| self.by_norm.get(&normalize_key(&key)))
+            .copied()
+    }
+}
+
+/// Один кусок текста: либо обычный текст для шрифта, либо эмодзи.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Segment<'a> {
+    Text(&'a str),
+    Emoji { text: &'a str, sprite: Sprite },
+}
+
+/// Глобальная карта, собранная при сборке бутстрапом.
+pub fn map() -> &'static EmojiMap {
+    static MAP: OnceLock<EmojiMap> = OnceLock::new();
+    MAP.get_or_init(|| EmojiMap::from_json(include_str!("../data/emoji.json")))
+}
+
+/// Разбивает текст на обычные и эмодзи-куски. На каждом месте выбирается
+/// самая длинная последовательность, найденная в атласе: это важно для ZWJ и
+/// skin-tone-последовательностей. `fe0f`/`fe0e` при поиске необязательны.
+pub fn segments<'a>(text: &'a str, map: &EmojiMap) -> Vec<Segment<'a>> {
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let mut out = Vec::new();
+    let mut text_start = 0;
+    let mut i = 0;
+    while i < chars.len() {
+        let mut found: Option<(usize, usize, Sprite)> = None;
+        let max = map.max_len.min(chars.len() - i);
+        for n in (1..=max).rev() {
+            let start = chars[i].0;
+            let end = if i + n < chars.len() { chars[i + n].0 } else { text.len() };
+            if let Some(sprite) = map.get_codepoints(&text[start..end]) {
+                found = Some((n, end, sprite));
+                break;
+            }
+        }
+        if let Some((n, end, sprite)) = found {
+            let start = chars[i].0;
+            if start > text_start {
+                out.push(Segment::Text(&text[text_start..start]));
+            }
+            out.push(Segment::Emoji { text: &text[start..end], sprite });
+            text_start = end;
+            i += n;
+        } else {
+            i += 1;
+        }
+    }
+    if text_start < text.len() {
+        out.push(Segment::Text(&text[text_start..]));
+    }
+    out
+}
+
+/// Перенос текста по ширине с атомарными эмодзи. Поведение повторяет старый
+/// `wrap_measured`: перенос по последнему пробелу, висячий пробел выкидывается.
+pub fn wrap_text(text: &str, max_w: f32, measure: &dyn Fn(&str) -> f32) -> Vec<String> {
+    let mut out = Vec::new();
+    for para in text.lines() {
+        if para.is_empty() {
+            out.push(String::new());
+            continue;
+        }
+        let mut line = String::new();
+        let mut line_w = 0.0f32;
+        for seg in segments(para, map()) {
+            match seg {
+                Segment::Text(s) => {
+                    for c in s.chars() {
+                        let mut buf = [0u8; 4];
+                        push_unit(&mut out, &mut line, &mut line_w, c.encode_utf8(&mut buf), max_w, measure, c == ' ');
+                    }
+                }
+                Segment::Emoji { text: e, .. } => {
+                    push_unit(&mut out, &mut line, &mut line_w, e, max_w, measure, false);
+                }
+            }
+        }
+        if !line.is_empty() {
+            out.push(line);
+        }
+    }
+    out
+}
+
+fn push_unit(
+    out: &mut Vec<String>,
+    line: &mut String,
+    line_w: &mut f32,
+    unit: &str,
+    max_w: f32,
+    measure: &dyn Fn(&str) -> f32,
+    is_space: bool,
+) {
+    let cw = measure(unit);
+    if !line.is_empty() && *line_w + cw > max_w {
+        if let Some(i) = line.rfind(' ') {
+            let rest = line.split_off(i + 1);
+            out.push(line.trim_end().to_string());
+            *line = rest;
+            *line_w = measure(line);
+            if line.is_empty() && is_space {
+                return;
+            }
+        } else {
+            out.push(std::mem::take(line));
+            *line_w = 0.0;
+        }
+    }
+    if line.is_empty() && is_space {
+        return;
+    }
+    line.push_str(unit);
+    *line_w += cw;
+}
+
+fn canonical_key(name: &str) -> String {
+    name.trim()
+        .trim_matches(|c| c == '"' || c == '\'')
+        .to_ascii_lowercase()
+}
+
+fn normalize_key(key: &str) -> String {
+    key.split('-')
+        .filter(|cp| *cp != "fe0f" && *cp != "fe0e")
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> EmojiMap {
+        EmojiMap::from_json(
+            r#"{
+                "1f499": {"x": 10, "y": 20, "w": 64, "h": 64},
+                "1f511": {"x": 30, "y": 40, "w": 64, "h": 64},
+                "2764-fe0f": {"x": 50, "y": 60, "w": 64, "h": 64},
+                "1f468-200d-1f469-200d-1f467": {"x": 70, "y": 80, "w": 64, "h": 64},
+                "1f3c3-200d-2640-fe0f": {"x": 90, "y": 100, "w": 64, "h": 64}
+            }"#,
+        )
+    }
+
+    #[test]
+    fn json_mapping_reads_sprite_rects() {
+        let map = sample();
+        assert_eq!(map.len(), 5);
+        assert_eq!(map.get("💙"), Some(Sprite { x: 10.0, y: 20.0, w: 64.0, h: 64.0 }));
+        assert_eq!(map.get("🔑"), Some(Sprite { x: 30.0, y: 40.0, w: 64.0, h: 64.0 }));
+    }
+
+    #[test]
+    fn variation_selectors_are_optional() {
+        let map = sample();
+        assert_eq!(map.get("❤"), map.get("❤️"), "без fe0f должен находиться вариант с fe0f");
+        assert_eq!(map.get("🏃‍♀"), map.get("🏃‍♀️"), "fe0f необязателен и в ZWJ-последовательности");
+        assert_eq!(map.get("💙️"), map.get("💙"), "лишний fe0f не мешает базовому эмодзи");
+    }
+
+    #[test]
+    fn segments_keep_plain_text_and_emoji() {
+        let map = sample();
+        let got = segments("💙 амэ 💙 🔑", &map);
+        assert_eq!(
+            got,
+            vec![
+                Segment::Emoji { text: "💙", sprite: Sprite { x: 10.0, y: 20.0, w: 64.0, h: 64.0 } },
+                Segment::Text(" амэ "),
+                Segment::Emoji { text: "💙", sprite: Sprite { x: 10.0, y: 20.0, w: 64.0, h: 64.0 } },
+                Segment::Text(" "),
+                Segment::Emoji { text: "🔑", sprite: Sprite { x: 30.0, y: 40.0, w: 64.0, h: 64.0 } },
+            ]
+        );
+    }
+
+    #[test]
+    fn longest_zwj_match_wins() {
+        let map = sample();
+        let got = segments("👨‍👩‍👧!", &map);
+        assert_eq!(
+            got,
+            vec![
+                Segment::Emoji {
+                    text: "👨‍👩‍👧",
+                    sprite: Sprite { x: 70.0, y: 80.0, w: 64.0, h: 64.0 },
+                },
+                Segment::Text("!"),
+            ]
+        );
+    }
+
+    #[test]
+    fn plain_base_emoji_matches_longer_key() {
+        let map = sample();
+        assert_eq!(
+            segments("❤x", &map),
+            vec![
+                Segment::Emoji { text: "❤", sprite: Sprite { x: 50.0, y: 60.0, w: 64.0, h: 64.0 } },
+                Segment::Text("x"),
+            ]
+        );
+    }
+
+    #[test]
+    fn wrapping_counts_emoji_as_one_unit() {
+        let map = sample();
+        let measure = |s: &str| match map.get(s) {
+            Some(_) => 10.0,
+            None => s.chars().count() as f32 * 5.0,
+        };
+        let lines = wrap_text("💙💙💙", 20.0, &measure);
+        assert_eq!(lines, vec!["💙💙", "💙"]);
+    }
+
+    #[test]
+    fn bundled_map_has_real_emoji() {
+        let map = map();
+        assert!(map.get("💙").is_some(), "нет 1f499 в data/emoji.json");
+        assert!(map.get("🔑").is_some(), "нет 1f511 в data/emoji.json");
+        let emoji = segments("💙 амэ 💙 🔑", map)
+            .iter()
+            .filter(|s| matches!(s, Segment::Emoji { .. }))
+            .count();
+        assert_eq!(emoji, 3, "два сердца и ключ должны стать спрайтами");
+    }
+}

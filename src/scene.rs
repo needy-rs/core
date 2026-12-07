@@ -3402,41 +3402,7 @@ pub const JIMAKU_DROP: f32 = 12.0;
 
 
 pub fn wrap_measure(text: &str, max_px: f32, size: f32, measure: &dyn Fn(&str, f32) -> f32) -> Vec<String> {
-    let mut out = Vec::new();
-    for para in text.lines() {
-        if para.is_empty() {
-            out.push(String::new());
-            continue;
-        }
-        let mut line = String::new();
-        let mut line_w = 0.0f32;
-        for c in para.chars() {
-            let mut buf = [0u8; 4];
-            let cw = measure(c.encode_utf8(&mut buf), size);
-            if !line.is_empty() && line_w + cw > max_px {
-                if let Some(i) = line.rfind(' ') {
-                    let rest = line.split_off(i + 1);
-                    out.push(line.trim_end().to_string());
-                    line = rest;
-                    line_w = measure(&line, size);
-                    if line.is_empty() && c == ' ' {
-                        continue;
-                    }
-                } else {
-                    out.push(std::mem::take(&mut line));
-                    line_w = 0.0;
-                }
-            }
-            if line.is_empty() && c == ' ' {
-                continue;
-            }
-            line.push(c);
-            line_w += cw;
-        }
-        if !line.is_empty() {
-            out.push(line);
-        }
-    }
+    let out = crate::emoji::wrap_text(text, max_px, &|s| measure(s, size));
     if out.is_empty() { vec![String::new()] } else { out }
 }
 

@@ -42,3 +42,4 @@ pub mod chipget;
 pub mod daypass;
 pub mod actionfx;
 pub mod postfx;
+pub mod emoji;

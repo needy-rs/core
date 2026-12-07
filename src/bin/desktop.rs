@@ -17,12 +17,16 @@ fn conf() -> Conf {
 thread_local! {
     static FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
     static FONTS: std::cell::RefCell<HashMap<&'static str, Font>> = std::cell::RefCell::new(HashMap::new());
+    static EMOJI_TEX: std::cell::RefCell<Option<Texture2D>> = const { std::cell::RefCell::new(None) };
     
     
     static USED_TEX: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::new(HashSet::new());
     
     static MEM_LAST: std::cell::Cell<f64> = const { std::cell::Cell::new(f64::NEG_INFINITY) };
 }
+
+const EMOJI_PNG: &str = "EmojiData_v14_google_64.png";
+const EMOJI_CELL: f32 = 64.0;
 
 
 
@@ -464,49 +468,87 @@ fn apply_font(l: needy::stream::Lang) {
     FONT.with(|c| *c.borrow_mut() = f);
 }
 
+fn emoji_px(size: f32) -> f32 {
+    size.max(6.0)
+}
+
+/// Ширина строки с учётом эмодзи вместо tofu-глифов шрифта.
+fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
+    let size = emoji_px(size);
+    if EMOJI_TEX.with(|c| c.borrow().is_none()) {
+        return measure_text(t, font, size as u16, 1.0).width;
+    }
+    let mut width = 0.0;
+    for seg in needy::emoji::segments(t, needy::emoji::map()) {
+        match seg {
+            needy::emoji::Segment::Text(s) => width += measure_text(s, font, size as u16, 1.0).width,
+            needy::emoji::Segment::Emoji { sprite, .. } => width += sprite.w * size / EMOJI_CELL,
+        }
+    }
+    width
+}
+
+fn draw_emoji(sprite: needy::emoji::Sprite, x: f32, baseline: f32, size: f32, c: Color) -> bool {
+    EMOJI_TEX.with(|t| {
+        let t = t.borrow();
+        let Some(tex) = t.as_ref() else { return false };
+        let (tw, th) = (tex.width(), tex.height());
+        if sprite.w <= 0.0 || sprite.h <= 0.0 || sprite.x < 0.0 || sprite.y < 0.0 || sprite.x + sprite.w > tw || sprite.y + sprite.h > th {
+            return false;
+        }
+        let scale = size / EMOJI_CELL;
+        let (dw, dh) = (sprite.w * scale, sprite.h * scale);
+        // В Unity y отсчитывается снизу, у текстуры macroquad — сверху.
+        let sy = th - (sprite.y + sprite.h);
+        draw_texture_ex(tex, x, baseline - dh, c, DrawTextureParams {
+            dest_size: Some(vec2(dw, dh)),
+            source: Some(Rect::new(sprite.x, sy, sprite.w, sprite.h)),
+            ..Default::default()
+        });
+        true
+    })
+}
+
 fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
-    FONT.with(|f| { let f = f.borrow(); draw_text_ex(t, x, y, TextParams { font: f.as_ref(), font_size: size.max(6.0) as u16, color: c, ..Default::default() }); });
+    FONT.with(|f| {
+        let f = f.borrow();
+        let font = f.as_ref();
+        let size = emoji_px(size);
+        if EMOJI_TEX.with(|c| c.borrow().is_none()) {
+            draw_text_ex(t, x, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
+            return;
+        }
+        let segs = needy::emoji::segments(t, needy::emoji::map());
+        if segs.len() <= 1 && !matches!(segs.first(), Some(needy::emoji::Segment::Emoji { .. })) {
+            draw_text_ex(t, x, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
+            return;
+        }
+        let mut cx = x;
+        for seg in segs {
+            match seg {
+                needy::emoji::Segment::Text(s) => {
+                    if !s.is_empty() {
+                        draw_text_ex(s, cx, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
+                        cx += measure_text(s, font, size as u16, 1.0).width;
+                    }
+                }
+                needy::emoji::Segment::Emoji { text: raw, sprite } => {
+                    if !draw_emoji(sprite, cx, y, size, c) {
+                        draw_text_ex(raw, cx, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
+                        cx += measure_text(raw, font, size as u16, 1.0).width;
+                    } else {
+                        cx += sprite.w * size / EMOJI_CELL;
+                    }
+                }
+            }
+        }
+    });
 }
 
 
 
 fn wrap_measured(text: &str, max_w: f32, measure: &dyn Fn(&str) -> f32) -> Vec<String> {
-    let mut out = Vec::new();
-    for para in text.lines() {
-        if para.is_empty() {
-            out.push(String::new());
-            continue;
-        }
-        let mut line = String::new();
-        let mut line_w = 0.0f32;
-        for c in para.chars() {
-            let mut buf = [0u8; 4];
-            let cw = measure(c.encode_utf8(&mut buf));
-            if !line.is_empty() && line_w + cw > max_w {
-                if let Some(i) = line.rfind(' ') {
-                    let rest = line.split_off(i + 1);
-                    out.push(line.trim_end().to_string());
-                    line = rest;
-                    line_w = measure(&line);
-                    if line.is_empty() && c == ' ' {
-                        continue;
-                    }
-                } else {
-                    out.push(std::mem::take(&mut line));
-                    line_w = 0.0;
-                }
-            }
-            if line.is_empty() && c == ' ' {
-                continue;
-            }
-            line.push(c);
-            line_w += cw;
-        }
-        if !line.is_empty() {
-            out.push(line);
-        }
-    }
-    out
+    needy::emoji::wrap_text(text, max_w, measure)
 }
 
 
@@ -748,15 +790,15 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
                 let wrap = align & 16 != 0 && label_font_key(&it.path).is_none() && !jimaku;
                 let (row, col) = ((align & 15) / 3, (align & 15) % 3);
                 let mut sz = (*size * k).max(6.0);
-                let measure = |t: &str, sz: f32| FONT.with(|f| measure_text(t, f.borrow().as_ref(), sz as u16, 1.0));
+                let measure = |t: &str, sz: f32| FONT.with(|f| measure_advance(t, f.borrow().as_ref(), sz));
                 let t = t.replace("\\n", "\n");
-                let make = |sz: f32| -> Vec<String> { if wrap && w > 1.0 { wrap_measured(&t, w, &|s| measure(s, sz).width) } else { t.lines().map(str::to_string).collect() } };
+                let make = |sz: f32| -> Vec<String> { if wrap && w > 1.0 { wrap_measured(&t, w, &|s| measure(s, sz)) } else { t.lines().map(str::to_string).collect() } };
                 let mut lines = make(sz);
                 
                 
                 if align & scene::TEXT_OVERFLOW == 0 && align & scene::TEXT_NO_SHRINK == 0 && !jimaku {
                     loop {
-                        let widest = lines.iter().map(|l| measure(l, sz).width).fold(0.0, f32::max);
+                        let widest = lines.iter().map(|l| measure(l, sz)).fold(0.0, f32::max);
                         let tall = lines.len() as f32 * sz * 1.25;
                         let too_wide = !wrap && w > 1.0 && widest > w;
                         let too_tall = h > 1.0 && tall > h * 1.05;
@@ -773,7 +815,7 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
                 let top = if h <= 1.0 { y } else { match row { 0 => y, 1 => y + (h - total) / 2.0, _ => y + h - total } };
                 let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
                 for (i, l) in lines.iter().enumerate() {
-                    let lw = measure(l, sz).width;
+                    let lw = measure(l, sz);
                     let lx = if w <= 1.0 { x } else { match col { 0 => x, 1 => x + (w - lw) / 2.0, _ => x + w - lw } };
                     
                     let base = if it.path.ends_with("/Title") { y + (h + sz * 0.7) / 2.0 } else { top + sz + i as f32 * lh - sz * 0.2 };
@@ -1438,6 +1480,14 @@ async fn ensure_font(key: &'static str) {
     if let Ok(f) = load_ttf_font(font_path(key)).await { FONTS.with(|m| m.borrow_mut().insert(key, f)); }
 }
 
+async fn ensure_emoji_tex() {
+    if EMOJI_TEX.with(|t| t.borrow().is_some()) { return; }
+    if let Ok(t) = load_texture(&format!("assets/scene/{EMOJI_PNG}")).await {
+        t.set_filter(FilterMode::Linear);
+        EMOJI_TEX.with(|c| *c.borrow_mut() = Some(t));
+    }
+}
+
 
 
 fn retain_current_font() {
@@ -1828,6 +1878,7 @@ async fn main() {
         }
     }
     apply_font(needy::settings::current_lang());
+    ensure_emoji_tex().await;
     let mut roots = scene::main_scene();
     let only = std::env::var("NEEDY_ROOT").unwrap_or_else(|_| "MainPanel".into());
     let mut start_open = false;
@@ -2459,7 +2510,7 @@ async fn main() {
                 if let Some(t) = tip {
                     
                     let msz = (18.0 * k) as u16;
-                    let measure = |s: &str| FONT.with(|f| measure_text(s, f.borrow().as_ref(), msz, 1.0).width);
+                    let measure = |s: &str| FONT.with(|f| measure_advance(s, f.borrow().as_ref(), msz as f32));
                     let mut lines: Vec<String> = vec![];
                     for (i, para) in t.lines().enumerate() {
                         let w = if i == 0 { 340.0 * k } else { 320.0 * k };
@@ -3371,7 +3422,7 @@ async fn main() {
                 let watcher = live_s.as_ref().map_or((g.status.get(StatusType::Follower) / 5).max(192), |s| s.watcher);
                 
                 let (jimaku, jimaku_plate) = if live_s.is_some() && !live_jimaku.is_empty() {
-                    let measure = |s: &str, size: f32| FONT.with(|f| measure_text(s, f.borrow().as_ref(), (size * k) as u16, 1.0).width / k);
+                    let measure = |s: &str, size: f32| FONT.with(|f| measure_advance(s, f.borrow().as_ref(), size * k) / k);
                     let (_, plate) = scene::jimaku_layout(&live_jimaku, &measure);
                     let visible: String = live_jimaku.chars().take(live_jimaku_shown).collect();
                     let shown = if visible.is_empty() {
@@ -3904,7 +3955,7 @@ async fn main() {
             
             let cursor = hover_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); (mx / k, CANVAS_H - my / k) });
             
-            let measure = |s: &str, size: f32| FONT.with(|f| measure_text(s, f.borrow().as_ref(), (size * k) as u16, 1.0).width / k);
+            let measure = |s: &str, size: f32| FONT.with(|f| measure_advance(s, f.borrow().as_ref(), size * k) / k);
             let items = scene::tooltip_layout(tip, cursor, scene::Rect { x: 0.0, y: 0.0, w: CANVAS_W, h: CANVAS_H }, &measure);
             for it in &items {
                 if let Kind::Image { sprite: Some(sp), .. } = &it.kind {
@@ -4815,7 +4866,7 @@ async fn main() {
                                 }
                                 
                                 let slot_h = FONT.with(|f| {
-                                    let m = |s: &str, size: f32| measure_text(s, f.borrow().as_ref(), (size * k) as u16, 1.0).width / k;
+                                    let m = |s: &str, size: f32| measure_advance(s, f.borrow().as_ref(), size * k) / k;
                                     live::slot_height_measured(&c.text, sup, &m)
                                 });
                                 live_comments.push(scene::StreamComment {
@@ -6198,7 +6249,7 @@ async fn main() {
             let sc = needy::daypass::COVER_SCALE * k;
             let label = scene::day_text(f.label_day, false);
             let size = 170.0 * k;
-            let w = FONT.with(|ft| measure_text(&label, ft.borrow().as_ref(), size as u16, 1.0)).width;
+            let w = FONT.with(|ft| measure_advance(&label, ft.borrow().as_ref(), size));
             text(&label, (CANVAS_W * k - w) / 2.0, (540.0 - 178.0 * needy::daypass::COVER_SCALE) * k + size * 0.35, size, Color::new(1.0, 1.0, 1.0, a));
             
             
@@ -6215,7 +6266,7 @@ async fn main() {
                     i.to_string()
                 };
                 let nsz = 90.0 * k;
-                let nw = FONT.with(|ft| measure_text(&n, ft.borrow().as_ref(), nsz as u16, 1.0)).width;
+                let nw = FONT.with(|ft| measure_advance(&n, ft.borrow().as_ref(), nsz));
                 let cur = i == f.label_day;
                 text(&n, cx - nw / 2.0, (540.0 + needy::daypass::HEART_Y * needy::daypass::COVER_SCALE) * k + nsz * 0.35, nsz, Color::new(1.0, 1.0, 1.0, a * if cur { 1.0 } else { 0.45 }));
             }
@@ -6227,7 +6278,7 @@ async fn main() {
                 draw_texture_ex(t, hx - hs / 2.0, hy - hs / 2.0, Color::new(1.0, 1.0, 1.0, a), DrawTextureParams { dest_size: Some(vec2(hs, hs)), ..Default::default() });
             }
             let asz = 60.0 * k;
-            let aw = FONT.with(|ft| measure_text("▲", ft.borrow().as_ref(), asz as u16, 1.0)).width;
+            let aw = FONT.with(|ft| measure_advance("▲", ft.borrow().as_ref(), asz));
             text("▲", (CANVAS_W * k - aw) / 2.0, (540.0 + 286.2 * needy::daypass::COVER_SCALE - f.arrow_dy * needy::daypass::COVER_SCALE) * k, asz, Color::new(1.0, 1.0, 1.0, a));
             
             daypass_noise = daypass_noise.max(f.noise);
@@ -6245,7 +6296,7 @@ async fn main() {
             let label = needy::daypass::years_label(&scene::day_text(prev, false), y.text, frame);
             draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.145, 0.137, 0.169, y.alpha));
             let size = 170.0 * k;
-            let w = FONT.with(|ft| measure_text(&label, ft.borrow().as_ref(), size as u16, 1.0)).width;
+            let w = FONT.with(|ft| measure_advance(&label, ft.borrow().as_ref(), size));
             text(&label, (CANVAS_W * k - w) / 2.0, (540.0 - 178.0 * needy::daypass::COVER_SCALE) * k + size * 0.35, size, Color::new(1.0, 1.0, 1.0, y.alpha));
             daypass_noise = daypass_noise.max(y.noise);
         }
@@ -6334,7 +6385,7 @@ async fn main() {
             if age < 2.5 {
                 let alpha = (1.0 - (age / 2.5) as f32).clamp(0.0, 1.0);
                 let size = 24.0 * k;
-                let w = FONT.with(|f| measure_text(msg, f.borrow().as_ref(), size as u16, 1.0)).width;
+                let w = FONT.with(|f| measure_advance(msg, f.borrow().as_ref(), size));
                 let pad = 16.0 * k;
                 let x = (screen_width() - (w + pad * 2.0)) / 2.0;
                 let y = 110.0 * k;
