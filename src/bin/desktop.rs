@@ -90,7 +90,13 @@ thread_local! {
 }
 
 const EMOJI_PNG: &str = "EmojiData_v14_google_64.png";
+/// Размер клетки в исходном атласе Unity (и координаты `data/emoji.json`).
 const EMOJI_CELL: f32 = 64.0;
+/// Исходный атлас квадратный 4096x4096. При загрузке он уменьшается до
+/// `EMOJI_ATLAS_MAX` (по умолчанию 2048), поэтому координаты спрайтов надо
+/// масштабировать из этого пространства.
+const EMOJI_ATLAS_SIZE: f32 = 4096.0;
+const EMOJI_ATLAS_MAX: u16 = 2048;
 
 
 
@@ -592,14 +598,27 @@ fn emoji_has_text_fallback(raw: &str, primary_key: &'static str) -> bool {
     !raw.is_empty() && raw.chars().all(|ch| coverage_has(primary_key, ch) || (primary_key != "jp" && coverage_has("jp", ch)))
 }
 
-fn text_runs(text: &str, primary_key: &'static str) -> Vec<(&'static str, String)> {
-    let mut out: Vec<(&'static str, String)> = vec![];
-    for ch in text.chars() {
+fn text_runs<'a>(text: &'a str, primary_key: &'static str) -> Vec<(&'static str, &'a str)> {
+    let mut out: Vec<(&'static str, &'a str)> = vec![];
+    let mut start = 0;
+    let mut current: Option<&'static str> = None;
+    for (i, ch) in text.char_indices() {
         let key = char_font_key(ch, primary_key);
-        match out.last_mut() {
-            Some((k, s)) if *k == key => s.push(ch),
-            _ => out.push((key, ch.to_string())),
+        match current {
+            Some(k) if k == key => {}
+            Some(k) => {
+                out.push((k, &text[start..i]));
+                start = i;
+                current = Some(key);
+            }
+            None => {
+                start = i;
+                current = Some(key);
+            }
         }
+    }
+    if let Some(k) = current {
+        out.push((k, &text[start..]));
     }
     out
 }
@@ -617,14 +636,14 @@ fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
             needy::emoji::Segment::Text(s) => {
                 for (key, run) in text_runs(s, primary_key) {
                     let f = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                    width += measure_text(&run, f.as_ref(), size as u16, 1.0).width;
+                    width += measure_text(run, f.as_ref(), size as u16, 1.0).width;
                 }
             }
             needy::emoji::Segment::Emoji { text: raw, sprite } => {
                 if emoji_has_text_fallback(raw, primary_key) {
                     for (key, run) in text_runs(raw, primary_key) {
                         let f = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                        width += measure_text(&run, f.as_ref(), size as u16, 1.0).width;
+                        width += measure_text(run, f.as_ref(), size as u16, 1.0).width;
                     }
                 } else {
                     width += sprite.w * size / EMOJI_CELL;
@@ -635,21 +654,32 @@ fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
     width
 }
 
+fn emoji_source_rect(sprite: needy::emoji::Sprite, tw: f32, th: f32) -> Option<Rect> {
+    if sprite.w <= 0.0 || sprite.h <= 0.0 || sprite.x < 0.0 || sprite.y < 0.0
+        || sprite.x + sprite.w > EMOJI_ATLAS_SIZE || sprite.y + sprite.h > EMOJI_ATLAS_SIZE
+        || tw <= 0.0 || th <= 0.0
+    {
+        return None;
+    }
+    let sx = sprite.x * tw / EMOJI_ATLAS_SIZE;
+    let sy_scale = th / EMOJI_ATLAS_SIZE;
+    let sw = sprite.w * tw / EMOJI_ATLAS_SIZE;
+    let sh = sprite.h * sy_scale;
+    // В Unity y отсчитывается снизу, у текстуры macroquad — сверху.
+    let sy = th - (sprite.y + sprite.h) * sy_scale;
+    Some(Rect::new(sx, sy, sw, sh))
+}
+
 fn draw_emoji(sprite: needy::emoji::Sprite, x: f32, baseline: f32, size: f32, c: Color) -> bool {
     EMOJI_TEX.with(|t| {
         let t = t.borrow();
         let Some(tex) = t.as_ref() else { return false };
-        let (tw, th) = (tex.width(), tex.height());
-        if sprite.w <= 0.0 || sprite.h <= 0.0 || sprite.x < 0.0 || sprite.y < 0.0 || sprite.x + sprite.w > tw || sprite.y + sprite.h > th {
-            return false;
-        }
+        let Some(source) = emoji_source_rect(sprite, tex.width(), tex.height()) else { return false };
         let scale = size / EMOJI_CELL;
         let (dw, dh) = (sprite.w * scale, sprite.h * scale);
-        // В Unity y отсчитывается снизу, у текстуры macroquad — сверху.
-        let sy = th - (sprite.y + sprite.h);
         draw_texture_ex(tex, x, baseline - dh, c, DrawTextureParams {
             dest_size: Some(vec2(dw, dh)),
-            source: Some(Rect::new(sprite.x, sy, sprite.w, sprite.h)),
+            source: Some(source),
             ..Default::default()
         });
         true
@@ -668,16 +698,16 @@ fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
                 needy::emoji::Segment::Text(s) => {
                     for (key, run) in text_runs(s, primary_key) {
                         let run_font = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                        draw_text_ex(&run, cx, y, TextParams { font: run_font.as_ref(), font_size: size as u16, color: c, ..Default::default() });
-                        cx += measure_text(&run, run_font.as_ref(), size as u16, 1.0).width;
+                        draw_text_ex(run, cx, y, TextParams { font: run_font.as_ref(), font_size: size as u16, color: c, ..Default::default() });
+                        cx += measure_text(run, run_font.as_ref(), size as u16, 1.0).width;
                     }
                 }
                 needy::emoji::Segment::Emoji { text: raw, sprite } => {
                     if emoji_has_text_fallback(raw, primary_key) {
                         for (key, run) in text_runs(raw, primary_key) {
                             let run_font = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                            draw_text_ex(&run, cx, y, TextParams { font: run_font.as_ref(), font_size: size as u16, color: c, ..Default::default() });
-                            cx += measure_text(&run, run_font.as_ref(), size as u16, 1.0).width;
+                            draw_text_ex(run, cx, y, TextParams { font: run_font.as_ref(), font_size: size as u16, color: c, ..Default::default() });
+                            cx += measure_text(run, run_font.as_ref(), size as u16, 1.0).width;
                         }
                     } else if !draw_emoji(sprite, cx, y, size, c) {
                         draw_text_ex(raw, cx, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
@@ -1608,8 +1638,8 @@ impl Audio {
 
 const TEX_GRACE_TICKS: u64 = 4;
 
-const TEX_MAX_COUNT: usize = 192;
-const TEX_MAX_BYTES: usize = 192 * 1024 * 1024;
+const TEX_MAX_COUNT: usize = 128;
+const TEX_MAX_BYTES: usize = 96 * 1024 * 1024;
 
 
 
@@ -1729,12 +1759,63 @@ async fn ensure_fallback_font() {
     if let Ok(f) = load_ttf_font(font_path("jp")).await { FALLBACK_FONT.with(|c| *c.borrow_mut() = Some(f)); }
 }
 
+fn emoji_atlas_max() -> u16 {
+    std::env::var("NEEDY_EMOJI_ATLAS")
+        .ok()
+        .and_then(|v| v.parse::<u16>().ok())
+        .map(|v| v.clamp(256, EMOJI_ATLAS_SIZE as u16))
+        .unwrap_or(EMOJI_ATLAS_MAX)
+}
+
+/// Уменьшает RGBA-картинку ровно в 2 раза box-фильтром. RGB усредняется с
+/// весом по альфе, чтобы у прозрачных краёв не появлялась тёмная кайма.
+fn halve_rgba(src: &Image) -> Image {
+    let w = src.width as usize / 2;
+    let h = src.height as usize / 2;
+    let sw = src.width as usize;
+    let mut bytes = vec![0u8; w * h * 4];
+    for y in 0..h {
+        for x in 0..w {
+            let (mut sa, mut sr, mut sg, mut sb) = (0u32, 0u32, 0u32, 0u32);
+            for (dy, dx) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let i = (((y * 2 + dy) * sw + x * 2 + dx) * 4) as usize;
+                let a = src.bytes[i + 3] as u32;
+                sa += a;
+                sr += src.bytes[i] as u32 * a;
+                sg += src.bytes[i + 1] as u32 * a;
+                sb += src.bytes[i + 2] as u32 * a;
+            }
+            let o = (y * w + x) * 4;
+            if sa > 0 {
+                bytes[o] = (sr / sa) as u8;
+                bytes[o + 1] = (sg / sa) as u8;
+                bytes[o + 2] = (sb / sa) as u8;
+            }
+            bytes[o + 3] = ((sa + 2) / 4) as u8;
+        }
+    }
+    Image { bytes, width: w as u16, height: h as u16 }
+}
+
+fn downscale_image_to_cap(mut img: Image, cap: u16) -> Image {
+    while (img.width > cap || img.height > cap) && img.width % 2 == 0 && img.height % 2 == 0 {
+        img = halve_rgba(&img);
+    }
+    img
+}
+
 async fn ensure_emoji_tex() {
     if EMOJI_TEX.with(|t| t.borrow().is_some()) { return; }
-    if let Ok(t) = load_texture(&format!("assets/scene/{EMOJI_PNG}")).await {
-        t.set_filter(FilterMode::Linear);
-        EMOJI_TEX.with(|c| *c.borrow_mut() = Some(t));
+    let Ok(img) = load_image(&format!("assets/scene/{EMOJI_PNG}")).await else { return };
+    let (ow, oh) = (img.width, img.height);
+    let img = downscale_image_to_cap(img, emoji_atlas_max());
+    if std::env::var("NEEDY_TEX_LOG").is_ok() {
+        eprintln!("TEX emoji atlas {ow}x{oh} -> {}x{} ({:.1}MB)", img.width, img.height,
+            img.width as f64 * img.height as f64 * 4.0 / 1048576.0);
     }
+    let t = Texture2D::from_image(&img);
+    t.set_filter(FilterMode::Linear);
+    EMOJI_TEX.with(|c| *c.borrow_mut() = Some(t));
 }
 
 
@@ -1812,11 +1893,13 @@ fn mem_log(tex: &TexCache, audio: &Audio, clips: usize) {
     let rss = read_vm_rss_kb().map(|kb| kb as f64 / 1024.0).unwrap_or(f64::NAN);
     let audio_bytes: usize = audio.loaded.keys().map(|k| sound_pcm_bytes(k)).sum();
     let bgm = audio.loaded.keys().filter(|k| sound_pcm_bytes(k) > 8 * 1024 * 1024).count();
+    let emoji_bytes = EMOJI_TEX.with(|t| t.borrow().as_ref().map_or(0, |t| t.width() as usize * t.height() as usize * 4));
     let fonts = FONTS.with(|m| m.borrow().len());
     eprintln!(
-        "MEM t={now:.1} rss={rss:.1}MB tex={} ({:.1}MB) audio={} ({:.1}MB, big={bgm}) fonts={fonts} clips={clips}",
+        "MEM t={now:.1} rss={rss:.1}MB tex={} ({:.1}MB) audio={} ({:.1}MB, big={bgm}) emoji={:.1}MB fonts={fonts} clips={clips}",
         tex.len(), tex.total_bytes() as f64 / 1048576.0,
         audio.loaded.len(), audio_bytes as f64 / 1048576.0,
+        emoji_bytes as f64 / 1048576.0,
     );
 }
 
@@ -6737,7 +6820,7 @@ mod manual_tests {
         assert!(emoji_has_text_fallback("▶", "zh"), "▶ есть в PixelMplus");
         assert!(!emoji_has_text_fallback("💙", "zh"), "💙 нет ни в zpix, ни в PixelMplus");
         let runs = text_runs("▶пропустить", "zh");
-        assert_eq!(runs.first().map(|(k, s)| (*k, s.as_str())), Some(("jp", "▶")));
+        assert_eq!(runs.first().map(|(k, s)| (*k, *s)), Some(("jp", "▶")));
         assert!(runs.iter().skip(1).all(|(k, _)| *k == "zh"), "{runs:?}");
     }
 
@@ -7556,6 +7639,46 @@ mod mem_tests {
         assert!(p.contains("tuuti.png"));
         assert_eq!(font_key(needy::stream::Lang::Ru), "zh");
         assert_eq!(font_path("zh"), "assets/font/zpix.ttf");
+    }
+
+    #[test]
+    fn emoji_source_rect_follows_atlas_scale() {
+        let sprite = needy::emoji::Sprite { x: 128.0, y: 256.0, w: 64.0, h: 64.0 };
+        let full = emoji_source_rect(sprite, EMOJI_ATLAS_SIZE, EMOJI_ATLAS_SIZE).unwrap();
+        assert_eq!((full.x, full.y, full.w, full.h), (128.0, 4096.0 - 320.0, 64.0, 64.0));
+
+        let half = emoji_source_rect(sprite, 2048.0, 2048.0).unwrap();
+        assert_eq!((half.x, half.y, half.w, half.h), (64.0, 2048.0 - 160.0, 32.0, 32.0));
+        assert!(emoji_source_rect(sprite, 1024.0, 1024.0).is_some(), "atlas 1024 тоже поддержан");
+        assert!(emoji_source_rect(needy::emoji::Sprite { x: 4096.0, y: 0.0, w: 64.0, h: 64.0 }, 2048.0, 2048.0).is_none());
+    }
+
+    #[test]
+    fn halving_rgba_keeps_alpha_weighted_colour() {
+        let mut img = Image { bytes: vec![0; 4 * 4 * 4], width: 4, height: 4 };
+        // Красный и синий пиксели в левом верхнем блоке 2x2, остальное прозрачное.
+        let set = |img: &mut Image, x: usize, y: usize, px: [u8; 4]| {
+            let i = (y * 4 + x) * 4;
+            img.bytes[i..i + 4].copy_from_slice(&px);
+        };
+        set(&mut img, 0, 0, [255, 0, 0, 255]);
+        set(&mut img, 1, 0, [0, 0, 255, 255]);
+        let out = halve_rgba(&img);
+        assert_eq!((out.width, out.height), (2, 2));
+        assert_eq!(&out.bytes[0..4], &[127, 0, 127, 128]);
+
+        let same = downscale_image_to_cap(img, 4);
+        assert_eq!((same.width, same.height), (4, 4), "картинка меньше лимита не трогается");
+    }
+
+    #[test]
+    fn text_runs_use_slices_without_changing_boundaries() {
+        let text = "▶пропустить 💙 ок";
+        let runs = text_runs(text, "zh");
+        assert_eq!(runs.first().map(|(k, s)| (*k, *s)), Some(("jp", "▶")));
+        assert!(runs.iter().skip(1).all(|(k, _)| *k == "zh"));
+        assert_eq!(runs.iter().map(|(_, s)| *s).collect::<String>(), text);
+        assert!(text_runs("", "zh").is_empty());
     }
 }
 
