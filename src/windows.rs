@@ -604,17 +604,47 @@ impl Windows {
             (x.clamp(-hw, hw).round(), y.clamp(-hh, hh).round())
         } else {
             let x_max = (CANVAS.0 - w).max(0.0);
-            let y_max = (CANVAS.1 - h).max(BORDER_BOTTOM);
-            (x.clamp(0.0, x_max).round(), y.clamp(BORDER_BOTTOM, y_max).round())
+            // `y` — верх окна (низ = y - h, верх экрана = CANVAS.1). Верх можно
+            // довести до верха холста, а низ держим над панелью задач. Для окон
+            // выше холста нижняя граница упирается в CANVAS.1 (верх = верх экрана).
+            let y_min = (h + BORDER_BOTTOM).min(CANVAS.1);
+            (x.clamp(0.0, x_max).round(), y.clamp(y_min, CANVAS.1).round())
         }
     }
 
     
     
-    fn fit_resize(x: f32, y: f32, w: f32, h: f32) -> (f32, f32, f32, f32) {
-        let (x, y) = Self::clamp_position(false, w, h, x, y);
+    fn fit_resize(orig: (f32, f32, f32, f32), edge: Edge, x: f32, y: f32, w: f32, h: f32) -> (f32, f32, f32, f32) {
+        let (ox, oy, ow, oh) = orig;
+
+        // Горизонталь: неподвижный край стоит на месте, двигаемый упирается в холст.
+        let (x, w) = if edge.left {
+            let right = ox + ow;
+            let x = x.clamp(0.0, (right - MIN_W).max(0.0));
+            (x, right - x)
+        } else if edge.right {
+            let x = ox.clamp(0.0, CANVAS.0);
+            (x, w)
+        } else {
+            let x = x.clamp(0.0, (CANVAS.0 - w).max(0.0));
+            (x, w)
+        };
         let w = w.min((CANVAS.0 - x).max(MIN_W));
-        let h = h.min(y.max(MIN_H));
+
+        // Вертикаль: `y` — верх окна, низ = y - h. Тянем за верх — низ на месте,
+        // верх не выше холста; тянем за низ — верх на месте, низ не ниже панели задач.
+        let (y, h) = if edge.top {
+            let bottom = oy - oh;
+            let y = y.clamp((bottom + MIN_H).min(CANVAS.1), CANVAS.1);
+            (y, (y - bottom).max(MIN_H))
+        } else if edge.bottom {
+            let y = oy.clamp((BORDER_BOTTOM + MIN_H).min(CANVAS.1), CANVAS.1);
+            (y, h.min((y - BORDER_BOTTOM).max(MIN_H)))
+        } else {
+            let y_min = (h + BORDER_BOTTOM).min(CANVAS.1);
+            let y = y.clamp(y_min, CANVAS.1);
+            (y, h.min(y.max(MIN_H)))
+        };
         (x, y, w, h)
     }
 
@@ -659,7 +689,7 @@ impl Windows {
             (x, y, w, h)
         } else {
             let (x, y, w, h) = edge.apply(orig, tdx, tdy, false);
-            Self::fit_resize(x, y, w, h)
+            Self::fit_resize(orig, edge, x, y, w, h)
         };
         let (mw, mh) = Self::min_size(app);
         if w + 0.01 < mw || h + 0.01 < mh {
@@ -1000,11 +1030,11 @@ mod tests {
         let (aw, ah) = { let a = w.get("Asobu").unwrap(); (a.w, a.h) };
         assert!(w.move_window("Asobu", 5000.0, 5000.0));
         let a = w.get("Asobu").unwrap();
-        assert_eq!((a.x, a.y), ((CANVAS.0 - aw).round(), (CANVAS.1 - ah).round()), "правый/верхний предел");
-        assert!(a.x + a.w <= CANVAS.0 + 0.01 && a.y + a.h <= CANVAS.1 + 0.01, "окно не уезжает за холст");
+        assert_eq!((a.x, a.y), ((CANVAS.0 - aw).round(), CANVAS.1), "правый/верхний предел: верх окна у верха экрана");
+        assert!(a.x + a.w <= CANVAS.0 + 0.01 && a.y <= CANVAS.1 + 0.01, "окно не уезжает за холст");
         assert!(w.move_window("Asobu", -5000.0, -5000.0));
         let a = w.get("Asobu").unwrap();
-        assert_eq!((a.x, a.y), (0.0, 60.0), "левый/нижний предел");
+        assert_eq!((a.x, a.y), (0.0, ah + BORDER_BOTTOM), "левый/нижний предел: низ над панелью задач");
         
         w.new_window("Poketter", false);
         assert!(w.move_window("Poketter", 9999.0, 9999.0));
@@ -1023,6 +1053,67 @@ mod tests {
             w.move_window("Asobu", 50.0, 0.0);
         }
         assert_eq!(w.get("Asobu").unwrap().x, (CANVAS.0 - aw).round());
+    }
+
+    #[test]
+    fn dragging_normal_window_reaches_desktop_top() {
+        let mut w = Windows::new();
+        // ControlPanel: 680×700, стартовый верх y=880 (низ 180).
+        w.new_window("ControlPanel", false);
+        assert_eq!(
+            Windows::clamp_position(false, 680.0, 700.0, 337.0, 880.0),
+            (337.0, 880.0),
+            "стартовая позиция не должна прыгать при первом сдвиге"
+        );
+        assert!(w.move_window("ControlPanel", 0.0, 1.0));
+        assert_eq!(w.get("ControlPanel").unwrap().y, 881.0, "первый сдвиг не зажимает окно вниз");
+
+        assert!(w.move_window("ControlPanel", 0.0, 5000.0));
+        let a = w.get("ControlPanel").unwrap();
+        assert_eq!(a.y, CANVAS.1, "верх окна доезжает до верха десктопа");
+        assert!(a.y > 380.0, "не застревает на старом пределе CANVAS.1 - h");
+        assert!(a.y - a.h >= BORDER_BOTTOM - 0.01, "низ остаётся видимым");
+
+        assert!(w.move_window("ControlPanel", 0.0, -5000.0));
+        let a = w.get("ControlPanel").unwrap();
+        assert_eq!(a.y, 700.0 + BORDER_BOTTOM, "вниз — до панели задач");
+        assert!((a.y - a.h - BORDER_BOTTOM).abs() < 0.01, "низ упирается в BORDER_BOTTOM");
+    }
+
+    #[test]
+    fn window_taller_than_desktop_clamps_sanely() {
+        // Верх всегда CANVAS.1, даже если окно выше холста — без паник и NaN.
+        assert_eq!(Windows::clamp_position(false, 800.0, 1300.0, 100.0, 5000.0), (100.0, CANVAS.1));
+        assert_eq!(Windows::clamp_position(false, 800.0, 1300.0, 100.0, -5000.0), (100.0, CANVAS.1));
+        // Полноэкранное окно (h = высоте холста) не улетает вниз.
+        assert_eq!(Windows::clamp_position(false, 800.0, CANVAS.1, 100.0, 0.0), (100.0, CANVAS.1));
+    }
+
+    #[test]
+    fn window2d_center_clamp_is_unchanged() {
+        let hw = ((PARENT2D.0 - 820.0) / 2.0).round();
+        let hh = ((PARENT2D.1 - 600.0) / 2.0).round();
+        assert_eq!(Windows::clamp_position(true, 820.0, 600.0, 5000.0, 5000.0), (hw, hh));
+        assert_eq!(Windows::clamp_position(true, 820.0, 600.0, -5000.0, -5000.0), (-hw, -hh));
+    }
+
+    #[test]
+    fn resizing_from_top_keeps_bottom_and_does_not_jump() {
+        let mut w = Windows::new();
+        w.new_window("ControlPanel", false);
+        let o = (337.0, 880.0, 680.0, 700.0);
+
+        // Тянем верхний край вверх далеко: верх упирается в верх экрана, низ стоит.
+        assert!(w.resize_window("ControlPanel", o, edge(false, false, true, false), 0.0, 5000.0, false));
+        let a = w.get("ControlPanel").unwrap();
+        assert_eq!(a.y, CANVAS.1, "{a:?}");
+        assert!((a.y - a.h - (o.1 - o.3)).abs() < 0.01, "нижний край не прыгает: {a:?}");
+
+        // Тянем нижний край вниз далеко: верх стоит, низ у панели задач.
+        assert!(w.resize_window("ControlPanel", o, edge(false, false, false, true), 0.0, -5000.0, false));
+        let a = w.get("ControlPanel").unwrap();
+        assert_eq!(a.y, o.1, "верхний край не прыгает: {a:?}");
+        assert!((a.y - a.h - BORDER_BOTTOM).abs() < 0.01, "{a:?}");
     }
 
     #[test]
