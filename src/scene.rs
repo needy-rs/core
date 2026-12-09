@@ -1732,7 +1732,9 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
     
     if let Some(j) = &over.jimaku {
         if n.name == "jimaku" {
-            rect = Rect { x: parent.x + ((parent.w - j.w) / 2.0).max(0.0), y: parent.y + j.y, w: j.w, h: j.h };
+            
+            let cy = parent.y + parent.h - j.y;
+            rect = Rect { x: parent.x + ((parent.w - j.w) / 2.0).max(0.0), y: cy - j.h / 2.0, w: j.w, h: j.h };
         } else if n.tmp.is_some() && path.ends_with("/eizo/jimaku") {
             
             rect = Rect { x: parent.x + 10.0, y: parent.y + 10.0, w: (parent.w - 20.0).max(0.0), h: (parent.h - 20.0).max(0.0) };
@@ -3427,9 +3429,6 @@ pub fn jimaku_display(text: &str) -> String {
 pub const JIMAKU_TEXT_W: f32 = 656.0;
 
 
-pub const JIMAKU_DROP: f32 = 12.0;
-
-
 
 pub fn wrap_measure(text: &str, max_px: f32, size: f32, measure: &dyn Fn(&str, f32) -> f32) -> Vec<String> {
     let out = crate::emoji::wrap_text(text, max_px, &|s| measure(s, size));
@@ -3443,8 +3442,9 @@ pub fn jimaku_plate_from(lines: &[String], measure: &dyn Fn(&str, f32) -> f32) -
     let widest = lines.iter().map(|l| measure(l, 24.0)).fold(0.0, f32::max);
     
     let line_h = 24.0 * 1.25;
+    
     let y = if n == 6 { 115.0 } else if n == 5 { 95.0 } else if n == 4 { 75.0 } else { 55.0 };
-    JimakuPlate { w: (widest + 20.0).min(JIMAKU_TEXT_W + 20.0), h: n as f32 * line_h + 20.0, y: y - JIMAKU_DROP }
+    JimakuPlate { w: (widest + 20.0).min(JIMAKU_TEXT_W + 20.0), h: n as f32 * line_h + 20.0, y }
 }
 
 
@@ -3639,6 +3639,24 @@ pub fn stream_scroll_limit(comments: &[StreamComment]) -> f32 {
 }
 
 
+/// Неразрывные и прочие юникод-пробелы приводим к обычному `U+0020`.
+///
+/// Это не косметика: в `zpix.ttf` (шрифт ru/zh, `font_key(Ru) == "zh"`)
+/// `U+00A0` в Unicode cmap отсутствует, а в Mac cmap (`platform 1`) он указывает
+/// на глиф `dagger`. Любой выбор такой субтаблицы даёт вместо пробела
+/// «непонятную палочку»/tofu. Обычный пробел есть во всех шрифтах и имеет ту же
+/// ширину, так что подмена безопасна.
+pub fn normalize_spaces(t: &str) -> std::borrow::Cow<'_, str> {
+    fn is_space(c: char) -> bool {
+        matches!(c, '\u{a0}' | '\u{2007}' | '\u{2009}' | '\u{200a}' | '\u{202f}')
+    }
+    if t.chars().any(is_space) {
+        std::borrow::Cow::Owned(t.chars().map(|c| if is_space(c) { ' ' } else { c }).collect())
+    } else {
+        std::borrow::Cow::Borrowed(t)
+    }
+}
+
 pub fn strip_rich(t: &str) -> String {
     let mut out = String::with_capacity(t.len());
     let mut chars = t.chars().peekable();
@@ -3658,7 +3676,7 @@ pub fn strip_rich(t: &str) -> String {
         }
         out.push(c);
     }
-    out
+    normalize_spaces(&out).into_owned()
 }
 
 
@@ -6327,11 +6345,13 @@ mod tests {
         let text = items.iter().find(|i| i.path.ends_with("/eizo/jimaku/Text (TMP)")).expect("текст").rect;
         let eizo = items.iter().find(|i| i.path.ends_with("/eizo/tenBg")).expect("eizo").rect;
         
-        let eizo_bottom = eizo.y - 1.5258789;
+        let eizo_bottom = eizo.y + eizo.h - 1.5258789;
         let widest = crate::ui::text_width("строка подлиннее", 24.0).max(crate::ui::text_width("короткая", 24.0));
         assert!((plate.w - (widest + 20.0)).abs() < 0.5, "ширина = max(строки)+20: {plate:?} widest={widest}");
         assert!((plate.h - (2.0 * 30.0 + 20.0)).abs() < 0.5, "высота = строки*30+20: {plate:?}");
-        assert!((plate.y - (eizo_bottom + 55.0 - JIMAKU_DROP)).abs() < 0.5, "≤3 строк: y=55 от низа eizo (минус сдвиг): {plate:?} {eizo:?}");
+        
+        assert!((plate.y + plate.h / 2.0 - (eizo_bottom - 55.0)).abs() < 0.5, "≤3 строк: центр на 55 от низа eizo: {plate:?} {eizo:?}");
+        assert!(plate.y >= eizo.y - 0.01 && plate.y + plate.h <= eizo_bottom + 0.01, "плашка внутри кадра: {plate:?} {eizo:?}");
         assert!((plate.x + plate.w / 2.0 - (eizo.x + eizo.w / 2.0)).abs() < 0.5, "плашка по центру eizo");
         assert!(text.x >= plate.x + 10.0 - 0.01 && text.x + text.w <= plate.x + plate.w - 10.0 + 0.01, "текст внутри по X: {text:?} {plate:?}");
         assert!(text.y >= plate.y + 10.0 - 0.01 && text.y + text.h <= plate.y + plate.h - 10.0 + 0.01, "текст внутри по Y: {text:?} {plate:?}");
@@ -6377,20 +6397,23 @@ mod tests {
         let p = prefabs();
         let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };
         
-        for (lines, y) in [(4usize, 75.0f32 - JIMAKU_DROP), (5, 95.0 - JIMAKU_DROP), (6, 115.0 - JIMAKU_DROP), (7, 55.0 - JIMAKU_DROP)] {
+        for (lines, y) in [(4usize, 75.0f32), (5, 95.0), (6, 115.0), (7, 55.0)] {
             let text = (0..lines).map(|i| format!("строка {i}")).collect::<Vec<_>>().join("\n");
             let mut v = stream_view();
             set_jimaku(&mut v, &text, 9999);
             let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
             let plate = items.iter().find(|i| i.path.ends_with("/eizo/jimaku")).unwrap().rect;
             let eizo = items.iter().find(|i| i.path.ends_with("/eizo/tenBg")).unwrap().rect;
-            let eizo_bottom = eizo.y - 1.5258789;
-            assert!((plate.y - (eizo_bottom + y)).abs() < 0.5, "{lines} строк: {plate:?} {eizo:?}");
+            let eizo_bottom = eizo.y + eizo.h - 1.5258789;
+            assert!((plate.y + plate.h / 2.0 - (eizo_bottom - y)).abs() < 0.5, "{lines} строк: {plate:?} {eizo:?}");
             assert!((plate.h - (lines as f32 * 30.0 + 20.0)).abs() < 0.5, "{lines} строк: {plate:?}");
+            if lines <= 6 {
+                assert!(plate.y >= eizo.y - 0.01 && plate.y + plate.h <= eizo_bottom + 0.01, "{lines} строк выходит за кадр: {plate:?} {eizo:?}");
+            }
         }
         let lines = wrap_measure("одна\nдве\nтри", JIMAKU_TEXT_W, 24.0, &m);
         let pl = jimaku_plate_from(&lines, &m);
-        assert_eq!(pl.y, 55.0 - JIMAKU_DROP);
+        assert_eq!(pl.y, 55.0);
         assert_eq!(pl.h, 3.0 * 30.0 + 20.0);
     }
 
@@ -7699,6 +7722,39 @@ mod jine_scroll_tests {
 
     fn has(items: &[Item], t: &str) -> bool {
         items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == t))
+    }
+
+    #[test]
+    fn jine_ru_nbsp_is_rendered_as_plain_space() {
+        // Баг «непонятная палочка»: в `zpix.ttf` (шрифт ru/zh) `U+00A0` нет в
+        // Unicode cmap, а Mac cmap (`platform 1`) ведёт на глиф `dagger`.
+        // Day0_JINE004 — та самая строка «интернет [] отвратительное место».
+        let raw = jine_line_text_lang("Day0_JINE004", crate::stream::Lang::Ru);
+        assert!(raw.contains('\u{a0}'), "исходник содержит NBSP: {raw:?}");
+        let shown = strip_rich(&raw);
+        assert!(!shown.chars().any(|c| matches!(c, '\u{a0}' | '\u{2007}' | '\u{2009}' | '\u{200a}' | '\u{202f}')));
+        assert!(shown.contains("интернет — отвратительное место"), "{shown:?}");
+        // Ячейка JINE тоже строится из уже нормализованного текста.
+        let tok = "\u{1}line:Day0_JINE004".to_string();
+        let cell = jine_cell(true, &tok, 500.0);
+        assert!(!cell.lines.is_empty());
+        assert!(cell.lines.iter().all(|l| !l.contains('\u{a0}')), "в ячейке остался NBSP: {:?}", cell.lines);
+        // Замена однозначная: число символов не меняется.
+        assert_eq!(shown.chars().count(), raw.replace('\u{a0}', " ").chars().count());
+    }
+
+    #[test]
+    fn jine_text_stays_inside_its_balloon() {
+        let long = format!("{}{}", "очень длинная реплика ".repeat(5), "интернет — отвратительное место, полное боли и пороков");
+        let v = JineView { msgs: vec![(true, long)], ..Default::default() };
+        let items = layout(&v);
+        let b = items.iter().find(|i| i.path == "jine/balloon").expect("балун").rect;
+        let texts: Vec<&Item> = items.iter().filter(|i| i.path == "jine/text").collect();
+        assert!(texts.len() > 1, "длинная реплика переносится на несколько строк");
+        for t in texts {
+            assert!(t.rect.x >= b.x - 0.01 && t.rect.x + t.rect.w <= b.x + b.w + 0.01, "текст шире балуна: {:?} / {:?}", t.rect, b);
+            assert!(t.rect.y >= b.y - 0.01 && t.rect.y + t.rect.h <= b.y + b.h + 0.01, "текст вылез из балуна: {:?} / {:?}", t.rect, b);
+        }
     }
 
     #[test]

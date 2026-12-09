@@ -783,6 +783,20 @@ mod tests {
     }
 
     #[test]
+    fn night_load_with_max_love_queues_sukisuki_and_blocks_stream() {
+        let mut g = game_with(1000, 100, 50);
+        g.status.set(StatusType::DayIndex, 24);
+        g.status.set(StatusType::DayPart, 2);
+        let mut never = |_n: u32| 99u32;
+        assert_eq!(g.enter_night(&mut never), vec!["Ending_Sukisuki".to_string()]);
+        let mut p = crate::ending_script::Playback::start("Ending_Sukisuki").unwrap();
+        assert!(p.next(&mut g, &mut never).is_some());
+        assert_eq!(g.flags.now_ending_name.as_deref(), Some("Sukisuki"));
+        assert_eq!(g.action_status("Haishin"), ActionStatus::Yada);
+        assert_eq!(g.try_action("Haishin"), Err(ActionBlock::Ending));
+    }
+
+    #[test]
     fn hinted_chip_requires_a_matching_hint() {
         let mut g = Game::new();
         

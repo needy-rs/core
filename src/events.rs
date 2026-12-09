@@ -187,6 +187,10 @@ pub fn fetch_dialog(st: &StatusManager) -> &'static str {
 
 
 
+pub fn night_due(part: i32, last_part: i32) -> bool {
+    part == 2 && part != last_part
+}
+
 pub fn fetch_night_event(f: &mut EventFlags, st: &mut StatusManager, ctx: &mut NightCtx) -> Vec<String> {
     use StatusType::*;
     let one = |s: &str| vec![s.to_string()];
@@ -303,6 +307,14 @@ mod tests {
         assert_eq!(fetch_day_event(&mut f, &at(30), &n), DayEvent::ChooseEnding);
         let mut f = EventFlags { ending_completed: true, ..Default::default() };
         assert_eq!(fetch_day_event(&mut f, &at(9), &n), DayEvent::Event("Ending_Completed_Day9".into()));
+    }
+
+    #[test]
+    fn night_runs_after_load_and_only_once() {
+        
+        assert!(night_due(2, -1), "загрузка ночью должна запросить ночное событие");
+        assert!(!night_due(2, 2), "повторный кадр не дублирует событие");
+        assert!(!night_due(1, -1));
     }
 
     #[test]

@@ -49,6 +49,17 @@ pub fn app_types() -> Vec<String> {
     serde_json::from_str(APP_TYPES_JSON).expect("data/app_types.json invalid")
 }
 
+/// Индекс самого верхнего окна (последнего в z-порядке), чей экранный
+/// прямоугольник накрывает точку `(x, y)`. `rects` идут от нижнего окна к
+/// верхнему, как `Windows::list()`. `None` — точка не принадлежит ни одному
+/// окну (тогда её могут обрабатывать ярлыки рабочего стола).
+///
+/// В оригинале окна — отдельные Canvas'ы: верхнее окно перехватывает raycast,
+/// поэтому нижнее не получает `PointerEnter`/тултипы и `EventKakusinikuru`.
+pub fn topmost_containing(rects: &[(f32, f32, f32, f32)], x: f32, y: f32) -> Option<usize> {
+    rects.iter().rposition(|&(rx, ry, rw, rh)| x >= rx && x <= rx + rw && y >= ry && y <= ry + rh)
+}
+
 
 pub const MIN_W: f32 = 120.0;
 pub const MIN_H: f32 = 60.0;
@@ -1087,6 +1098,27 @@ mod tests {
         assert_eq!(Windows::clamp_position(false, 800.0, 1300.0, 100.0, -5000.0), (100.0, CANVAS.1));
         // Полноэкранное окно (h = высоте холста) не улетает вниз.
         assert_eq!(Windows::clamp_position(false, 800.0, CANVAS.1, 100.0, 0.0), (100.0, CANVAS.1));
+    }
+
+    #[test]
+    fn topmost_hover_ignores_windows_under_another() {
+        // Порядок как в Windows::list(): снизу вверх.
+        let rects = [
+            (1280.0, 703.0, 400.0, 357.0), // TaskManager
+            (969.0, 120.0, 574.0, 630.0),  // Jine
+            (500.0, 500.0, 200.0, 200.0),  // верхнее окно поверх Jine
+        ];
+        // Точка внутри TaskManager: он верхний в этой точке.
+        assert_eq!(topmost_containing(&rects, 1400.0, 800.0), Some(0));
+        // Точка внутри Jine, но вне верхнего окна: выше Jine.
+        assert_eq!(topmost_containing(&rects, 1300.0, 600.0), Some(1));
+        // Точка внутри Jine и верхнего окна: владеет только верхнее.
+        assert_eq!(topmost_containing(&rects, 600.0, 600.0), Some(2));
+        // Пустой стол.
+        assert_eq!(topmost_containing(&rects, 100.0, 400.0), None);
+        // Границы включены, как в остальных hit-тестах.
+        assert_eq!(topmost_containing(&rects, 500.0, 500.0), Some(2));
+        assert_eq!(topmost_containing(&rects, 1680.0, 1060.0), Some(0));
     }
 
     #[test]

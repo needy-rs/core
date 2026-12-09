@@ -625,6 +625,8 @@ fn text_runs<'a>(text: &'a str, primary_key: &'static str) -> Vec<(&'static str,
 
 /// Ширина строки с учётом эмодзи вместо tofu-глифов шрифта.
 fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
+    let t = needy::scene::normalize_spaces(t);
+    let t = t.as_ref();
     let size = emoji_px(size);
     if EMOJI_TEX.with(|c| c.borrow().is_none()) {
         return measure_text(t, font, size as u16, 1.0).width;
@@ -687,6 +689,10 @@ fn draw_emoji(sprite: needy::emoji::Sprite, x: f32, baseline: f32, size: f32, c:
 }
 
 fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
+    // `normalize_spaces`: NBSP в zpix.ttf попадает на чужой глиф (`dagger`) или
+    // .notdef, из-за чего в тексте появлялась «непонятная палочка».
+    let t = needy::scene::normalize_spaces(t);
+    let t = t.as_ref();
     FONT.with(|f| {
         let f = f.borrow();
         let font = f.as_ref();
@@ -1208,6 +1214,28 @@ fn jine_hold_text(raw: &str) -> String {
 
 fn jine_click_skips(click: bool, ui_click: bool) -> bool {
     click && !ui_click
+}
+
+
+/// Сбрасывает разговор JINE при перезапуске дня/загрузке сохранения.
+///
+/// В оригинале история JINE живёт только в рантайме: `JineManager._history` —
+/// обычный `ReactiveCollection`, в сейв она не попадает, а `JineView2D.Awake`
+/// заново строит список из `GetNewest()`. Поэтому загрузка дня/сейва обязана
+/// начинать с пустого чата, иначе в окне остаются сообщения прошлого прохождения
+/// (баг «после перезапуска 23-го дня идут сообщения первого дня»).
+fn reset_jine_conversation(
+    msgs: &mut Vec<(bool, String)>,
+    births: &mut Vec<f64>,
+    opts: &mut Vec<String>,
+    part: &mut Option<i32>,
+    scroll: &mut f32,
+) {
+    msgs.clear();
+    births.clear();
+    opts.clear();
+    *part = None;
+    *scroll = 0.0;
 }
 
 
@@ -1959,6 +1987,36 @@ fn raise_clicked_window(windows: &mut needy::windows::Windows, click: Option<(f3
     if windows.list().last().map(|w| w.app.as_str()) != Some(app.as_str()) {
         windows.touched(&app);
     }
+}
+
+/// Экранный прямоугольник окна в координатах сцены (низ-вверх, как `Rect`).
+/// 3D-окна позиционируются от левого нижнего угла (`y` — верх), 2D — центром.
+fn window_screen_rect(titles: &HashMap<String, needy::windows::AppData>, app: &str, x: f32, y: f32, w: f32, h: f32) -> SRect {
+    if titles.get(app).is_some_and(|a| a.is2d) {
+        let sc = 0.926;
+        SRect { x: 960.0 + x * sc - w * sc / 2.0, y: 540.0 + y * sc - h * sc / 2.0, w: w * sc, h: h * sc }
+    } else {
+        SRect { x: 242.0 + x, y: y - h, w, h }
+    }
+}
+
+/// Порт `EventKakusinikuru.OnPointerEnter` (decomp/ngov3/EventKakusinikuru.cs):
+/// при наведении на открытый ярлык `himitu` (`TextEditor`) прячет окно
+/// `hiderAppType` (Webcam) обратно в (591, 852) и сбрасывает его размер.
+///
+/// В оригинале событие приходит только если raycast реально попал в ярлык:
+/// окно, лежащее выше, перехватывает указатель. `occluded` — под курсором есть
+/// окно, поэтому ярлык не «наведён» и прыжка быть не должно.
+fn kakusinikuru_snap(windows: &mut needy::windows::Windows, icon: SRect, point: (f32, f32), occluded: bool) -> bool {
+    if occluded || !icon.contains(point) {
+        return false;
+    }
+    if !windows.get("Webcam").is_some_and(|w| w.state != State::Minimized) {
+        return false;
+    }
+    windows.reset_size("Webcam");
+    windows.place_window("Webcam", 591.0, 852.0);
+    true
 }
 
 
@@ -3043,9 +3101,20 @@ async fn main() {
                             boot_slot = slot;
                             if let Ok(loaded) = boot_slots.load_file(&file) { g = loaded; }
                             
+                            
+                            reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
+                            tekitou = needy::jine::Tekitouhenji::new();
+                            jine_shown = None;
+                            jine_timer = 0;
+                            jine_len = 0;
+                            last_day = -1;
+                            last_part = -1;
+                            
                             just_loaded = true;
                             
                             last_saved_day = g.status.get(StatusType::DayIndex);
+                            last_day = last_saved_day;
+                            last_part = -1;
                             if slot == 0 { g.flags.now_ending = true; g.flags.ending_completed = true; g.flags.now_ending_name = Some("Completed".into()); }
                             
                             load_entry = true;
@@ -3690,6 +3759,20 @@ async fn main() {
         let (hmx, hmy) = mouse_position();
         let hover_point = hover_at.unwrap_or(view.to_canvas(hmx, hmy));
         
+        // Верхнее окно под курсором. В оригинале окна — отдельные Canvas'ы:
+        // верхнее перехватывает pointer, поэтому тултипы/статус получает только
+        // оно, а не каждое окно, чей прямоугольник накрывает точку.
+        let topmost_hover = {
+            let rects: Vec<(f32, f32, f32, f32)> = wl
+                .iter()
+                .map(|(app, x, y, w, h, _, _)| {
+                    let r = window_screen_rect(&titles, app, *x, *y, *w, *h);
+                    (r.x, r.y, r.w, r.h)
+                })
+                .collect();
+            needy::windows::topmost_containing(&rects, hover_point.0, hover_point.1)
+        };
+        
         let mut hover_tip: Option<scene::HoverTip> = None;
         
         let mut hover_status: Option<scene::StatusTooltipView> = None;
@@ -3700,15 +3783,10 @@ async fn main() {
         let hidden_acts = g.hidden_actions();
         
         let goout_view = scene::GoOutView { ginga: needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))) };
-        for (app, x, y, w, h, tag, win_kind) in &wl {
+        for (wi, (app, x, y, w, h, tag, win_kind)) in wl.iter().enumerate() {
             
             
-            let rect = if titles.get(app).is_some_and(|a| a.is2d) {
-                let sc = 0.926;
-                SRect { x: 960.0 + x * sc - w * sc / 2.0, y: 540.0 + y * sc - h * sc / 2.0, w: w * sc, h: h * sc }
-            } else {
-                SRect { x: 242.0 + x, y: y - h, w: *w, h: *h }
-            };
+            let rect = window_screen_rect(&titles, app, *x, *y, *w, *h);
             let title = titles.get(app).map_or_else(|| app.to_string(), |a| a.title());
             
             
@@ -3716,7 +3794,7 @@ async fn main() {
             
             
             let tooltips_off = app == "TaskManager" && g.flags.now_ending_name.as_deref() == Some("Ideon");
-            if !tooltips_off && hover_point.0 >= rect.x && hover_point.0 <= rect.x + rect.w && hover_point.1 >= rect.y && hover_point.1 <= rect.y + rect.h {
+            if topmost_hover == Some(wi) && !tooltips_off && hover_point.0 >= rect.x && hover_point.0 <= rect.x + rect.w && hover_point.1 >= rect.y && hover_point.1 <= rect.y + rect.h {
                 let hovers_here = scene::window_hovers(&prefabs, app, rect, &hinted_acts);
                 if std::env::var("NEEDY_TIP_DEBUG").is_ok() {
                     for t in &hovers_here {
@@ -4722,8 +4800,9 @@ async fn main() {
                             g = loaded; boot_slot = n; runner = Runner::new();
                             last_saved_day = g.status.get(StatusType::DayIndex);
                             
-                            jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
+                            reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
                             tekitou = needy::jine::Tekitouhenji::new();
+                            jine_shown = None; jine_timer = 0; jine_len = 0;
                             timeline = needy::poketter::Timeline::default(); live_s = None; live_comments.clear();
                             fx_queue.clear(); daypass = None; yearspass = None;
                             last_day = -1; last_part = -1;
@@ -5764,9 +5843,12 @@ async fn main() {
                     _ => {}
                 } }
             }
-            if part != last_part {
+            if needy::events::night_due(part, last_part) {
+                
+                for n in g.enter_night(&mut roll) { enq(&mut runner, &mut ending_q, &n); }
                 last_part = part;
-                if part == 2 && !just_loaded { for n in g.enter_night(&mut roll) { enq(&mut runner, &mut ending_q, &n); } }
+            } else if part != last_part {
+                last_part = part;
             }
         } else {
             last_day = day;
@@ -6377,15 +6459,12 @@ async fn main() {
         
         
         {
-            let (mx, my) = mouse_position();
-            let (px, py) = hover_at.unwrap_or_else(|| view.to_canvas(mx, my));
+            // Ярлык `himitu` лежит в ShortCutParent под окнами. Пока окно
+            // накрывает курсор, Unity не пришлёт PointerEnter ярлыку — значит
+            // и `EventKakusinikuru` не должен дёргать Webcam.
+            let point = hover_point;
             if let Some(h) = hits.iter().find(|h| h.app == "TextEditor") {
-                if px >= h.rect.x && px <= h.rect.x + h.rect.w && py >= h.rect.y && py <= h.rect.y + h.rect.h {
-                    if g.windows.get("Webcam").is_some_and(|w| w.state != State::Minimized) {
-                        g.windows.reset_size("Webcam");
-                        g.windows.place_window("Webcam", 591.0, 852.0);
-                    }
-                }
+                kakusinikuru_snap(&mut g.windows, h.rect, point, topmost_hover.is_some());
             }
         }
         
@@ -6871,6 +6950,69 @@ mod manual_tests {
     }
 
     
+    #[test]
+    fn only_topmost_window_under_cursor_gets_hover() {
+        let titles = needy::windows::app_data();
+        let mut w = needy::windows::Windows::new();
+        w.new_window("TaskManager", false).unwrap();
+        let point = (1400.0, 800.0);
+        let rects = |w: &needy::windows::Windows| -> Vec<(f32, f32, f32, f32)> {
+            w.list()
+                .iter()
+                .filter(|x| x.state != State::Minimized)
+                .map(|x| {
+                    let r = window_screen_rect(&titles, &x.app, x.x, x.y, x.w, x.h);
+                    (r.x, r.y, r.w, r.h)
+                })
+                .collect()
+        };
+        assert_eq!(needy::windows::topmost_containing(&rects(&w), point.0, point.1), Some(0), "один TaskManager — он и верхний");
+
+        // Broadcast (как в баг-репорте: окно поверх диспетчера) накрывает точку.
+        w.new_window("Broadcast", false).unwrap();
+        let top = needy::windows::topmost_containing(&rects(&w), point.0, point.1).expect("точка под окнами");
+        assert_eq!(w.list()[top].app, "Broadcast", "тултип/стата TaskManager не должны доставаться из-под верхнего окна");
+    }
+
+    #[test]
+    fn kakusinikuru_does_not_snap_webcam_while_it_covers_secret() {
+        let icon = scene::shortcuts(&scene::main_scene())
+            .into_iter()
+            .find(|h| h.name == "himitu")
+            .expect("ярлык himitu")
+            .rect;
+        let point = (icon.x + icon.w / 2.0, icon.y + icon.h / 2.0);
+        let titles = needy::windows::app_data();
+        let mut w = needy::windows::Windows::new();
+        w.new_window("Webcam", false).unwrap();
+
+        // Пользователь тащит вебку возле секретика — она накрывает курсор.
+        // В оригинале raycast достаётся окну, PointerEnter ярлыка не приходит.
+        w.place_window("Webcam", 600.0, 900.0);
+        let covered = {
+            let wc = w.get("Webcam").unwrap();
+            let r = window_screen_rect(&titles, "Webcam", wc.x, wc.y, wc.w, wc.h);
+            assert!(r.contains(point), "сценарий: окно под курсором, {r:?} vs {point:?}");
+            needy::windows::topmost_containing(&[(r.x, r.y, r.w, r.h)], point.0, point.1).is_some()
+        };
+        assert!(!kakusinikuru_snap(&mut w, icon, point, covered), "под окном ярлык не наведён");
+        let wc = w.get("Webcam").unwrap();
+        assert_eq!((wc.x, wc.y), (600.0, 900.0), "окно не должно прыгать в (591, 852)");
+
+        // Окно отведено вниз, ярлык открыт: EventKakusinikuru срабатывает.
+        w.place_window("Webcam", 173.0, 568.0);
+        let exposed = {
+            let wc = w.get("Webcam").unwrap();
+            let r = window_screen_rect(&titles, "Webcam", wc.x, wc.y, wc.w, wc.h);
+            !r.contains(point)
+        };
+        assert!(exposed, "сценарий: ярлык виден");
+        assert!(kakusinikuru_snap(&mut w, icon, point, false));
+        let wc = w.get("Webcam").unwrap();
+        assert_eq!((wc.x, wc.y), (591.0, 852.0), "ярлык снова прячет вебку, как в оригинале");
+        assert_eq!((wc.w, wc.h), (716.0, 508.0), "ResetSize перед прыжком");
+    }
+
     #[test]
     fn cursor_is_not_waiting_when_poketter_is_idle() {
         let idle = cursor::Hover { over_clickable: false, edge: None, waiting: cursor_waiting(false, true), denied: false };
@@ -7912,5 +8054,43 @@ mod action_flow_tests {
         let (_items, hits) = scene::window_layout_dyn(&p, "TimePassDialog", "T", r, &|_| None, &d);
         assert!(hits.iter().any(|h| h.action == "timepass:ok"), "{hits:?}");
         assert!(hits.iter().any(|h| h.action == "timepass:cancel"), "{hits:?}");
+    }
+}
+
+
+#[cfg(test)]
+mod jine_reset_tests {
+    use super::*;
+
+    #[test]
+    fn jine_conversation_reset_clears_all_parts() {
+        let mut msgs = vec![(true, "\u{1}day:1".to_string()), (true, "day1 line".to_string())];
+        let mut births = vec![1.0, 2.0];
+        let mut opts = vec!["Гема?".to_string()];
+        let mut part = Some(2);
+        let mut scroll = 123.0;
+
+        reset_jine_conversation(&mut msgs, &mut births, &mut opts, &mut part, &mut scroll);
+
+        assert!(msgs.is_empty(), "старые сообщения должны исчезнуть");
+        assert!(births.is_empty());
+        assert!(opts.is_empty());
+        assert_eq!(part, None, "следующая реплика заново поставит сепаратор части дня");
+        assert_eq!(scroll, 0.0);
+        // Пустой чат = только отступы из JineCell2D, ни одного сообщения.
+        assert_eq!(needy::scene::jine_content_height(&msgs, 574.0), 50.0);
+    }
+
+    #[test]
+    fn jine_text_uses_plain_spaces_for_ru() {
+        // «непонятная палочка» из бага: NBSP в строке Day0_JINE004. zpix.ttf
+        // (primary для ru) не имеет нормального глифа U+00A0.
+        let raw = "интернет\u{a0}— отвратительное место";
+        let shown = needy::scene::normalize_spaces(raw);
+        assert!(!shown.contains('\u{a0}'));
+        assert!(shown.contains("интернет — отвратительное место"), "{shown:?}");
+        assert_eq!(shown.chars().count(), raw.chars().count());
+        // Нормализация идемпотентна и не трогает обычный текст.
+        assert!(matches!(needy::scene::normalize_spaces(&shown), std::borrow::Cow::Borrowed(_)));
     }
 }
