@@ -1,57 +1,124 @@
 # AGENTS.md
 
-Rust-порт NEEDY GIRL OVERDOSE на macroquad. В git только код порта и инструменты:
-`assets/`, `assets_export/`, `decomp/` и почти весь `data/*.json` генерируются из
-**собственной** копии игры (см. `README.md`). Не пытайся скачать игру/ассеты.
+Rust port of NEEDY GIRL OVERDOSE on macroquad. The repository contains only the
+port and its tooling. Game assets, decompiled code and almost all `data/*.json`
+are generated from a **local copy of the game** (see `README.md`). Never download,
+redistribute or commit game content.
 
-## Комментарии
+## Comments
 
-Не пиши комментарии в коде вообще: ни строчные `//`, ни блочные `/* */`, ни
-doc-комментарии `///` и `//!`. Если нужно что-то объяснить — пиши в `AGENTS.md`,
-`README.md` или в сообщении коммита, но не в коде.
+Do not write comments in code at all: no `//`, `/* */`, `///` or `//!`, including
+Python scripts in `tools/`. If something needs explaining, put it in `AGENTS.md`,
+`README.md` or the commit message. `tools/strip_comments.py <src> <dst>` strips
+comments from a copied tree.
 
-## Сборка невозможна без бутстрапа
+## Setup: what to take from the game
 
-`src/**` включает `include_str!("../data/...")` — без сгенерированных JSON не
-компилируется даже `cargo check` на чистом клоне.
+No game inputs are in git. You must provide two inputs from your own installed
+copy.
+
+### 1. Decompiled C# -> `decomp/`
+
+Decompile `Assembly-CSharp.dll` and `NGO.dll` from the game's managed folder
+`<install>/Windose_Data/Managed/` (on Linux Steam usually
+`~/.local/share/Steam/steamapps/common/NEEDY GIRL OVERDOSE/Windose_Data/Managed/`).
+Use ILSpy / `ilspycmd` and keep namespace folders, writing into the repository
+root so that:
+
+- `decomp/*.cs` — classes without a namespace (`ActMaster.cs`, `TooltipType.cs`, ...)
+- `decomp/ngov3/*.cs` — the bulk: `Event_*.cs`, `Scenario_*.cs`, `Ending_*.cs`,
+  `Status_*.cs`, master and type definitions
+- `decomp/NGO/*.cs` — `NGO` namespace types such as `SystemTextType.cs`
+
+Tools open these paths directly (`decomp/ngov3/AlphaType.cs`, `decomp/NGO/SystemTextType.cs`,
+`decomp/TooltipType.cs`, ...), so do a full decompile, not a cherry-pick.
+`bootstrap.sh` refuses to run without `decomp/ngov3` and `decomp/NGO`.
+
+### 2. AssetRipper export -> `assets_export/`
+
+Export the game with AssetRipper as an `ExportedProject`; the scripts hardcode
+`assets_export/ExportedProject/Assets`. The export must include at least:
+
+- `Scenes/` (`WindowUITestScene.unity`, `BiosToLoad.unity`) and `ChooseZip.unity`
+- `GameObject/`, `MonoBehaviour/`, `Scripts/**/*.cs.meta`, `Sprite/`, `Texture2D/`
+- `AudioClip/`, `Font/`, `Resources/master/*.asset`, `Resources/localmaster/SoundMaster.asset`
+- `Resources_moved/Apps.asset`, `Resources/statuses.asset`, `Resources/AlphaNetas.asset`
+- `Resources/cursor/`, `Resources/videos/`, `**/*.anim`
+
+`assets/scene/pics` (MyPicture images) is **not** produced by `bootstrap.sh`: those
+PNGs live in `StreamingAssets/aa/...` bundles. Export them separately, copy them
+into `assets/scene/pics`, and keep `data/pictures.json` (id -> file) in sync.
+
+The game version must match the sources the data was generated from: tests assert
+exact table sizes, sprite names and scenario parity.
+
+## Bootstrap and run
+
+`src/**` uses `include_str!("../data/...")`, so nothing compiles on a clean clone,
+not even `cargo check`, until `data/` exists.
 
 ```bash
-python3 -m pip install pyyaml          # также нужны ffmpeg/ffprobe
-./tools/bootstrap.sh                   # читает assets_export/ и decomp/
+python3 -m pip install pyyaml          # also required: ffmpeg/ffprobe
+./tools/bootstrap.sh                   # reads assets_export/ and decomp/
 cargo run --release --bin desktop
 ```
 
-`bootstrap.sh` требует `assets_export/ExportedProject/Assets` и `decomp/{ngov3,NGO}`.
-Он же копирует ручные таблицы `tools/data_src/*.json` в `data/`.
+`bootstrap.sh` generates `data/*.json` and `assets/{scene,tex,audio,font,cursor,videos,tinder}`,
+and copies hand-written tables from `tools/data_src/*.json` into `data/`.
 
-## Команды
+## Commands
 
 ```bash
-cargo test                                  # lib + все bin-тесты
-cargo test --lib <substr>                   # один lib-тест, напр. cargo test --lib branches_json
-cargo test --bin desktop <substr>           # тест в src/bin/desktop.rs
-python3 tools/compat.py                     # сверка с декомпиляцией (медленно: полный скан decomp)
+cargo test                                  # lib + all bin tests
+cargo test --lib <substr>                   # one lib test, e.g. cargo test --lib branches_json
+cargo test --bin desktop <substr>           # one of the ~70 tests in src/bin/desktop.rs
+cargo run --release --bin autoplay -- 40000 # logic-only run to an ending; SEED=<n>
+python3 tools/compat.py                     # decomp coverage report -> /tmp/opencode/compat_report.json
 ```
 
-Тестам нужны не только `decomp/`, но и `assets/`: часть тестов проверяет файлы на
-диске (`anim`, `audio`, `cursor`, `stream`). `video`-тест сам скипается, если нет
-ffmpeg или исходного `.m4v`.
+Tests need `decomp/` and generated `assets/`, not just the Rust code: some check
+files on disk (`anim`, `audio`, `cursor`, `stream`, `scene`), `uzagarami` reads
+`decomp/ngov3/`. `video` skips itself when `ffprobe`/`ffmpeg` or the `.m4v` is missing.
 
-Текущее состояние `cargo test --lib`: 537 passed / 3 failed
-(`runner::tests::branches_json_covers_reference_events`,
-`scene::tests::compact_and_nointeractive_frames_drop_extra_buttons`,
-`stream::tests::idle_sprites_exist_on_disk`). Это рассинхрон сгенерированных
-`data/`/`assets/` с `src`, а не обязательно регрессия твоей правки — сначала
-перегенерируй бутстрап, потом чини код.
+Current `cargo test --lib`: 570 tests, 3 fail because generated `data/`/`assets/`
+are out of sync with `src`, which is not necessarily caused by your edit:
 
-## Где что
+- `runner::tests::branches_json_covers_reference_events`
+- `scene::tests::compact_and_nointeractive_frames_drop_extra_buttons`
+- `stream::tests::idle_sprites_exist_on_disk`
 
-- `src/game.rs` — состояние игры; `src/runner.rs` — события; `src/scene.rs` —
-  рендер/лейаут сцен из JSON; `src/bin/desktop.rs` — главный цикл, ввод, загрузка
-  ассетов. Последние два файла очень большие (~7–8k строк) — ищи по grep, не читай целиком.
-- `src/bin/cli.rs` и `src/bin/autoplay.rs` — прогон логики без окна, удобно для проверок.
-- `tools/data_src/*.json` — единственные ручные таблицы. Правь их, **не** `data/*.json`
-  (генерируются, в `.gitignore`). `data/compat_map.json` — исключение: он в git.
-- Ассеты ищутся относительно exe: если рядом нет `assets/`, `desktop` переключает cwd
-  на папку бинарника. `settings.json` и `saves/` лежат в cwd.
+Check the corresponding JSON/PNG before changing code.
 
+## Debugging desktop
+
+The main loop is driven by `NEEDY_*` env vars (`grep env::var src/bin/desktop.rs`).
+Useful ones for reproducing a state:
+
+```bash
+NEEDY_DAY=10 NEEDY_STAT=Stress:80,Follower:20000 cargo run --release --bin desktop
+NEEDY_STREAM=Angel:5                 # stream Netatip_Angel_Level5
+NEEDY_APP=Poketter NEEDY_NOINTERACTIVE=Poketter,Broadcast
+NEEDY_SHOT=/tmp/opencode/shot.png NEEDY_SHOT_FRAME=40   # write PNG after frame, then exit
+NEEDY_ROOT=Window2DParent NEEDY_DEBUG_LABELS=1  # render one scene root, dump shortcut labels
+NEEDY_FONT_SKIP=en NEEDY_TEX_LOG=1
+```
+
+## Where things live
+
+- `src/game.rs` — game state; `src/runner.rs` — event runner; `src/scene.rs` —
+  scene rendering/layout from JSON; `src/bin/desktop.rs` — main loop, input, asset
+  loading. `scene.rs` and `desktop.rs` are ~8.8k and ~8.2k lines: grep them, do not
+  read them whole.
+- `src/bin/cli.rs` and `src/bin/autoplay.rs` — windowless logic runs. `launcher.rs`
+  (`launcher_win.rs` on Windows) unpacks the one-file `NEEDY_PKG_V1` bundle; keep it
+  in sync with `tools/bundle*.sh` if you touch the format.
+- `tools/data_src/*.json` — the only hand-written tables. Edit those, **not**
+  `data/*.json` (generated, gitignored). `data/compat_map.json` is the exception:
+  it is tracked and maps C# classes to status/location in the port. Statuses live in
+  `tools/build_compat_map.py`, which rewrites the JSON while keeping manual entries;
+  update the map when porting.
+- Assets are resolved relative to the executable: if `assets/` is not in the cwd,
+  `desktop` switches to the binary's directory. `settings.json` and `saves/` are
+  created in the cwd and can be modified by local runs — do not commit them.
+- `quad-snd` is patched to `vendor/quad-snd` in `Cargo.toml`; do not remove the
+  patch or bump the crate without testing audio.
