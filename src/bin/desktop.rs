@@ -1001,8 +1001,7 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
                 
                 
                 let lh = sz * if align & scene::TEXT_OVERFLOW != 0 { 1.0 } else { 1.25 };
-                let total = lines.len() as f32 * lh;
-                let top = if h <= 1.0 { y } else { match row { 0 => y, 1 => y + (h - total) / 2.0, _ => y + h - total } };
+                let top = needy::ui::text_block_top(y, h, lh, lines.len(), row);
                 let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
                 for (i, l) in lines.iter().enumerate() {
                     let lw = measure(l, sz);

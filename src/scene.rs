@@ -1941,7 +1941,9 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             
             
             if over.text_top.contains(&n.id) {
-                align = (align & 3) | (align & !15);
+                // Сбросить строку выравнивания (valign), сохранив колонку (halign)
+                // и флаг wrap. `row*3 + col`: строка 0 — верх.
+                align = ((align & 15) % 3) | (align & !15);
             }
             
             
@@ -3640,9 +3642,18 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
                             
                             
                             if c.height > 10.5 {
-                                
-                                
-                                o.shift.insert(ch.id.clone(), (0.0, 13.0 - c.height / 2.0));
+                                // LiveComment.cs::SetContent растит только слот
+                                // (30 px на строку), сам Text RT в префабе 296x26.
+                                // TMP с valign middle центрирует блок строк в этом
+                                // ректе, поэтому блок = слот. Повторяем это: рект
+                                // текста растягиваем на весь слот и прижимаем к
+                                // верху, иначе блок строк уезжает выше слота и
+                                // налезает на предыдущий комментарий.
+                                let ts = ch.xf.size.unwrap_or([296.0, 26.0]);
+                                o.size.insert(ch.id.clone(), [ts[0], c.height]);
+                                // `over.size` сохраняет нижнюю кромку ректа,
+                                // поэтому компенсируем сдвигом вниз.
+                                o.shift.insert(ch.id.clone(), (0.0, c.height / 2.0 - ts[1] / 2.0));
                                 o.text_top.insert(ch.id.clone());
                             }
                         }
@@ -6263,6 +6274,44 @@ mod tests {
         v.no_chair = true;
         let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
         assert!(items.iter().any(|i| i.path.ends_with("/eizo/nochair") && matches!(&i.kind, Kind::Image { sprite: Some(s), .. } if s.png == "bg_stream_no_chair.png")));
+    }
+
+    #[test]
+    fn stream_multiline_comment_lines_do_not_overlap() {
+        let p = prefabs();
+        let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };
+        let mut v = stream_view();
+        let text = "какая миленькая! СИМПОТЯЖКА";
+        let lines = crate::ui::wrap_px(&live::display_text(text), 296.0, 24.0);
+        assert!(lines.len() >= 2, "тест должен быть многострочным: {lines:?}");
+        
+        let height = live::slot_height(text, false);
+        assert!((height - 30.0 * lines.len() as f32).abs() < 0.01, "{height} vs {} строк", lines.len());
+        v.comments = vec![StreamComment { id: 1, text: text.into(), clickable: true, pickable: false, bg: None, height, deleted: false }];
+        let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
+        let slot = items.iter().find(|i| i.path.ends_with("/CommentParent/HaishinComment (1)")).unwrap().rect;
+        let (trect, size, align) = items.iter().find_map(|i| match &i.kind {
+            Kind::Text { size, align, .. } if i.path.ends_with("/CommentParent/HaishinComment (1)/Text") => Some((i.rect, *size, *align)),
+            _ => None,
+        }).expect("текст комментария");
+        
+        let row = (align & 15) / 3;
+        assert_eq!(row, 0, "многострочный текст прижат к верху слота");
+        assert!(trect.h >= lines.len() as f32 * size * 1.25 - 0.01, "рект текста покрывает все строки: {trect:?}, {} строк", lines.len());
+        assert!((trect.y - slot.y).abs() < 0.01 && (trect.h - slot.h).abs() < 0.01, "рект текста = слот: {trect:?} {slot:?}");
+        
+        // Строки рисуются с шагом 30 px при кегле 24 px: соседние строки не наезжают.
+        let lh = size * 1.25;
+        let block_top = crate::ui::text_block_top(trect.y, trect.h, lh, lines.len(), row);
+        let mut prev_bottom = f32::MIN;
+        for i in 0..lines.len() {
+            let baseline = block_top + size + i as f32 * lh - size * 0.2;
+            let cell_top = baseline - size;
+            assert!(cell_top >= prev_bottom - 0.01, "строка {i} наезжает на предыдущую: {cell_top} < {prev_bottom}");
+            prev_bottom = baseline;
+            assert!(baseline <= slot.y + slot.h + 0.01, "строка {i} вылезает из слота: {baseline} > {}", slot.y + slot.h);
+        }
+        assert!(block_top >= slot.y - 0.01, "блок строк не уезжает выше слота: {block_top} < {}", slot.y);
     }
 
     #[test]

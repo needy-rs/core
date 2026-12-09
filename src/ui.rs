@@ -62,6 +62,25 @@ pub fn text_width(s: &str, size: f32) -> f32 {
 }
 
 
+/// Верх блока строк внутри ректа текста.
+///
+/// `row`: 0 — верх (valign 256), 1 — середина (512), 2 — низ (1024/2048).
+/// Повторяет раскладку `Kind::Text` в `desktop`: блок `lines * line_h`
+/// выравнивается внутри ректа, поэтому для мультистрочного комментария
+/// с ректом во весь слот верх блока совпадает с верхом слота.
+pub fn text_block_top(rect_y: f32, rect_h: f32, line_h: f32, lines: usize, row: i32) -> f32 {
+    if rect_h <= 1.0 {
+        rect_y
+    } else {
+        let total = lines as f32 * line_h;
+        match row {
+            0 => rect_y,
+            1 => rect_y + (rect_h - total) / 2.0,
+            _ => rect_y + rect_h - total,
+        }
+    }
+}
+
 pub fn wrap_px(text: &str, max_px: f32, size: f32) -> Vec<String> {
     let mut out = vec![];
     for para in text.lines() {
