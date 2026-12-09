@@ -2220,11 +2220,50 @@ fn click_on_window(click: Option<(f32, f32)>, rects: &[(String, SRect, needy::wi
 
 
 
-fn hide_bubble_for_panel(panel: bool, hover: &mut Option<scene::HoverTip>, tips: &mut Tips) {
-    if panel {
-        tips.hide("status panel");
-        *hover = None;
+/// Подсказка на ярлыке рабочего стола/панели задач.
+///
+/// `Shortcut.AddHint` оставляет `isShowTooltip = false`, но включает его для
+/// ярлыков, чьи действия сейчас в `CommandManager.hints`, и подставляет
+/// `System_NewNeta`. Для `AppType.NetaChoose` отдельная подписка на `DayPart`
+/// ставит `System_CollectNeta` днём и `tooltip_kyuusi` во время перерыва.
+fn desktop_hint(g: &Game, hit: &scene::Hit, hints: &[String]) -> Option<scene::HoverTip> {
+    if hit.app.starts_with('@') {
+        return None;
     }
+    let with_rect = |mut tip: scene::HoverTip| {
+        tip.rect = hit.rect;
+        Some(tip)
+    };
+    let ame_hint = |body: String| {
+        with_rect(scene::HoverTip {
+            rect: hit.rect,
+            speaker: scene::sys_text("Tooltip_Ame").unwrap_or_default(),
+            body,
+            icon: Some(scene::TIP_ICON_AME),
+            tutorial: false,
+        })
+    };
+    if hit.app == "NetaChoose" {
+        if g.flags.kyuusi_count > 0 {
+            return scene::tooltip_by_id("tooltip_kyuusi").and_then(with_rect);
+        }
+        if g.status.get(StatusType::DayPart) != 2 {
+            // `Shortcut.SetTooltipText(System_CollectNeta)`: это системный
+            // текст (`SystemTextType`), а не строка TooltipMaster.
+            return scene::sys_text("System_CollectNeta").and_then(ame_hint);
+        }
+        return None;
+    }
+    if !needy::neta::shortcut_hinted(&hit.name, hints, g.status.get(StatusType::Yami)) {
+        return None;
+    }
+    scene::sys_text("System_NewNeta").and_then(ame_hint)
+}
+
+fn desktop_hint_at(g: &Game, hits: &[scene::Hit], point: (f32, f32), hints: &[String]) -> Option<scene::HoverTip> {
+    hits.iter().rev()
+        .find(|h| point.0 >= h.rect.x && point.0 <= h.rect.x + h.rect.w && point.1 >= h.rect.y && point.1 <= h.rect.y + h.rect.h)
+        .and_then(|h| desktop_hint(g, h, hints))
 }
 
 
@@ -2520,6 +2559,8 @@ async fn main() {
     let mut tips = Tips::default();
     
     let mut last_hover_key: Option<(String, f32, f32)> = None;
+    
+    let mut last_tip_sound: Option<(bool, String)> = None;
     
     let mut tip_log = String::new();
     
@@ -3781,14 +3822,12 @@ async fn main() {
         let hidden_acts = g.hidden_actions();
         
         let goout_view = scene::GoOutView { ginga: needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))) };
+        let hinted_acts: Vec<String> = needy::neta::next_hints(&g.neta, g.status.get(StatusType::Follower)).into_iter().map(|h| h.0).collect();
         for (wi, (app, x, y, w, h, tag, win_kind)) in wl.iter().enumerate() {
             
             
             let rect = window_screen_rect(&titles, app, *x, *y, *w, *h);
             let title = titles.get(app).map_or_else(|| app.to_string(), |a| a.title());
-            
-            
-            let hinted_acts: Vec<String> = needy::neta::next_hints(&g.neta, g.status.get(StatusType::Follower)).into_iter().map(|h| h.0).collect();
             
             
             let tooltips_off = app == "TaskManager" && g.flags.now_ending_name.as_deref() == Some("Ideon");
@@ -3799,9 +3838,16 @@ async fn main() {
                         eprintln!("TIP target {app} {:?} rect={:?}", t.body.chars().take(16).collect::<String>(), t.rect);
                     }
                 }
-                for tip in hovers_here {
-                    if hover_point.0 >= tip.rect.x && hover_point.0 <= tip.rect.x + tip.rect.w && hover_point.1 >= tip.rect.y && hover_point.1 <= tip.rect.y + tip.rect.h {
-                        hover_tip = Some(tip);
+                hover_tip = scene::hover_tip_at(hovers_here, hover_point);
+                
+                // `SheetView.FetchOverDose` подменяет TooltipCaller на листе
+                // таблеток: `System_Clickme` до лечебной дозы, затем `Tooltip_more`.
+                if let Some(tekiryou) = pill_tekiryou(app) {
+                    if scene::pill_sheet_rect(&prefabs, app, rect).is_some_and(|r| {
+                        hover_point.0 >= r.x && hover_point.0 <= r.x + r.w && hover_point.1 >= r.y && hover_point.1 <= r.y + r.h
+                    }) {
+                        let dose = *pill_dose.get(app).unwrap_or(&0);
+                        hover_tip = scene::pill_sheet_tip(&prefabs, app, rect, dose, tekiryou);
                     }
                 }
                 
@@ -4248,6 +4294,9 @@ async fn main() {
         }
         
         prev_win_hits = win_hits.clone();
+        if hover_tip.is_none() && topmost_hover.is_none() && !start_open {
+            hover_tip = desktop_hint_at(&g, &hits, hover_point, &hinted_acts);
+        }
         draw_items(&list[split..], &tex, k);
         
         if meta.is_some() {
@@ -4350,8 +4399,17 @@ async fn main() {
         last_hover_key = hover_key;
         
         
-        hide_bubble_for_panel(hover_status.is_some(), &mut hover_tip, &mut tips);
         let active_tip = tips.active(hover_tip.as_ref());
+        
+        // `TooltipManager.Show`/`ShowTutorial` играют SE_pop_tooltip /
+        // SE_pop_tutorial, когда новая подсказка реально показана.
+        let tip_sound_key = active_tip.map(|t| (t.tutorial, t.body.clone()));
+        if tip_sound_key != last_tip_sound {
+            if let Some((tutorial, _)) = &tip_sound_key {
+                want_se.push(if *tutorial { "SE_pop_tutorial" } else { "SE_pop_tooltip" }.into());
+            }
+            last_tip_sound = tip_sound_key;
+        }
         
         if std::env::var("NEEDY_TIP_LOG").is_ok() {
             let now = if let Some(t) = active_tip {
@@ -7346,6 +7404,40 @@ mod manual_tests {
     }
 
     #[test]
+    fn desktop_icon_hints_follow_shortcut_runtime_state() {
+        let mut g = Game::new();
+        let hit = |app: &str, name: &str| scene::Hit { name: name.into(), app: app.into(), rect: scene::Rect { x: 10.0, y: 20.0, w: 80.0, h: 90.0 }, on_taskbar: false };
+        let new_neta = scene::sys_text("System_NewNeta").expect("System_NewNeta");
+        
+        let t = desktop_hint(&g, &hit("Asobu", "asobu"), &["EntameGame".into()]).expect("новая идея");
+        assert_eq!(t.body, new_neta);
+        assert_eq!(t.rect, scene::Rect { x: 10.0, y: 20.0, w: 80.0, h: 90.0 }, "подсказка на прямоугольнике ярлыка");
+        assert!(desktop_hint(&g, &hit("Asobu", "asobu"), &["OdekakeUeno".into()]).is_none(), "чужая идея не подсвечивает ярлык");
+        
+        g.status.set(StatusType::DayPart, 0);
+        let t = desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).expect("днём стрим закрыт");
+        assert_eq!(t.body, scene::sys_text("System_CollectNeta").expect("System_CollectNeta"));
+        
+        g.status.set(StatusType::DayPart, 2);
+        assert!(desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).is_none(), "ночью ярлык доступен без подсказки");
+        
+        g.flags.kyuusi_count = 1;
+        let t = desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).expect("перерыв");
+        assert_eq!(t.body, scene::tooltip_by_id("tooltip_kyuusi").expect("tooltip_kyuusi").body, "`tooltip_kyuusi` важнее доступности");
+        assert!(desktop_hint(&g, &hit("@start", "StartButton"), &[]).is_none());
+    }
+
+    #[test]
+    fn desktop_hint_at_picks_the_topmost_shortcut() {
+        let g = Game::new();
+        let hints = vec!["EntameGame".to_string(), "InternetPoketter".to_string()];
+        let lower = scene::Hit { name: "asobu".into(), app: "Asobu".into(), rect: scene::Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 }, on_taskbar: false };
+        let upper = scene::Hit { name: "internet".into(), app: "Internet".into(), rect: scene::Rect { x: 20.0, y: 20.0, w: 40.0, h: 40.0 }, on_taskbar: false };
+        let t = desktop_hint_at(&g, &[lower, upper], (25.0, 25.0), &hints).expect("верхний ярлык");
+        assert_eq!(t.rect.x, 20.0, "побеждает верхний ярлык, а не asobu под ним");
+    }
+
+    #[test]
     fn action_tooltip_shows_stat_deltas() {
         
         let g = Game::new();
@@ -7914,16 +8006,15 @@ mod action_flow_tests {
 
     
     #[test]
-    fn status_panel_and_tooltip_bubble_are_exclusive() {
+    fn status_panel_keeps_hover_tip_visible() {
+        // `TooltipManager.ShowAction` не вызывает `Hide(onlyHomingTooltip: false)`
+        // и не трогает `Tooltip2D`, поэтому панель статуса и пузырь наведения
+        // в оригинале видны одновременно.
         let mut t = Tips::default();
         let hover = scene::tooltip_by_id("Tooltip_nadenade").expect("Tooltip_nadenade");
-        let mut hov = Some(hover.clone());
-        hide_bubble_for_panel(false, &mut hov, &mut t);
-        assert!(hov.is_some(), "без панели пузырь на месте");
+        assert_eq!(t.active(Some(&hover)).map(|x| x.body.clone()), Some(hover.body.clone()));
         t.show_tutorial(scene::tutorial_by_id("tutorial_night"));
-        hide_bubble_for_panel(true, &mut hov, &mut t);
-        assert!(hov.is_none(), "панель гасит пузырь наведения");
-        assert!(t.active(None).is_none(), "…и живущий туториал");
+        assert!(t.active(Some(&hover)).is_some_and(|x| x.tutorial), "туториал по-прежнему важнее наведения");
     }
 
     

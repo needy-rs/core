@@ -1437,6 +1437,38 @@ pub fn window_hovers(p: &Prefabs, app: &str, rect: Rect, hinted: &[String]) -> V
     out
 }
 
+/// Верхний (последний в обходе) тултип под точкой. В оригинале это решает
+/// UI-raycast: побеждает тот `TooltipCaller`, чей Graphic выше по иерархии,
+/// а обход детей идёт в порядке отрисовки — поэтому последний и есть верхний.
+pub fn hover_tip_at(hovers: Vec<HoverTip>, point: (f32, f32)) -> Option<HoverTip> {
+    hovers.into_iter().filter(|t| {
+        point.0 >= t.rect.x && point.0 <= t.rect.x + t.rect.w
+            && point.1 >= t.rect.y && point.1 <= t.rect.y + t.rect.h
+    }).last()
+}
+
+/// Прямоугольник листа таблеток (`SheetView`), на котором в оригинале висит
+/// `TooltipCaller`: `DaypassSheet_Layout` у Pills/PillDypass,
+/// `BronLayout` у PillPuron, `HiporonSheet_Layout` у PillHipron.
+pub fn pill_sheet_rect(p: &Prefabs, app: &str, rect: Rect) -> Option<Rect> {
+    let base = p.apps.get(app)?.tree.first()?;
+    ["DaypassSheet_Layout", "BronLayout", "HiporonSheet_Layout"]
+        .iter()
+        .find_map(|name| find_by_name(base, name))
+        .map(|n| layout(&n.xf, rect))
+}
+
+/// `SheetView.FetchOverDose`: пока доза меньше лечебной — `System_Clickme`,
+/// иначе `Tooltip_more`. В оригинале это меняет `TooltipCaller.type` прямо
+/// на объекте листа, поэтому текст берётся из TooltipMaster.
+pub fn pill_sheet_tip(p: &Prefabs, app: &str, rect: Rect, dose: i32, tekiryou: i32) -> Option<HoverTip> {
+    let r = pill_sheet_rect(p, app, rect)?;
+    let id = if dose < tekiryou { "System_Clickme" } else { "Tooltip_more" };
+    let mut tip = tooltip_by_id(id)?;
+    tip.rect = r;
+    Some(tip)
+}
+
 fn hover_walk(n: &Node, parent: Rect, own: Option<Rect>, defs: &std::collections::HashMap<String, TooltipDef>, hinted: &[String], out: &mut Vec<HoverTip>) {
     if !n.active {
         return;
@@ -7359,6 +7391,40 @@ mod tests {
         let (qx, qy, qw, qh) = clip_px_at(c, 0.5, 2.0, ox, oy);
         assert!((qx - (px * 2)).abs() <= 2 && (qy - (py * 2)).abs() <= 2, "dpi не применён к смещению: {qx},{qy}");
         assert!((qw - pw * 2).abs() <= 3 && (qh - ph * 2).abs() <= 3, "dpi не применён к размеру: {qw}x{qh}");
+    }
+
+    #[test]
+    fn hover_tip_at_prefers_the_last_drawn_caller() {
+        let a = tip_of("Амэ", "низ", false, Some(TIP_ICON_AME));
+        let mut b = tip_of("ОС", "верх", false, Some(TIP_ICON_OS));
+        b.rect = Rect { x: 20.0, y: 20.0, w: 40.0, h: 40.0 };
+        let picked = hover_tip_at(vec![a, b.clone()], (25.0, 25.0)).expect("верхний тултип");
+        assert_eq!(picked.body, b.body, "побеждает последний в обходе (верхний по отрисовке)");
+        assert!(hover_tip_at(vec![b], (200.0, 200.0)).is_none(), "мимо прямоугольника — пусто");
+    }
+
+    #[test]
+    fn empty_tooltip_callers_are_silent() {
+        let p = prefabs();
+        let r = Rect { x: 0.0, y: 0.0, w: 900.0, h: 700.0 };
+        // В префабе Test у всех 33 TooltipCaller type=None и пустой textNakami.
+        // `TooltipCaller.OnPointerEnter` требует type != None || text != "".
+        assert!(window_hovers(&p, "Test", r, &[]).is_empty());
+        // AsobuLust: isShowTooltip = false.
+        assert!(window_hovers(&p, "AsobuLust", r, &[]).is_empty());
+    }
+
+    #[test]
+    fn pill_sheet_tooltip_switches_at_the_medical_dose() {
+        let p = prefabs();
+        let r = Rect { x: 100.0, y: 50.0, w: 500.0, h: 400.0 };
+        let sheet = pill_sheet_rect(&p, "PillDypass", r).expect("DaypassSheet_Layout");
+        let before = pill_sheet_tip(&p, "PillDypass", r, 0, 2).expect("System_Clickme");
+        assert_eq!(before.body, tooltip_by_id("System_Clickme").expect("System_Clickme").body);
+        assert_eq!(before.rect, sheet, "тултип привязан к листу таблеток");
+        let at = pill_sheet_tip(&p, "PillDypass", r, 2, 2).expect("Tooltip_more");
+        assert_eq!(at.body, tooltip_by_id("Tooltip_more").expect("Tooltip_more").body);
+        assert!(pill_sheet_tip(&p, "PillHappa", r, 0, 1).is_none(), "у PillHappa нет SheetView");
     }
 
     #[test]
