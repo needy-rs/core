@@ -49,13 +49,13 @@ pub fn app_types() -> Vec<String> {
     serde_json::from_str(APP_TYPES_JSON).expect("data/app_types.json invalid")
 }
 
-/// Индекс самого верхнего окна (последнего в z-порядке), чей экранный
-/// прямоугольник накрывает точку `(x, y)`. `rects` идут от нижнего окна к
-/// верхнему, как `Windows::list()`. `None` — точка не принадлежит ни одному
-/// окну (тогда её могут обрабатывать ярлыки рабочего стола).
-///
-/// В оригинале окна — отдельные Canvas'ы: верхнее окно перехватывает raycast,
-/// поэтому нижнее не получает `PointerEnter`/тултипы и `EventKakusinikuru`.
+
+
+
+
+
+
+
 pub fn topmost_containing(rects: &[(f32, f32, f32, f32)], x: f32, y: f32) -> Option<usize> {
     rects.iter().rposition(|&(rx, ry, rw, rh)| x >= rx && x <= rx + rw && y >= ry && y <= ry + rh)
 }
@@ -615,9 +615,9 @@ impl Windows {
             (x.clamp(-hw, hw).round(), y.clamp(-hh, hh).round())
         } else {
             let x_max = (CANVAS.0 - w).max(0.0);
-            // `y` — верх окна (низ = y - h, верх экрана = CANVAS.1). Верх можно
-            // довести до верха холста, а низ держим над панелью задач. Для окон
-            // выше холста нижняя граница упирается в CANVAS.1 (верх = верх экрана).
+            
+            
+            
             let y_min = (h + BORDER_BOTTOM).min(CANVAS.1);
             (x.clamp(0.0, x_max).round(), y.clamp(y_min, CANVAS.1).round())
         }
@@ -628,7 +628,7 @@ impl Windows {
     fn fit_resize(orig: (f32, f32, f32, f32), edge: Edge, x: f32, y: f32, w: f32, h: f32) -> (f32, f32, f32, f32) {
         let (ox, oy, ow, oh) = orig;
 
-        // Горизонталь: неподвижный край стоит на месте, двигаемый упирается в холст.
+        
         let (x, w) = if edge.left {
             let right = ox + ow;
             let x = x.clamp(0.0, (right - MIN_W).max(0.0));
@@ -642,8 +642,8 @@ impl Windows {
         };
         let w = w.min((CANVAS.0 - x).max(MIN_W));
 
-        // Вертикаль: `y` — верх окна, низ = y - h. Тянем за верх — низ на месте,
-        // верх не выше холста; тянем за низ — верх на месте, низ не ниже панели задач.
+        
+        
         let (y, h) = if edge.top {
             let bottom = oy - oh;
             let y = y.clamp((bottom + MIN_H).min(CANVAS.1), CANVAS.1);
@@ -1069,7 +1069,7 @@ mod tests {
     #[test]
     fn dragging_normal_window_reaches_desktop_top() {
         let mut w = Windows::new();
-        // ControlPanel: 680×700, стартовый верх y=880 (низ 180).
+        
         w.new_window("ControlPanel", false);
         assert_eq!(
             Windows::clamp_position(false, 680.0, 700.0, 337.0, 880.0),
@@ -1093,30 +1093,30 @@ mod tests {
 
     #[test]
     fn window_taller_than_desktop_clamps_sanely() {
-        // Верх всегда CANVAS.1, даже если окно выше холста — без паник и NaN.
+        
         assert_eq!(Windows::clamp_position(false, 800.0, 1300.0, 100.0, 5000.0), (100.0, CANVAS.1));
         assert_eq!(Windows::clamp_position(false, 800.0, 1300.0, 100.0, -5000.0), (100.0, CANVAS.1));
-        // Полноэкранное окно (h = высоте холста) не улетает вниз.
+        
         assert_eq!(Windows::clamp_position(false, 800.0, CANVAS.1, 100.0, 0.0), (100.0, CANVAS.1));
     }
 
     #[test]
     fn topmost_hover_ignores_windows_under_another() {
-        // Порядок как в Windows::list(): снизу вверх.
+        
         let rects = [
-            (1280.0, 703.0, 400.0, 357.0), // TaskManager
-            (969.0, 120.0, 574.0, 630.0),  // Jine
-            (500.0, 500.0, 200.0, 200.0),  // верхнее окно поверх Jine
+            (1280.0, 703.0, 400.0, 357.0), 
+            (969.0, 120.0, 574.0, 630.0),  
+            (500.0, 500.0, 200.0, 200.0),  
         ];
-        // Точка внутри TaskManager: он верхний в этой точке.
+        
         assert_eq!(topmost_containing(&rects, 1400.0, 800.0), Some(0));
-        // Точка внутри Jine, но вне верхнего окна: выше Jine.
+        
         assert_eq!(topmost_containing(&rects, 1300.0, 600.0), Some(1));
-        // Точка внутри Jine и верхнего окна: владеет только верхнее.
+        
         assert_eq!(topmost_containing(&rects, 600.0, 600.0), Some(2));
-        // Пустой стол.
+        
         assert_eq!(topmost_containing(&rects, 100.0, 400.0), None);
-        // Границы включены, как в остальных hit-тестах.
+        
         assert_eq!(topmost_containing(&rects, 500.0, 500.0), Some(2));
         assert_eq!(topmost_containing(&rects, 1680.0, 1060.0), Some(0));
     }
@@ -1135,13 +1135,13 @@ mod tests {
         w.new_window("ControlPanel", false);
         let o = (337.0, 880.0, 680.0, 700.0);
 
-        // Тянем верхний край вверх далеко: верх упирается в верх экрана, низ стоит.
+        
         assert!(w.resize_window("ControlPanel", o, edge(false, false, true, false), 0.0, 5000.0, false));
         let a = w.get("ControlPanel").unwrap();
         assert_eq!(a.y, CANVAS.1, "{a:?}");
         assert!((a.y - a.h - (o.1 - o.3)).abs() < 0.01, "нижний край не прыгает: {a:?}");
 
-        // Тянем нижний край вниз далеко: верх стоит, низ у панели задач.
+        
         assert!(w.resize_window("ControlPanel", o, edge(false, false, false, true), 0.0, -5000.0, false));
         let a = w.get("ControlPanel").unwrap();
         assert_eq!(a.y, o.1, "верхний край не прыгает: {a:?}");

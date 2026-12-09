@@ -90,11 +90,11 @@ thread_local! {
 }
 
 const EMOJI_PNG: &str = "EmojiData_v14_google_64.png";
-/// Размер клетки в исходном атласе Unity (и координаты `data/emoji.json`).
+
 const EMOJI_CELL: f32 = 64.0;
-/// Исходный атлас квадратный 4096x4096. При загрузке он уменьшается до
-/// `EMOJI_ATLAS_MAX` (по умолчанию 2048), поэтому координаты спрайтов надо
-/// масштабировать из этого пространства.
+
+
+
 const EMOJI_ATLAS_SIZE: f32 = 4096.0;
 const EMOJI_ATLAS_MAX: u16 = 2048;
 
@@ -550,8 +550,8 @@ fn emoji_px(size: f32) -> f32 {
     size.max(6.0)
 }
 
-/// Проверяет, есть ли глиф в TTF. `fontdue` уже есть в зависимостях macroquad,
-/// так что это не тянет новый парсер. Кэш ленивый: шрифты читаются один раз.
+
+
 fn coverage_has(key: &'static str, ch: char) -> bool {
     let loaded = COVERAGE.with(|m| m.borrow().contains_key(key));
     if !loaded {
@@ -564,9 +564,9 @@ fn coverage_has(key: &'static str, ch: char) -> bool {
     COVERAGE.with(|m| m.borrow().get(key).is_some_and(|f| f.has_glyph(ch)))
 }
 
-/// Ключ шрифта для символа: основной, если он умеет этот глиф, иначе PixelMplus.
-/// Это чинит символы вроде `▶`/`◀`, которых нет в zpix/Liberation, но которые
-/// есть в японском пиксельном шрифте.
+
+
+
 fn char_font_key(ch: char, primary: &'static str) -> &'static str {
     if coverage_has(primary, ch) {
         primary
@@ -591,9 +591,9 @@ fn font_for_char_key(key: &'static str, primary: Option<&Font>, primary_key: &'s
     }
 }
 
-/// Если весь «эмодзи»-юникод есть в обычных шрифтах, рисуем его текстом:
-/// так `▶` из `system_skip` берётся из PixelMplus, а не превращается в
-/// квадратную emoji-кнопку play из атласа.
+
+
+
 fn emoji_has_text_fallback(raw: &str, primary_key: &'static str) -> bool {
     !raw.is_empty() && raw.chars().all(|ch| coverage_has(primary_key, ch) || (primary_key != "jp" && coverage_has("jp", ch)))
 }
@@ -623,7 +623,7 @@ fn text_runs<'a>(text: &'a str, primary_key: &'static str) -> Vec<(&'static str,
     out
 }
 
-/// Ширина строки с учётом эмодзи вместо tofu-глифов шрифта.
+
 fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
     let t = needy::scene::normalize_spaces(t);
     let t = t.as_ref();
@@ -667,7 +667,7 @@ fn emoji_source_rect(sprite: needy::emoji::Sprite, tw: f32, th: f32) -> Option<R
     let sy_scale = th / EMOJI_ATLAS_SIZE;
     let sw = sprite.w * tw / EMOJI_ATLAS_SIZE;
     let sh = sprite.h * sy_scale;
-    // В Unity y отсчитывается снизу, у текстуры macroquad — сверху.
+    
     let sy = th - (sprite.y + sprite.h) * sy_scale;
     Some(Rect::new(sx, sy, sw, sh))
 }
@@ -689,8 +689,8 @@ fn draw_emoji(sprite: needy::emoji::Sprite, x: f32, baseline: f32, size: f32, c:
 }
 
 fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
-    // `normalize_spaces`: NBSP в zpix.ttf попадает на чужой глиф (`dagger`) или
-    // .notdef, из-за чего в тексте появлялась «непонятная палочка».
+    
+    
     let t = needy::scene::normalize_spaces(t);
     let t = t.as_ref();
     FONT.with(|f| {
@@ -849,10 +849,10 @@ fn pill_tekiryou(app: &str) -> Option<i32> {
     }
 }
 
-/// SFX перетаскивания окна таблеток, как `MovableObject` в оригинале:
-/// `SE_pill_guiiin` на начало движения и `SE_poko` на отпускание.
-/// В оригинале `PlaySeByType` играет one-shot (SE не looped), `StopByType`
-/// на `OnEndDrag` обрывает его, если таскание было короче клипа.
+
+
+
+
 fn pill_drag_cues(app: &str) -> Option<(&'static str, &'static str)> {
     matches!(
         app,
@@ -899,10 +899,10 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
         }
         let r = it.rect;
         let (x, y, w, h) = (r.x * k, (CANVAS_H - (r.y + r.h)) * k, r.w * k, r.h * k);
-        // Экранные координаты для пересечения с clip считаем без letterbox-смещения:
-        // сам clip_px_at уже включает ox/oy для scissor, а draw_items рисует через
-        // камеру, которая добавляет это смещение ещё раз. Иначе клипнутые
-        // картинки (фон JINE и т.п.) съезжают при изменении размера окна.
+        
+        
+        
+        
         let clip_local = scene::clip_for(&views, &it.path).map(|c| scene::clip_px_at(c, k, screen_dpi_scale(), 0.0, 0.0));
         match &it.kind {
             Kind::Image { sprite, color, sliced } => {
@@ -1159,9 +1159,9 @@ fn jine_notify_text(raw: &str) -> Option<String> {
 }
 
 
-/// `NotificationManager.Awake` reacts to `JineManager.OnChangeHistory`: все
-/// сообщения Ame (`JineUserType.ame`, не `pi`/сепараторы) дают звук
-/// `SE_jine_recieve` и плашку, если окно JINE закрыто или свёрнуто.
+
+
+
 fn push_jine_msg(g: &mut Game, msgs: &mut Vec<(bool, String)>, births: &mut Vec<f64>, part_tag: &mut Option<i32>, part: i32, from_ame: bool, text: String) {
     push_jine_msg_at(g, msgs, births, part_tag, part, from_ame, text, get_time());
 }
@@ -1216,13 +1216,13 @@ fn jine_click_skips(click: bool, ui_click: bool) -> bool {
 }
 
 
-/// Сбрасывает разговор JINE при перезапуске дня/загрузке сохранения.
-///
-/// В оригинале история JINE живёт только в рантайме: `JineManager._history` —
-/// обычный `ReactiveCollection`, в сейв она не попадает, а `JineView2D.Awake`
-/// заново строит список из `GetNewest()`. Поэтому загрузка дня/сейва обязана
-/// начинать с пустого чата, иначе в окне остаются сообщения прошлого прохождения
-/// (баг «после перезапуска 23-го дня идут сообщения первого дня»).
+
+
+
+
+
+
+
 fn reset_jine_conversation(
     msgs: &mut Vec<(bool, String)>,
     births: &mut Vec<f64>,
@@ -1263,8 +1263,8 @@ const CP_LANGS: [needy::stream::Lang; 11] = [needy::stream::Lang::Jp, needy::str
 fn apply_resolution(r: &str) {
     match r {
         "FullScreen" => { set_fullscreen(true); }
-        // 1920x1080 client + decorations does not fit a 1080p work area: the WM
-        // shrinks or shifts the window and part of the canvas ends up off-screen.
+        
+        
         "Window" => { set_fullscreen(false); request_new_screen_size(1600.0, 900.0); }
         _ => { set_fullscreen(false); request_new_screen_size(960.0, 540.0); }
     }
@@ -1451,7 +1451,7 @@ struct Audio {
 
     keep_audio: bool,
 
-    /// Last effect pushed to the mixer, used to avoid redundant messages/logs.
+    
     fx: needy::audio::AudioFx,
 }
 
@@ -1605,8 +1605,8 @@ impl Audio {
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO volumes bgm {bgm:.3} se {se:.3}"); }
     }
 
-    /// Push the current shader audio effect to the mixer. Sent only when the
-    /// parameters actually change (the shader weight is tweened per frame).
+    
+    
     fn set_shader_fx(&mut self, fx: needy::audio::AudioFx) {
         if fx == self.fx { return; }
         self.fx = fx;
@@ -1794,8 +1794,8 @@ fn emoji_atlas_max() -> u16 {
         .unwrap_or(EMOJI_ATLAS_MAX)
 }
 
-/// Уменьшает RGBA-картинку ровно в 2 раза box-фильтром. RGB усредняется с
-/// весом по альфе, чтобы у прозрачных краёв не появлялась тёмная кайма.
+
+
 fn halve_rgba(src: &Image) -> Image {
     let w = src.width as usize / 2;
     let h = src.height as usize / 2;
@@ -1988,8 +1988,8 @@ fn raise_clicked_window(windows: &mut needy::windows::Windows, click: Option<(f3
     }
 }
 
-/// Экранный прямоугольник окна в координатах сцены (низ-вверх, как `Rect`).
-/// 3D-окна позиционируются от левого нижнего угла (`y` — верх), 2D — центром.
+
+
 fn window_screen_rect(titles: &HashMap<String, needy::windows::AppData>, app: &str, x: f32, y: f32, w: f32, h: f32) -> SRect {
     if titles.get(app).is_some_and(|a| a.is2d) {
         let sc = 0.926;
@@ -1999,13 +1999,13 @@ fn window_screen_rect(titles: &HashMap<String, needy::windows::AppData>, app: &s
     }
 }
 
-/// Порт `EventKakusinikuru.OnPointerEnter` (decomp/ngov3/EventKakusinikuru.cs):
-/// при наведении на открытый ярлык `himitu` (`TextEditor`) прячет окно
-/// `hiderAppType` (Webcam) обратно в (591, 852) и сбрасывает его размер.
-///
-/// В оригинале событие приходит только если raycast реально попал в ярлык:
-/// окно, лежащее выше, перехватывает указатель. `occluded` — под курсором есть
-/// окно, поэтому ярлык не «наведён» и прыжка быть не должно.
+
+
+
+
+
+
+
 fn kakusinikuru_snap(windows: &mut needy::windows::Windows, icon: SRect, point: (f32, f32), occluded: bool) -> bool {
     if occluded || !icon.contains(point) {
         return false;
@@ -2219,12 +2219,12 @@ fn click_on_window(click: Option<(f32, f32)>, rects: &[(String, SRect, needy::wi
 
 
 
-/// Подсказка на ярлыке рабочего стола/панели задач.
-///
-/// `Shortcut.AddHint` оставляет `isShowTooltip = false`, но включает его для
-/// ярлыков, чьи действия сейчас в `CommandManager.hints`, и подставляет
-/// `System_NewNeta`. Для `AppType.NetaChoose` отдельная подписка на `DayPart`
-/// ставит `System_CollectNeta` днём и `tooltip_kyuusi` во время перерыва.
+
+
+
+
+
+
 fn desktop_hint(g: &Game, hit: &scene::Hit, hints: &[String]) -> Option<scene::HoverTip> {
     if hit.app.starts_with('@') {
         return None;
@@ -2247,8 +2247,8 @@ fn desktop_hint(g: &Game, hit: &scene::Hit, hints: &[String]) -> Option<scene::H
             return scene::tooltip_by_id("tooltip_kyuusi").and_then(with_rect);
         }
         if g.status.get(StatusType::DayPart) != 2 {
-            // `Shortcut.SetTooltipText(System_CollectNeta)`: это системный
-            // текст (`SystemTextType`), а не строка TooltipMaster.
+            
+            
             return scene::sys_text("System_CollectNeta").and_then(ame_hint);
         }
         return None;
@@ -3797,9 +3797,9 @@ async fn main() {
         let (hmx, hmy) = mouse_position();
         let hover_point = hover_at.unwrap_or(view.to_canvas(hmx, hmy));
         
-        // Верхнее окно под курсором. В оригинале окна — отдельные Canvas'ы:
-        // верхнее перехватывает pointer, поэтому тултипы/статус получает только
-        // оно, а не каждое окно, чей прямоугольник накрывает точку.
+        
+        
+        
         let topmost_hover = {
             let rects: Vec<(f32, f32, f32, f32)> = wl
                 .iter()
@@ -3839,8 +3839,8 @@ async fn main() {
                 }
                 hover_tip = scene::hover_tip_at(hovers_here, hover_point);
                 
-                // `SheetView.FetchOverDose` подменяет TooltipCaller на листе
-                // таблеток: `System_Clickme` до лечебной дозы, затем `Tooltip_more`.
+                
+                
                 if let Some(tekiryou) = pill_tekiryou(app) {
                     if scene::pill_sheet_rect(&prefabs, app, rect).is_some_and(|r| {
                         hover_point.0 >= r.x && hover_point.0 <= r.x + r.w && hover_point.1 >= r.y && hover_point.1 <= r.y + r.h
@@ -4400,8 +4400,8 @@ async fn main() {
         
         let active_tip = tips.active(hover_tip.as_ref());
         
-        // `TooltipManager.Show`/`ShowTutorial` играют SE_pop_tooltip /
-        // SE_pop_tutorial, когда новая подсказка реально показана.
+        
+        
         let tip_sound_key = active_tip.map(|t| (t.tutorial, t.body.clone()));
         if tip_sound_key != last_tip_sound {
             if let Some((tutorial, _)) = &tip_sound_key {
@@ -6514,9 +6514,9 @@ async fn main() {
         
         
         {
-            // Ярлык `himitu` лежит в ShortCutParent под окнами. Пока окно
-            // накрывает курсор, Unity не пришлёт PointerEnter ярлыку — значит
-            // и `EventKakusinikuru` не должен дёргать Webcam.
+            
+            
+            
             let point = hover_point;
             if let Some(h) = hits.iter().find(|h| h.app == "TextEditor") {
                 kakusinikuru_snap(&mut g.windows, h.rect, point, topmost_hover.is_some());
@@ -6828,8 +6828,8 @@ async fn main() {
         }
         let audio_fx = needy::audio::shader_fx(shader_active.last().copied(), shader_w);
         audio.set_shader_fx(audio_fx);
-        // PostFX снимает весь экран и рисует полноэкранный квад: возвращаемся
-        // в экранные координаты, иначе эффект уедет вместе с letterbox.
+        
+        
         set_default_camera();
         reset_scissor();
         if shader_w > 0.003 {
@@ -6910,8 +6910,8 @@ async fn main() {
         finish_frame(&mut tex, &audio, clips.len());
         next_frame().await;
     }
-    // thread-local GL-ресурсы живут дольше GL-контекста: если дать им
-    // отработать Drop после возврата из main, glDeleteTextures упадёт.
+    
+    
     FONT.with(|c| { if let Some(f) = c.borrow_mut().take() { std::mem::forget(f); } });
     FONTS.with(|m| { for (_, f) in m.borrow_mut().drain() { std::mem::forget(f); } });
     FALLBACK_FONT.with(|c| { if let Some(f) = c.borrow_mut().take() { std::mem::forget(f); } });
@@ -7023,7 +7023,7 @@ mod manual_tests {
         };
         assert_eq!(needy::windows::topmost_containing(&rects(&w), point.0, point.1), Some(0), "один TaskManager — он и верхний");
 
-        // Broadcast (как в баг-репорте: окно поверх диспетчера) накрывает точку.
+        
         w.new_window("Broadcast", false).unwrap();
         let top = needy::windows::topmost_containing(&rects(&w), point.0, point.1).expect("точка под окнами");
         assert_eq!(w.list()[top].app, "Broadcast", "тултип/стата TaskManager не должны доставаться из-под верхнего окна");
@@ -7041,8 +7041,8 @@ mod manual_tests {
         let mut w = needy::windows::Windows::new();
         w.new_window("Webcam", false).unwrap();
 
-        // Пользователь тащит вебку возле секретика — она накрывает курсор.
-        // В оригинале raycast достаётся окну, PointerEnter ярлыка не приходит.
+        
+        
         w.place_window("Webcam", 600.0, 900.0);
         let covered = {
             let wc = w.get("Webcam").unwrap();
@@ -7054,7 +7054,7 @@ mod manual_tests {
         let wc = w.get("Webcam").unwrap();
         assert_eq!((wc.x, wc.y), (600.0, 900.0), "окно не должно прыгать в (591, 852)");
 
-        // Окно отведено вниз, ярлык открыт: EventKakusinikuru срабатывает.
+        
         w.place_window("Webcam", 173.0, 568.0);
         let exposed = {
             let wc = w.get("Webcam").unwrap();
@@ -7887,7 +7887,7 @@ mod mem_tests {
     #[test]
     fn halving_rgba_keeps_alpha_weighted_colour() {
         let mut img = Image { bytes: vec![0; 4 * 4 * 4], width: 4, height: 4 };
-        // Красный и синий пиксели в левом верхнем блоке 2x2, остальное прозрачное.
+        
         let set = |img: &mut Image, x: usize, y: usize, px: [u8; 4]| {
             let i = (y * 4 + x) * 4;
             img.bytes[i..i + 4].copy_from_slice(&px);
@@ -8006,9 +8006,9 @@ mod action_flow_tests {
     
     #[test]
     fn status_panel_keeps_hover_tip_visible() {
-        // `TooltipManager.ShowAction` не вызывает `Hide(onlyHomingTooltip: false)`
-        // и не трогает `Tooltip2D`, поэтому панель статуса и пузырь наведения
-        // в оригинале видны одновременно.
+        
+        
+        
         let mut t = Tips::default();
         let hover = scene::tooltip_by_id("Tooltip_nadenade").expect("Tooltip_nadenade");
         assert_eq!(t.active(Some(&hover)).map(|x| x.body.clone()), Some(hover.body.clone()));
@@ -8165,20 +8165,20 @@ mod jine_reset_tests {
         assert!(opts.is_empty());
         assert_eq!(part, None, "следующая реплика заново поставит сепаратор части дня");
         assert_eq!(scroll, 0.0);
-        // Пустой чат = только отступы из JineCell2D, ни одного сообщения.
+        
         assert_eq!(needy::scene::jine_content_height(&msgs, 574.0), 50.0);
     }
 
     #[test]
     fn jine_text_uses_plain_spaces_for_ru() {
-        // «непонятная палочка» из бага: NBSP в строке Day0_JINE004. zpix.ttf
-        // (primary для ru) не имеет нормального глифа U+00A0.
+        
+        
         let raw = "интернет\u{a0}— отвратительное место";
         let shown = needy::scene::normalize_spaces(raw);
         assert!(!shown.contains('\u{a0}'));
         assert!(shown.contains("интернет — отвратительное место"), "{shown:?}");
         assert_eq!(shown.chars().count(), raw.chars().count());
-        // Нормализация идемпотентна и не трогает обычный текст.
+        
         assert!(matches!(needy::scene::normalize_spaces(&shown), std::borrow::Cow::Borrowed(_)));
     }
 }

@@ -1437,9 +1437,9 @@ pub fn window_hovers(p: &Prefabs, app: &str, rect: Rect, hinted: &[String]) -> V
     out
 }
 
-/// Верхний (последний в обходе) тултип под точкой. В оригинале это решает
-/// UI-raycast: побеждает тот `TooltipCaller`, чей Graphic выше по иерархии,
-/// а обход детей идёт в порядке отрисовки — поэтому последний и есть верхний.
+
+
+
 pub fn hover_tip_at(hovers: Vec<HoverTip>, point: (f32, f32)) -> Option<HoverTip> {
     hovers.into_iter().filter(|t| {
         point.0 >= t.rect.x && point.0 <= t.rect.x + t.rect.w
@@ -1447,9 +1447,9 @@ pub fn hover_tip_at(hovers: Vec<HoverTip>, point: (f32, f32)) -> Option<HoverTip
     }).last()
 }
 
-/// Прямоугольник листа таблеток (`SheetView`), на котором в оригинале висит
-/// `TooltipCaller`: `DaypassSheet_Layout` у Pills/PillDypass,
-/// `BronLayout` у PillPuron, `HiporonSheet_Layout` у PillHipron.
+
+
+
 pub fn pill_sheet_rect(p: &Prefabs, app: &str, rect: Rect) -> Option<Rect> {
     let base = p.apps.get(app)?.tree.first()?;
     ["DaypassSheet_Layout", "BronLayout", "HiporonSheet_Layout"]
@@ -1458,9 +1458,9 @@ pub fn pill_sheet_rect(p: &Prefabs, app: &str, rect: Rect) -> Option<Rect> {
         .map(|n| layout(&n.xf, rect))
 }
 
-/// `SheetView.FetchOverDose`: пока доза меньше лечебной — `System_Clickme`,
-/// иначе `Tooltip_more`. В оригинале это меняет `TooltipCaller.type` прямо
-/// на объекте листа, поэтому текст берётся из TooltipMaster.
+
+
+
 pub fn pill_sheet_tip(p: &Prefabs, app: &str, rect: Rect, dose: i32, tekiryou: i32) -> Option<HoverTip> {
     let r = pill_sheet_rect(p, app, rect)?;
     let id = if dose < tekiryou { "System_Clickme" } else { "Tooltip_more" };
@@ -1941,8 +1941,8 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             
             
             if over.text_top.contains(&n.id) {
-                // Сбросить строку выравнивания (valign), сохранив колонку (halign)
-                // и флаг wrap. `row*3 + col`: строка 0 — верх.
+                
+                
                 align = ((align & 15) % 3) | (align & !15);
             }
             
@@ -2785,7 +2785,7 @@ pub fn clip_px(c: Rect, k: f32, d: f32) -> (i32, i32, i32, i32) {
     clip_px_at(c, k, d, 0.0, 0.0)
 }
 
-/// Как `clip_px`, но с учётом смещения вьюпорта (letterbox).
+
 pub fn clip_px_at(c: Rect, k: f32, d: f32, ox: f32, oy: f32) -> (i32, i32, i32, i32) {
     let x0 = ((ox + c.x * k) * d).floor() as i32;
     let y0 = ((oy + (CANVAS_H - c.y - c.h) * k) * d).floor() as i32;
@@ -3041,15 +3041,15 @@ const JINE_PI_BALLOON: [f32; 4] = [0.29803923, 0.9647059, 0.3254902, 1.0];
 
 const JINE_SEPARATOR: [f32; 4] = [0.8039216, 0.9254902, 0.99215686, 1.0];
 
-/// `JineCell2D.setData`: `cellalpha.SetAlpha(0f)` → `DOFade(0.4f, 1f)`.
-/// Важно: сигнатура Fader2D — `DOFade(duration, endValue)`, то есть это
-/// 0 → 1 за 0.4 с (тот же тайминг у `JineCell.setData` на CanvasGroup).
+
+
+
 pub const JINE_MSG_FADE_SEC: f64 = 0.4;
-/// `JineCell2D.setDay` / `setDayPart`: `DOFade(0.2f, 1f)` → 0 → 1 за 0.2 с.
+
 pub const JINE_SEPARATOR_FADE_SEC: f64 = 0.2;
 
-/// Множитель альфы ячейки JINE, появившейся `age` секунд назад.
-/// Стандартный easing DOTween — OutQuad (`Fader2D.DOFade` его не задаёт).
+
+
 pub fn jine_msg_fade(separator: bool, age: f64) -> f32 {
     let dur = if separator { JINE_SEPARATOR_FADE_SEC } else { JINE_MSG_FADE_SEC };
     let t = (age.max(0.0) / dur).clamp(0.0, 1.0);
@@ -3384,10 +3384,10 @@ pub struct JineView {
     
     
     pub msgs: Vec<(bool, String)>,
-    /// Время появления каждого сообщения (сек, как `get_time()`).
-    /// Параллельно `msgs`; пусто/короче — такие сообщения показываются сразу.
+    
+    
     pub births: Vec<f64>,
-    /// Текущее время для анимации появления.
+    
     pub now: f64,
     
     pub options: Vec<String>,
@@ -3642,17 +3642,17 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
                             
                             
                             if c.height > 10.5 {
-                                // LiveComment.cs::SetContent растит только слот
-                                // (30 px на строку), сам Text RT в префабе 296x26.
-                                // TMP с valign middle центрирует блок строк в этом
-                                // ректе, поэтому блок = слот. Повторяем это: рект
-                                // текста растягиваем на весь слот и прижимаем к
-                                // верху, иначе блок строк уезжает выше слота и
-                                // налезает на предыдущий комментарий.
+                                
+                                
+                                
+                                
+                                
+                                
+                                
                                 let ts = ch.xf.size.unwrap_or([296.0, 26.0]);
                                 o.size.insert(ch.id.clone(), [ts[0], c.height]);
-                                // `over.size` сохраняет нижнюю кромку ректа,
-                                // поэтому компенсируем сдвигом вниз.
+                                
+                                
                                 o.shift.insert(ch.id.clone(), (0.0, c.height / 2.0 - ts[1] / 2.0));
                                 o.text_top.insert(ch.id.clone());
                             }
@@ -3697,13 +3697,13 @@ pub fn stream_scroll_limit(comments: &[StreamComment]) -> f32 {
 }
 
 
-/// Неразрывные и прочие юникод-пробелы приводим к обычному `U+0020`.
-///
-/// Это не косметика: в `zpix.ttf` (шрифт ru/zh, `font_key(Ru) == "zh"`)
-/// `U+00A0` в Unicode cmap отсутствует, а в Mac cmap (`platform 1`) он указывает
-/// на глиф `dagger`. Любой выбор такой субтаблицы даёт вместо пробела
-/// «непонятную палочку»/tofu. Обычный пробел есть во всех шрифтах и имеет ту же
-/// ширину, так что подмена безопасна.
+
+
+
+
+
+
+
 pub fn normalize_spaces(t: &str) -> std::borrow::Cow<'_, str> {
     fn is_space(c: char) -> bool {
         matches!(c, '\u{a0}' | '\u{2007}' | '\u{2009}' | '\u{200a}' | '\u{202f}')
@@ -6300,7 +6300,7 @@ mod tests {
         assert!(trect.h >= lines.len() as f32 * size * 1.25 - 0.01, "рект текста покрывает все строки: {trect:?}, {} строк", lines.len());
         assert!((trect.y - slot.y).abs() < 0.01 && (trect.h - slot.h).abs() < 0.01, "рект текста = слот: {trect:?} {slot:?}");
         
-        // Строки рисуются с шагом 30 px при кегле 24 px: соседние строки не наезжают.
+        
         let lh = size * 1.25;
         let block_top = crate::ui::text_block_top(trect.y, trect.h, lh, lines.len(), row);
         let mut prev_bottom = f32::MIN;
@@ -7456,10 +7456,10 @@ mod tests {
     fn empty_tooltip_callers_are_silent() {
         let p = prefabs();
         let r = Rect { x: 0.0, y: 0.0, w: 900.0, h: 700.0 };
-        // В префабе Test у всех 33 TooltipCaller type=None и пустой textNakami.
-        // `TooltipCaller.OnPointerEnter` требует type != None || text != "".
+        
+        
         assert!(window_hovers(&p, "Test", r, &[]).is_empty());
-        // AsobuLust: isShowTooltip = false.
+        
         assert!(window_hovers(&p, "AsobuLust", r, &[]).is_empty());
     }
 
@@ -7878,20 +7878,20 @@ mod jine_scroll_tests {
 
     #[test]
     fn jine_ru_nbsp_is_rendered_as_plain_space() {
-        // Баг «непонятная палочка»: в `zpix.ttf` (шрифт ru/zh) `U+00A0` нет в
-        // Unicode cmap, а Mac cmap (`platform 1`) ведёт на глиф `dagger`.
-        // Day0_JINE004 — та самая строка «интернет [] отвратительное место».
+        
+        
+        
         let raw = jine_line_text_lang("Day0_JINE004", crate::stream::Lang::Ru);
         assert!(raw.contains('\u{a0}'), "исходник содержит NBSP: {raw:?}");
         let shown = strip_rich(&raw);
         assert!(!shown.chars().any(|c| matches!(c, '\u{a0}' | '\u{2007}' | '\u{2009}' | '\u{200a}' | '\u{202f}')));
         assert!(shown.contains("интернет — отвратительное место"), "{shown:?}");
-        // Ячейка JINE тоже строится из уже нормализованного текста.
+        
         let tok = "\u{1}line:Day0_JINE004".to_string();
         let cell = jine_cell(true, &tok, 500.0);
         assert!(!cell.lines.is_empty());
         assert!(cell.lines.iter().all(|l| !l.contains('\u{a0}')), "в ячейке остался NBSP: {:?}", cell.lines);
-        // Замена однозначная: число символов не меняется.
+        
         assert_eq!(shown.chars().count(), raw.replace('\u{a0}', " ").chars().count());
     }
 

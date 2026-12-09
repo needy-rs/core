@@ -1,15 +1,15 @@
-//! Карта спрайтов эмодзи из TMP-атласа `EmojiData` и разбиение текста на
-//! обычные фрагменты и эмодзи-последовательности.
-//!
-//! `data/emoji.json` генерируется `tools/export_emoji.py` из
-//! `EmojiData_v14_google_apple.asset` (`spriteInfoList`). Ключ — кодпоинты
-//! через дефис (`1f499`, `2764-fe0f`, `1f468-200d-1f469-200d-1f467`).
+
+
+
+
+
+
 
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-/// Прямоугольник эмодзи в атласе. `y` — в координатах Unity (снизу вверх).
+
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Sprite {
     pub x: f32,
@@ -21,18 +21,18 @@ pub struct Sprite {
 #[derive(Debug, Default)]
 pub struct EmojiMap {
     by_key: HashMap<String, Sprite>,
-    /// Ключи без селектора вариации (`fe0f`/`fe0e`), чтобы `❤` находил `2764-fe0f`.
+    
     by_norm: HashMap<String, Sprite>,
     max_len: usize,
 }
 
 impl EmojiMap {
-    /// Разбирает JSON вида `{"1f499": {"x": 1, "y": 2, "w": 64, "h": 64}}`.
+    
     pub fn from_json(json: &str) -> Self {
         let raw: HashMap<String, Sprite> = serde_json::from_str(json).unwrap_or_default();
         let mut map = Self::default();
-        // Порядок нужен для детерминированного выбора при совпадении
-        // нормализованных ключей (`2764` и `2764-fe0f`).
+        
+        
         let mut rows: Vec<(String, Sprite)> = raw.into_iter().collect();
         rows.sort_by(|a, b| canonical_key(&a.0).cmp(&canonical_key(&b.0)));
         for (name, sprite) in rows {
@@ -78,22 +78,22 @@ impl EmojiMap {
     }
 }
 
-/// Один кусок текста: либо обычный текст для шрифта, либо эмодзи.
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Segment<'a> {
     Text(&'a str),
     Emoji { text: &'a str, sprite: Sprite },
 }
 
-/// Глобальная карта, собранная при сборке бутстрапом.
+
 pub fn map() -> &'static EmojiMap {
     static MAP: OnceLock<EmojiMap> = OnceLock::new();
     MAP.get_or_init(|| EmojiMap::from_json(include_str!("../data/emoji.json")))
 }
 
-/// Разбивает текст на обычные и эмодзи-куски. На каждом месте выбирается
-/// самая длинная последовательность, найденная в атласе: это важно для ZWJ и
-/// skin-tone-последовательностей. `fe0f`/`fe0e` при поиске необязательны.
+
+
+
 pub fn segments<'a>(text: &'a str, map: &EmojiMap) -> Vec<Segment<'a>> {
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let mut out = Vec::new();
@@ -128,8 +128,8 @@ pub fn segments<'a>(text: &'a str, map: &EmojiMap) -> Vec<Segment<'a>> {
     out
 }
 
-/// Перенос текста по ширине с атомарными эмодзи. Поведение повторяет старый
-/// `wrap_measured`: перенос по последнему пробелу, висячий пробел выкидывается.
+
+
 pub fn wrap_text(text: &str, max_w: f32, measure: &dyn Fn(&str) -> f32) -> Vec<String> {
     let mut out = Vec::new();
     for para in text.lines() {

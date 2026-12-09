@@ -242,12 +242,12 @@ pub fn mainloop_bgm(day: i32, followers: i32, horror: bool) -> Option<&'static s
 
 pub const SHADER_AUDIO_EFFECTS: [&str; 8] = ["Weed", "Psyche", "OD", "OD2", "OD3", "WristCut", "GoCrazy", "Kyouizon"];
 
-/// Parameters for the master audio effect chain.
-///
-/// The original game drives a mixer through `ShaderAudioFader`; this is the
-/// subset of that mixer the port can reproduce: playback pitch, a resonant
-/// lowpass, a highpass and a feedback echo. `flange` (Weed) and `distortion`
-/// (GoCrazy/Kyouizon) are not modelled yet.
+
+
+
+
+
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AudioFx {
     pub pitch: f32,
@@ -273,9 +273,9 @@ impl Default for AudioFx {
     }
 }
 
-/// Compute the audio effect for the currently active post effect `effect` at
-/// weight `weight` (0..1). Any effect without an audio mapping resets to the
-/// neutral state, matching `ShaderAudioFader`'s Kenjo/default branch.
+
+
+
 pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
     let w = weight.clamp(0.0, 1.0);
     let mut fx = AudioFx::default();
@@ -298,7 +298,7 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
         "Weed" => {
             fx.pitch = 1.0 - w / 1.5;
             fx.lowpass_cutoff = 22_000.0;
-            // Flange is not implemented by the mixer yet.
+            
         }
         "WristCut" => {
             fx.pitch = 1.0 - w * 0.9;
@@ -312,7 +312,7 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
             fx.highpass_cutoff = 10.0 + w * 5_000.0;
             fx.echo_wet = w;
             fx.echo_decay = 0.6;
-            // Distortion is not implemented by the mixer yet.
+            
         }
         _ => {}
     }
@@ -588,7 +588,7 @@ mod tests {
         }
         assert_eq!(shader_fx(Some("OD"), 0.0).pitch, 1.0);
 
-        // Any active effect fades back to the neutral state at weight 0.
+        
         for effect in SHADER_AUDIO_EFFECTS {
             let fx = shader_fx(Some(effect), 0.0);
             approx(fx.pitch, 1.0);
@@ -597,7 +597,7 @@ mod tests {
                 approx(fx.lowpass_cutoff, 22_000.0);
             }
             match effect {
-                // Every branch except Psyche resets to a near-inaudible 10 Hz highpass.
+                
                 "Psyche" => approx(fx.highpass_cutoff, 1_000.0),
                 _ => approx(fx.highpass_cutoff, 10.0),
             }
