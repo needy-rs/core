@@ -3107,8 +3107,6 @@ async fn main() {
                             jine_shown = None;
                             jine_timer = 0;
                             jine_len = 0;
-                            last_day = -1;
-                            last_part = -1;
                             
                             just_loaded = true;
                             
