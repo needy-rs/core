@@ -1908,6 +1908,11 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             let mut align = tmp_align(t);
             
             
+            if over.text_top.contains(&n.id) {
+                align = (align & 3) | (align & !15);
+            }
+            
+            
             if over.no_shrink.contains(&n.id) {
                 align |= TEXT_NO_SHRINK;
             }
@@ -2276,6 +2281,8 @@ pub struct Over {
     pub raw_text: std::collections::HashSet<String>,
     
     pub no_shrink: std::collections::HashSet<String>,
+    
+    pub text_top: std::collections::HashSet<String>,
     
     pub alpha: std::collections::HashMap<String, f32>,
     
@@ -3598,6 +3605,14 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
                             o.text.insert(ch.id.clone(), c.text.clone());
                             
                             o.no_shrink.insert(ch.id.clone());
+                            
+                            
+                            if c.height > 10.5 {
+                                
+                                
+                                o.shift.insert(ch.id.clone(), (0.0, 13.0 - c.height / 2.0));
+                                o.text_top.insert(ch.id.clone());
+                            }
                         }
                     }
                     if hovered {
@@ -6216,6 +6231,28 @@ mod tests {
         v.no_chair = true;
         let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
         assert!(items.iter().any(|i| i.path.ends_with("/eizo/nochair") && matches!(&i.kind, Kind::Image { sprite: Some(s), .. } if s.png == "bg_stream_no_chair.png")));
+    }
+
+    #[test]
+    fn stream_comment_text_rect_stays_inside_slot() {
+        let p = prefabs();
+        let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };
+        let mut v = stream_view();
+        
+        v.comments = vec![StreamComment {
+            id: 1,
+            text: "один\nдва\nтри\nчетыре\nпять".into(),
+            clickable: true,
+            pickable: false,
+            bg: None,
+            height: 120.0,
+            deleted: false,
+        }];
+        let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
+        let slot = items.iter().find(|i| i.path.ends_with("/CommentParent/HaishinComment (1)")).unwrap().rect;
+        let text = items.iter().find(|i| i.path.ends_with("/CommentParent/HaishinComment (1)/Text")).unwrap().rect;
+        assert!((text.y - slot.y).abs() < 0.01, "текст начинается от верха слота: {text:?} {slot:?}");
+        assert!(text.y >= slot.y - 0.01 && text.y + text.h <= slot.y + slot.h + 0.01, "текст внутри слота: {text:?} {slot:?}");
     }
 
     #[test]
