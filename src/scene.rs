@@ -1978,15 +1978,6 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             out.push(Item { path: path.clone(), rect: trect, alpha: a, kind: Kind::Text { text, size, color: over.color.get(&n.id).copied().unwrap_or(t.color), align } });
         }
     }
-    if let (true, Some(j)) = (n.name == "Pihenji_2D", &over.jine) {
-        if let Some(t) = &j.input {
-            input_panel_items(rect, t, out, hits);
-        } else if j.options.is_empty() {
-            stamp_panel_items(rect, crate::settings::current_lang(), out, hits);
-        } else {
-            options_panel_items(rect, &j.options, out, hits);
-        }
-    }
     
     
     let visible = |c: &Node| (c.active || over.on.contains(&c.id)) && !over.off.contains(&c.id);
@@ -2013,6 +2004,16 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             _ => None,
         };
         collect_window(c, rect, own, content, title, a, &path, out, hits, over, content_over);
+    }
+    
+    if let (true, Some(j)) = (n.name == "Pihenji_2D", &over.jine) {
+        if let Some(t) = &j.input {
+            input_panel_items(rect, t, out, hits);
+        } else if j.options.is_empty() {
+            stamp_panel_items(rect, crate::settings::current_lang(), out, hits);
+        } else {
+            options_panel_items(rect, &j.options, out, hits);
+        }
     }
     
     if let (true, Some(v)) = (n.name == "AnimationInputScroll", &over.manual) {
@@ -3081,6 +3082,7 @@ pub fn stamp_file(i: usize, lang: crate::stream::Lang) -> Option<String> {
 
 
 fn stamp_panel_items(panel: Rect, lang: crate::stream::Lang, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    out.push(Item { path: "jine_panel".into(), rect: panel, alpha: 1.0, kind: Kind::Image { sprite: Some(SpriteRef { png: "__solid".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 }), color: [0.67058825, 0.61960787, 0.84705883, 1.0], sliced: false } });
     let (cell, gap, cols) = (112.0f32, 8.0f32, 4usize);
     let total = USER_STAMPS.len();
     let row_w = cols.min(total) as f32 * cell + (cols.min(total) as f32 - 1.0) * gap;
@@ -3088,9 +3090,9 @@ fn stamp_panel_items(panel: Rect, lang: crate::stream::Lang, out: &mut Vec<Item>
     for i in 0..total {
         let Some(file) = stamp_file(i, lang) else { continue };
         let (col, row) = (i % cols, i / cols);
-        let rect = Rect { x: x0 + col as f32 * (cell + gap), y: panel.y + panel.h - (row as f32 + 1.0) * cell - row as f32 * gap, w: cell, h: cell };
+        let rect = Rect { x: x0 + col as f32 * (cell + gap), y: panel.y + row as f32 * (cell + gap), w: cell, h: cell };
         let sprite = SpriteRef { png: file, rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
-        out.push(Item { path: format!("jine/stamp{i}"), rect, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false } });
+        out.push(Item { path: format!("jine_stamp{i}"), rect, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false } });
         hits.push(ActionHit { action: format!("jine:stamp:{i}"), rect });
     }
 }

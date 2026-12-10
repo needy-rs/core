@@ -7,7 +7,7 @@ edition = "2021"
 macroquad = "0.4.16"
 quad-snd = "0.2.8"
 fontdue = "0.9"
-image = "0.24"
+image = { version = "0.24", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
@@ -38,4 +38,4 @@ opengles_version_minor = 0
 [[package.metadata.android.bin]]
 name = "desktop"
 package_name = "com.needy.desktop"
-label = "Needy,rs"
+label = "Needyrs"

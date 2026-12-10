@@ -681,6 +681,7 @@ impl Windows {
     fn min_size(app: &str) -> (f32, f32) {
         match app {
             "TaskManager" => (400.0, 357.0),
+            "Jine" => (620.0, 680.0),
             _ => (MIN_W, MIN_H),
         }
     }
