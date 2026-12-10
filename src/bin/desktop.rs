@@ -13,8 +13,17 @@ use std::collections::{HashMap, HashSet};
 #[cfg(target_os = "android")]
 static SOFT_KB: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+fn app_icon() -> Option<miniquad::conf::Icon> {
+    let img = image::load_from_memory(include_bytes!("../../android_res/mipmap-xxxhdpi/ic_launcher.png")).ok()?.to_rgba8();
+    let mut icon = miniquad::conf::Icon { small: [0; 16 * 16 * 4], medium: [0; 32 * 32 * 4], big: [0; 64 * 64 * 4] };
+    icon.small.copy_from_slice(image::imageops::resize(&img, 16, 16, image::imageops::FilterType::Lanczos3).as_raw());
+    icon.medium.copy_from_slice(image::imageops::resize(&img, 32, 32, image::imageops::FilterType::Lanczos3).as_raw());
+    icon.big.copy_from_slice(image::imageops::resize(&img, 64, 64, image::imageops::FilterType::Lanczos3).as_raw());
+    Some(icon)
+}
+
 fn conf() -> Conf {
-    Conf { window_title: "NEEDY GIRL OVERDOSE (Rust) — рабочий стол".into(), window_width: 1280, window_height: 720, ..Default::default() }
+    Conf { window_title: "Needy.rs".into(), window_width: 1280, window_height: 720, icon: app_icon(), ..Default::default() }
 }
 
 fn read_asset(path: &str) -> std::io::Result<Vec<u8>> {
@@ -163,7 +172,7 @@ fn label_font_key(path: &str) -> Option<&'static str> {
 
 const FX_VERT: &str = "#version 100\nattribute vec3 position; attribute vec2 texcoord; attribute vec4 color0; varying lowp vec2 uv; uniform mat4 Model; uniform mat4 Projection; void main() { gl_Position = Projection * Model * vec4(position, 1.0); uv = texcoord; }";
 
-const RT_PLAIN_FLIP: bool = !cfg!(target_os = "android");
+const RT_PLAIN_FLIP: bool = false;
 
 
 struct PostFx { mat: Material }
