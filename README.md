@@ -73,6 +73,29 @@ cargo test
 The game looks for `assets/` next to the executable and falls back to the current
 directory. `settings.json` and `saves/` are created in the working directory.
 
+## Android
+
+The port builds as an arm64 APK. It is a personal build: the APK contains assets
+from your own copy of the game, so do not publish it.
+
+You need Docker (the `notfl3/cargo-apk` image provides cargo-quad-apk, the Android
+SDK/NDK and Java 8), rustup with the 1.87.0 toolchain, and `adb` for installing.
+
+```bash
+./tools/android_build.sh
+adb install -r target/android-artifacts/release/apk/desktop.apk
+```
+
+`tools/android_assets.sh` hardlinks `assets/` into `android_assets/` (without
+videos) and the APK is packed from that directory. The package is
+`com.needy.desktop`; settings and saves live in
+`/data/data/com.needy.desktop/files`. Video playback is disabled on Android
+because the port uses an external `ffmpeg`; the rest runs on OpenGL ES.
+
+Known limitations: the soft keyboard is wired to Login, ManualHaishin and JINE
+text prompts but miniquad's IME support is limited on Android, and touch scrolling
+inside lists is not implemented.
+
 ## Licenses and ownership
 
 - **Port code** — GNU GPL v3.0, see [`LICENSE`](LICENSE). If you distribute a binary,

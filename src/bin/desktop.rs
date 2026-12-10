@@ -10,8 +10,35 @@ use needy::boot::Action;
 use needy::cursor;
 use std::collections::{HashMap, HashSet};
 
+#[cfg(target_os = "android")]
+static SOFT_KB: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn conf() -> Conf {
     Conf { window_title: "NEEDY GIRL OVERDOSE (Rust) — рабочий стол".into(), window_width: 1280, window_height: 720, ..Default::default() }
+}
+
+fn read_asset(path: &str) -> std::io::Result<Vec<u8>> {
+    let out = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let slot = out.clone();
+    macroquad::miniquad::fs::load_file(path, move |r| {
+        *slot.lock().unwrap() = Some(r.map_err(|e| std::io::Error::new(std::io::ErrorKind::NotFound, e.to_string())));
+    });
+    let res = match out.lock().unwrap().take() {
+        Some(r) => r,
+        None => Err(std::io::Error::new(std::io::ErrorKind::NotFound, path.to_string())),
+    };
+    res
+}
+
+fn data_dir() -> std::path::PathBuf {
+    #[cfg(target_os = "android")]
+    {
+        std::path::PathBuf::from("/data/data/com.needy.desktop/files")
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        std::path::PathBuf::from(".")
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -40,6 +67,12 @@ fn camera_for(sw: f32, sh: f32, v: Viewport) -> Camera2D {
         return Camera2D::default();
     }
     Camera2D { target: vec2(sw * 0.5 - v.ox, sh * 0.5 - v.oy), zoom: vec2(2.0 / sw, 2.0 / sh), ..Default::default() }
+}
+
+fn camera_for_rt(sw: f32, sh: f32, v: Viewport, rt: RenderTarget) -> Camera2D {
+    let mut c = camera_for(sw, sh, v);
+    c.render_target = Some(rt);
+    c
 }
 
 impl Viewport {
@@ -144,13 +177,11 @@ impl PostFx {
         Some(Self { mat })
     }
 
-    fn apply(&self, weight: f32) {
-        let img = get_screen_data();
-        let tex = Texture2D::from_image(&img);
+    fn apply_to(&self, src: &Texture2D, weight: f32) {
         self.mat.set_uniform("weight", weight);
         self.mat.set_uniform("time", get_time() as f32);
         gl_use_material(&self.mat);
-        draw_texture_ex(&tex, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), flip_y: true, ..Default::default() });
+        draw_texture_ex(src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), flip_y: false, ..Default::default() });
         gl_use_default_material();
     }
 }
@@ -555,7 +586,7 @@ fn emoji_px(size: f32) -> f32 {
 fn coverage_has(key: &'static str, ch: char) -> bool {
     let loaded = COVERAGE.with(|m| m.borrow().contains_key(key));
     if !loaded {
-        if let Ok(bytes) = std::fs::read(font_path(key)) {
+        if let Ok(bytes) = read_asset(font_path(key)) {
             if let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()) {
                 COVERAGE.with(|m| { m.borrow_mut().insert(key, font); });
             }
@@ -1261,12 +1292,20 @@ const CP_LANGS: [needy::stream::Lang; 11] = [needy::stream::Lang::Jp, needy::str
 
 
 fn apply_resolution(r: &str) {
-    match r {
-        "FullScreen" => { set_fullscreen(true); }
-        
-        
-        "Window" => { set_fullscreen(false); request_new_screen_size(1600.0, 900.0); }
-        _ => { set_fullscreen(false); request_new_screen_size(960.0, 540.0); }
+    #[cfg(target_os = "android")]
+    {
+        let _ = r;
+        set_fullscreen(true);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        match r {
+            "FullScreen" => { set_fullscreen(true); }
+            
+            
+            "Window" => { set_fullscreen(false); request_new_screen_size(1600.0, 900.0); }
+            _ => { set_fullscreen(false); request_new_screen_size(960.0, 540.0); }
+        }
     }
 }
 
@@ -1504,7 +1543,7 @@ impl Audio {
                 let sd = needy::audio::find(&self.catalog, id)?;
                 (sd.file.clone(), needy::audio::path(sd))
             };
-            let bytes = match std::fs::read(&path) {
+            let bytes = match read_asset(&path) {
                 Ok(bytes) => bytes,
                 Err(e) => {
                     if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO load failed {id} ({path}): {e}"); }
@@ -1856,13 +1895,20 @@ fn retain_current_font() {
     });
 }
 
+fn scene_asset_path(png: &str) -> String {
+    match png.strip_prefix("../") {
+        Some(rest) => format!("assets/{rest}"),
+        None => format!("assets/scene/{png}"),
+    }
+}
+
 async fn ensure_tex(tex: &mut TexCache, png: &str) {
     if tex.map.contains_key(png) {
         tex.touch(png);
         return;
     }
     if std::env::var("NEEDY_TEX_LOG").is_ok() { eprintln!("TEX load {png} t={:.3}", get_time()); }
-    let t = load_texture(&format!("assets/scene/{png}")).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
+    let t = load_texture(&scene_asset_path(png)).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
     tex.put(png.to_string(), t);
 }
 
@@ -1950,6 +1996,7 @@ fn finish_frame(tex: &mut TexCache, audio: &Audio, clips: usize) {
 
 
 fn draw_cursor(tex: &HashMap<cursor::Kind, Texture2D>, kind: cursor::Kind, at: (f32, f32)) {
+    if cfg!(target_os = "android") { return; }
     if let Some(t) = tex.get(&kind) {
         let (x, y) = cursor::top_left(at, kind.hotspot(), 1.0);
         draw_texture_ex(t, x, y, WHITE, DrawTextureParams { dest_size: Some(vec2(cursor::SIZE, cursor::SIZE)), ..Default::default() });
@@ -2283,7 +2330,18 @@ fn is_badtrip_od(id: &str) -> bool {
 
 #[macroquad::main(conf)]
 async fn main() {
-    
+    #[cfg(target_os = "android")]
+    {
+        std::panic::set_hook(Box::new(|info| {
+            use std::io::Write;
+            let dir = data_dir();
+            let _ = std::fs::create_dir_all(&dir);
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("panic.log")) {
+                let _ = writeln!(f, "{info}");
+                let _ = f.flush();
+            }
+        }));
+    }
     
     if !std::path::Path::new("assets").exists() {
         if let Ok(exe) = std::env::current_exe() {
@@ -2618,7 +2676,10 @@ async fn main() {
         .filter_map(|k| PostFx::new(k).map(|p| (k, p)))
         .collect();
     
-    let settings_path = std::path::PathBuf::from("settings.json");
+    let app_dir = data_dir();
+    let _ = std::fs::create_dir_all(&app_dir);
+    let settings_path = app_dir.join("settings.json");
+    let saves_dir = app_dir.join("saves");
     let mut settings = needy::settings::Settings::load(&settings_path).unwrap_or_default();
     audio.set_volumes(needy::audio::channel_gain(settings.bgm_volume), needy::audio::channel_gain(settings.se_volume));
     needy::settings::select_lang(settings.lang());
@@ -2657,8 +2718,8 @@ async fn main() {
     }
     
     list = scene::draw_list_ex(&roots, Some(&only), start_open);
-    let (mut boot_menu, boot_info) = needy::boot::start(&settings, std::path::Path::new("saves"));
-    let boot_slots = needy::boot::Slots::new(std::path::Path::new("saves"));
+    let (mut boot_menu, boot_info) = needy::boot::start(&settings, &saves_dir);
+    let boot_slots = needy::boot::Slots::new(&saves_dir);
     let mut boot_stage: u8 = if std::env::var("NEEDY_NOBOOT").is_ok() { 3 } else { std::env::var("NEEDY_BOOT_STAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0) };
     let show_hud = std::env::var("NEEDY_HUD").is_ok();
     let mut fx_queue: Vec<(u64, needy::actionfx::Fx)> = vec![];
@@ -2691,6 +2752,8 @@ async fn main() {
     
     let mut result_buzz: HashMap<(String, bool), (i32, i32)> = HashMap::new();
     let mut daypass: Option<(i32, i32, i32, f32, bool)> = None;
+    let mut post_rt: Option<RenderTarget> = None;
+    let mut post_rt2: Option<RenderTarget> = None;
     
     let mut daypass_noise: f32;
     
@@ -2743,6 +2806,8 @@ async fn main() {
         if !res_applied && frame > 2 { res_applied = true; apply_resolution(&settings.resolution); }
         
         g.notifications.lang = Some(needy::settings::current_lang());
+        #[cfg(target_os = "android")]
+        if boot_stage < 3 && data_dir().join("daypass_demo").exists() { boot_stage = 3; }
         if boot_stage < 3 {
             let k = view.k;
             boot_frames += 1;
@@ -2817,7 +2882,7 @@ async fn main() {
             if boot_stage == 2 {
                 scene::set_active(&mut roots_b, "data0", boot_info.data0_visible);
                 
-                let slots = needy::boot::Slots::new(std::path::Path::new("saves"));
+                let slots = needy::boot::Slots::new(&saves_dir);
                 for it in list_b.iter_mut() {
                     let p = it.path.as_str();
                     let slot = if p.contains("/ChooseUser/data1/") { Some(1) } else if p.contains("/ChooseUser/data2/") { Some(2) } else if p.contains("/ChooseUser/data3/") { Some(3) } else { None };
@@ -3263,7 +3328,7 @@ async fn main() {
                         result_view.clear();
                         result_reps.clear();
                         start_open = false;
-                        boot_menu = needy::boot::start(&settings, std::path::Path::new("saves")).0;
+                        boot_menu = needy::boot::start(&settings, &saves_dir).0;
                         boot_dm = None;
                         boot_dd_open = false;
                         boot_stage = 0;
@@ -3358,7 +3423,7 @@ async fn main() {
                     result_view.clear();
                     result_reps.clear();
                     start_open = false;
-                    boot_menu = needy::boot::start(&settings, std::path::Path::new("saves")).0;
+                    boot_menu = needy::boot::start(&settings, &saves_dir).0;
                     boot_dm = None;
                     boot_dd_open = false;
                     boot_stage = 0;
@@ -3378,6 +3443,15 @@ async fn main() {
             continue;
         }
         let k = view.k;
+        let (sw, sh) = (screen_width(), screen_height());
+        if !post_rt.as_ref().is_some_and(|r| r.texture.width() == sw && r.texture.height() == sh) {
+            post_rt = Some(render_target(sw.max(1.0) as u32, sh.max(1.0) as u32));
+            post_rt2 = Some(render_target(sw.max(1.0) as u32, sh.max(1.0) as u32));
+            for r in [post_rt.as_ref(), post_rt2.as_ref()].into_iter().flatten() { r.texture.set_filter(FilterMode::Nearest); }
+        }
+        let rt = post_rt.clone().unwrap();
+        set_camera(&camera_for_rt(sw, sh, view, rt.clone()));
+        clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
         
         let tutorial_at_start = tips.tutorial.is_some();
         
@@ -4852,6 +4926,7 @@ async fn main() {
                 match p.as_slice() {
                     ["load", n, d] => if let (Ok(n), Ok(d)) = (n.parse::<u32>(), d.parse::<u32>()) {
                         if let Ok(loaded) = boot_slots.load_file(&needy::boot::Slots::file_name(n, d)) {
+                            if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("LOAD OK Data{n}_Day{d} day={} part={}", loaded.status.get(StatusType::DayIndex), loaded.status.get(StatusType::DayPart)); }
                             g = loaded; boot_slot = n; runner = Runner::new();
                             last_saved_day = g.status.get(StatusType::DayIndex);
                             
@@ -5051,7 +5126,7 @@ async fn main() {
                 result_view.clear();
                 result_reps.clear();
                 start_open = false;
-                boot_menu = needy::boot::start(&settings, std::path::Path::new("saves")).0;
+                boot_menu = needy::boot::start(&settings, &saves_dir).0;
                 boot_dm = None;
                 boot_dd_open = false;
                 
@@ -6719,6 +6794,15 @@ async fn main() {
         if is_key_pressed(KeyCode::Escape) && !mv_shown { break; }
         let hud = format!("DAY {} part {} | followers {} stress {} love {} yami {}", g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart), g.status.get(StatusType::Follower), g.status.get(StatusType::Stress), g.status.get(StatusType::Love), g.status.get(StatusType::Yami));
         daypass_noise = 0.0;
+        if let Ok(d) = std::env::var("NEEDY_DAYPASS_DEMO") {
+            if frame == 10 && daypass.is_none() {
+                if let Ok(d) = d.parse::<i32>() { daypass = Some((d - 1, d, 0, frame as f32 / 60.0, false)); }
+            }
+        }
+        #[cfg(target_os = "android")]
+        if frame == 30 && daypass.is_none() && data_dir().join("daypass_demo").exists() {
+            daypass = Some((4, 5, 0, frame as f32 / 60.0, false));
+        }
         
         if let Some((prev, day, part, t0, mut notified)) = daypass {
             let t = frame as f32 / 60.0 - t0;
@@ -6832,19 +6916,36 @@ async fn main() {
         
         set_default_camera();
         reset_scissor();
+        let mut fx_list: Vec<(&PostFx, f32)> = Vec::new();
         if shader_w > 0.003 {
             for k in &shader_active {
-                if let Some(fx) = post_fx.get(*k) { fx.apply(shader_w); }
+                if let Some(fx) = post_fx.get(*k) { fx_list.push((fx, shader_w)); }
             }
         }
-        
         if daypass_noise > 0.003 {
-            if let Some(fx) = post_fx.get("DayPassingNoise") { fx.apply(daypass_noise); }
+            if let Some(fx) = post_fx.get("DayPassingNoise") { fx_list.push((fx, daypass_noise)); }
         }
-        
-        
         if poem_noise > 0.003 {
-            if let Some(fx) = post_fx.get("PoemNoise") { fx.apply(poem_noise); }
+            if let Some(fx) = post_fx.get("PoemNoise") { fx_list.push((fx, poem_noise)); }
+        }
+        if fx_list.len() == 1 {
+            let (fx, w) = fx_list[0];
+            fx.apply_to(&rt.texture, w);
+        } else if fx_list.is_empty() {
+            draw_texture_ex(&rt.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
+        } else {
+            let mut src = rt.texture.clone();
+            let mut dst_first = true;
+            for (fx, w) in fx_list {
+                let dst = if dst_first { post_rt2.as_ref() } else { post_rt.as_ref() }.unwrap().clone();
+                set_camera(&camera_for_rt(sw, sh, Viewport { k: 1.0, ox: 0.0, oy: 0.0 }, dst.clone()));
+                clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
+                fx.apply_to(&src, w);
+                set_default_camera();
+                src = dst.texture.clone();
+                dst_first = !dst_first;
+            }
+            draw_texture_ex(&src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: false, ..Default::default() });
         }
         
         if let Some(f) = &viewer { draw_viewer(&tex, f); }
@@ -6894,6 +6995,9 @@ async fn main() {
             toast = None;
         }
         
+        if std::env::var("NEEDY_CUE_LOG").is_ok() && frame % 60 == 0 {
+            eprintln!("TICK f={frame} boot={boot_stage} day={} part={} runner={:?} queued={} status={status_line}", g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart), runner.current.as_ref().map(|a| a.event.as_str()), runner.queued().len());
+        }
         if show_hud {
             text(&hud, view.ox + 8.0, view.oy + 18.0, 16.0, RED);
             text(&status_line, view.ox + 8.0, view.oy + 38.0, 16.0, RED);
@@ -6907,6 +7011,14 @@ async fn main() {
             win_events = g.windows.events;
         }
         if let Some(p) = shot.as_deref() { if frame == shot_frame { get_screen_data().export_png(p); break; } }
+        #[cfg(target_os = "android")]
+        {
+            let want_kb = g.windows.is_app_open("Login")
+                || g.windows.is_app_open("ManualHaishin")
+                || matches!(needy_prompt, Some(needy::needy_end::Prompt::Text));
+            let prev = SOFT_KB.swap(want_kb, std::sync::atomic::Ordering::Relaxed);
+            if prev != want_kb { macroquad::miniquad::window::show_keyboard(want_kb); }
+        }
         finish_frame(&mut tex, &audio, clips.len());
         next_frame().await;
     }
@@ -6916,6 +7028,8 @@ async fn main() {
     FONTS.with(|m| { for (_, f) in m.borrow_mut().drain() { std::mem::forget(f); } });
     FALLBACK_FONT.with(|c| { if let Some(f) = c.borrow_mut().take() { std::mem::forget(f); } });
     EMOJI_TEX.with(|c| { if let Some(t) = c.borrow_mut().take() { std::mem::forget(t); } });
+    #[cfg(target_os = "android")]
+    std::process::exit(0);
 }
 
 #[cfg(test)]

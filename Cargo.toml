@@ -12,3 +12,27 @@ serde_json = "1"
 
 [patch.crates-io]
 quad-snd = { path = "vendor/quad-snd" }
+
+[package.metadata.android]
+package_name = "com.needy.desktop"
+label = "NEEDY GIRL OVERDOSE"
+android_version = 31
+target_sdk_version = 31
+min_sdk_version = 26
+build_targets = ["aarch64-linux-android"]
+assets = "android_assets"
+fullscreen = true
+opengles_version_major = 3
+opengles_version_minor = 0
+
+[package.metadata.android.application_attributes]
+"android:debuggable" = "true"
+
+[package.metadata.android.activity_attributes]
+"android:screenOrientation" = "landscape"
+"android:exported" = "true"
+
+[[package.metadata.android.bin]]
+name = "desktop"
+package_name = "com.needy.desktop"
+label = "NEEDY GIRL OVERDOSE"

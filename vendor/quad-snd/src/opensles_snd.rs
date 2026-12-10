@@ -381,7 +381,7 @@ unsafe fn audio_thread(mut mixer: crate::mixer::Mixer, rx1: mpsc::Receiver<Contr
     device.start();
 
     loop {
-        let message = rx1.recv().unwrap();
+        let Ok(message) = rx1.recv() else { break };
         match message {
             ControlMessage::Pause => {
                 device.pause();

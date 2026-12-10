@@ -89,6 +89,27 @@ are out of sync with `src`, which is not necessarily caused by your edit:
 
 Check the corresponding JSON/PNG before changing code.
 
+## Android
+
+- Build with `./tools/android_build.sh` (Docker image `notfl3/cargo-apk`, Rust 1.87
+  from the host rustup, `target/android-vendor` for the old cargo). The toolchain
+  must stay below the version where cargo-quad-apk's cdylib compile breaks.
+- `Cargo.lock` must stay at lockfile version 3: the cargo inside cargo-quad-apk does
+  not understand version 4.
+- The APK assets root contains a nested `assets/` directory, so runtime paths stay
+  `assets/...`. `AAssetManager` does not resolve `..`, hence `scene_asset_path`
+  normalizes sprite paths such as `../tex/...`.
+- `com.needy.desktop` is deliberate: cargo-quad-apk derives `System.loadLibrary`
+  from the last segment of `package_name`, so it must match the bin name `desktop`.
+- `data_dir()` points settings/saves at `/data/data/com.needy.desktop/files`; keep
+  it in sync with the package name.
+- PostFX must render through `RenderTarget`s. `get_screen_data()` (glReadPixels)
+  stalls or returns garbage on GLES and froze the day transition.
+- On Android the main loop ends with `std::process::exit(0)`; returning from
+  `quad_main` leaves the activity on a black screen.
+- `NEEDY_DAYPASS_DEMO` and `files/daypass_demo` are debug hooks for the day
+  transition.
+
 ## Debugging desktop
 
 The main loop is driven by `NEEDY_*` env vars (`grep env::var src/bin/desktop.rs`).
