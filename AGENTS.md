@@ -109,8 +109,10 @@ Check the corresponding JSON/PNG before changing code.
   `quad_main` leaves the activity on a black screen.
 - `NEEDY_DAYPASS_DEMO` and `files/daypass_demo` are debug hooks for the day
   transition.
-- The activity uses `sensorLandscape`; a plain `landscape` lock is fixed to one
-  rotation and looks upside down when the phone is held the other way.
+- The activity uses `reverseLandscape`. `sensorLandscape` is not usable yet: the
+  GL surface does not follow the 180° display flip, so the picture turns upside
+  down at `ROTATION_270`. The RT composite therefore uses `RT_PLAIN_FLIP` (plain
+  RT draws need the opposite flip on Android).
 
 ## Debugging desktop
 

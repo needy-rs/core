@@ -163,6 +163,8 @@ fn label_font_key(path: &str) -> Option<&'static str> {
 
 const FX_VERT: &str = "#version 100\nattribute vec3 position; attribute vec2 texcoord; attribute vec4 color0; varying lowp vec2 uv; uniform mat4 Model; uniform mat4 Projection; void main() { gl_Position = Projection * Model * vec4(position, 1.0); uv = texcoord; }";
 
+const RT_PLAIN_FLIP: bool = !cfg!(target_os = "android");
+
 
 struct PostFx { mat: Material }
 
@@ -177,11 +179,11 @@ impl PostFx {
         Some(Self { mat })
     }
 
-    fn apply_to(&self, src: &Texture2D, weight: f32) {
+    fn apply_to(&self, src: &Texture2D, weight: f32, flip: bool) {
         self.mat.set_uniform("weight", weight);
         self.mat.set_uniform("time", get_time() as f32);
         gl_use_material(&self.mat);
-        draw_texture_ex(src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), flip_y: false, ..Default::default() });
+        draw_texture_ex(src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), flip_y: flip, ..Default::default() });
         gl_use_default_material();
     }
 }
@@ -3218,6 +3220,7 @@ async fn main() {
                             last_saved_day = g.status.get(StatusType::DayIndex);
                             last_day = last_saved_day;
                             last_part = -1;
+                            if let Some(b) = needy::audio::mainloop_bgm(g.status.get(StatusType::DayIndex), g.status.get(StatusType::Follower), g.flags.is_horror) { want_bgm = Some((b.to_string(), true)); }
                             if slot == 0 { g.flags.now_ending = true; g.flags.ending_completed = true; g.flags.now_ending_name = Some("Completed".into()); }
                             
                             load_entry = true;
@@ -6930,9 +6933,9 @@ async fn main() {
         }
         if fx_list.len() == 1 {
             let (fx, w) = fx_list[0];
-            fx.apply_to(&rt.texture, w);
+            fx.apply_to(&rt.texture, w, false);
         } else if fx_list.is_empty() {
-            draw_texture_ex(&rt.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: true, ..Default::default() });
+            draw_texture_ex(&rt.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: RT_PLAIN_FLIP, ..Default::default() });
         } else {
             let mut src = rt.texture.clone();
             let mut dst_first = true;
@@ -6940,7 +6943,7 @@ async fn main() {
                 let dst = if dst_first { post_rt2.as_ref() } else { post_rt.as_ref() }.unwrap().clone();
                 set_camera(&camera_for_rt(sw, sh, Viewport { k: 1.0, ox: 0.0, oy: 0.0 }, dst.clone()));
                 clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
-                fx.apply_to(&src, w);
+                fx.apply_to(&src, w, false);
                 set_default_camera();
                 src = dst.texture.clone();
                 dst_first = !dst_first;
