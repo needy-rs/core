@@ -29,7 +29,7 @@ opengles_version_minor = 0
 "android:debuggable" = "true"
 
 [package.metadata.android.activity_attributes]
-"android:screenOrientation" = "landscape"
+"android:screenOrientation" = "sensorLandscape"
 "android:exported" = "true"
 
 [[package.metadata.android.bin]]

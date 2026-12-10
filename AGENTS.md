@@ -109,6 +109,8 @@ Check the corresponding JSON/PNG before changing code.
   `quad_main` leaves the activity on a black screen.
 - `NEEDY_DAYPASS_DEMO` and `files/daypass_demo` are debug hooks for the day
   transition.
+- The activity uses `sensorLandscape`; a plain `landscape` lock is fixed to one
+  rotation and looks upside down when the phone is held the other way.
 
 ## Debugging desktop
 
