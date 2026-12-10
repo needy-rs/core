@@ -965,10 +965,7 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
                             let (cx1, cy1) = ((cx + cw) as f32, (cy + ch) as f32);
                             let (ix, iy) = (x.max(cx0), y.max(cy0));
                             let (ix2, iy2) = ((x + w).min(cx1), (y + h).min(cy1));
-                            if ix2 <= ix || iy2 <= iy {
-                                continue;
-                            }
-                            if !*sliced && w > 0.0 && h > 0.0 {
+                            if ix2 > ix && iy2 > iy && !*sliced && w > 0.0 && h > 0.0 {
                                 let (fx, fy) = ((ix - x) / w, (iy - y) / h);
                                 let (fw, fh) = ((ix2 - ix) / w, (iy2 - iy) / h);
                                 sx += sw * fx;
