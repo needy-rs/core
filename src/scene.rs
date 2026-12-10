@@ -3082,7 +3082,7 @@ pub fn stamp_file(i: usize, lang: crate::stream::Lang) -> Option<String> {
 
 
 fn stamp_panel_items(panel: Rect, lang: crate::stream::Lang, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
-    out.push(Item { path: "jine_panel".into(), rect: panel, alpha: 1.0, kind: Kind::Image { sprite: Some(SpriteRef { png: "__solid".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 }), color: [0.67058825, 0.61960787, 0.84705883, 1.0], sliced: false } });
+    out.push(Item { path: "jine/panel".into(), rect: panel, alpha: 1.0, kind: Kind::Image { sprite: Some(SpriteRef { png: "__solid".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 }), color: [0.67058825, 0.61960787, 0.84705883, 1.0], sliced: false } });
     let (cell, gap, cols) = (112.0f32, 8.0f32, 4usize);
     let total = USER_STAMPS.len();
     let row_w = cols.min(total) as f32 * cell + (cols.min(total) as f32 - 1.0) * gap;
@@ -3092,7 +3092,7 @@ fn stamp_panel_items(panel: Rect, lang: crate::stream::Lang, out: &mut Vec<Item>
         let (col, row) = (i % cols, i / cols);
         let rect = Rect { x: x0 + col as f32 * (cell + gap), y: panel.y + panel.h - (row as f32 + 1.0) * cell - row as f32 * gap, w: cell, h: cell };
         let sprite = SpriteRef { png: file, rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
-        out.push(Item { path: format!("jine_stamp{i}"), rect, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false } });
+        out.push(Item { path: format!("jine/stamp{i}"), rect, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false } });
         hits.push(ActionHit { action: format!("jine:stamp:{i}"), rect });
     }
 }
@@ -7650,7 +7650,7 @@ mod tests {
         let v = JineView { msgs: vec![(false, "\u{1}stamp:ok_5.png".to_string())], ..Default::default() };
         let (items, hits) = window_layout_dyn(&p, "Jine", "J", r, &|_| None, &Dyn { jine: Some(&v), ..Default::default() });
         assert!(hits.iter().any(|h| h.action == "jine:stamp:0"), "стикеры внизу окна кликабельны");
-        assert_eq!(items.iter().filter(|i| i.path.starts_with("jine_stamp")).count(), 8, "все 8 стикеров сеткой");
+        assert_eq!(items.iter().filter(|i| i.path.starts_with("jine/stamp") && i.path != "jine/stampmsg").count(), 8, "все 8 стикеров сеткой");
         assert!(items.iter().any(|i| i.path == "jine/stampmsg"), "отправленный стикер в ленте");
         assert!(stamp_file(0, crate::stream::Lang::Jp).as_deref() == Some("ok_5.png") && stamp_file(7, crate::stream::Lang::Ru).is_some());
         assert_ne!(stamp_file(0, crate::stream::Lang::Ru), stamp_file(0, crate::stream::Lang::Jp), "русские стикеры отличаются");
@@ -7989,7 +7989,7 @@ mod jine_scroll_tests {
     fn stickers_are_four_by_two_grid_from_top() {
         let p = prefabs();
         let (items, _) = window_layout_dyn(&p, "Jine", "J", Rect { x: 0.0, y: 0.0, w: 574.0, h: 630.0 }, &|_| None, &Dyn { jine: Some(&JineView::default()), ..Default::default() });
-        let cells: Vec<(usize, Rect)> = items.iter().filter_map(|i| i.path.strip_prefix("jine_stamp").and_then(|s| s.parse::<usize>().ok()).map(|n| (n, i.rect))).collect();
+        let cells: Vec<(usize, Rect)> = items.iter().filter_map(|i| i.path.strip_prefix("jine/stamp").and_then(|s| s.parse::<usize>().ok()).map(|n| (n, i.rect))).collect();
         assert_eq!(cells.len(), 8, "все 8 стикеров `userStamplist`");
         let y = |n: usize| cells.iter().find(|(i, _)| *i == n).unwrap().1.y;
         let x = |n: usize| cells.iter().find(|(i, _)| *i == n).unwrap().1.x;

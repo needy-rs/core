@@ -928,24 +928,13 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
     });
     
     
-    let views = scene::clip_views(list);
-    let vp = viewport();
-    let mut clip: Option<(i32, i32, i32, i32)> = None;
     for it in list {
-        if !views.is_empty() {
-            let want = scene::clip_for(&views, &it.path).map(|c| scene::clip_px_at(c, k, screen_dpi_scale(), vp.ox, vp.oy));
-            if want != clip {
-                clip = want;
-                unsafe { get_internal_gl().quad_gl.scissor(clip); }
-            }
-        }
         let r = it.rect;
         let (x, y, w, h) = (r.x * k, (CANVAS_H - (r.y + r.h)) * k, r.w * k, r.h * k);
         
         
         
         
-        let clip_local = scene::clip_for(&views, &it.path).map(|c| scene::clip_px_at(c, k, screen_dpi_scale(), 0.0, 0.0));
         match &it.kind {
             Kind::Image { sprite, color, sliced } => {
                 let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
@@ -960,24 +949,6 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
                         
                         let (x, y, w, h) = (x, y, w, h);
                         let (mut x, mut y, mut w, mut h) = (x, y, w, h);
-                        if let Some((cx, cy, cw, ch)) = clip_local {
-                            let (cx0, cy0) = (cx as f32, cy as f32);
-                            let (cx1, cy1) = ((cx + cw) as f32, (cy + ch) as f32);
-                            let (ix, iy) = (x.max(cx0), y.max(cy0));
-                            let (ix2, iy2) = ((x + w).min(cx1), (y + h).min(cy1));
-                            if ix2 > ix && iy2 > iy && !*sliced && w > 0.0 && h > 0.0 {
-                                let (fx, fy) = ((ix - x) / w, (iy - y) / h);
-                                let (fw, fh) = ((ix2 - ix) / w, (iy2 - iy) / h);
-                                sx += sw * fx;
-                                sy += sh * fy;
-                                sw *= fw;
-                                sh *= fh;
-                                x = ix;
-                                y = iy;
-                                w = ix2 - ix;
-                                h = iy2 - iy;
-                            }
-                        }
                         let b = s.border; 
                         if *sliced && (b[0] + b[2] > 0.0 || b[1] + b[3] > 0.0) {
                             
@@ -1054,7 +1025,6 @@ fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k:
             }
         }
     }
-    if clip.is_some() { unsafe { get_internal_gl().quad_gl.scissor(None); } }
 }
 
 
