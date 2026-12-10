@@ -75,15 +75,18 @@ directory. `settings.json` and `saves/` are created in the working directory.
 
 ## Android
 
-The port builds as an arm64 APK. It is a personal build: the APK contains assets
-from your own copy of the game, so do not publish it.
+The port builds separate APKs for `arm64-v8a` and `armeabi-v7a`. It is a personal
+build: the APK contains assets from your own copy of the game, so do not
+publish it.
 
 You need Docker (the `notfl3/cargo-apk` image provides cargo-quad-apk, the Android
 SDK/NDK and Java 8), rustup with the 1.87.0 toolchain, and `adb` for installing.
 
 ```bash
-./tools/android_build.sh
-adb install -r target/android-artifacts/release/apk/desktop.apk
+./tools/android_build.sh          # dist/needy-arm64.apk + dist/needy-armv7.apk
+./tools/android_build.sh arm64    # only arm64
+./tools/android_build.sh armv7    # only armv7
+adb install -r dist/needy-arm64.apk
 ```
 
 `tools/android_assets.sh` hardlinks `assets/` into `android_assets/` (without

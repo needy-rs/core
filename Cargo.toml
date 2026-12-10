@@ -16,7 +16,7 @@ quad-snd = { path = "vendor/quad-snd" }
 
 [package.metadata.android]
 package_name = "com.needy.desktop"
-label = "Needy,rs"
+label = "Needy.rs"
 android_version = 31
 target_sdk_version = 31
 min_sdk_version = 26
@@ -38,4 +38,4 @@ opengles_version_minor = 0
 [[package.metadata.android.bin]]
 name = "desktop"
 package_name = "com.needy.desktop"
-label = "Needyrs"
+label = "Needy.rs"

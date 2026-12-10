@@ -95,7 +95,9 @@ Check the corresponding JSON/PNG before changing code.
   from the host rustup, `target/android-vendor` for the old cargo). The toolchain
   must stay below the version where cargo-quad-apk's cdylib compile breaks.
 - `Cargo.lock` must stay at lockfile version 3: the cargo inside cargo-quad-apk does
-  not understand version 4.
+  not understand version 4. `tools/android_build.sh` builds separate APKs per ABI
+  (arm64/armv7) by rewriting `build_targets` per run; the committed default is
+  `aarch64-linux-android`.
 - The APK assets root contains a nested `assets/` directory, so runtime paths stay
   `assets/...`. `AAssetManager` does not resolve `..`, hence `scene_asset_path`
   normalizes sprite paths such as `../tex/...`.

@@ -3,6 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
+ABI="${1:-both}"
+
+case "$ABI" in
+    arm64|armv7|both) ;;
+    *) echo "usage: $0 [arm64|armv7|both]" >&2; exit 1 ;;
+esac
+
 if ! command -v docker >/dev/null; then
     echo "docker is required for cargo-quad-apk" >&2
     exit 1
@@ -21,27 +28,50 @@ fi
 ./tools/android_assets.sh
 
 rustup toolchain install 1.87.0 --profile minimal
-rustup target add --toolchain 1.87.0 aarch64-linux-android
+rustup target add --toolchain 1.87.0 aarch64-linux-android armv7-linux-androideabi
 
 VENDOR=target/android-vendor
 CARGO_HOME_DIR=target/android-cargo-home
-mkdir -p "$VENDOR" "$CARGO_HOME_DIR"
+mkdir -p "$VENDOR" "$CARGO_HOME_DIR" dist
 cargo vendor "$VENDOR" >/dev/null
 printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/root/src/target/android-vendor"\n' > "$CARGO_HOME_DIR/config.toml"
 sed -i 's/^version = 4$/version = 3/' Cargo.lock
 
-docker run --rm \
-    -v "$PWD:/root/src" \
-    -v "$HOME/.rustup:/opt/rustup" \
-    -v "$HOME/.cargo/bin:/opt/cargobin:ro" \
-    -w /root/src \
-    -e CARGO_HOME=/root/src/target/android-cargo-home \
-    -e RUSTUP_HOME=/opt/rustup \
-    -e RUSTUP_TOOLCHAIN=1.87.0 \
-    -e RUSTUP_AUTO_INSTALL=0 \
-    -e NDK_HOME=/usr/local/android-ndk-r25 \
-    -e ANDROID_HOME=/opt/android-sdk-linux \
-    notfl3/cargo-apk:latest \
-    bash -lc 'export PATH=/opt/cargobin:/usr/local/cargo/bin:/opt/android-sdk-linux/build-tools/31.0.0:$PATH; cargo quad-apk build --release --bin desktop --offline'
+set_targets() {
+    python3 - "$1" <<'PY'
+import re, sys
+path = "Cargo.toml"
+text = open(path).read()
+text = re.sub(r"^build_targets = \[.*\]$", 'build_targets = ["%s"]' % sys.argv[1], text, count=1, flags=re.M)
+open(path, "w").write(text)
+PY
+}
 
-echo "APK: target/android-artifacts/release/apk/desktop.apk"
+build_one() {
+    local triple="$1" name="$2"
+    set_targets "$triple"
+    docker run --rm \
+        -v "$PWD:/root/src" \
+        -v "$HOME/.rustup:/opt/rustup" \
+        -v "$HOME/.cargo/bin:/opt/cargobin:ro" \
+        -w /root/src \
+        -e CARGO_HOME=/root/src/target/android-cargo-home \
+        -e RUSTUP_HOME=/opt/rustup \
+        -e RUSTUP_TOOLCHAIN=1.87.0 \
+        -e RUSTUP_AUTO_INSTALL=0 \
+        -e NDK_HOME=/usr/local/android-ndk-r25 \
+        -e ANDROID_HOME=/opt/android-sdk-linux \
+        notfl3/cargo-apk:latest \
+        bash -lc 'export PATH=/opt/cargobin:/usr/local/cargo/bin:/opt/android-sdk-linux/build-tools/31.0.0:$PATH; cargo quad-apk build --release --bin desktop --offline'
+    cp target/android-artifacts/release/apk/desktop.apk "dist/needy-$name.apk"
+    echo "APK: dist/needy-$name.apk"
+}
+
+if [ "$ABI" = arm64 ] || [ "$ABI" = both ]; then
+    build_one aarch64-linux-android arm64
+fi
+if [ "$ABI" = armv7 ] || [ "$ABI" = both ]; then
+    build_one armv7-linux-androideabi armv7
+fi
+
+set_targets aarch64-linux-android
