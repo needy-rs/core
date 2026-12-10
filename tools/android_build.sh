@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
 
 if ! command -v docker >/dev/null; then
     echo "docker is required for cargo-quad-apk" >&2
@@ -9,6 +10,11 @@ fi
 
 if ! command -v cargo >/dev/null; then
     echo "cargo is required" >&2
+    exit 1
+fi
+
+if ! command -v rustup >/dev/null; then
+    echo "rustup is required (expected in $HOME/.cargo/bin)" >&2
     exit 1
 fi
 
