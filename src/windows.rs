@@ -178,6 +178,7 @@ pub enum WinKind {
 
 #[derive(Debug, Clone)]
 pub struct Window {
+    pub id: u64,
     pub app: String,
     pub state: State,
     pub order: i32,
@@ -335,7 +336,7 @@ impl Windows {
         for w in &mut self.list {
             w.active = false;
         }
-        if let Some(w) = self.list.last_mut() {
+        if let Some(w) = self.list.iter_mut().rfind(|w| w.state == State::Opened) {
             w.active = true;
         }
     }
@@ -359,7 +360,7 @@ impl Windows {
                 self.touched(app);
                 return self.get(app);
             }
-            self.list.push(Window { app: app.into(), state: State::Opened, order: FOREGROUND_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x: 0.0, y: 0.0, w: 0.0, h: 0.0, tag: None });
+            self.list.push(Window { id: self.events, app: app.into(), state: State::Opened, order: FOREGROUND_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x: 0.0, y: 0.0, w: 0.0, h: 0.0, tag: None });
             self.events = self.events.wrapping_add(1);
             self.activate_first();
             return self.list.last();
@@ -371,7 +372,7 @@ impl Windows {
         }
         
         self.stored.remove(app);
-        self.list.push(Window { app: app.into(), state: State::Opened, order: MAX_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x: d.x, y: d.y, w: d.w, h: d.h, tag: None });
+        self.list.push(Window { id: self.events, app: app.into(), state: State::Opened, order: MAX_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x: d.x, y: d.y, w: d.w, h: d.h, tag: None });
         self.events = self.events.wrapping_add(1);
         if play_se {
             self.sounds.push("SE_kari");
@@ -391,6 +392,7 @@ impl Windows {
         };
         self.stored.remove(app);
         self.list.push(Window {
+            id: self.events,
             app: app.into(),
             state: State::Opened,
             order: MAX_ORDER,
@@ -525,13 +527,17 @@ impl Windows {
     
     pub fn touched(&mut self, app: &str) {
         let Some(i) = self.idx(app) else { return };
-        if self.is_app_open("EndingDialog") && app != "EndingDialog" {
+        self.touch_at(i);
+    }
+
+    fn touch_at(&mut self, i: usize) {
+        if self.is_app_open("EndingDialog") && self.list[i].app != "EndingDialog" {
             return;
         }
         if self.list[i].state == State::Minimized {
-            self.pop(app);
+            self.list[i].state = State::Opened;
+            self.sounds.push("SE_kari");
         }
-        let i = self.idx(app).unwrap();
         let w = self.list.remove(i);
         self.list.push(w);
         self.events = self.events.wrapping_add(1);
@@ -730,8 +736,25 @@ impl Windows {
 
     pub fn minimize(&mut self, app: &str) {
         if let Some(i) = self.idx(app) {
-            self.list[i].state = State::Minimized;
-            self.sounds.push("SE_pirodown");
+            self.minimize_at(i);
+        }
+    }
+
+    fn minimize_at(&mut self, i: usize) {
+        self.list[i].state = State::Minimized;
+        self.sounds.push("SE_pirodown");
+        self.activate_first();
+    }
+
+    pub fn toggle_task_button(&mut self, id: u64) {
+        let Some(i) = self.list.iter().position(|w| w.id == id && w.task_button) else { return };
+        if self.is_app_open("EndingDialog") && self.list[i].app != "EndingDialog" {
+            return;
+        }
+        match self.list[i].state {
+            State::Opened => self.minimize_at(i),
+            State::Minimized => self.touch_at(i),
+            State::Closed => {}
         }
     }
 
@@ -1201,6 +1224,27 @@ mod tests {
         w.closeable("Jine");
         w.unmovable("Jine");
         assert!(w.get("Jine").unwrap().closeable && !w.get("Jine").unwrap().movable);
+    }
+
+    #[test]
+    fn task_button_toggles_the_exact_window_and_restores_focus() {
+        let mut windows = Windows::new();
+        let first = windows.new_window("CrashNakami", false).unwrap().id;
+        let second = windows.new_window("CrashNakami", false).unwrap().id;
+        let hidden = windows.new_window_compact("Asobu", false, false).unwrap().id;
+        windows.toggle_task_button(hidden);
+        assert!(windows.is_app_active("Asobu"));
+
+        windows.toggle_task_button(second);
+        assert_eq!(windows.list()[0].state, State::Opened);
+        assert_eq!(windows.list()[1].state, State::Minimized);
+        windows.toggle_task_button(second);
+        assert_eq!(windows.list().last().unwrap().id, second);
+        assert!(windows.list().last().unwrap().active);
+        windows.toggle_task_button(second);
+        assert_eq!(windows.list().iter().find(|w| w.active).unwrap().id, hidden);
+        assert_eq!(windows.list()[0].id, first);
+        assert_eq!(windows.take_sounds(), ["SE_pirodown", "SE_kari", "SE_pirodown"]);
     }
 
     #[test]

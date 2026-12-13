@@ -286,6 +286,9 @@ async fn main() {
     let mut live_jimaku_shown = 0usize;
 
     let mut live_typing: Option<(f32, f32)> = None;
+    let mut live_anti_at = None;
+    let mut live_tutorial_tip = None;
+    let mut live_speed_flash = None;
 
     let mut live_next_at = 0f32;
 
@@ -299,7 +302,11 @@ async fn main() {
 
     let mut live_scroll_rect: Option<SRect> = None;
 
-    let mut live_end: Option<f32> = None;
+    enum LiveEnd {
+        Card { since: f32 },
+        Tutorial,
+    }
+    let mut live_end = None;
 
     let mut live_end_card = false;
     let mut live_comments: Vec<scene::StreamComment> = vec![];
@@ -355,6 +362,7 @@ async fn main() {
     let needy_text_env = std::env::var("NEEDY_TEXT").ok();
     let mut ending_q: Vec<String> = vec![];
     let mut playback: Option<needy::ending_script::Playback> = None;
+    let mut completed_departure_at = None;
 
     let mut chip_get: Option<needy::chipget::ChipGet> = std::env::var("NEEDY_CHIPGET").ok().and_then(|v| {
         let (a, l) = v.split_once(':')?;
@@ -1544,7 +1552,18 @@ async fn main() {
 
 
         if g.windows.get("Dinder").is_none() { deck = None; }
-        let wl: Vec<(String, f32, f32, f32, f32, Option<String>, needy::windows::WinKind)> = g.windows.list().iter().filter(|w| w.state != State::Minimized).map(|w| (w.app.clone(), w.x, w.y, w.w, w.h, w.tag.clone(), w.kind)).collect();
+        let completed_after_out = g.flags.ending_completed && g.status.get(StatusType::DayIndex) == 30
+            && completed_departure_at.is_some();
+        if !completed_after_out && completed_departure_at.take().is_some() {
+            roots = scene::main_scene();
+            hits = scene::shortcuts_ex(&roots, start_open);
+            list = scene::draw_list_ex(&roots, Some(&only), start_open);
+        }
+        let webcam_hidden = completed_after_out && completed_departure_at.is_some_and(|start: u64| {
+            let second = frame.saturating_sub(start) / 60;
+            second < 8 && second % 2 == 0
+        });
+        let wl: Vec<(String, f32, f32, f32, f32, Option<String>, needy::windows::WinKind)> = g.windows.list().iter().filter(|w| w.state != State::Minimized && !(webcam_hidden && w.app == "Webcam")).map(|w| (w.app.clone(), w.x, w.y, w.w, w.h, w.tag.clone(), w.kind)).collect();
 
         let mut win_hits: Vec<(SRect, Vec<scene::ActionHit>)> = vec![];
         let mut win_rects: Vec<(String, SRect, needy::windows::WinKind)> = vec![];
@@ -1856,6 +1875,11 @@ async fn main() {
                 };
                 scene::StreamView {
                     title: live_title.clone(),
+                    anti: live_s.as_ref().and_then(|s| s.anti.clone()),
+                    speed_tint: live_speed_flash.map_or(0.0, |start: f32| {
+                        let age = frame as f32 / 60.0 - start;
+                        if (0.0..4.0).contains(&age) { age.fract() } else { 0.0 }
+                    }),
                     detail: scene::live_detail_for(watcher, g.status.get(StatusType::DayIndex), g.flags.now_ending_name.as_deref() == Some("Meta")),
                     jimaku,
                     jimaku_plate,
@@ -2110,7 +2134,10 @@ async fn main() {
                 tekiryou,
                 shake: pill_shake.get(app).map(|t0| pill_shake_offset((get_time() - t0) as f32)).unwrap_or(0.0),
             });
-            let wc_frame = (app == "Webcam").then(|| clips.get(&ame_clip).map(|c| c.frame_at(frame as f32 / 60.0 - ame_t0).to_string())).flatten();
+            let wc_frame = (app == "Webcam").then(|| {
+                let clip = if completed_after_out { "stream_ame_out_a" } else { &ame_clip };
+                clips.get(clip).map(|c| c.frame_at(frame as f32 / 60.0 - ame_t0).to_string())
+            }).flatten();
             if app == "ControlPanel" && cp.is_none() { cp = Some(Cp::from(&settings)); }
             let pnl = (app == "ControlPanel").then(|| cp.as_ref().map(|c| scene::PanelView { bgm: c.bgm, se: c.se, lang: c.lang, res: c.res })).flatten();
             if app == "MyPicture" { pic_scroll = (pic_scroll - mouse_wheel().1 * 40.0).max(0.0); }
@@ -2250,7 +2277,17 @@ async fn main() {
         if hover_tip.is_none() && topmost_hover.is_none() && !start_open {
             hover_tip = desktop_hint_at(&g, &hits, hover_point, &hinted_acts);
         }
-        draw_items(&list[split..], &tex, k);
+        let taskbar_end = if split < list.len() { split + 1 } else { split };
+        draw_items(&list[split..taskbar_end], &tex, k);
+        let task_buttons_enabled = g.shortcuts_enabled && live_s.is_none();
+        let (task_items, task_hits) = taskbar_buttons(&roots, &list[split..], &g.windows, task_buttons_enabled);
+        for it in &task_items {
+            if let Some(sp) = it.sprite() { ensure_tex(&mut tex, &sp.png).await; }
+        }
+        draw_items(&task_items, &tex, k);
+        draw_items(&list[taskbar_end..], &tex, k);
+        let taskbar_rect = list.get(split).filter(|it| it.path.ends_with("/MainPanel/Taskbar")).map(|it| it.rect);
+        let start_menu_rect = list[split..].iter().find(|it| it.path.ends_with("/StartMenuParent/StartMenu")).map(|it| it.rect);
 
         if meta.is_some() {
             let mc = scene::draw_list(&roots, Some("MetaCanvas"));
@@ -2352,7 +2389,9 @@ async fn main() {
         last_hover_key = hover_key;
 
 
-        let active_tip = tips.active(hover_tip.as_ref());
+        let active_tip = live_tutorial_tip.as_ref().map(|(tip, _, _)| tip)
+            .filter(|_| live_s.is_some() && g.windows.is_app_open("Broadcast"))
+            .or_else(|| tips.active(hover_tip.as_ref()));
 
 
 
@@ -2460,6 +2499,19 @@ async fn main() {
 
 
         let any_click = click.is_some();
+        if any_click {
+            if let Some((at, _)) = fx_queue.iter_mut().find(|(_, fx)| {
+                matches!(fx, needy::actionfx::Fx::SeaReturn { train, bgm: Some(_) } if g.windows.is_app_open(train))
+            }) {
+                *at = frame;
+                click = None;
+            } else if frame < event_hold_until
+                && runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea")
+            {
+                event_hold_until = frame;
+                click = None;
+            }
+        }
 
         let click_se = any_click;
 
@@ -2529,8 +2581,23 @@ async fn main() {
             click = None;
         }
 
+        if let Some(pt) = click {
+            if start_open {
+                let on_start = hits.iter().any(|h| h.app == "@start" && h.rect.contains(pt));
+                if !on_start && !start_menu_rect.is_some_and(|r| r.contains(pt)) {
+                    start_open = false;
+                    list = scene::draw_list_ex(&roots, Some(&only), start_open);
+                    hits = scene::shortcuts_ex(&roots, start_open);
+                    click = None;
+                }
+            } else if let Some(&(id, _)) = task_hits.iter().find(|(_, r)| r.contains(pt)) {
+                if task_buttons_enabled { g.windows.toggle_task_button(id); }
+                click = None;
+            }
+        }
+        let shell_overlay = |pt| taskbar_rect.is_some_and(|r| r.contains(pt)) || start_menu_rect.is_some_and(|r| r.contains(pt));
         let edge_at = |hits: &[scene::Hit], cx: f32, cy: f32| -> Option<(String, needy::windows::Edge, bool)> {
-            if taskbar_hit_at(hits, (cx, cy)) { return None; }
+            if shell_overlay((cx, cy)) || taskbar_hit_at(hits, (cx, cy)) { return None; }
             for (app, r, kind) in win_rects.iter().rev() {
                 let is2d = titles.get(app).is_some_and(|a| a.is2d);
                 let sc = if is2d { 0.926 } else { 1.0 };
@@ -2573,7 +2640,7 @@ async fn main() {
         if let Some((a, l)) = pending_haishin.take() { neta_chosen = Some((a, l)); do_action = Some("haishin_start".into()); }
         if let Some((cx, cy)) = click {
 
-            if !taskbar_hit_at(&hits, (cx, cy)) {
+            if !shell_overlay((cx, cy)) && !taskbar_hit_at(&hits, (cx, cy)) {
 
                 if let Some((_, hs)) = win_hits.iter().rev().find(|(r, _)| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
                     if let Some(h) = hs.iter().rfind(|h| cx >= h.rect.x && cx <= h.rect.x + h.rect.w && cy >= h.rect.y && cy <= h.rect.y + h.rect.h) { do_action = Some(h.action.clone()); do_rect = Some((h.rect, cx)); ui_click = true; }
@@ -2597,11 +2664,11 @@ async fn main() {
 
 
 
-        raise_clicked_window(&mut g.windows, click.filter(|p| !taskbar_hit_at(&hits, *p)), &win_rects);
+        raise_clicked_window(&mut g.windows, click.filter(|p| !shell_overlay(*p) && !taskbar_hit_at(&hits, *p)), &win_rects);
 
 
 
-        if click_on_window(click, &win_rects) {
+        if click_on_window(click.filter(|p| !shell_overlay(*p)), &win_rects) {
             tips.hide_tutorial("click on window");
         }
         if let Some(act) = do_action.clone() {
@@ -2854,7 +2921,7 @@ async fn main() {
                 if let Some(t) = jine_opts.get(i).cloned() { let jine_day = g.status.get(StatusType::DayPart); push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, t); want_se.push("SE_jine_send_stamp".into()); forced_pick = Some(i); }
             } else if let Some(i) = act.strip_prefix("jine:stamp:").and_then(|i| i.parse::<usize>().ok()) {
                 do_action = None;
-                if frame >= jine_stamp_lock {
+                if frame >= jine_stamp_lock && !runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea") {
                     if let Some(f) = scene::stamp_file(i, needy::settings::current_lang()) {
                         let jine_day = g.status.get(StatusType::DayPart);
                         push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, format!("\u{1}stamp:{f}"));
@@ -3258,15 +3325,38 @@ async fn main() {
 
 
         let scenario_ready = live::scenario_tick_ready(g.windows.is_app_open("Broadcast"), bank_ad);
+        if !scenario_ready || live_s.is_none() {
+            live_tutorial_tip = None;
+            live_speed_flash = None;
+            live_anti_at = None;
+        }
         if let Some(sess) = live_s.as_mut().filter(|_| scenario_ready) {
+            if let Some((at, _)) = &live_anti_at {
+                if now >= *at {
+                    sess.anti = live_anti_at.take().and_then(|(_, anti)| anti);
+                }
+            }
+            if live_tutorial_tip.as_ref().is_some_and(|(_, until, shown)| now >= *until || (any_click && now > *shown)) {
+                live_tutorial_tip = None;
+            }
 
             if sess.name == "Ending_Sucide_haishin" {
                 g.windows.close_app("sayonalastDialog");
                 scene::set_active(&mut roots, "liveend", false);
             }
-            if let Some(t0) = live_end {
-
-                if now - t0 >= live::MIDDLE as f32 / 1000.0 { stream_finish = true; }
+            if let Some(end) = &live_end {
+                match end {
+                    LiveEnd::Card { since } if now - since >= live::MIDDLE as f32 / 1000.0 => {
+                        if sess.name == "Haishin_Day0" {
+                            live_end = Some(LiveEnd::Tutorial);
+                            live_tutorial_tip = scene::tutorial_by_id("tutorial_afterHaishin")
+                                .map(|tip| (tip, now + 2.0 * live::SLOW as f32 / 1000.0, now));
+                        }
+                        stream_finish = live_tutorial_tip.is_none();
+                    }
+                    LiveEnd::Tutorial => stream_finish = live_tutorial_tip.is_none(),
+                    LiveEnd::Card { .. } => {}
+                }
             } else if !live_paused && !bank_ad && now >= live_next_at {
 
 
@@ -3276,9 +3366,24 @@ async fn main() {
 
                     if scenario_starts_with_stop_all(&sess.name) { want_stop_all = true; }
                     if let Some(b) = sess.bgm { want_bgm = Some((b.to_string(), sess.bgm_looped)); }
+                    let start_tip = if sess.name == "Haishin_Day0" {
+                        Some(("turorial_beforeHaishin2", 3))
+                    } else if g.status.get(StatusType::DayIndex) == 2 {
+                        live_speed_flash = Some(now);
+                        Some(("tooltip_secondHaishin", 1))
+                    } else {
+                        None
+                    };
+                    live_tutorial_tip = start_tip.and_then(|(id, count)| scene::tutorial_by_id(id)
+                        .map(|tip| (tip, now + (count * live::SLOW) as f32 / 1000.0, now)));
                 }
                 let followers = g.status.get(StatusType::Follower);
-                if let Some(step) = sess.play_one(followers, &ten_t, &kuso_t, &mobs_t, &mut roll) {
+                let step = if live_tutorial_tip.is_none() {
+                    sess.play_one(followers, &ten_t, &kuso_t, &mobs_t, &mut roll)
+                } else {
+                    None
+                };
+                if let Some(step) = step {
                     live_next_at = now + step.delay_ms as f32 / 1000.0;
                     if let Some(t) = step.typing {
                         live_typing = Some((now, t.per_char_ms as f32 / 1000.0));
@@ -3286,8 +3391,10 @@ async fn main() {
                     }
                     for o in step.outs {
                         match o {
-                            live::Out::Jimaku { text, anim } => {
+                            live::Out::Jimaku { text, anim, anti } => {
                                 live_jimaku = text;
+                                let typing_ms = step.typing.map_or(0, |typing| typing.duration_ms());
+                                live_anti_at = Some((now + (typing_ms + live::FAST / 8) as f32 / 1000.0, anti));
 
                                 if !anim.is_empty() && clips.contains_key(&anim) {
                                     ten_clip = anim;
@@ -3338,7 +3445,7 @@ async fn main() {
                     if matches!(ending, Some("Grand") | Some("Ideon")) {
                         stream_finish = true;
                     } else {
-                        live_end = Some(now);
+                        live_end = Some(LiveEnd::Card { since: now });
                         live_end_card = !matches!(ending, Some("Meta") | Some("KowaiInternet") | Some("Kyouso") | Some("Grand") | Some("Sucide") | Some("Ginga"));
 
 
@@ -3353,6 +3460,9 @@ async fn main() {
             let scenario_followup = live_s.as_ref().and_then(|s| live::scenario_next(&s.name)).map(|e| e.to_string());
             let ended_scenario = live_s.as_ref().map(|s| s.name.clone());
             live_s = None;
+            live_tutorial_tip = None;
+            live_speed_flash = None;
+            live_anti_at = None;
             live_end = None;
             live_end_card = false;
             live_comment_rects.clear();
@@ -3652,6 +3762,13 @@ async fn main() {
                 needy::actionfx::Fx::Morning => {
                     if std::env::var("NEEDY_TRACE").is_ok() { eprintln!("TRACE fx morning f={frame}"); }
                     for e in g.next_morning(&mut roll) { enq(&mut runner, &mut ending_q, &e); }
+                }
+                needy::actionfx::Fx::SeaReturn { train, bgm } => {
+                    g.windows.close_app(train);
+                    if let Some(id) = bgm {
+                        want_stop_type.push("BGM_Train".into());
+                        want_bgm = Some((id.into(), true));
+                    }
                 }
             }
         }
@@ -4024,7 +4141,9 @@ async fn main() {
         let mut webcam_reset = false;
 
         let was_finished = runner.current.as_ref().is_some_and(|a| a.finished());
-        if let Some(act) = runner.current.as_ref() {
+        let sea_waiting_for_reply = runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea")
+            && (frame < event_hold_until || fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::SeaReturn { .. })));
+        if let Some(act) = runner.current.as_ref().filter(|_| !sea_waiting_for_reply) {
             if let Some(d) = act.dialogue.as_ref() {
 
 
@@ -4086,6 +4205,14 @@ async fn main() {
 
         if playback.is_none() && needy.is_none() && runner.current.is_none() && !ending_q.is_empty() {
             let id = ending_q.remove(0);
+            if id == "Ending_Completed_Day30_afterOut" {
+                completed_departure_at = Some(frame);
+                for shortcut in ["Live", "asobu", "neru", "okusuri", "internet", "Odekake", "AmechanShortcut", "TaskManagerShortcut"] {
+                    scene::set_active(&mut roots, shortcut, false);
+                }
+                hits = scene::shortcuts_ex(&roots, start_open);
+                list = scene::draw_list_ex(&roots, Some(&only), start_open);
+            }
             if id == "Ending_Needy" {
                 let (e, st) = needy::needy_end::NeedyEnding::start(&mut g);
                 for i in &st.lines { push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, jine_token(&line_t, i, "")); }
@@ -4105,7 +4232,9 @@ async fn main() {
                 runner.apply_meta_flags(&mut g, &id);
             }
             img_new.extend(ending_images(&id).iter().map(|s| s.to_string()));
-            for (ms, fx) in needy::actionfx::shader_ops(&id) { fx_queue.push((frame + (ms as f32 * 0.06) as u64, fx)); }
+            if id != "Ending_Normal" {
+                for (ms, fx) in needy::actionfx::shader_ops(&id) { fx_queue.push((frame + (ms as f32 * 0.06) as u64, fx)); }
+            }
 
             if id == "Ending_NetShut" {
                 shader_active.clear();
@@ -4136,6 +4265,9 @@ async fn main() {
                     let chosen = forced_pick;
                     if let Some(i) = chosen {
                         click = None;
+                        if e.phase == Phase::NightChoice && i == 0 {
+                            g.windows.new_window("Webcam", false);
+                        }
                         step = e.choose(&g, i, &mut roll);
                     }
                 }
@@ -4170,7 +4302,14 @@ async fn main() {
                 for i in &st.lines { push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, jine_token(&line_t, i, &lt(i))); if let Some(im) = line_image(&line_t, i) { img_new.push(im); } }
                 needy_prompt = st.prompt.clone();
                 match st.outcome {
-                    Some(Outcome::Alive) => { status_line = "Needy: Alive route".into(); g.windows.new_window("AsobuNeedy", false); }
+                    Some(Outcome::Alive) => {
+                        status_line = "Needy: Alive route".into();
+                        shader_fade_out = true;
+                        shader_tween = Some(needy::postfx::Tween::new(shader_w, 0.0, 16.0, needy::postfx::Ease::Linear, get_time()));
+                        g.windows.new_window("Webcam", false);
+                        g.windows.new_window("AsobuNeedy", false);
+                        g.windows.uncloseable("AsobuNeedy");
+                    }
                     Some(Outcome::Dead { .. }) => { needy_dead = true; }
                     None => {}
                 }
@@ -4196,6 +4335,19 @@ async fn main() {
                 let cue = pb.next(&mut g, &mut roll);
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { if let Some(c) = &cue { eprintln!("CUE frame {frame}: {c:?}"); } }
                 match cue {
+                    Some(needy::ending_script::Cue::Shader(kind)) if pb.class() == "Ending_Normal" => {
+                        if kind == "None" {
+                            shader_active.clear();
+                            shader_w = 0.0;
+                            shader_tween = None;
+                            shader_fade_out = false;
+                        } else {
+                            needy::postfx::switch_enable(&mut shader_active, &kind);
+                            shader_w = needy::postfx::default_weight(&kind);
+                            shader_tween = (kind == "Noisy").then(|| needy::postfx::Tween::new(0.0, 1.0, 1.0, needy::postfx::Ease::InExpo, get_time()));
+                            shader_fade_out = false;
+                        }
+                    }
                     Some(needy::ending_script::Cue::Jine(j)) => {
                         let who = line_t.find(&j).map_or(String::new(), |r| r.str("Speaker").to_lowercase());
                         let t = needy::needy_end::line_text(&line_t, &j, needy::settings::current_lang());
@@ -4335,6 +4487,9 @@ async fn main() {
         if let Some(i) = pick {
             let was_day1_tutorial = runner.current.as_ref().is_some_and(|a| a.event == "Scenario_loop1_day1_day");
             let picked = runner.choose(&mut g, i);
+            if picked.as_ref().is_some_and(|l| l.id == "Event_Sea_JINE002_Option002") {
+                event_hold_until = frame + u64::from(needy::runner::SEA_DECLINE_WAIT_MS) * 60 / 1000;
+            }
 
             if picked.is_some() { tips.hide("choice"); }
             if std::env::var("NEEDY_CUE_LOG").is_ok() {
@@ -4354,7 +4509,13 @@ async fn main() {
             }
 
             for (ms, f) in runner.take_branch_fx() { fx_queue.push((frame + (ms as f32 * 0.06) as u64, f)); }
-        } else if adv {
+        } else if adv && !sea_waiting_for_reply {
+
+            if runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).and_then(|d| d.current())
+                .is_some_and(|step| matches!(step, needy::dialogue::Step::Say(l) if l.id == "Event_Sea_JINE003"))
+            {
+                event_hold_until = frame + u64::from(needy::runner::SEA_REPLY_WAIT_MS) * 60 / 1000;
+            }
 
             if webcam_reset && clips.contains_key(&ame_base) {
                 ame_clip = ame_base.clone();
@@ -4497,7 +4658,7 @@ async fn main() {
 
 
             let point = hover_point;
-            if let Some(h) = hits.iter().find(|h| h.app == "TextEditor") {
+            if let Some(h) = hits.iter().find(|h| h.app == "TextEditor").filter(|_| !completed_after_out) {
                 kakusinikuru_snap(&mut g.windows, h.rect, point, topmost_hover.is_some());
             }
         }
@@ -4556,7 +4717,7 @@ async fn main() {
 
         if let Some((cx, cy)) = click {
 
-            let on_taskbar = taskbar_hit_at(&hits, (cx, cy));
+            let on_taskbar = shell_overlay((cx, cy)) || taskbar_hit_at(&hits, (cx, cy));
             if on_taskbar || win_rects.iter().all(|(_, r, _)| !(cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)) {
                 let inside = |h: &&scene::Hit| cx >= h.rect.x && cx <= h.rect.x + h.rect.w && cy >= h.rect.y && cy <= h.rect.y + h.rect.h;
                 let hit = if on_taskbar {
@@ -4702,8 +4863,12 @@ async fn main() {
             let edge = resize.as_ref().map(|r| r.1).or_else(|| edge_at(&hits, pt.0, pt.1).map(|(_, e, _)| e));
             let inside = |r: SRect| pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= r.y && pt.1 <= r.y + r.h;
 
-            let over_clickable = if taskbar_hit_at(&hits, pt) {
+            let over_clickable = if task_hits.iter().any(|(_, r)| inside(*r)) {
+                task_buttons_enabled && !start_open
+            } else if taskbar_hit_at(&hits, pt) {
                 true
+            } else if shell_overlay(pt) || start_open {
+                false
             } else if win_rects.iter().any(|(_, r, _)| inside(*r)) {
                 win_hits.iter().rev().find(|(r, _)| inside(*r)).is_some_and(|(_, hs)| hs.iter().any(|h| inside(h.rect)))
             } else {

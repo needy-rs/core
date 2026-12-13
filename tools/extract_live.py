@@ -84,6 +84,8 @@ def parse_playing(inner):
         d["color"] = named["color"].replace("SuperchatType.", "")
     elif rest and rest[-1].startswith("SuperchatType."):
         d["color"] = rest[-1].replace("SuperchatType.", "")
+    if named.get("showAnti", rest[7] if len(rest) > 7 else "false") == "true":
+        d["anti"] = text_ids(named.get("antiComment", pos[-1] if pos else ""))
     if not d["text"]:
         lit = re.findall(r'"([^"]*)"', nakami)
         if lit and lit != [""]:

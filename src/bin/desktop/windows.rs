@@ -1,4 +1,4 @@
-use needy::{scene::{self, Kind, Rect as SRect}, windows::State};
+use needy::{scene::{self, Kind, Rect as SRect}, windows::{State, Windows}};
 use std::collections::HashMap;
 
 pub(super) fn wrist_bar_offset(phase: f32) -> f32 {
@@ -100,6 +100,52 @@ pub(super) fn taskbar_hit_at(hits: &[scene::Hit], pt: (f32, f32)) -> bool {
     hits.iter().any(|h| h.on_taskbar && pt.0 >= h.rect.x && pt.0 <= h.rect.x + h.rect.w && pt.1 >= h.rect.y && pt.1 <= h.rect.y + h.rect.h)
 }
 
+pub(super) fn taskbar_buttons(
+    roots: &[scene::Node],
+    list: &[scene::Item],
+    windows: &Windows,
+    enabled: bool,
+) -> (Vec<scene::Item>, Vec<(u64, SRect)>) {
+    let Some(bar) = list.iter().find(|it| it.path.ends_with("/MainPanel/Taskbar")) else { return (vec![], vec![]) };
+    let Some(parent) = scene::find(roots, "TaskBarParent").filter(|n| n.active) else { return (vec![], vec![]) };
+    let area = scene::layout(&parent.xf, bar.rect);
+    let mut windows: Vec<_> = windows.list().iter().filter(|w| w.task_button && w.state != State::Closed).collect();
+    windows.sort_unstable_by_key(|w| w.id);
+    let spacing = parent.layout.as_ref().map_or(0.0, |layout| layout.spacing);
+    let count = windows.len().max(1) as f32;
+    let gap = spacing.min(area.w / count / 4.0);
+    let width = ((area.w - gap * (count - 1.0)) / count).min(160.0);
+    let mut items = Vec::with_capacity(windows.len() * 2);
+    let mut hits = Vec::with_capacity(windows.len());
+    for (i, window) in windows.into_iter().enumerate() {
+        let rect = SRect { x: area.x + i as f32 * (width + gap), y: area.y + (area.h - 32.0) / 2.0, w: width, h: 32.0 };
+        let png = match (enabled, window.state) {
+            (false, _) => "BaseButtonDisabled.png",
+            (true, State::Minimized) => "BaseButtonPressed.png",
+            _ => "BaseButton.png",
+        };
+        let path = format!("{}/TaskBarParent/{}", bar.path, window.id);
+        items.push(scene::Item {
+            path: path.clone(), rect, alpha: bar.alpha,
+            kind: Kind::Image {
+                sprite: Some(scene::SpriteRef { png: png.into(), rect: None, border: [2.0; 4], pivot: [0.5; 2], ppu: 1.0 }),
+                color: [1.0; 4], sliced: true,
+            },
+        });
+        if width >= 24.0 {
+            items.push(scene::Item {
+                path: format!("{path}/Title"), rect: SRect { x: rect.x + 4.0, w: rect.w - 8.0, ..rect }, alpha: bar.alpha,
+                kind: Kind::Text {
+                    text: scene::app_title(&window.app).unwrap_or_else(|| window.app.clone()),
+                    size: 18.0, color: [0.3019608, 0.13725491, 0.8117647, 1.0], align: 4,
+                },
+            });
+        }
+        hits.push((window.id, rect));
+    }
+    (items, hits)
+}
+
 
 
 pub(super) fn raise_clicked_window(windows: &mut needy::windows::Windows, click: Option<(f32, f32)>, rects: &[(String, SRect, needy::windows::WinKind)]) {
@@ -154,4 +200,25 @@ pub(super) struct WindowDrag {
 
 pub(super) fn click_on_window(click: Option<(f32, f32)>, rects: &[(String, SRect, needy::windows::WinKind)]) -> bool {
     click.is_some_and(|(cx, cy)| rects.iter().any(|(_, r, _)| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h))
+}
+
+#[test]
+fn taskbar_buttons_keep_their_slots_when_a_window_is_restored() {
+    let roots = scene::main_scene();
+    let list = scene::draw_list_ex(&roots, Some("MainPanel"), false);
+    let mut windows = Windows::new();
+    let first = windows.new_window("Webcam", false).unwrap().id;
+    let second = windows.new_window("TaskManager", false).unwrap().id;
+    windows.new_window_compact("Asobu", false, false).unwrap();
+    windows.toggle_task_button(first);
+    let (items, hits) = taskbar_buttons(&roots, &list, &windows, true);
+    assert_eq!(hits.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [first, second]);
+    assert_eq!(items[0].sprite().unwrap().png, "BaseButtonPressed.png");
+    assert!(hits[0].1.x + hits[0].1.w < hits[1].1.x);
+    windows.toggle_task_button(first);
+    let (items, restored_hits) = taskbar_buttons(&roots, &list, &windows, true);
+    assert_eq!(items[0].sprite().unwrap().png, "BaseButton.png");
+    for ((id, rect), (restored_id, restored_rect)) in hits.iter().zip(restored_hits) {
+        assert_eq!((*id, rect.x, rect.y), (restored_id, restored_rect.x, restored_rect.y));
+    }
 }

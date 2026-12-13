@@ -36,6 +36,8 @@ pub enum Fx {
     Video(String),
     
     Time(i32),
+
+    SeaReturn { train: &'static str, bgm: Option<&'static str> },
     
     Morning,
 }
@@ -59,6 +61,24 @@ pub(crate) fn wait_ms(arg: &str) -> u32 {
 
 
 
+
+pub(crate) const SEA_TRIP_MS: u32 = 15_000;
+
+pub(crate) fn sea_trip(st: &StatusManager, horror: bool, ginga: bool) -> Vec<(u32, Fx)> {
+    use crate::status::StatusType::*;
+    let train = crate::goout::train_app(if ginga { "OdekakeGinga" } else { "" }, st.get(DayPart));
+    let departure = webcam::action_clip(Action::GoOut, st.get(Yami), st.get(Love), horror);
+    let bgm = (!ginga).then(|| crate::goout::mainloop_after_goout(st.get(DayIndex), st.get(Follower)));
+    vec![
+        (0, Fx::Se("SE_Odekake_zazaza".into())),
+        (0, Fx::Anim(departure)),
+        (2000, Fx::Close("Webcam".into())),
+        (2000, Fx::Close("GoOut".into())),
+        (2000, Fx::Window(train.into())),
+        (2000, Fx::Bgm("BGM_Train".into())),
+        (SEA_TRIP_MS, Fx::SeaReturn { train, bgm }),
+    ]
+}
 
 fn odekake_effects(cmd_id: &str, st: &StatusManager, horror: bool) -> Vec<(u32, Fx)> {
     use crate::status::StatusType;

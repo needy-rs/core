@@ -1,4 +1,4 @@
-use crate::actionfx::{wait_ms, Fx};
+use crate::actionfx::{self, wait_ms, Fx};
 use crate::dialogue::{event_tooltip, Dialogue, Line};
 use crate::effects::{self, EventEffects};
 use crate::game::Game;
@@ -6,6 +6,9 @@ use crate::master::Table;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
+
+pub const SEA_DECLINE_WAIT_MS: u32 = 1100;
+pub const SEA_REPLY_WAIT_MS: u32 = 2400;
 
 const META_JSON: &str = include_str!("../data/event_meta.json");
 const BRANCHES_JSON: &str = include_str!("../data/event_branches.json");
@@ -98,6 +101,8 @@ pub struct Active {
     pending_achv: Option<String>,
     
     fired_lines: Vec<String>,
+
+    sea_trip: bool,
 }
 
 impl Active {
@@ -198,6 +203,9 @@ impl Runner {
         if name == "Event_LongLine" {
             g.pick_trauma();
         }
+        if name == "Event_Sea" {
+            g.shortcuts_enabled = false;
+        }
         
         if let Some((alpha, level)) = scenario_chip(&name) {
             for e in g.get_chip(alpha, level) {
@@ -228,6 +236,7 @@ impl Runner {
             pending_ending: None,
             pending_achv: None,
             fired_lines: vec![],
+            sea_trip: false,
         });
         self.current.as_ref()
     }
@@ -244,15 +253,20 @@ impl Runner {
         let d = a.dialogue.as_mut()?;
         let group = d.choice_ids();
         let picked = d.choose(idx)?;
-        if a.event == "Event_Sea" {
-            effects::option_stats(&self.effects, &a.event, &picked.id, &mut g.status);
-        } else {
+        if a.event != "Event_Sea" {
             effects::on_option(&self.effects, &a.event, &picked.id, &mut g.status);
         }
         let Some(branches) = self.branches.get(&a.event) else { return Some(picked) };
         let Some(ops) = branches.get(&picked.id) else { return Some(picked) };
         d.set_skip_ids(other_branch_lines(branches, group.as_deref().unwrap_or_default(), &picked.id, ops));
-        a.branch_fx = branch_ops_fx(ops, g, &mut a.pending_ending, &mut a.pending_achv);
+        if a.event == "Event_Sea" {
+            a.sea_trip = picked.id == "Event_Sea_JINE002_Option001";
+            if a.sea_trip {
+                a.branch_fx = actionfx::sea_trip(&g.status, g.flags.is_horror, g.flags.now_ending_name.as_deref() == Some("Ginga"));
+            }
+        } else {
+            a.branch_fx = branch_ops_fx(ops, g, &mut a.pending_ending, &mut a.pending_achv);
+        }
         Some(picked)
     }
 
@@ -279,7 +293,23 @@ impl Runner {
     
     
     pub fn finish(&mut self, g: &mut Game) -> Option<String> {
+        if self.current.as_ref().is_some_and(|a| a.event == "Event_Sea" && !a.finished()) {
+            return None;
+        }
         let a = self.current.take()?;
+        if a.event == "Event_Sea" {
+            if a.sea_trip {
+                effects::option_stats(&self.effects, &a.event, "Event_Sea_JINE002_Option001", &mut g.status);
+                g.add_tweet(&crate::master::tweet(), "Event_Sea_Tweet001");
+                let part = g.status.get(crate::status::StatusType::DayPart);
+                let lang = g.notifications.lang.unwrap_or(if self.en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
+                g.notifications.add_time_passing_lang(2, part, crate::master::system_text_cached(), lang);
+                g.windows.new_window("Webcam", false);
+                self.queue.clear();
+            } else {
+                g.shortcuts_enabled = true;
+            }
+        }
         for n in &a.next {
             self.enqueue(n);
         }
@@ -447,10 +477,21 @@ mod tests {
         }
         let l = r.choose(&mut g, 0).unwrap();
         assert!(l.id.ends_with("Option001"), "{}", l.id);
+        assert!(!g.shortcuts_enabled);
+        assert_eq!(g.status.get(StatusType::Stress), 50);
+        assert_eq!(g.status.get(StatusType::Love), 40);
+        assert!(!g.awaiting_notification());
+        assert!(g.tweet_queue.is_empty());
+        assert!(r.finish(&mut g).is_none());
+        assert!(r.advance());
+        assert!(r.current.as_ref().unwrap().finished());
+        assert_eq!(r.finish(&mut g).as_deref(), Some("Event_Sea"));
         assert_eq!(g.status.get(StatusType::Stress), 35);
         assert_eq!(g.status.get(StatusType::Love), 46);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
-        assert!(r.take_branch_fx().iter().any(|(at, fx)| *at >= 2400 && *fx == Fx::NotifyTime(2)));
+        assert!(g.notifications.list().iter().any(|n| matches!(n.kind, crate::notifications::Kind::TimePassing(2))));
+        assert!(g.tweet_queue.iter().any(|(id, _)| id == "Event_Sea_Tweet001"));
+        assert!(g.windows.is_app_open("Webcam"));
         assert_eq!(g.events_history, vec!["Event_Sea".to_string()]);
     }
 
@@ -652,6 +693,7 @@ mod tests {
     #[test]
     fn choose_collects_branch_fx() {
         let mut g = Game::new();
+        g.status.set(StatusType::DayPart, 0);
         let mut r = Runner::new();
         r.enqueue("Event_Sea");
         r.start_next(&mut g);
@@ -667,10 +709,31 @@ mod tests {
         
         let fx = r.take_branch_fx();
         assert!(fx.iter().any(|(_, f)| matches!(f, Fx::Anim(_))));
-        assert!(fx.iter().any(|(_, f)| matches!(f, Fx::Tweet(t) if t == "Event_Sea_Tweet001")));
-        let win = fx.iter().position(|(_, f)| matches!(f, Fx::Window(w) if w == "Webcam")).unwrap();
-        assert!(fx[win].0 >= 1250 + 2400, "Webcam открывается после реплики и паузы: {:?}", fx[win]);
+        assert!(fx.contains(&(2000, Fx::Close("Webcam".into()))));
+        assert!(fx.contains(&(2000, Fx::Window("Train".into()))));
+        assert!(fx.contains(&(2000, Fx::Bgm("BGM_Train".into()))));
+        assert!(fx.contains(&(15_000, Fx::SeaReturn { train: "Train", bgm: Some("BGM_mainloop_kenjo") })));
         assert!(r.take_branch_fx().is_empty(), "fx выгружаются один раз");
+    }
+
+    #[test]
+    fn sea_decline_restores_shortcuts_without_trip() {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        r.enqueue("Event_Sea");
+        r.start_next(&mut g);
+        while !matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Choice(_))) {
+            assert!(r.advance());
+        }
+        r.choose(&mut g, 1).unwrap();
+        assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == "Event_Sea_JINE004"));
+        assert!(!g.shortcuts_enabled);
+        assert!(r.take_branch_fx().is_empty());
+        r.advance();
+        r.finish(&mut g).unwrap();
+        assert!(g.shortcuts_enabled);
+        assert!(!g.awaiting_notification());
+        assert!(g.tweet_queue.is_empty());
     }
 
     #[test]

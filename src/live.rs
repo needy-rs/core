@@ -11,6 +11,7 @@ const READ_ANIM_JSON: &str = include_str!("../data/read_anim.json");
 pub const FAST: u32 = 1100;
 
 pub const MIDDLE: u32 = 2200;
+pub const SLOW: u32 = 4400;
 
 pub const TOGGLED_BASE_SPEED: i32 = 3000;
 
@@ -49,6 +50,8 @@ pub enum Item {
         literal: Vec<String>,
         #[serde(default)]
         anim: Vec<String>,
+        #[serde(default)]
+        anti: Vec<String>,
         #[serde(default)]
         add: i32,
     },
@@ -246,7 +249,7 @@ pub fn superchat_move(t: f32, parent_h: f32) -> (f32, f32, f32) {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Out {
-    Jimaku { text: String, anim: String },
+    Jimaku { text: String, anim: String, anti: Option<String> },
     Comment(Comment),
     Sound { id: String, looped: bool },
     Effect { id: String, inout: String },
@@ -299,6 +302,7 @@ struct Pending {
 pub struct Session {
     pub name: String,
     pub title: String,
+    pub anti: Option<String>,
     queue: VecDeque<Pending>,
     pub comments: Vec<Comment>,
     pub read_list: Vec<Comment>,
@@ -485,6 +489,7 @@ impl Session {
         Some(Self {
             name: name.to_string(),
             title: join_texts(&s.title, ten, lang),
+            anti: None,
             queue: s.items.iter().cloned().map(|item| Pending { item }).collect(),
             comments: vec![],
             read_list: vec![],
@@ -614,7 +619,7 @@ impl Session {
         self.scenario_len = self.scenario_len.max(1);
         let delay_ms;
         match p.item {
-            Item::Jimaku { text, literal, anim, .. } => {
+            Item::Jimaku { text, literal, anim, anti, .. } => {
                 let mut t = join_texts(&text, ten, lang);
                 if t.is_empty() {
                     t = literal.join("");
@@ -627,7 +632,11 @@ impl Session {
                 
                 delay_ms = chars as u32 * per_char_ms + FAST / 8 + self.base_speed.max(1) as u32;
                 is_jimaku = true;
-                outs.push(Out::Jimaku { text: display_text(&t), anim: anim.into_iter().find(|a| !a.is_empty()).unwrap_or_default() });
+                outs.push(Out::Jimaku {
+                    text: display_text(&t),
+                    anim: anim.into_iter().find(|a| !a.is_empty()).unwrap_or_default(),
+                    anti: (!anti.is_empty()).then(|| join_texts(&anti, ten, lang)),
+                });
             }
             Item::Comment { text, literal, bad, stat, delta, add, henji, henji_anim, color } => {
                 let mut t = join_texts(&text, kuso, lang);
@@ -739,14 +748,14 @@ impl Session {
         if yomi_reaction_exists(&self.alpha, self.level) {
             
             let id = format!("StartRead_{:03}", roll(9) + 1);
-            list.push(Item::Jimaku { text: vec![id], literal: vec![], anim: vec![read_animation(&self.alpha, self.level)], add: 0 });
+            list.push(Item::Jimaku { text: vec![id], literal: vec![], anim: vec![read_animation(&self.alpha, self.level)], anti: vec![], add: 0 });
         }
         let _ = (ten, lang);
         for c in &self.read_list {
-            list.push(Item::Jimaku { text: vec![], literal: vec![format!("{open}{}{close}", c.text)], anim: vec![], add: c.add_tension });
+            list.push(Item::Jimaku { text: vec![], literal: vec![format!("{open}{}{close}", c.text)], anim: vec![], anti: vec![], add: c.add_tension });
             for (j, h) in c.henji.iter().enumerate() {
                 let anim = c.henji_anim.get(j).cloned().unwrap_or_default();
-                list.push(Item::Jimaku { text: vec![], literal: vec![h.clone()], anim: vec![anim], add: 0 });
+                list.push(Item::Jimaku { text: vec![], literal: vec![h.clone()], anim: vec![anim], anti: vec![], add: 0 });
             }
         }
         for (i, item) in list.into_iter().enumerate() {
@@ -831,6 +840,33 @@ mod tests {
     }
 
     #[test]
+    fn taiken2_anti_comments_are_separate_from_subtitles_and_chat() {
+        let all = scenarios();
+        let ten = master::ten_comment();
+        let kuso = master::kuso_comment();
+        let mobs = master::mob_comment();
+        let mut session = Session::new_lang("Netatip_Taiken_Level2", &all, &ten, "Taiken", 2, Lang::En).unwrap();
+        let mut expected = ["Taiken2_Anti004", "Taiken2_Anti005", "Taiken2_Anti006"].into_iter();
+        let mut needs_clear = false;
+        while let Some(step) = session.play_one(100, &ten, &kuso, &mobs, &mut |_| 0) {
+            for out in step.outs {
+                if let Out::Jimaku { text, anti, .. } = out {
+                    if let Some(anti) = anti {
+                        assert!(text.is_empty());
+                        assert_eq!(anti, stream::talk(&ten, expected.next().unwrap(), Lang::En).unwrap());
+                        assert!(!needs_clear);
+                        needs_clear = true;
+                    } else if needs_clear {
+                        assert!(!text.is_empty());
+                        needs_clear = false;
+                    }
+                }
+            }
+        }
+        assert!(expected.next().is_none() && !needs_clear);
+    }
+
+    #[test]
     fn extracted_scenarios_are_complete() {
         let s = scenarios();
         assert_eq!(s.len(), 83);
@@ -840,7 +876,7 @@ mod tests {
         for (name, sc) in &s {
             for i in &sc.items {
                 let (ids, table): (Vec<&String>, &Table) = match i {
-                    Item::Jimaku { text, .. } => (text.iter().collect(), &ten),
+                    Item::Jimaku { text, anti, .. } => (text.iter().chain(anti).collect(), &ten),
                     Item::Comment { text, henji, .. } => (text.iter().chain(henji.iter()).collect(), &kuso),
                     _ => continue,
                 };
@@ -1077,7 +1113,7 @@ mod tests {
         assert!(!s.title.is_empty());
         let o = s.play_to_next_serihu(1000, &ten, &kuso, &mobs, &mut |_| 0);
         assert_eq!(o.len(), 1);
-        let Out::Jimaku { text, anim } = &o[0] else { panic!() };
+        let Out::Jimaku { text, anim, .. } = &o[0] else { panic!() };
         assert!(!text.is_empty());
         assert_eq!(anim, "stream_cho_akaruku_superchat");
         

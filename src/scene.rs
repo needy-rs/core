@@ -3404,6 +3404,8 @@ pub struct JineView {
 pub struct StreamView {
     pub title: String,
     pub detail: String,
+    pub anti: Option<String>,
+    pub speed_tint: f32,
     
     pub jimaku: String,
     
@@ -3500,6 +3502,23 @@ pub fn jimaku_layout(text: &str, measure: &dyn Fn(&str, f32) -> f32) -> (Vec<Str
 
 
 fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
+    if let (Some(balloon), Some(text)) = (find_by_name(root, "anti"), &v.anti) {
+        o.on.insert(balloon.id.clone());
+        o.solid.insert(balloon.id.clone());
+        if let Some(label) = balloon.children.iter().find(|c| c.tmp.is_some()) {
+            let measure = crate::ui::text_width;
+            let lines = wrap_measure(text, 520.0, 24.0, &measure);
+            let width = lines.iter().map(|line| measure(line, 24.0)).fold(0.0, f32::max);
+            let label_width = (width + 20.0).max(176.0);
+            let label_height = (30.0 * lines.len() as f32).max(51.0);
+            let width = label_width + 131.0;
+            let prefab_width = balloon.xf.size.map_or(width, |size| size[0]);
+            o.shift.insert(balloon.id.clone(), ((prefab_width - width) / 2.0, 0.0));
+            o.size.insert(balloon.id.clone(), [width, (label_height + 20.0).max(91.0)]);
+            o.size.insert(label.id.clone(), [label_width, label_height]);
+            o.text.insert(label.id.clone(), lines.join("\n"));
+        }
+    }
     if let (Some(area), Some(f)) = (find_by_name(root, "tenArea"), &v.ame_frame) {
         o.ame = Some((area.id.clone(), f.clone()));
     }
@@ -3518,6 +3537,12 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
     
     if let Some(b) = find_by_name(root, "Button") {
         o.hit.insert(b.id.clone(), "live:speed".into());
+        if let Some(image) = b.image.as_ref().filter(|_| v.speed_tint > 0.0) {
+            let mut color = image.color;
+            color[1] *= 1.0 - 0.2 * v.speed_tint;
+            color[2] *= 1.0 - 0.2 * v.speed_tint;
+            o.color.insert(b.id.clone(), color);
+        }
     }
     if let Some(s) = find_by_name(root, "'SkipButton '") {
         o.hit.insert(s.id.clone(), "live:skip".into());
@@ -6121,6 +6146,8 @@ mod tests {
 
     fn stream_view() -> StreamView {
         let mut v = StreamView {
+            anti: None,
+            speed_tint: 0.0,
             title: "T".into(),
             detail: "5人が視聴中".into(),
             jimaku: String::new(),
@@ -6437,6 +6464,20 @@ mod tests {
         let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
         assert!(items.iter().any(|i| i.path.ends_with("/EndCard") && matches!(&i.kind, Kind::Image { sprite: Some(s), .. } if s.png.ends_with("stream_cho_end.png"))), "заставка конца стрима");
         assert!(!items.iter().any(|i| i.path.ends_with("/tenArea/ame")), "Аме скрыта за заставкой");
+    }
+
+    #[test]
+    fn stream_anti_balloon_uses_script_text() {
+        let p = prefabs();
+        let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };
+        let mut v = stream_view();
+        let layout = |v: &StreamView| window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(v), None, None, None).0;
+        assert!(!layout(&v).iter().any(|i| i.path.contains("/eizo/anti")));
+        v.anti = Some("Test anti-comment".into());
+        let items = layout(&v);
+        let balloon = items.iter().find(|i| i.path.ends_with("/eizo/anti")).unwrap();
+        let label = items.iter().find(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "Test anti-comment")).unwrap();
+        assert!(label.rect.x >= balloon.rect.x && label.rect.x + label.rect.w <= balloon.rect.x + balloon.rect.w);
     }
 
     #[test]
