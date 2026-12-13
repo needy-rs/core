@@ -853,16 +853,55 @@ mod mem_tests {
     fn set(v: &[&str]) -> HashSet<String> { v.iter().map(|s| s.to_string()).collect() }
 
     fn dummy_audio() -> Audio {
-        Audio { catalog: vec![], loaded: HashMap::new(), ctx: None, channels: needy::audio::Channels::default(), bgm_vol: 1.0, se_vol: 1.0, se_last: HashMap::new(), looping_se: HashSet::new(), keep_audio: false, fx: needy::audio::AudioFx::default() }
+        Audio { catalog: vec![], loaded: HashMap::new(), ctx: None, pending_bgm: None, bgm_decoder: None, channels: needy::audio::Channels::default(), bgm_vol: 1.0, se_vol: 1.0, se_last: HashMap::new(), looping_se: HashSet::new(), keep_audio: false, fx: needy::audio::AudioFx::default() }
     }
 
     #[test]
-    fn stale_unused_textures_are_evicted_used_and_pinned_stay() {
+    fn stopping_pending_bgm_disconnects_decoder_before_completion() {
+        for stop in 0..3 {
+            let mut a = dummy_audio();
+            a.catalog.push(needy::audio::Sound { id: "bgm".into(), file: String::new(), category: "BGM".into() });
+            a.channels.bgm = Some("bgm".into());
+            let (tx, rx) = std::sync::mpsc::channel();
+            a.pending_bgm = Some(("bgm".into(), true, rx));
+            match stop {
+                0 => a.stop_by_type("bgm"),
+                1 => a.stop(),
+                _ => a.stop_all(),
+            }
+            assert!(a.pending_bgm.is_none());
+            assert!(a.channels.bgm.is_none());
+            assert!(tx.send(vec![0.5; 4]).is_err());
+            a.evict_se(0.0);
+            assert!(a.loaded.is_empty());
+            assert!(a.ctx.is_none());
+        }
+    }
+
+    #[test]
+    fn stopping_other_bgm_keeps_pending_track_and_poll_does_not_wait() {
+        let mut a = dummy_audio();
+        a.keep_audio = true;
+        a.catalog.push(needy::audio::Sound { id: "other".into(), file: String::new(), category: "BGM".into() });
+        a.channels.bgm = Some("bgm".into());
+        let (tx, rx) = std::sync::mpsc::channel();
+        a.pending_bgm = Some(("bgm".into(), true, rx));
+        a.stop_by_type("other");
+        a.evict_se(0.0);
+        assert!(a.pending_bgm.is_some());
+        assert_eq!(a.channels.bgm.as_deref(), Some("bgm"));
+        drop(tx);
+        a.evict_se(0.0);
+        assert!(a.pending_bgm.is_none());
+    }
+
+    #[test]
+    fn budget_evicts_unused_textures_and_keeps_used_and_pinned() {
         let mut c = TexCache::new();
-        c.insert_sized("old".into(), None, 100);
+        c.insert_sized("old".into(), None, TEX_MAX_BYTES);
         c.insert_sized("used".into(), None, 100);
         c.insert_sized("pin".into(), None, 100);
-        for _ in 0..(TEX_GRACE_TICKS + 2) { c.tick(); }
+        for _ in 0..600 { c.tick(); }
         let plan = c.evict_plan(&set(&["used"]), &set(&["pin"]));
         assert_eq!(plan, vec!["old".to_string()], "только старая неиспользуемая");
         let evicted = c.finish_frame(set(&["used"]), &set(&["pin"]));
@@ -873,28 +912,42 @@ mod mem_tests {
     }
 
     #[test]
-    fn touched_texture_survives_grace() {
+    fn touched_texture_is_last_to_be_evicted() {
         let mut c = TexCache::new();
-        c.insert_sized("a".into(), None, 10);
+        c.insert_sized("a".into(), None, TEX_MAX_BYTES);
+        c.insert_sized("b".into(), None, 10);
         for _ in 0..3 { c.tick(); }
         c.touch("a");
         for _ in 0..3 { c.tick(); }
-        assert!(c.evict_plan(&HashSet::new(), &HashSet::new()).is_empty(), "обновлённая текстура жива");
+        assert_eq!(c.evict_plan(&HashSet::new(), &HashSet::new()), vec!["b"]);
     }
 
     #[test]
-    fn drawn_texture_gets_grace_after_its_last_frame() {
+    fn drawn_texture_stays_cached_between_animation_cycles() {
         let mut c = TexCache::new();
         c.insert_sized("avatar".into(), None, 10);
-        for _ in 0..(TEX_GRACE_TICKS + 2) {
+        for _ in 0..600 {
             c.finish_frame(set(&["avatar"]), &HashSet::new());
         }
-        for _ in 0..TEX_GRACE_TICKS {
+        for _ in 0..600 {
             c.finish_frame(HashSet::new(), &HashSet::new());
             assert!(c.map.contains_key("avatar"));
         }
         c.finish_frame(HashSet::new(), &HashSet::new());
-        assert!(!c.map.contains_key("avatar"));
+        assert!(c.map.contains_key("avatar"));
+    }
+
+    #[test]
+    fn count_limit_evicts_oldest_unused_texture() {
+        let mut c = TexCache::new();
+        for n in 0..=TEX_MAX_COUNT {
+            c.insert_sized(n.to_string(), None, 0);
+            c.tick();
+        }
+        assert_eq!(c.finish_frame(set(&["0"]), &set(&["1"])), 1);
+        assert_eq!(c.len(), TEX_MAX_COUNT);
+        assert!(c.map.contains_key("0") && c.map.contains_key("1"));
+        assert!(!c.map.contains_key("2"));
     }
 
     #[test]

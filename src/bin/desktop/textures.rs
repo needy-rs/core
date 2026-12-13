@@ -3,8 +3,6 @@ use needy::scene;
 use std::collections::{HashMap, HashSet};
 use super::{audio::{Audio, sound_pcm_bytes}, fonts::{EMOJI_TEX, FONTS}};
 
-pub(super) const TEX_GRACE_TICKS: u64 = 120;
-
 pub(super) const TEX_MAX_COUNT: usize = 128;
 pub(super) const TEX_MAX_BYTES: usize = 96 * 1024 * 1024;
 
@@ -66,23 +64,14 @@ impl TexCache {
 
 
     pub(super) fn evict_plan(&self, used: &HashSet<String>, pinned: &HashSet<String>) -> Vec<String> {
-        let mut plan: Vec<String> = self
-            .last_used
-            .iter()
-            .filter(|(k, last)| !used.contains(*k) && !pinned.contains(*k) && self.frame.saturating_sub(**last) > TEX_GRACE_TICKS)
-            .map(|(k, _)| k.clone())
-            .collect();
+        let mut plan = Vec::new();
         let mut keep_bytes = self.bytes;
         let mut keep_count = self.map.len();
-        for k in &plan {
-            keep_bytes = keep_bytes.saturating_sub(*self.sizes.get(k).unwrap_or(&0));
-            keep_count = keep_count.saturating_sub(1);
-        }
         if keep_count > TEX_MAX_COUNT || keep_bytes > TEX_MAX_BYTES {
             let mut rest: Vec<(String, u64)> = self
                 .last_used
                 .iter()
-                .filter(|(k, _)| !used.contains(*k) && !pinned.contains(*k) && !plan.iter().any(|p| p == *k))
+                .filter(|(k, _)| !used.contains(*k) && !pinned.contains(*k))
                 .map(|(k, v)| (k.clone(), *v))
                 .collect();
             rest.sort_by_key(|(_, v)| *v);
@@ -159,8 +148,9 @@ pub(super) fn mem_log(tex: &TexCache, audio: &Audio, clips: usize) {
     let bgm = audio.loaded.keys().filter(|k| sound_pcm_bytes(k) > 8 * 1024 * 1024).count();
     let emoji_bytes = EMOJI_TEX.with(|t| t.borrow().as_ref().map_or(0, |t| t.width() as usize * t.height() as usize * 4));
     let fonts = FONTS.with(|m| m.borrow().len());
+    let managed_tex = macroquad::telemetry::textures_count();
     eprintln!(
-        "MEM t={now:.1} rss={rss:.1}MB tex={} ({:.1}MB) audio={} ({:.1}MB, big={bgm}) emoji={:.1}MB fonts={fonts} clips={clips}",
+        "MEM t={now:.1} rss={rss:.1}MB tex={} ({:.1}MB) audio={} ({:.1}MB, big={bgm}) emoji={:.1}MB fonts={fonts} clips={clips} managed_tex={managed_tex}",
         tex.len(), tex.total_bytes() as f64 / 1048576.0,
         audio.loaded.len(), audio_bytes as f64 / 1048576.0,
         emoji_bytes as f64 / 1048576.0,
@@ -196,14 +186,14 @@ mod tests {
     fn animation_frame_survives_between_poses() {
         let mut cache = TexCache::new();
         cache.insert_sized("pose".into(), None, 1024);
-        for _ in 0..60 {
+        for _ in 0..600 {
             cache.finish_frame(HashSet::new(), &HashSet::new());
         }
         assert!(cache.map.contains_key("pose"));
     }
 
     #[test]
-    fn budget_overrides_animation_grace() {
+    fn budget_evicts_inactive_animation_frames() {
         let mut cache = TexCache::new();
         cache.insert_sized("old".into(), None, TEX_MAX_BYTES);
         cache.tick();

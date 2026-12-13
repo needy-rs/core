@@ -113,9 +113,12 @@ impl Playback {
 
 impl MixerControl {
     pub fn load(&self, data: &[u8]) -> u32 {
-        let sound_id = self.sound_id.get();
-
         let samples = load_samples_from_file(data).unwrap();
+        self.load_samples(samples)
+    }
+
+    pub fn load_samples(&self, samples: Vec<f32>) -> u32 {
+        let sound_id = self.sound_id.get();
 
         self.tx
             .send(crate::mixer::AudioMessage::AddSound(sound_id, samples))
@@ -458,6 +461,25 @@ pub fn load_samples_from_file(bytes: &[u8]) -> Result<Vec<f32>, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decoded_samples_register_in_order_and_obey_stop_and_delete() {
+        let (mut m, c) = mixer();
+        let first = c.load_samples(vec![0.5; 16]);
+        let second = c.load_samples(vec![0.25; 16]);
+        assert_ne!(first, second);
+        c.play(first, PlaySoundParams::default());
+        c.play(second, PlaySoundParams::default());
+        let mut output = [0.0; 4];
+        m.fill_audio_buffer(&mut output, 2);
+        assert_eq!(output, [0.75; 4]);
+        c.stop_all(first);
+        c.delete(first);
+        m.fill_audio_buffer(&mut output, 2);
+        assert_eq!(output, [0.25; 4]);
+        assert!(!m.sounds.contains_key(&first));
+        assert!(m.sounds.contains_key(&second));
+    }
 
     #[test]
     fn queued_sound_keeps_decoded_sample_allocation() {

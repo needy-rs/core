@@ -2550,7 +2550,7 @@ const POKE_PAGE: usize = 50;
 const POKE_PAGE_STEP: usize = 10;
 
 
-pub const POKE_SCROLL_S: f32 = 1.0;
+pub const POKE_SCROLL_S: f32 = 0.3;
 
 pub const POKE_CELL_FADE_S: f32 = 1.0;
 
@@ -2599,6 +2599,10 @@ pub fn poke_cell_show(age: f32) -> (f32, f32) {
 }
 
 
+pub fn poke_text_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
 pub fn poke_cell_show_duration(text_len: usize) -> f32 {
     POKE_SCROLL_S + POKE_CELL_FADE_S + text_len as f32 * 0.01
 }
@@ -2630,6 +2634,7 @@ pub fn poke_buzz_text(value: i32, age: f32, start: f32, omote: bool) -> String {
 #[derive(Debug)]
 pub struct PokeQueue<T> {
     pending: std::collections::VecDeque<T>,
+    reading_at: f64,
     
     hold_until: f64,
     
@@ -2638,7 +2643,7 @@ pub struct PokeQueue<T> {
 
 impl<T> Default for PokeQueue<T> {
     fn default() -> Self {
-        Self { pending: Default::default(), hold_until: 0.0, next_at: 0.0 }
+        Self { pending: Default::default(), reading_at: 0.0, hold_until: 0.0, next_at: 0.0 }
     }
 }
 
@@ -2669,6 +2674,7 @@ impl<T: PartialEq> PokeQueue<T> {
 
     pub fn clear(&mut self) {
         self.pending.clear();
+        self.reading_at = 0.0;
         self.hold_until = 0.0;
         self.next_at = 0.0;
     }
@@ -2682,11 +2688,20 @@ impl<T: PartialEq> PokeQueue<T> {
 
     
     
+    pub fn skip_reading(&mut self, now: f64) -> f32 {
+        if now < self.reading_at || now >= self.hold_until { return 0.0; }
+        let skipped = (self.hold_until - now) as f32;
+        self.hold_until = now;
+        self.next_at = now + f64::from(POKE_SPAWN_S);
+        skipped
+    }
+
     pub fn tick(&mut self, now: f64, clicked: bool, show: f32) -> Option<T> {
         if self.pending.is_empty() || now < self.hold_until || (!clicked && now < self.next_at) {
             return None;
         }
         let item = self.pending.pop_front()?;
+        self.reading_at = now + f64::from(show.min(POKE_SCROLL_S + POKE_CELL_FADE_S));
         self.hold_until = now + f64::from(show);
         self.next_at = self.hold_until + f64::from(POKE_SPAWN_S);
         Some(item)
@@ -2899,7 +2914,7 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
         
         let anim = pk.anims.get(idx);
         let age = anim.map_or(f32::INFINITY, |a| a.age);
-        let show_done = poke_cell_show_duration(text.chars().count());
+        let show_done = poke_cell_show_duration(poke_text_len(text));
         let cell_start = out.len();
         if t.bare {
             let h = poke_cell_height_measured(t, clip.w, pk.measure);
@@ -3346,8 +3361,8 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits:
     let content_w = (area.w - 2.0 * JINE_CONTENT_INSET).max(80.0);
     let content_x = area.x + JINE_CONTENT_INSET;
     let content_right = content_x + content_w;
-    let limit = jine_scroll_limit(&j.msgs, area.w, area.h);
     let total = jine_content_height(&j.msgs, area.w);
+    let limit = (total - area.h).max(0.0);
     
     let top_shift = (area.h - total).max(0.0);
     let scroll = j.scroll.clamp(0.0, limit);
@@ -6776,17 +6791,53 @@ mod tests {
         
         assert_eq!(poke_cell_show(0.0), (0.0, 0.0));
         let (a, s) = poke_cell_show(0.1);
-        assert!((s - 0.19).abs() < 0.01 && a == 0.0, "0.1 c: scale {s}, alpha {a}");
+        assert!((s - 5.0 / 9.0).abs() < 0.01 && a == 0.0, "0.1 c: scale {s}, alpha {a}");
         let (a, s) = poke_cell_show(0.4);
-        assert!((s - 0.64).abs() < 0.01 && a == 0.0, "0.4 c: scale {s}, alpha {a}");
+        assert!((s - 1.0).abs() < 1e-6 && (a - 0.19).abs() < 0.01, "0.4 c: scale {s}, alpha {a}");
         let (a, s) = poke_cell_show(0.8);
-        assert!((s - 0.96).abs() < 0.01 && a == 0.0, "0.8 c: scale {s}, alpha {a}");
+        assert!((s - 1.0).abs() < 1e-6 && (a - 0.75).abs() < 0.01, "0.8 c: scale {s}, alpha {a}");
         let (a, s) = poke_cell_show(1.2);
-        assert!((s - 1.0).abs() < 1e-6 && (a - 0.36).abs() < 0.01, "1.2 c: scale {s}, alpha {a}");
+        assert!((s - 1.0).abs() < 1e-6 && (a - 0.99).abs() < 0.01, "1.2 c: scale {s}, alpha {a}");
         let (a, s) = poke_cell_show(2.0);
         assert_eq!((a, s), (1.0, 1.0));
         
-        assert!((poke_cell_show_duration(100) - 3.0).abs() < 1e-5);
+        assert!((poke_cell_show_duration(100) - 2.3).abs() < 1e-5);
+        let prefab = std::fs::read_to_string("assets_export/ExportedProject/Assets/GameObject/TweetPrefab2D_0.prefab").unwrap();
+        let milliseconds: f32 = prefab.lines().find_map(|line| line.trim().strip_prefix("_scrollMillisecond: ")).unwrap().parse().unwrap();
+        assert_eq!(POKE_SCROLL_S, milliseconds / 1000.0);
+    }
+
+    #[test]
+    fn poke_reading_click_preserves_tweens_and_next_fast_delay() {
+        let source = std::fs::read_to_string("decomp/ngov3/PoketterCell2D.cs").unwrap();
+        let show = source.split("private async UniTask Show()").nth(1).unwrap();
+        let growth = show.find("await component.DOScaleY").unwrap();
+        let fade = show.find("await fader.DOFade(1f, 1f)").unwrap();
+        let reading = show.find("await NgoEvent.DelaySkippable(_bodyText.text.Length * 10)").unwrap();
+        assert!(growth < fade && fade < reading);
+        assert_eq!(poke_text_len("a💖あ"), 4);
+        let duration = poke_cell_show_duration(poke_text_len("💖"));
+        assert!((duration - 1.32).abs() < 1e-6);
+        let mut queue = PokeQueue::default();
+        queue.push(1, 0.0);
+        queue.push(2, 0.0);
+        let duration = poke_cell_show_duration(100);
+        assert_eq!(queue.tick(0.0, true, duration), Some(1));
+        assert_eq!(queue.skip_reading(1.29), 0.0);
+        assert_eq!(queue.tick(1.29, true, duration), None);
+        let skipped = queue.skip_reading(1.31);
+        assert!((skipped - 0.99).abs() < 1e-5);
+        assert_eq!(queue.tick(1.31, false, duration), None);
+        assert_eq!(queue.tick(2.40, false, duration), None);
+        assert_eq!(queue.tick(2.42, false, duration), Some(2));
+        let ages = poke_reply_ages(1.31 + skipped, 100, 1);
+        assert!((ages[0] + POKE_REPLY_DELAY_S).abs() < 1e-5);
+        let mut single = PokeQueue::default();
+        single.push(1, 0.0);
+        assert_eq!(single.tick(0.0, true, duration), Some(1));
+        assert!(single.skip_reading(1.31) > 0.0);
+        single.clear();
+        assert_eq!(single.skip_reading(1.31), 0.0);
     }
 
     #[test]
@@ -6839,8 +6890,8 @@ mod tests {
         
         let len = 10;
         let ages = poke_reply_ages(5.0, len, 2);
-        assert!((ages[0] - 0.7).abs() < 1e-4, "первый ответ: {:?}", ages);
-        assert!((ages[1] + 0.2).abs() < 1e-4, "второй — через 0.9 с: {:?}", ages);
+        assert!((ages[0] - 1.4).abs() < 1e-4, "первый ответ: {:?}", ages);
+        assert!((ages[1] - 0.5).abs() < 1e-4, "второй — через 0.9 с: {:?}", ages);
         assert_eq!(poke_reply_alpha(-0.1), 0.0, "до своего `Show` ответ невидим");
         assert_eq!(poke_reply_alpha(0.3), 0.0, "рост minHeight 0.6 с — `fader` = 0");
         assert!((poke_reply_alpha(0.75) - 0.75).abs() < 0.02, "fade 0.3 с (OutQuad)");
@@ -6854,17 +6905,17 @@ mod tests {
         let tw = PokeTweet { text: "new tweet".into(), user: "fan".into(), replies: vec![("re".into(), "N/A".into(), String::new())], ..Default::default() };
         let view = |age: f32| PokeView { tweets: vec![tw.clone()], day: 3, scroll: 0.0, extra: 0, clip_bottom: 0.0, anims: vec![CellAnim::at(age, 9, 1)], loading: None };
         
-        let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&view(0.4)), None);
+        let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&view(0.1)), None);
         let body = items.iter().find(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "new tweet")).expect("текст твита");
         assert_eq!(body.alpha, 0.0, "во время DOScaleY альфа 0");
         let body_h = body.rect.h;
         let text_size = match &body.kind { Kind::Text { size, .. } => *size, _ => unreachable!() };
-        assert!(body_h < POKE_LINE_H && text_size < POKE_BODY_SIZE, "scaleY 0.64 (OutQuad): h {body_h}, size {text_size}");
+        assert!(body_h < POKE_LINE_H && text_size < POKE_BODY_SIZE, "scaleY 5/9 (OutQuad): h {body_h}, size {text_size}");
         assert!(!items.iter().any(|i| i.path == "poke/reply_icon"), "ответы ещё не показаны");
         
         let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&view(1.2)), None);
         let body = items.iter().find(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "new tweet")).expect("текст");
-        assert!((body.alpha - 0.36).abs() < 0.02 && (body.rect.h - POKE_LINE_H).abs() < 0.01, "fade: {}", body.alpha);
+        assert!((body.alpha - 0.99).abs() < 0.02 && (body.rect.h - POKE_LINE_H).abs() < 0.01, "fade: {}", body.alpha);
         
         let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&view(6.0)), None);
         assert!(items.iter().any(|i| i.path == "poke/reply_icon"), "ответ появился");

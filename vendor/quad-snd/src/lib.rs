@@ -31,6 +31,9 @@ mod mixer;
 
 pub use snd::{AudioContext, Playback, Sound};
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use mixer::load_samples_from_file;
+
 pub struct PlaySoundParams {
     pub looped: bool,
     pub volume: f32,

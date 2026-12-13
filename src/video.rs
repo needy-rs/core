@@ -79,9 +79,8 @@ mod tests {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets_export/ExportedProject/Assets/Resources/videos/psyche1.m4v");
         let Some((w, h, fps)) = probe(path) else { return };
         assert_eq!((w, h, fps as u32), (360, 202, 30));
-        let mut v = Video::open(path, 1280, 0.0).expect("ffmpeg");
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        let f = v.frame(1.0).expect("кадр").to_vec();
+        let v = Video::open(path, 1280, 0.0).expect("ffmpeg");
+        let f = v.rx.recv_timeout(std::time::Duration::from_secs(10)).expect("первый кадр ffmpeg");
         assert_eq!(f.len(), 360 * 202 * 4);
         assert!(f.iter().any(|b| *b != 0), "кадр не чёрный");
     }

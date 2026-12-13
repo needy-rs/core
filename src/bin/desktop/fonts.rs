@@ -2,12 +2,45 @@ use macroquad::prelude::*;
 use std::collections::HashMap;
 use super::read_asset;
 
+pub(super) struct FontCoverage {
+    advances: Vec<(char, f32)>,
+    missing_advance: f32,
+    units_per_em: f32,
+}
+
+impl FontCoverage {
+    fn from_font(font: &fontdue::Font) -> Self {
+        let units_per_em = font.units_per_em();
+        let mut advances: Vec<_> = font.chars().keys().map(|&ch| {
+            (ch, font.metrics(ch, units_per_em).advance_width)
+        }).collect();
+        advances.sort_unstable_by_key(|&(ch, _)| ch);
+        Self { advances, missing_advance: font.metrics_indexed(0, units_per_em).advance_width, units_per_em }
+    }
+
+    fn has(&self, ch: char) -> bool {
+        self.advances.binary_search_by_key(&ch, |&(ch, _)| ch).is_ok()
+    }
+
+    fn width(&self, text: &str, font_size: u16, dpi: f32) -> f32 {
+        let pixels = (font_size as f32 * dpi).ceil() as u16;
+        let scale = pixels as f32 / self.units_per_em;
+        let mut width = 0.0;
+        for ch in text.chars() {
+            let advance = self.advances.binary_search_by_key(&ch, |&(ch, _)| ch)
+                .map(|i| self.advances[i].1).unwrap_or(self.missing_advance);
+            width += scale * advance;
+        }
+        width / dpi
+    }
+}
+
 thread_local! {
     pub(super) static FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
     pub(super) static FONTS: std::cell::RefCell<HashMap<&'static str, Font>> = std::cell::RefCell::new(HashMap::new());
     pub(super) static FONT_KEY: std::cell::Cell<&'static str> = const { std::cell::Cell::new("jp") };
     pub(super) static FALLBACK_FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
-    pub(super) static COVERAGE: std::cell::RefCell<HashMap<&'static str, fontdue::Font>> = std::cell::RefCell::new(HashMap::new());
+    pub(super) static COVERAGE: std::cell::RefCell<HashMap<&'static str, FontCoverage>> = std::cell::RefCell::new(HashMap::new());
     pub(super) static EMOJI_TEX: std::cell::RefCell<Option<Texture2D>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -61,13 +94,25 @@ pub(super) fn coverage_has(key: &'static str, ch: char) -> bool {
     if !loaded {
         if let Ok(bytes) = read_asset(font_path(key)) {
             if let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()) {
-                COVERAGE.with(|m| { m.borrow_mut().insert(key, font); });
+                let coverage = FontCoverage::from_font(&font);
+                COVERAGE.with(|m| { m.borrow_mut().insert(key, coverage); });
             }
         }
     }
-    COVERAGE.with(|m| m.borrow().get(key).is_some_and(|f| f.has_glyph(ch)))
+    COVERAGE.with(|m| m.borrow().get(key).is_some_and(|coverage| coverage.has(ch)))
 }
 
+pub(super) fn measure_font_advance(t: &str, font: Option<&Font>, key: &'static str, size: f32) -> f32 {
+    if font.is_some() {
+        coverage_has(key, ' ');
+        if let Some(width) = COVERAGE.with(|m| m.borrow().get(key).map(|coverage| {
+            coverage.width(t, size as u16, screen_dpi_scale())
+        })) {
+            return width;
+        }
+    }
+    measure_text(t, font, size as u16, 1.0).width
+}
 
 
 
@@ -132,24 +177,26 @@ pub(super) fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
     let t = needy::scene::normalize_spaces(t);
     let t = t.as_ref();
     let size = emoji_px(size);
-    if EMOJI_TEX.with(|c| c.borrow().is_none()) {
-        return measure_text(t, font, size as u16, 1.0).width;
-    }
     let primary_key = FONT_KEY.get();
+    if EMOJI_TEX.with(|c| c.borrow().is_none()) {
+        return measure_font_advance(t, font, primary_key, size);
+    }
     let mut width = 0.0;
     for seg in needy::emoji::segments(t, needy::emoji::map()) {
         match seg {
             needy::emoji::Segment::Text(s) => {
                 for (key, run) in text_runs(s, primary_key) {
                     let f = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                    width += measure_text(run, f.as_ref(), size as u16, 1.0).width;
+                    let used_key = if key == "jp" && fallback_font().is_none() { primary_key } else { key };
+                    width += measure_font_advance(run, f.as_ref(), used_key, size);
                 }
             }
             needy::emoji::Segment::Emoji { text: raw, sprite } => {
                 if emoji_has_text_fallback(raw, primary_key) {
                     for (key, run) in text_runs(raw, primary_key) {
                         let f = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                        width += measure_text(run, f.as_ref(), size as u16, 1.0).width;
+                        let used_key = if key == "jp" && fallback_font().is_none() { primary_key } else { key };
+                        width += measure_font_advance(run, f.as_ref(), used_key, size);
                     }
                 } else {
                     width += sprite.w * size / EMOJI_CELL;
@@ -259,6 +306,7 @@ pub(super) async fn ensure_font(key: &'static str) {
             return;
         }
     }
+    coverage_has(key, ' ');
     if let Ok(f) = load_ttf_font(font_path(key)).await { FONTS.with(|m| m.borrow_mut().insert(key, f)); }
 }
 
@@ -268,6 +316,7 @@ pub(super) async fn ensure_fallback_font() {
         FALLBACK_FONT.with(|c| *c.borrow_mut() = Some(f));
         return;
     }
+    coverage_has("jp", ' ');
     if let Ok(f) = load_ttf_font(font_path("jp")).await { FALLBACK_FONT.with(|c| *c.borrow_mut() = Some(f)); }
 }
 
@@ -340,4 +389,37 @@ pub(super) fn retain_current_font() {
         if m.len() > 1 && m.contains_key(keep) { m.retain(|k, _| *k == keep); }
     });
     COVERAGE.with(|m| m.borrow_mut().retain(|k, _| *k == keep || *k == "jp"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compact_advances_match_fontdue_at_integer_sizes_and_fractional_dpi() {
+        for key in ["jp", "zh", "ko", "latin"] {
+            let bytes = read_asset(font_path(key)).unwrap();
+            let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).unwrap();
+            let coverage = FontCoverage::from_font(&font);
+            let text: String = coverage.advances.iter().map(|&(ch, _)| ch)
+                .chain(['\0', '\u{10ffff}']).collect();
+            for dpi in [1.0, 1.25, 1.5, 2.0] {
+                for size in [6, 7, 13, 24, 37, 64] {
+                    let pixels = (size as f32 * dpi).ceil() as u16;
+                    let mut expected = 0.0;
+                    for ch in text.chars() {
+                        expected += font.metrics(ch, pixels as f32).advance_width;
+                    }
+                    expected /= dpi;
+                    assert_eq!(coverage.width(&text, size, dpi).to_bits(), expected.to_bits(), "{key} {size} {dpi}");
+                }
+            }
+            for ch in "AV ▶Ж漢한💙\u{10ffff}".chars() {
+                for size in [6, 13, 24, 37] {
+                    let (metrics, _) = font.rasterize(ch, size as f32);
+                    assert_eq!(coverage.width(&ch.to_string(), size, 1.0), metrics.advance_width, "{key} {ch} {size}");
+                }
+            }
+        }
+    }
 }

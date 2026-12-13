@@ -24,6 +24,57 @@ pub struct EmojiMap {
     
     by_norm: HashMap<String, Sprite>,
     max_len: usize,
+    exact: EmojiTrie,
+    normalized: EmojiTrie,
+}
+
+#[derive(Debug, Default)]
+struct EmojiTrie {
+    nodes: Vec<EmojiNode>,
+}
+
+#[derive(Debug, Default)]
+struct EmojiNode {
+    children: HashMap<char, usize>,
+    sprite: Option<Sprite>,
+}
+
+impl EmojiTrie {
+    fn from_keys(keys: &HashMap<String, Sprite>) -> Self {
+        let mut trie = Self { nodes: vec![EmojiNode::default()] };
+        for (key, sprite) in keys {
+            let chars: Option<Vec<char>> = if key.is_empty() {
+                Some(vec![])
+            } else {
+                key.split('-').map(|cp| {
+                    let ch = char::from_u32(u32::from_str_radix(cp, 16).ok()?)?;
+                    (format!("{:04x}", ch as u32) == cp).then_some(ch)
+                }).collect()
+            };
+            let Some(chars) = chars else { continue };
+            let mut node = 0;
+            for ch in chars {
+                node = if let Some(&next) = trie.nodes[node].children.get(&ch) {
+                    next
+                } else {
+                    let next = trie.nodes.len();
+                    trie.nodes.push(EmojiNode::default());
+                    trie.nodes[node].children.insert(ch, next);
+                    next
+                };
+            }
+            trie.nodes[node].sprite = Some(*sprite);
+        }
+        trie
+    }
+
+    fn step(&self, node: Option<usize>, ch: char) -> Option<usize> {
+        self.nodes.get(node?)?.children.get(&ch).copied()
+    }
+
+    fn sprite(&self, node: Option<usize>) -> Option<Sprite> {
+        self.nodes.get(node?)?.sprite
+    }
 }
 
 impl EmojiMap {
@@ -38,6 +89,8 @@ impl EmojiMap {
         for (name, sprite) in rows {
             map.insert(name, sprite);
         }
+        map.exact = EmojiTrie::from_keys(&map.by_key);
+        map.normalized = EmojiTrie::from_keys(&map.by_norm);
         map
     }
 
@@ -66,15 +119,31 @@ impl EmojiMap {
     }
 
     fn get_codepoints(&self, raw: &str) -> Option<Sprite> {
-        let key = raw
-            .chars()
-            .map(|c| format!("{:04x}", c as u32))
-            .collect::<Vec<_>>()
-            .join("-");
-        self.by_key
-            .get(&key)
-            .or_else(|| self.by_norm.get(&normalize_key(&key)))
-            .copied()
+        let (mut exact, mut normalized) = (Some(0), Some(0));
+        for ch in raw.chars() {
+            exact = self.exact.step(exact, ch);
+            if !matches!(ch, '\u{fe0e}' | '\u{fe0f}') {
+                normalized = self.normalized.step(normalized, ch);
+            }
+            if exact.is_none() && normalized.is_none() { return None; }
+        }
+        self.exact.sprite(exact).or_else(|| self.normalized.sprite(normalized))
+    }
+
+    fn longest(&self, raw: &str) -> Option<(usize, Sprite)> {
+        let (mut exact, mut normalized) = (Some(0), Some(0));
+        let mut found = None;
+        for (offset, ch) in raw.char_indices().take(self.max_len) {
+            exact = self.exact.step(exact, ch);
+            if !matches!(ch, '\u{fe0e}' | '\u{fe0f}') {
+                normalized = self.normalized.step(normalized, ch);
+            }
+            if exact.is_none() && normalized.is_none() { break; }
+            if let Some(sprite) = self.exact.sprite(exact).or_else(|| self.normalized.sprite(normalized)) {
+                found = Some((offset + ch.len_utf8(), sprite));
+            }
+        }
+        found
     }
 }
 
@@ -95,31 +164,21 @@ pub fn map() -> &'static EmojiMap {
 
 
 pub fn segments<'a>(text: &'a str, map: &EmojiMap) -> Vec<Segment<'a>> {
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
     let mut out = Vec::new();
     let mut text_start = 0;
     let mut i = 0;
-    while i < chars.len() {
-        let mut found: Option<(usize, usize, Sprite)> = None;
-        let max = map.max_len.min(chars.len() - i);
-        for n in (1..=max).rev() {
-            let start = chars[i].0;
-            let end = if i + n < chars.len() { chars[i + n].0 } else { text.len() };
-            if let Some(sprite) = map.get_codepoints(&text[start..end]) {
-                found = Some((n, end, sprite));
-                break;
-            }
-        }
-        if let Some((n, end, sprite)) = found {
-            let start = chars[i].0;
+    while i < text.len() {
+        if let Some((len, sprite)) = map.longest(&text[i..]) {
+            let start = i;
+            let end = i + len;
             if start > text_start {
                 out.push(Segment::Text(&text[text_start..start]));
             }
             out.push(Segment::Emoji { text: &text[start..end], sprite });
             text_start = end;
-            i += n;
+            i = end;
         } else {
-            i += 1;
+            i += text[i..].chars().next().unwrap().len_utf8();
         }
     }
     if text_start < text.len() {
@@ -206,6 +265,69 @@ fn normalize_key(key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reference_get(map: &EmojiMap, raw: &str) -> Option<Sprite> {
+        let key = raw.chars().map(|ch| format!("{:04x}", ch as u32)).collect::<Vec<_>>().join("-");
+        map.by_key.get(&key).or_else(|| map.by_norm.get(&normalize_key(&key))).copied()
+    }
+
+    fn reference_segments<'a>(text: &'a str, map: &EmojiMap) -> Vec<Segment<'a>> {
+        let chars: Vec<_> = text.char_indices().collect();
+        let mut out = vec![];
+        let mut text_start = 0;
+        let mut i = 0;
+        while i < chars.len() {
+            let found = (1..=map.max_len.min(chars.len() - i)).rev().find_map(|n| {
+                let end = chars.get(i + n).map_or(text.len(), |&(offset, _)| offset);
+                reference_get(map, &text[chars[i].0..end]).map(|sprite| (n, end, sprite))
+            });
+            if let Some((n, end, sprite)) = found {
+                let start = chars[i].0;
+                if start > text_start { out.push(Segment::Text(&text[text_start..start])); }
+                out.push(Segment::Emoji { text: &text[start..end], sprite });
+                text_start = end;
+                i += n;
+            } else {
+                i += 1;
+            }
+        }
+        if text_start < text.len() { out.push(Segment::Text(&text[text_start..])); }
+        out
+    }
+
+    #[test]
+    fn trie_matches_reference_for_exported_keys_and_variations() {
+        let map = map();
+        for key in map.by_key.keys() {
+            let raw: Option<String> = key.split('-').map(|cp| char::from_u32(u32::from_str_radix(cp, 16).ok()?)).collect();
+            let Some(raw) = raw else { continue };
+            let stripped: String = raw.chars().filter(|ch| !matches!(ch, '\u{fe0e}' | '\u{fe0f}')).collect();
+            for text in [raw.clone(), stripped, format!("\u{fe0e}{raw}\u{fe0f}\u{fe0f}"), format!("x{raw}\u{200d}\u{10ffff}💙!")] {
+                assert_eq!(map.get(&text), reference_get(map, &text), "{key}: {text:?}");
+                assert_eq!(segments(&text, map), reference_segments(&text, map), "{key}: {text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn trie_preserves_exact_priority_unknown_sequences_and_length_limit() {
+        let map = EmojiMap::from_json(r#"{
+            "2764": {"x":1,"y":0,"w":1,"h":1},
+            "2764-fe0f": {"x":2,"y":0,"w":1,"h":1},
+            "fe0e": {"x":3,"y":0,"w":1,"h":1},
+            "1f468-200d-1f469": {"x":4,"y":0,"w":1,"h":1},
+            "00002764": {"x":5,"y":0,"w":1,"h":1}
+        }"#);
+        assert_eq!(map.get("❤").unwrap().x, 1.0);
+        assert_eq!(map.get("❤️").unwrap().x, 2.0);
+        for text in ["", "plain Ж漢", "❤\u{fe0e}\u{fe0f}\u{fe0e}", "\u{fe0f}\u{fe0e}", "👨‍👩‍👧", "❤\u{200d}\u{10ffff}"] {
+            assert_eq!(map.get(text), reference_get(&map, text), "{text:?}");
+            assert_eq!(segments(text, &map), reference_segments(text, &map), "{text:?}");
+        }
+        let empty = EmojiMap::default();
+        assert_eq!(segments("❤", &empty), vec![Segment::Text("❤")]);
+        assert_eq!(empty.get(""), None);
+    }
 
     fn sample() -> EmojiMap {
         EmojiMap::from_json(

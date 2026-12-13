@@ -213,6 +213,10 @@ pub struct Sound {
 }
 
 impl Sound {
+    pub fn from_samples(ctx: &AudioContext, samples: Vec<f32>) -> Sound {
+        Sound { sound_id: ctx.mixer_ctrl.load_samples(samples) }
+    }
+
     pub fn load(ctx: &AudioContext, data: &[u8]) -> Sound {
         let sound_id = ctx.mixer_ctrl.load(data);
 

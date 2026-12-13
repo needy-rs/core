@@ -2,10 +2,66 @@ use macroquad::prelude::get_time;
 use std::collections::{HashMap, HashSet};
 use super::read_asset;
 
+type DecodeJob = (Vec<u8>, std::sync::mpsc::Sender<Vec<f32>>);
+
+#[derive(Default)]
+struct DecodeQueue {
+    latest: Option<DecodeJob>,
+    closed: bool,
+}
+
+pub(super) struct BgmDecoder {
+    queue: std::sync::Arc<(std::sync::Mutex<DecodeQueue>, std::sync::Condvar)>,
+}
+
+impl BgmDecoder {
+    fn new(decode: impl Fn(&[u8]) -> Result<Vec<f32>, ()> + Send + 'static) -> Self {
+        let queue = std::sync::Arc::new((std::sync::Mutex::new(DecodeQueue::default()), std::sync::Condvar::new()));
+        let worker = queue.clone();
+        std::thread::spawn(move || loop {
+            let job = {
+                let (lock, wake) = &*worker;
+                let mut state = lock.lock().unwrap();
+                while state.latest.is_none() && !state.closed {
+                    state = wake.wait(state).unwrap();
+                }
+                if state.closed { return; }
+                state.latest.take().unwrap()
+            };
+            if let Ok(Ok(samples)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decode(&job.0))) {
+                let _ = job.1.send(samples);
+            }
+        });
+        Self { queue }
+    }
+
+    fn submit(&self, bytes: Vec<u8>, tx: std::sync::mpsc::Sender<Vec<f32>>) {
+        let (lock, wake) = &*self.queue;
+        lock.lock().unwrap().latest = Some((bytes, tx));
+        wake.notify_one();
+    }
+
+    fn cancel(&self) {
+        self.queue.0.lock().unwrap().latest = None;
+    }
+}
+
+impl Drop for BgmDecoder {
+    fn drop(&mut self) {
+        let (lock, wake) = &*self.queue;
+        let mut state = lock.lock().unwrap();
+        state.latest = None;
+        state.closed = true;
+        wake.notify_one();
+    }
+}
+
 pub(super) struct Audio {
     pub(super) catalog: Vec<needy::audio::Sound>,
     pub(super) loaded: HashMap<String, quad_snd::Sound>,
     pub(super) ctx: Option<quad_snd::AudioContext>,
+    pub(super) pending_bgm: Option<(String, bool, std::sync::mpsc::Receiver<Vec<f32>>)>,
+    pub(super) bgm_decoder: Option<BgmDecoder>,
 
     pub(super) channels: needy::audio::Channels,
 
@@ -23,6 +79,65 @@ pub(super) struct Audio {
 }
 
 pub(super) const SE_TTL: f64 = 35.0;
+
+#[cfg(test)]
+mod decoder_tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn one_worker_decodes_only_active_and_latest_request() {
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let decoder = BgmDecoder::new(move |bytes| {
+            started_tx.send(bytes[0]).unwrap();
+            if bytes[0] == 0 { release_rx.recv_timeout(Duration::from_secs(5)).unwrap(); }
+            Ok(vec![bytes[0] as f32])
+        });
+        let (first_tx, first_rx) = mpsc::channel();
+        decoder.submit(vec![0], first_tx);
+        assert_eq!(started_rx.recv_timeout(Duration::from_secs(5)).unwrap(), 0);
+        drop(first_rx);
+        let mut results = Vec::new();
+        for id in 1..=100 {
+            let (tx, rx) = mpsc::channel();
+            decoder.submit(vec![id], tx);
+            results.push(rx);
+        }
+        assert!(started_rx.try_recv().is_err());
+        for rx in &results[..99] {
+            assert_eq!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+        }
+        release_tx.send(()).unwrap();
+        assert_eq!(started_rx.recv_timeout(Duration::from_secs(5)).unwrap(), 100);
+        assert_eq!(results[99].recv_timeout(Duration::from_secs(5)).unwrap(), vec![100.0]);
+        assert!(started_rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn cancellation_removes_queued_bytes_and_drop_does_not_wait_for_decode() {
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let decoder = BgmDecoder::new(move |_| {
+            started_tx.send(()).unwrap();
+            release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            Ok(vec![0.0])
+        });
+        let (tx, rx) = mpsc::channel();
+        decoder.submit(vec![0], tx);
+        started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        drop(rx);
+        let (tx, rx) = mpsc::channel();
+        decoder.submit(vec![1; 1024], tx);
+        decoder.cancel();
+        assert_eq!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+        assert!(decoder.queue.0.lock().unwrap().latest.is_none());
+        drop(decoder);
+        release_tx.send(()).unwrap();
+        assert!(started_rx.recv_timeout(Duration::from_secs(5)).is_err());
+    }
+}
 
 pub(super) fn stale_se(se_last: &HashMap<String, f64>, bgm: Option<&str>, looping: &HashSet<String>, now: f64) -> Vec<String> {
     let mut stale: Vec<String> = se_last
@@ -47,6 +162,10 @@ pub(super) fn fx_params(fx: needy::audio::AudioFx) -> quad_snd::AudioFxParams {
 }
 
 impl Audio {
+    fn cancel_bgm_decode(&mut self) {
+        self.pending_bgm = None;
+        if let Some(decoder) = &self.bgm_decoder { decoder.cancel(); }
+    }
     pub(super) fn ensure_ctx(&mut self) -> &quad_snd::AudioContext {
         if self.ctx.is_none() {
             let ctx = quad_snd::AudioContext::new();
@@ -115,6 +234,7 @@ impl Audio {
     }
 
     pub(super) fn evict_se(&mut self, now: f64) {
+        self.finish_bgm();
         if self.keep_audio { return; }
         for id in stale_se(&self.se_last, self.channels.bgm.as_deref(), &self.looping_se, now) {
             self.unload(&id);
@@ -128,6 +248,7 @@ impl Audio {
             needy::audio::BgmUpdate::Unchanged => return,
             needy::audio::BgmUpdate::Switched { previous } => previous,
         };
+        self.cancel_bgm_decode();
 
         let volume = needy::audio::find(&self.catalog, id)
             .map_or(needy::audio::mixer_gain("BGM_REGULAR"), |s| s.volume())
@@ -145,10 +266,69 @@ impl Audio {
             if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop bgm {old} (unloaded)"); }
         }
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO bgm {id} vol {volume} loop {looped}"); }
-        if self.load(id).await.is_some() {
-            if let (Some(ctx), Some(s)) = (self.ctx.as_ref(), self.loaded.get(id)) {
-                s.play(ctx, quad_snd::PlaySoundParams { looped, volume });
+        if id == "BGM_InternetOverdose" {
+            if self.load(id).await.is_some() {
+                if let (Some(ctx), Some(s)) = (self.ctx.as_ref(), self.loaded.get(id)) {
+                    s.play(ctx, quad_snd::PlaySoundParams { looped, volume });
+                }
             }
+            return;
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            if self.load(id).await.is_some() {
+                if let (Some(ctx), Some(s)) = (self.ctx.as_ref(), self.loaded.get(id)) {
+                    s.play(ctx, quad_snd::PlaySoundParams { looped, volume });
+                }
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+        if let (Some(ctx), Some(s)) = (self.ctx.as_ref(), self.loaded.get(id)) {
+            s.play(ctx, quad_snd::PlaySoundParams { looped, volume });
+            return;
+        }
+        let Some(sd) = needy::audio::find(&self.catalog, id) else { return; };
+        let path = needy::audio::path(sd);
+        let bytes = match read_asset(&path) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO load failed {id} ({path}): {e}"); }
+                return;
+            }
+        };
+        self.ensure_ctx();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let decoder = self.bgm_decoder.get_or_insert_with(|| BgmDecoder::new(quad_snd::load_samples_from_file));
+        decoder.submit(bytes, tx);
+        self.pending_bgm = Some((id.to_string(), looped, rx));
+        }
+    }
+
+    fn finish_bgm(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+        let Some((id, looped, rx)) = self.pending_bgm.as_ref() else { return; };
+        let samples = match rx.try_recv() {
+            Ok(samples) => samples,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.pending_bgm = None;
+                return;
+            }
+        };
+        if self.channels.bgm.as_deref() == Some(id.as_str()) {
+            let volume = needy::audio::find(&self.catalog, id)
+                .map_or(needy::audio::mixer_gain("BGM_REGULAR"), |s| s.volume())
+                * self.bgm_vol;
+            if let Some(ctx) = self.ctx.as_ref() {
+                let sound = quad_snd::Sound::from_samples(ctx, samples);
+                sound.play(ctx, quad_snd::PlaySoundParams { looped: *looped, volume });
+                self.loaded.insert(id.clone(), sound);
+                if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO decoded bgm {id}"); }
+            }
+        }
+        self.pending_bgm = None;
         }
     }
 
@@ -187,6 +367,7 @@ impl Audio {
     }
 
     pub(super) fn stop(&mut self) {
+        self.cancel_bgm_decode();
         if let Some(old) = self.channels.stop_bgm() {
             if self.keep_audio {
                 if let Some(s) = self.loaded.get(&old) {
@@ -202,8 +383,12 @@ impl Audio {
 
     pub(super) fn stop_by_type(&mut self, id: &str) {
         let category = needy::audio::find(&self.catalog, id).map_or("", |s| s.category.as_str());
+        let target = needy::audio::stop_target(category);
         if self.channels.stop_by_type(id, category) {
-            if needy::audio::stop_target(category) == needy::audio::StopTarget::Bgm && !self.keep_audio {
+            if self.pending_bgm.as_ref().is_some_and(|(pending, _, _)| pending == id) {
+                self.cancel_bgm_decode();
+            }
+            if target == needy::audio::StopTarget::Bgm && !self.keep_audio {
                 self.unload(id);
                 self.se_last.remove(id);
             } else if let Some(s) = self.loaded.get(id) {
@@ -215,6 +400,7 @@ impl Audio {
     }
 
     pub(super) fn stop_all(&mut self) {
+        self.cancel_bgm_decode();
         self.channels.stop_all();
         if let Some(ctx) = &self.ctx {
             for s in self.loaded.values() { s.stop(ctx); }
