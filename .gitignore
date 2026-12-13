@@ -12,3 +12,4 @@
 __pycache__/
 .DS_Store
 src/bin/__cargo_apk_desktop.tmp
+tools/event_branches_report.txt

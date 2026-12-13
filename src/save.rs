@@ -156,6 +156,11 @@ impl SaveData {
         g.midokumushi = self.midokumushi;
         g.tweet_queue = self.tweet_queue.clone();
         g.desktop_history = self.desktop_history.clone();
+        if g.wrist_event_pending() {
+            g.shortcuts_enabled = false;
+            g.windows.new_window("Darkness", false);
+            g.windows.uncloseable("Darkness");
+        }
         let _ = StatusType::DayIndex; 
         Ok(g)
     }
@@ -236,6 +241,29 @@ mod tests {
         assert_eq!((r.status.get(DayIndex), r.status.get(DayPart)), (23, 0));
         assert!(r.moved, "moved восстанавливается, а не сбрасывается");
         assert_ne!(r.day_event(), crate::events::DayEvent::Event("Scenario_loop1_day1_day".into()), "загрузка 23-го дня не начинает сценарий первого дня");
+    }
+
+    #[test]
+    fn pending_wrist_event_restores_required_window_and_lock() {
+        let mut g = Game::new();
+        g.flags.is_wrist_cut = true;
+        g.flags.before_wrist_cut = true;
+        let r = SaveData::capture(&g).restore().unwrap();
+        assert!(r.wrist_event_pending());
+        assert!(!r.shortcuts_enabled);
+        assert!(r.windows.is_app_open("Darkness"));
+    }
+
+    #[test]
+    fn completed_wrist_event_does_not_restore_window_or_lock() {
+        let mut g = Game::new();
+        g.flags.is_wrist_cut = true;
+        g.flags.before_wrist_cut = false;
+        let r = SaveData::capture(&g).restore().unwrap();
+        assert!(!r.wrist_event_pending());
+        assert!(r.shortcuts_enabled);
+        assert!(!r.windows.is_app_open("Darkness"));
+        assert!(!Game::new().wrist_event_pending());
     }
 
     #[test]

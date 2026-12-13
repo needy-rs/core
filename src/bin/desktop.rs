@@ -310,6 +310,7 @@ async fn main() {
 
     let mut live_end_card = false;
     let mut live_comments: Vec<scene::StreamComment> = vec![];
+    let mut live_deletions: HashMap<u32, f32> = HashMap::new();
 
     let mut live_superchats: Vec<(f32, [f32; 4], f32, f32)> = vec![];
     let mut tutorial_stream = false;
@@ -359,6 +360,19 @@ async fn main() {
     let mut wrist_red_since: Option<f64> = None;
     let mut wrist_fade_since: Option<f64> = None;
     let mut wrist_label: Option<String> = None;
+    macro_rules! reset_wrist {
+        ($game:expr) => {{
+            wrist_t0 = None;
+            wrist_scars.clear();
+            wrist_remaining = 3;
+            wrist_finish_at = None;
+            wrist_dialog_done_at = None;
+            wrist_red_since = if $game.wrist_event_pending() { Some(get_time()) } else { None };
+            wrist_fade_since = None;
+            wrist_label = None;
+            list = scene::draw_list_ex(&roots, Some(&only), start_open);
+        }};
+    }
 
     let mut pill_dose: HashMap<String, i32> = HashMap::new();
     let mut pill_shake: HashMap<String, f64> = HashMap::new();
@@ -643,6 +657,8 @@ async fn main() {
     let mut img_new: Vec<String> = vec![];
     let mut video: Option<needy::video::Video> = None;
     let mut video_inside = false;
+    let mut mv_started: Option<f64> = None;
+    let mut mv_music_started = false;
     let mut video_tex = Texture2D::empty();
     let mut mh = Manual { history: settings.manual_animation_history.clone(), ..Default::default() };
     let mut pic_scroll = 0.0f32;
@@ -662,6 +678,7 @@ async fn main() {
         if let Some(Action::Resume { slot, file }) = &boot_info.auto_resume {
             if let Ok(loaded) = boot_slots.load_file(file) {
                 g = loaded;
+                reset_wrist!(g);
                 restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
                 boot_slot = *slot;
                 boot_stage = 3;
@@ -945,7 +962,7 @@ async fn main() {
             let mut click_b = if viewer.is_some() && click_b.is_some() { viewer = None; None } else { click_b };
             if let Some((cx, cy)) = click_b {
                 if let Some(h) = boot_hits.iter().rfind(|h| cx >= h.rect.x && cx <= h.rect.x + h.rect.w && cy >= h.rect.y && cy <= h.rect.y + h.rect.h) {
-                    if let Some(app) = h.action.strip_prefix("win:close:") { boot_win.close_app(app); }
+                    if let Some(app) = h.action.strip_prefix("win:close:") { boot_win.close_app(app); if app == "ManualHaishin" { audio.bgm("BGM_OP_PV", false).await; } }
                     else if let Some(app) = h.action.strip_prefix("win:min:") { boot_win.minify_app(app); }
                     else if let Some(app) = h.action.strip_prefix("win:max:") { boot_win.toggle_maximize(app); }
                     else if h.action.starts_with("mh:") { mh.act(&h.action, frame); }
@@ -974,6 +991,7 @@ async fn main() {
 
                         boot_win.clean_all();
                         g = completed_game();
+                        reset_wrist!(g);
                         boot_slot = 0;
                         runner = Runner::new();
                         ending_q.clear();
@@ -1085,6 +1103,7 @@ async fn main() {
                             match boot_slots.load_file(&file) {
                                 Ok(loaded) => {
                                     g = loaded;
+                                    reset_wrist!(g);
                                     runner = Runner::new();
                                     reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
                                     restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
@@ -1205,6 +1224,7 @@ async fn main() {
                     } else if act == "omake:continue" {
 
                         g = Game::new();
+                        reset_wrist!(g);
                         runner = Runner::new();
                         ending_q.clear();
                         playback = None;
@@ -1299,6 +1319,7 @@ async fn main() {
                         status_line = "галерея: ChooseZip".into();
                     } else {
                     g = Game::new();
+                    reset_wrist!(g);
                     runner = Runner::new();
                     ending_q.clear();
                     playback = None;
@@ -1533,7 +1554,21 @@ async fn main() {
         }
 
 
-        let mv_shown = video.as_ref().is_some_and(|v| v.w > 400);
+        if video_inside && video.is_some() {
+            if let Some(started) = mv_started {
+                let elapsed = get_time() - started;
+                if !mv_music_started && elapsed >= f64::from(needy::audio::MV_BGM_DELAY_MS) / 1000.0 {
+                    want_bgm = Some(("BGM_InternetOverdose".into(), false));
+                    mv_music_started = true;
+                }
+                if elapsed >= f64::from(needy::audio::MV_BGM_DELAY_MS + needy::audio::MV_DURATION_MS) / 1000.0 {
+                    video = None;
+                    mv_started = None;
+                    want_bgm = Some(("BGM_InternetOverdose8bit".into(), true));
+                }
+            }
+        }
+        let mv_shown = video_inside && video.is_some();
         if mv_shown && is_key_pressed(KeyCode::Escape) {
             video = None;
             fx_queue.retain(|(_, f)| !matches!(f, needy::actionfx::Fx::Video(_) | needy::actionfx::Fx::Bgm(_)));
@@ -1969,6 +2004,7 @@ async fn main() {
                     jimaku,
                     jimaku_plate,
                     comments: live_comments.clone(),
+                    deletion_tints: live_deletions.iter().map(|(id, at)| (*id, live::comment_delete_tint(frame as f32 / 60.0 - at))).collect(),
 
                     read_comments: live_s.as_ref().map_or_else(Vec::new, |s| s.read_list.iter().map(|c| scene::StreamComment {
                         id: c.id,
@@ -2185,7 +2221,7 @@ async fn main() {
                 }
                 jine_scroll = jine_scroll.clamp(0.0, limit);
             }
-            let jv = (app == "Jine").then(|| scene::JineView { msgs: jine_msgs.clone(), births: jine_births.clone(), now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll, read_last: !jine_last_from_player || frame.saturating_sub(jine_last_frame) > 48 });
+            let jv = (app == "Jine").then(|| scene::JineView { stamps_hidden: runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && frame < event_hold_until, msgs: jine_msgs.clone(), births: jine_births.clone(), now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll, read_last: !jine_last_from_player || frame.saturating_sub(jine_last_frame) > 48 });
             let nv = (app == "NetaChoose").then(|| neta::view(&g.neta, neta_page, neta_chosen));
             if app == "Dinder" && deck.is_none() { deck = needy::dinder::Deck::new(needy::dinder::card_files(), &mut roll); }
             let kc = needy::keijiban::Ctx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, ending: g.flags.now_ending_name.as_deref(), jien: "" };
@@ -2925,14 +2961,7 @@ async fn main() {
                 do_action = None;
                 fx_queue.retain(|(_, f)| !matches!(f, needy::actionfx::Fx::Video(_) | needy::actionfx::Fx::Bgm(_)));
                 fx_queue.push((frame, needy::actionfx::Fx::Video("INTERNETOVERDOSE".into())));
-                for (ms, op) in needy::audio::mv_bgm_ops() {
-                    let at = frame + (ms as f32 * 0.06) as u64;
-                    match op {
-                        None => want_stop = true,
-                        Some(id) => fx_queue.push((at, needy::actionfx::Fx::Bgm(id.into()))),
-                    }
-                }
-                fx_queue.push((frame + (needy::audio::MV_DURATION_MS as f32 * 0.06) as u64, needy::actionfx::Fx::Video(String::new())));
+                want_stop = true;
             } else if let Some(p) = act.strip_prefix("pill:dose:") {
 
                 do_action = None;
@@ -2965,6 +2994,7 @@ async fn main() {
                         match boot_slots.load_file(&needy::boot::Slots::file_name(n, d)) {
                             Ok(loaded) => {
                                 g = loaded; boot_slot = n; runner = Runner::new();
+                                reset_wrist!(g);
                                 last_saved_day = g.status.get(StatusType::DayIndex);
 
                                 reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
@@ -2978,6 +3008,10 @@ async fn main() {
                                 last_day = -1; last_part = -1;
 
                                 let c = load_scene_windows(&mut g, &mut roll);
+                                if g.wrist_event_pending() {
+                                    g.windows.new_window("Darkness", false);
+                                    g.windows.uncloseable("Darkness");
+                                }
                                 if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = frame as f32 / 60.0; }
                                 basic_opened = true;
                                 load_entry = false;
@@ -2992,6 +3026,7 @@ async fn main() {
                     },
                     ["new", n] => if let Ok(n) = n.parse::<u32>() {
                         g = Game::new(); boot_slot = n; runner = Runner::new();
+                        reset_wrist!(g);
                         last_saved_day = -1;
                         jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
                         tekitou = needy::jine::Tekitouhenji::new();
@@ -3077,6 +3112,7 @@ async fn main() {
                 do_action = None;
 
                 g.windows.close_button(app);
+                if app == "ManualHaishin" && !g.windows.is_app_open(app) { want_bgm = Some(("BGM_OP_PV".into(), false)); }
                 if app == "Webcam" && !completed_after_out && !g.windows.is_app_open(app) {
                     webcam_angry = Some(get_time() + 0.3);
                 }
@@ -3157,6 +3193,7 @@ async fn main() {
                 shader_w = 0.0;
                 shader_fade_out = false;
                 g = Game::new();
+                reset_wrist!(g);
                 runner = Runner::new();
                 ending_q.clear();
                 playback = None;
@@ -3279,6 +3316,7 @@ async fn main() {
 
                                 sess.delete_blocked = g.flags.is_horror && g.status.get(StatusType::DayIndex) == 29;
                                 live_title = sess.title.clone();
+                                live_deletions.clear();
                                 live_jimaku.clear();
                                 live_jimaku_shown = 0;
                                 live_typing = None;
@@ -3347,7 +3385,8 @@ async fn main() {
 
                 if sess.delete_comment(id, &mut g.status) {
                     want_se.push("SE_pien".into());
-                    if let Some(c) = live_comments.iter_mut().find(|c| c.id == id) { c.text.clear(); c.clickable = false; }
+                    live_deletions.insert(id, frame as f32 / 60.0);
+                    if let Some(c) = live_comments.iter_mut().find(|c| c.id == id) { c.clickable = false; c.deleted = true; }
                 } else if sess.pick_comment(id) {
 
                     if sess.remaining() > 0 { want_se.push("SE_kirarin".into()); }
@@ -3369,6 +3408,15 @@ async fn main() {
                     .find(|(_, r)| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)
                     .map(|(id, _)| *id);
             }
+            let horror_hover = live_s.as_ref().is_some_and(|s| s.delete_blocked);
+            if horror_hover {
+                if let Some(id) = live_hover {
+                    if let (Some(original), Some(shown)) = (live_s.as_ref().and_then(|s| s.comments.iter().find(|c| c.id == id)), live_comments.iter_mut().find(|c| c.id == id)) {
+                        shown.text = live::horror_comment_text(&original.text, needy::settings::current_lang());
+                    }
+                }
+                live_hover = None;
+            }
             let hovering = live_hover.is_some();
             if live_paused && !hovering {
                 live_next_at = live_next_at.max(frame as f32 / 60.0 + 3.5);
@@ -3376,6 +3424,7 @@ async fn main() {
             live_paused = hovering;
         }
         let now = frame as f32 / 60.0;
+        live_deletions.retain(|_, at| now - *at < 0.4);
 
         if let Some((t0, per)) = live_typing {
             let len = live_jimaku.chars().count();
@@ -3400,6 +3449,7 @@ async fn main() {
                 sess.update_detail(&mut roll);
                 sess.delete_blocked = g.flags.is_horror && g.status.get(StatusType::DayIndex) == 29;
                 live_title = sess.title.clone();
+                live_deletions.clear();
                 live_jimaku.clear();
                 live_jimaku_shown = 0;
                 live_typing = None;
@@ -3496,7 +3546,7 @@ async fn main() {
                                 let typing_ms = step.typing.map_or(0, |typing| typing.duration_ms());
                                 live_anti_at = Some((now + (typing_ms + live::FAST / 8) as f32 / 1000.0, anti));
 
-                                if !anim.is_empty() && clips.contains_key(&anim) {
+                                if !anim.is_empty() && clips.get(&anim).is_some_and(|clip| anim != ten_clip || !clip.looped) {
                                     ten_clip = anim;
                                     ten_t0 = now;
                                     if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("TEN CLIP → {ten_clip}"); }
@@ -3787,6 +3837,8 @@ async fn main() {
                 needy::actionfx::Fx::StopAll => want_stop_all = true,
                 needy::actionfx::Fx::Video(name) => {
                     video = None;
+                    mv_started = None;
+                    mv_music_started = false;
                     video_inside = name == "INTERNETOVERDOSE";
                     if !name.is_empty() {
                         let file = if name == "Psyche" { format!("psyche{}", macroquad::rand::gen_range(1, 33)) } else { name };
@@ -4008,6 +4060,10 @@ async fn main() {
 
                 load_entry = false;
                 if std::env::var("NEEDY_NOBASIC").is_err() { g.windows.clean_on_load(g.flags.is_horror); }
+                if g.wrist_event_pending() {
+                    g.windows.new_window("Darkness", false);
+                    g.windows.uncloseable("Darkness");
+                }
             } else {
 
 
@@ -4631,6 +4687,9 @@ async fn main() {
         if let Some(i) = pick {
             let was_day1_tutorial = runner.current.as_ref().is_some_and(|a| a.event == "Scenario_loop1_day1_day");
             let picked = runner.choose(&mut g, i);
+            if picked.as_ref().is_some_and(|l| l.id == "Event_Yutabon004_Option001") {
+                event_hold_until = frame + 90;
+            }
             if picked.as_ref().is_some_and(|l| l.id == "Event_Sea_JINE002_Option002") {
                 event_hold_until = frame + u64::from(needy::runner::SEA_DECLINE_WAIT_MS) * 60 / 1000;
             }
@@ -4827,6 +4886,7 @@ async fn main() {
             status_line = match needy::save::load_from(std::path::Path::new("save.json")) {
                 Ok(n) => {
                     g = n; runner = Runner::new();
+                    reset_wrist!(g);
                     last_saved_day = g.status.get(StatusType::DayIndex);
                     jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
                     tekitou = needy::jine::Tekitouhenji::new();
@@ -4836,6 +4896,8 @@ async fn main() {
                     live_s = None; live_comments.clear();
                     fx_queue.clear(); daypass = None; yearspass = None;
                     last_day = -1; last_part = -1;
+                    shader_active.clear(); shader_tween = None; shader_w = 0.0; shader_fade_out = false;
+                    just_loaded = true;
                     "загружено".into()
                 }
                 Err(e) => format!("ошибка: {e}"),
@@ -4884,6 +4946,7 @@ async fn main() {
                         audio.se("SE_command_execute").await;
                         g = Game::new();
                         runner = Runner::new();
+                        reset_wrist!(g);
                         ending_q.clear();
                         playback = None;
                         needy = None;
@@ -4980,7 +5043,14 @@ async fn main() {
 
 
         if let Some(v) = video.as_mut() {
-            if let Some(f) = v.frame(get_time()) { video_tex.update(&Image { bytes: f.to_vec(), width: v.w as u16, height: v.h as u16 }); }
+            if let Some(f) = v.frame(get_time()) {
+                video_tex.update(&Image { bytes: f.to_vec(), width: v.w as u16, height: v.h as u16 });
+                if video_inside && mv_started.is_none() {
+                    let now = get_time();
+                    mv_started = Some(now);
+                    v.started = now;
+                }
+            }
             let (cw, ch) = (CANVAS_W * k, CANVAS_H * k);
             let sc = if video_inside { (cw / v.w as f32).min(ch / v.h as f32) } else { cw / v.w as f32 };
             draw_texture_ex(&video_tex, (cw - v.w as f32 * sc) / 2.0, (ch - v.h as f32 * sc) / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(v.w as f32 * sc, v.h as f32 * sc)), ..Default::default() });

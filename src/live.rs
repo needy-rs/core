@@ -809,6 +809,20 @@ pub fn display_text(t: &str) -> String {
     t.replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n").replace("\r\n", "\n").replace('\r', "\n")
 }
 
+pub fn horror_comment_text(text: &str, lang: crate::stream::Lang) -> String {
+    if lang == crate::stream::Lang::En {
+        "縺溘☆縺代※".into()
+    } else {
+        encoding_rs::SHIFT_JIS.decode_without_bom_handling(text.as_bytes()).0.into_owned()
+    }
+}
+
+pub fn comment_delete_tint(elapsed: f32) -> [f32; 4] {
+    let remaining = (1.0 - elapsed.max(0.0) / 0.4).clamp(0.0, 1.0);
+    let remaining = remaining * remaining;
+    [remaining, remaining, remaining, remaining]
+}
+
 
 
 
@@ -832,6 +846,20 @@ pub fn slot_height(text: &str, superchat: bool) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn horror_hover_corrupts_utf8_as_shift_jis_except_english() {
+        assert_eq!(super::horror_comment_text("助けて", crate::stream::Lang::En), "縺溘☆縺代※");
+        assert_eq!(super::horror_comment_text("test", crate::stream::Lang::Jp), "test");
+        assert_eq!(super::horror_comment_text("あ", crate::stream::Lang::Jp), "縺�");
+    }
+
+    #[test]
+    fn comment_deletion_tweens_to_transparent_black_in_four_tenths() {
+        assert_eq!(super::comment_delete_tint(0.0), [1.0; 4]);
+        assert_eq!(super::comment_delete_tint(0.2), [0.25; 4]);
+        assert_eq!(super::comment_delete_tint(0.4), [0.0; 4]);
+        assert_eq!(super::comment_delete_tint(1.0), [0.0; 4]);
+    }
     use super::*;
     use crate::master;
 

@@ -174,6 +174,10 @@ pub fn after_tweets(alpha: &str, level: i32) -> Vec<&'static str> {
 }
 
 impl Game {
+    pub fn wrist_event_pending(&self) -> bool {
+        self.flags.is_wrist_cut && self.flags.before_wrist_cut
+    }
+
     pub fn new() -> Self {
         Self {
             status: StatusManager::new(),

@@ -250,6 +250,20 @@ def main():
         methods = class_methods(src)
         bodies = method_bodies(src)
         n_files += 1
+        for method in bodies.values():
+            for subscription in re.finditer(r'OnChangeHistory\.Subscribe\(', method):
+                prefix = method[:subscription.start()]
+                options = list(re.finditer(r'StartOption\(new List<JineType>\s*\{([^}]+)\}', prefix))
+                if not options:
+                    continue
+                ids = re.findall(r'JineType\.(\w+)', options[-1].group(1))
+                b = method.find('{', subscription.end())
+                body, _ = lambda_body(method, b)
+                if body is None or not ids:
+                    continue
+                ops = parse_ops(body, methods, cls, ids[0], report, bodies)
+                for opt in ids:
+                    branches.setdefault(cls, {})[opt] = ops
         for m in re.finditer(r'OnChangeHistory\.Where\(', src):
             i = m.end()
             depth = 1

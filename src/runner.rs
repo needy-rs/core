@@ -609,6 +609,25 @@ mod tests {
     }
 
     #[test]
+    fn yutabon_final_choice_restores_stamps_and_ends_after_delay() {
+        let branches = load_branches();
+        let ops = &branches["Event_Yutabon"]["Event_Yutabon004_Option001"];
+        assert_eq!(ops, &vec![serde_json::json!(["wait", "1500"]), serde_json::json!(["stamp"]), serde_json::json!(["end"])]);
+        let mut runner = Runner::new();
+        let mut game = Game::new();
+        runner.enqueue("Event_Yutabon");
+        runner.start_next(&mut game);
+        for _ in 0..4 {
+            while runner.current.as_ref().unwrap().dialogue.as_ref().unwrap().current().is_some_and(|s| matches!(s, crate::dialogue::Step::Say(_))) {
+                runner.advance();
+            }
+            assert!(runner.choose(&mut game, 0).is_some());
+        }
+        assert!(runner.current.as_ref().unwrap().finished());
+        assert_eq!(runner.finish(&mut game).as_deref(), Some("Event_Yutabon"));
+    }
+
+    #[test]
     fn jisatumisui_option3_leads_to_jisatu_ending() {
         let mut g = Game::new();
         let mut r = Runner::new();

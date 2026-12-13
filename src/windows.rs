@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const APPS_JSON: &str = include_str!("../data/apps.json");
 const APP_TYPES_JSON: &str = include_str!("../data/app_types.json");
@@ -274,7 +274,7 @@ pub struct Windows {
     
     pub sounds: Vec<&'static str>,
     
-    restore: HashMap<String, (f32, f32, f32, f32)>,
+    maximized: HashSet<u64>,
     
     
     storage: Vec<String>,
@@ -299,7 +299,7 @@ impl Windows {
             list: vec![],
             data: app_data(),
             sounds: vec![],
-            restore: HashMap::new(),
+            maximized: HashSet::new(),
             storage: vec!["Poketter".into(), "Jine".into(), "EgosaResult".into()],
             stored: HashMap::new(),
             events: 0,
@@ -373,6 +373,14 @@ impl Windows {
         
         self.stored.remove(app);
         self.list.push(Window { id: self.events, app: app.into(), state: State::Opened, order: MAX_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x: d.x, y: d.y, w: d.w, h: d.h, tag: None });
+        if app == "ManualHaishin" {
+            let w = self.list.last_mut().unwrap();
+            w.movable = false;
+            w.x = 0.0;
+            w.y = 1080.0;
+            w.w = 1440.0;
+            w.h = 1130.0;
+        }
         self.events = self.events.wrapping_add(1);
         if play_se {
             self.sounds.push("SE_kari");
@@ -475,15 +483,7 @@ impl Windows {
     
     pub fn touched_tagged(&mut self, app: &str, tag: &str) {
         let Some(i) = self.list.iter().position(|w| w.app == app && w.tag.as_deref() == Some(tag)) else { return };
-        if self.is_app_open("EndingDialog") && app != "EndingDialog" {
-            return;
-        }
-        let w = self.list.remove(i);
-        self.list.push(w);
-        self.events = self.events.wrapping_add(1);
-        let last = self.list.len() - 1;
-        self.set_foreground(last);
-        self.activate_first();
+        self.touch_at(i);
     }
 
     
@@ -514,6 +514,7 @@ impl Windows {
         let Some(i) = self.idx(app) else { return false };
         let w = &self.list[i];
         self.stored.insert(app.to_string(), (w.x, w.y, w.w, w.h));
+        self.maximized.remove(&w.id);
         self.list.remove(i);
         self.activate_first();
         true
@@ -553,6 +554,7 @@ impl Windows {
                 let w = &self.list[i];
                 self.stored.insert(app.to_string(), (w.x, w.y, w.w, w.h));
             }
+            self.maximized.remove(&self.list[i].id);
             self.list.remove(i);
             self.events = self.events.wrapping_add(1);
             self.sounds.push("SE_window_close");
@@ -563,22 +565,27 @@ impl Windows {
     
     pub fn toggle_maximize(&mut self, app: &str) -> bool {
         let Some(i) = self.idx(app) else { return false };
-        if let Some((x, y, w, h)) = self.restore.remove(app) {
+        let id = self.list[i].id;
+        self.touched(app);
+        let Some(i) = self.list.iter().position(|w| w.id == id) else { return false };
+        if self.maximized.remove(&self.list[i].id) {
+            let Some(d) = self.data.get(app) else { return false };
             let win = &mut self.list[i];
-            (win.x, win.y, win.w, win.h) = (x, y, w, h);
+            (win.w, win.h) = (d.w, d.h);
+            self.sounds.push("SE_pirodown");
         } else {
             
             
             let is2d = self.data.get(app).is_some_and(|d| d.is2d);
             let win = &mut self.list[i];
-            self.restore.insert(app.to_string(), (win.x, win.y, win.w, win.h));
+            self.maximized.insert(win.id);
+            self.sounds.push("SE_kari");
             if is2d {
                 (win.x, win.y, win.w, win.h) = (0.0, 0.0, 1440.0, 1030.0);
             } else {
-                (win.x, win.y, win.w, win.h) = (0.0, CANVAS.1, 1436.0, CANVAS.1 - 48.0);
+                (win.x, win.y, win.w, win.h) = (0.0, CANVAS.1, 1440.0, 1030.0);
             }
         }
-        self.touched(app);
         true
     }
 
@@ -602,7 +609,6 @@ impl Windows {
                     self.list[i].w = a.w;
                     self.list[i].h = a.h;
                 }
-                self.restore.remove(app);
                 true
             }
             None => false,
@@ -744,6 +750,7 @@ impl Windows {
     }
 
     fn minimize_at(&mut self, i: usize) {
+        self.maximized.remove(&self.list[i].id);
         self.list[i].state = State::Minimized;
         self.sounds.push("SE_pirodown");
         self.activate_first();
@@ -770,6 +777,7 @@ impl Windows {
 
     pub fn pop(&mut self, app: &str) {
         if let Some(i) = self.idx(app) {
+            self.maximized.remove(&self.list[i].id);
             self.list[i].state = State::Opened;
             self.sounds.push("SE_kari");
         }
@@ -844,10 +852,9 @@ impl Windows {
     
     pub fn new_window_random(&mut self, app: &str, roll: &mut dyn FnMut(u32) -> u32) -> bool {
         let Some(w) = self.new_window(app, false) else { return false };
-        let (pos, size) = ((w.x, w.y), (w.w, w.h));
-        let _ = pos;
+        let (id, size) = (w.id, (w.w, w.h));
         let (x, y) = Self::random_position(size.0, size.1, roll);
-        if let Some(last) = self.list.last_mut() {
+        if let Some(last) = self.list.iter_mut().find(|w| w.id == id) {
             last.x = x;
             last.y = y;
         }
@@ -864,10 +871,10 @@ impl Windows {
     
     
     pub fn new_window_tagged(&mut self, app: &str, tag: &str, roll: &mut dyn FnMut(u32) -> u32) -> Option<&Window> {
-        self.new_window(app, false)?;
-        let (w, h) = self.list.last().map_or((0.0, 0.0), |w| (w.w, w.h));
+        let window = self.new_window(app, false)?;
+        let (id, w, h) = (window.id, window.w, window.h);
         let (x, y) = Self::random_window_position(w, h, roll);
-        let last = self.list.last_mut()?;
+        let last = self.list.iter_mut().find(|w| w.id == id)?;
         last.tag = Some(tag.to_string());
         last.x = x;
         last.y = y;
@@ -918,6 +925,16 @@ mod tests {
     }
 
     #[test]
+    fn manual_haishin_uses_fixed_live_generator_shell() {
+        let mut windows = Windows::new();
+        let w = windows.new_window("ManualHaishin", false).unwrap();
+        assert_eq!((w.x, w.y, w.w, w.h), (0.0, 1080.0, 1440.0, 1130.0));
+        assert!(!w.movable);
+        assert!(w.closeable);
+        assert!(!windows.move_window("ManualHaishin", 20.0, 20.0));
+    }
+
+    #[test]
     fn single_instance_windows_are_raised_not_duplicated() {
         let mut w = Windows::new();
         w.new_window("Webcam", true);
@@ -944,11 +961,97 @@ mod tests {
         let before = { let a = w.get("Asobu").unwrap(); (a.x, a.y, a.w, a.h) };
         assert!(w.toggle_maximize("Asobu"));
         let a = w.get("Asobu").unwrap();
-        assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, 1436.0, CANVAS.1 - 48.0));
+        assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, 1440.0, 1030.0));
         assert!(w.toggle_maximize("Asobu"));
         let a = w.get("Asobu").unwrap();
-        assert_eq!((a.x, a.y, a.w, a.h), before, "размер возвращается");
+        assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, before.2, before.3), "размер возвращается, позиция остаётся");
         assert!(!w.toggle_maximize("Nope"));
+    }
+
+    #[test]
+    fn maximize_state_is_scoped_to_live_instances() {
+        let mut windows = Windows::new();
+        for app in ["Asobu", "Poketter"] {
+            windows.new_window(app, false);
+            windows.toggle_maximize(app);
+            windows.close(app);
+            assert!(windows.maximized.is_empty());
+            windows.new_window(app, false);
+            let d = &windows.data[app];
+            let window = windows.get(app).unwrap();
+            assert_eq!((window.x, window.y, window.w, window.h), (d.x, d.y, d.w, d.h));
+            windows.toggle_maximize(app);
+            assert_eq!(windows.get(app).unwrap().w, 1440.0);
+            windows.close(app);
+        }
+        windows.new_window("CrashNakami", false);
+        windows.new_window("CrashNakami", false);
+        let first = windows.list()[0].id;
+        windows.toggle_maximize("CrashNakami");
+        assert!(windows.maximized.contains(&first));
+        windows.toggle_maximize("CrashNakami");
+        assert_eq!(windows.maximized.len(), 2);
+        windows.clean_all();
+        assert!(windows.maximized.is_empty());
+    }
+
+    #[test]
+    fn maximize_restore_uses_initial_size_and_minimize_clears_state() {
+        let mut windows = Windows::new();
+        windows.new_window("Asobu", false);
+        windows.toggle_maximize("Asobu");
+        windows.reset_size("Asobu");
+        windows.toggle_maximize("Asobu");
+        assert!(windows.maximized.is_empty());
+        assert_eq!(windows.take_sounds(), ["SE_kari", "SE_pirodown"]);
+        windows.toggle_maximize("Asobu");
+        windows.minimize("Asobu");
+        windows.new_window("Asobu", false);
+        windows.toggle_maximize("Asobu");
+        assert_eq!(windows.get("Asobu").unwrap().w, 1440.0);
+        assert_eq!(windows.maximized.len(), 1);
+    }
+
+    #[test]
+    fn reused_random_and_tagged_windows_do_not_move_ending_dialog() {
+        let mut windows = Windows::new();
+        windows.new_window("Asobu", false);
+        windows.new_window("EndingDialog", false);
+        let dialog = windows.get("EndingDialog").unwrap().clone();
+        windows.new_window_random("Asobu", &mut |_| 0);
+        assert_eq!(windows.get("Asobu").unwrap().x, 0.0);
+        windows.new_window_tagged("Asobu", "reuse", &mut |_| 0).unwrap();
+        assert_eq!(windows.get("Asobu").unwrap().tag.as_deref(), Some("reuse"));
+        let after = windows.get("EndingDialog").unwrap();
+        assert_eq!((after.x, after.y, after.tag.as_ref()), (dialog.x, dialog.y, dialog.tag.as_ref()));
+        assert_eq!(windows.list().last().unwrap().app, "EndingDialog");
+    }
+
+    #[test]
+    fn stored_maximized_window_reopens_with_app_geometry() {
+        let mut windows = Windows::new();
+        windows.new_window("Poketter", false);
+        windows.toggle_maximize("Poketter");
+        assert!(windows.store_window_in_storage("Poketter"));
+        assert!(windows.maximized.is_empty());
+        windows.new_window("Poketter", false);
+        let d = &windows.data["Poketter"];
+        let window = windows.get("Poketter").unwrap();
+        assert_eq!((window.x, window.y, window.w, window.h), (d.x, d.y, d.w, d.h));
+    }
+
+    #[test]
+    fn touched_tagged_restores_minimized_instance() {
+        let mut windows = Windows::new();
+        let id = windows.new_window_tagged("CrashNakami", "first", &mut |_| 0).unwrap().id;
+        windows.new_window_tagged("CrashNakami", "second", &mut |_| 0);
+        windows.toggle_task_button(id);
+        windows.touched_tagged("CrashNakami", "first");
+        let window = windows.list().last().unwrap();
+        assert_eq!(window.id, id);
+        assert_eq!(window.state, State::Opened);
+        assert!(window.active);
+        assert_eq!(windows.take_sounds(), ["SE_pirodown", "SE_kari"]);
     }
 
     #[test]
@@ -1465,6 +1568,6 @@ mod tests {
         assert!(p.y + p.h / 2.0 <= PARENT2D.1 / 2.0 + 1.0, "верх окна не за экраном");
         assert!(w.toggle_maximize("Poketter"));
         let p = w.get("Poketter").unwrap();
-        assert_eq!((p.x, p.y, p.w, p.h), o);
+        assert_eq!((p.x, p.y, p.w, p.h), (0.0, 0.0, o.2, o.3));
     }
 }

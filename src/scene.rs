@@ -2017,9 +2017,9 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
     if let (true, Some(j)) = (n.name == "Pihenji_2D", &over.jine) {
         if let Some(t) = &j.input {
             input_panel_items(rect, t, out, hits);
-        } else if j.options.is_empty() {
+        } else if j.options.is_empty() && !j.stamps_hidden {
             stamp_panel_items(rect, crate::settings::current_lang(), out, hits);
-        } else {
+        } else if !j.options.is_empty() {
             options_panel_items(rect, &j.options, out, hits);
         }
     }
@@ -2398,6 +2398,7 @@ pub struct PokeView {
 
 
 pub struct JineData {
+    pub stamps_hidden: bool,
     pub msgs: Vec<(bool, String)>,
     pub births: Vec<f64>,
     pub now: f64,
@@ -3437,6 +3438,7 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits:
 
 #[derive(Default)]
 pub struct JineView {
+    pub stamps_hidden: bool,
     
     
     pub msgs: Vec<(bool, String)>,
@@ -3470,6 +3472,7 @@ pub struct StreamView {
     pub read_comments: Vec<StreamComment>,
     
     pub hover: Option<u32>,
+    pub deletion_tints: std::collections::HashMap<u32, [f32; 4]>,
     
     
     pub scroll: f32,
@@ -3695,7 +3698,7 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
         let mut top = total - view_h - scroll;
         for (i, slot) in parent.children.iter().enumerate() {
             match all.get(first + i) {
-                Some(c) if c.deleted => {
+                Some(c) if c.deleted && !v.deletion_tints.contains_key(&c.id) => {
                     
                     o.off.insert(slot.id.clone());
                     top -= c.height;
@@ -3718,6 +3721,11 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
                     for ch in &slot.children {
                         if ch.name == "Text" {
                             o.text.insert(ch.id.clone(), c.text.clone());
+                            if let Some(tint) = v.deletion_tints.get(&c.id) {
+                                let mut color = ch.tmp.as_ref().map_or([1.0; 4], |t| t.color);
+                                for (channel, factor) in color.iter_mut().zip(tint) { *channel *= factor; }
+                                o.color.insert(ch.id.clone(), color);
+                            }
                             
                             o.no_shrink.insert(ch.id.clone());
                             
@@ -5195,7 +5203,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             over.poke = Some(PokeData { tweets: v.tweets.clone(), day: v.day, cell: c.clone(), scroll: v.scroll, extra: v.extra, clip_bottom: v.clip_bottom, anims: v.anims.clone(), loading: v.loading.clone(), measure: d.poke_measure });
         }
         if let (Some(v), Some(a), Some(pi)) = (jine, p.extra.get("App_Jine_Ame_2D").and_then(|t| t.first()), p.extra.get("App_Jine_Pi_2D").and_then(|t| t.first())) {
-            over.jine = Some(JineData { msgs: v.msgs.clone(), births: v.births.clone(), now: v.now, options: v.options.clone(), input: v.input.clone(), scroll: v.scroll, read_last: v.read_last, ame: a.clone(), pi: pi.clone() });
+            over.jine = Some(JineData { stamps_hidden: v.stamps_hidden, msgs: v.msgs.clone(), births: v.births.clone(), now: v.now, options: v.options.clone(), input: v.input.clone(), scroll: v.scroll, read_last: v.read_last, ame: a.clone(), pi: pi.clone() });
         }
         
         action_state_overrides(n, d.disabled.unwrap_or(&[]), d.hidden.unwrap_or(&[]), &mut over);
@@ -5209,6 +5217,10 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
     frame_over.win_kind = over.win_kind;
     for base in base_for_kind(p, app, over.win_kind) {
         collect_window(base, rect, Some(rect), content, title, 1.0, "", &mut out, &mut hits, &frame_over, &over);
+    }
+    if app == "ManualHaishin" {
+        out.retain(|i| !i.path.split('/').any(|p| matches!(p, "Button_Minimize" | "Button_Maximize")));
+        hits.retain(|h| !matches!(h.action.as_str(), "win:min" | "win:max" | "win:grab"));
     }
     
     if let Some(v) = d.wrist {
@@ -5462,7 +5474,10 @@ mod tests {
         
         wins.toggle_maximize("Webcam");
         let m = wins.get("Webcam").unwrap();
-        assert_eq!((m.w, m.h), (1436.0, 1032.0));
+        assert_eq!((m.w, m.h), (716.0, 508.0));
+        wins.toggle_maximize("Webcam");
+        let m = wins.get("Webcam").unwrap();
+        assert_eq!((m.w, m.h), (1440.0, 1030.0));
     }
 
     #[test]
@@ -6239,6 +6254,7 @@ mod tests {
             ],
             read_comments: vec![],
             hover: None,
+            deletion_tints: std::collections::HashMap::new(),
             scroll: 0.0,
             ame_frame: Some("stream_ame_idle_normal_000_0.png".into()),
             bg: None,
@@ -7185,6 +7201,9 @@ mod tests {
             anim_frame: Some("stream_cho_su_000.png".into()),
         };
         let (items, hits) = window_layout_dyn(&p, "ManualHaishin", "M", r, &|_| None, &Dyn { manual: Some(&v), ..Default::default() });
+        assert!(!hits.iter().any(|h| matches!(h.action.as_str(), "win:min" | "win:max" | "win:grab")));
+        assert!(hits.iter().any(|h| h.action == "win:close"));
+        assert!(!items.iter().any(|i| i.path.split('/').any(|p| matches!(p, "Button_Minimize" | "Button_Maximize"))));
         assert!(items.iter().any(|i| i.path.ends_with("/tenArea") && matches!(&i.kind, Kind::Image { sprite: Some(s), .. } if s.png.ends_with("stream_cho_su_000.png"))), "кадр анимации в tenArea");
         assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text.contains("hi"))), "строка ввода");
         let acts: Vec<&str> = hits.iter().map(|h| h.action.as_str()).collect();
@@ -7824,6 +7843,17 @@ mod tests {
         assert!(items.iter().any(|i| i.path == "jine/stampmsg"), "отправленный стикер в ленте");
         assert!(stamp_file(0, crate::stream::Lang::Jp).as_deref() == Some("ok_5.png") && stamp_file(7, crate::stream::Lang::Ru).is_some());
         assert_ne!(stamp_file(0, crate::stream::Lang::Ru), stamp_file(0, crate::stream::Lang::Jp), "русские стикеры отличаются");
+    }
+
+    #[test]
+    fn jine_waiting_for_stamps_does_not_show_input_actions() {
+        let p = prefabs();
+        let rect = Rect { x: 100.0, y: 100.0, w: 600.0, h: 700.0 };
+        for hidden in [true, false] {
+            let view = JineView { stamps_hidden: hidden, ..Default::default() };
+            let (_, hits) = window_layout_ex(&p, "Jine", "JINE", rect, &|_| None, None, None, Some(&view), None, None);
+            assert_eq!(hits.iter().any(|hit| hit.action.starts_with("jine:stamp:")), !hidden);
+        }
     }
 
     #[test]
