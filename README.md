@@ -1,77 +1,70 @@
 <h1 align="center">Needy.rs</h1>
 
 <p align="center">
-  A fun project with one goal: make a Rust port of <b>Needy Streamer Overload</b>.
+  An unofficial Rust port of <b>NEEDY GIRL OVERDOSE</b> / <b>NEEDY STREAMER OVERLOAD</b>.
 </p>
 
-| Start | Gameplay |
+<p align="center">
+  <a href="#platform-support">Platforms</a> ·
+  <a href="#build-from-your-copy">Build from your copy</a> ·
+  <a href="#android">Android</a> ·
+  <a href="#development">Development</a> ·
+  <a href="#licenses-and-ownership">License</a>
+</p>
+
+| Title screen | In-game desktop |
 | :---: | :---: |
 | <img src="photos/start.png" width="480" alt="Start screen"> | <img src="photos/example.png" width="480" alt="Gameplay example"> |
 
----
+
+## Local comparison
+
+| Metric | Original Steam installation | Needy.rs|
+| :--- | ---: | ---: |
+| Uncompressed files | 1.352 GB | 1.343 GB |
+| Resident memory (RSS) after launch | ~1,161 MiB at 22 s | ~260 MiB at 3 s |
+| Platforms | Windows , MacOS| Windows , MacOS(?) , Linux , Android |
+
+
+Disk sizes are apparent file sizes (1 GB = 1 billion bytes). The port figure includes `assets/` and the release executable; the build embeds its generated data. The memory figures are single-process RSS snapshots on Linux: `Windose.exe` launched through Steam and `desktop` sampled during boot. The samples were taken at different times and exclude helper processes.
 
 
 
-## Why does this project exist?
+## Build from your copy
 
-Mostly for fun. But in many ways it is already better than the original.
-
-| | Needy Girl Overdose | Needy.rs |
-|---|---:|---:|
-| RAM, start | ~1.44–1.47 GB | ~321 MB |
-| Install size | ~1.3 GB | ~734 MB (assets + data + binary) |
-
-And.. we have some bug-fixes in Needy.rs , 
-
-## What you need
-
-To build the project, you need:
+### Prerequisites
 
 - Rust (stable) and Cargo;
 - Python 3 + PyYAML;
 - a copy of **NEEDY GIRL OVERDOSE** (for assets and text);
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper) for asset export;
 - ILSpy (`ilspycmd`) for decompiling `Assembly-CSharp.dll` and `NGO.dll`;
-- `ffmpeg` / `ffprobe` for video and audio duration tables;
-- `zstd` and `7z` for one-file builds (optional);
-- `cargo-xwin` for Windows builds (optional).
+- `ffmpeg` and `ffprobe` for video and audio processing.
 
-## How to build
+### Prepare, build, and run
 
-1. Export the game assets and decompile the assemblies (see **What you need**).
+1. Export your installed copy with AssetRipper into `assets_export/ExportedProject/Assets`.
+2. Decompile `Assembly-CSharp.dll` and `NGO.dll` from `Windose_Data/Managed/` into `decomp/`, keeping namespace directories. See [the input layout in `AGENTS.md`](AGENTS.md#setup-what-to-take-from-the-game) for the required paths.
+3. Generate the data and assets, then run the desktop build from the repository root:
 
-2. Generate the port's data and assets:
+   ```bash
+   python3 -m pip install pyyaml
+   ./tools/bootstrap.sh
+   cargo run --release --bin desktop
+   ```
 
-```bash
-python3 -m pip install pyyaml
-./tools/bootstrap.sh
-```
+Bootstrap generates `data/*.json` and the runtime assets. To include the MyPicture gallery, follow the separate export instructions in [`AGENTS.md`](AGENTS.md#2-assetripper-export---assets_export).
 
-`bootstrap.sh` expects `assets_export/ExportedProject/Assets` and `decomp/{ngov3,NGO}`.
-It generates `data/*.json` and `assets/{scene,tex,audio,font,cursor,videos,tinder}`.
-It does not download or redistribute the game.
+On desktop, the game uses `assets/` in the working directory if present and otherwise checks next to the executable. It writes `settings.json` and `saves/` in its working directory.
 
-3. Build and run:
+### Optional desktop bundles
 
-```bash
-cargo run --release --bin desktop
-```
-
-4. Run the tests (they also need `decomp/` for parity checks):
-
-```bash
-cargo test
-```
-
-5. Optional bundles:
+Install `zstd` and `7z` for packaging, plus `cargo-xwin` for Windows builds.
 
 ```bash
 ./tools/bundle.sh       # Linux: dist/needy + dist/needy-one
 ./tools/bundle-win.sh   # Windows: dist/needy-win64 + one-file exe
 ```
-
-The game looks for `assets/` next to the executable and falls back to the current
-directory. `settings.json` and `saves/` are created in the working directory.
 
 ## Android
 
@@ -98,6 +91,17 @@ because the port uses an external `ffmpeg`; the rest runs on OpenGL ES.
 Known limitations: the soft keyboard is wired to Login, ManualHaishin and JINE
 text prompts but miniquad's IME support is limited on Android, and touch scrolling
 inside lists is not implemented.
+
+## Development
+
+After bootstrapping your local copy, run the tests or simulate a playthrough without opening a window:
+
+```bash
+cargo test
+cargo run --release --bin autoplay -- 40000
+```
+
+The tests also use the local exports and decompiled sources. See [`AGENTS.md`](AGENTS.md#debugging-desktop) for desktop debug options and [the source map](AGENTS.md#where-things-live) for the layout of the code.
 
 ## Licenses and ownership
 
