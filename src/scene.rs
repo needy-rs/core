@@ -8775,6 +8775,8 @@ mod localization_tests {
         let find = |items: &[Item], name: &str| items.iter().find(|i| i.path.ends_with(&format!("/{name}"))).cloned();
         let base = items_at(0.0);
         let g0 = find(&base, "Ground").expect("Ground");
+        let clip = clip_for(&clip_views(&base), &g0.path).expect("поезд обрезается по области окна");
+        assert!(clip.w <= r.w && clip.h < r.h);
         
         for t in [0.0f32, 0.5, 1.0, 1.5, 2.0] {
             let pose = crate::goout::odekake_pose("Train", t).unwrap();

@@ -2191,7 +2191,7 @@ async fn main() {
 
                 if let Some(k) = label_font_key(&it.path) { ensure_font(k).await; }
             }
-            draw_items(&items, &tex, k);
+            draw_items_in_target(&items, &tex, k);
 
             if app == "Broadcast" && !live_superchats.is_empty() {
                 let tnow = frame as f32 / 60.0;

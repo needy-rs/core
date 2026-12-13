@@ -3,8 +3,38 @@ use needy::scene::{self, Kind, CANVAS_H};
 use std::collections::HashMap;
 use super::fonts::{label_font_key, measure_advance, text, wrap_measured, FONT, FONTS, FONT_KEY};
 use super::textures::USED_TEX;
+use super::viewport::{reset_scissor, viewport, Viewport};
 
 pub(super) fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k: f32) {
+    draw_items_clipped(list, tex, k, |rect, view| {
+        scene::clip_px_at(rect, k, screen_dpi_scale(), view.ox, view.oy)
+    });
+}
+
+pub(super) fn draw_items_in_target(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k: f32) {
+    let height = screen_height().max(1.0) as i32;
+    draw_items_clipped(list, tex, k, |rect, view| target_clip(rect, view, height));
+}
+
+fn target_clip(rect: scene::Rect, view: Viewport, height: i32) -> (i32, i32, i32, i32) {
+    let (x, y, w, h) = scene::clip_px_at(rect, view.k, 1.0, view.ox, view.oy);
+    (x, height - y - h, w, h)
+}
+
+#[cfg(test)]
+#[test]
+fn target_clip_tracks_an_off_center_window_with_letterboxing() {
+    let view = super::viewport::viewport_for(960.0, 600.0);
+    let rect = scene::Rect { x: 120.0, y: 680.0, w: 400.0, h: 220.0 };
+    assert_eq!(target_clip(rect, view, 600), (60, 370, 200, 110));
+}
+
+fn draw_items_clipped(
+    list: &[scene::Item],
+    tex: &HashMap<String, Option<Texture2D>>,
+    k: f32,
+    clip: impl Fn(scene::Rect, Viewport) -> (i32, i32, i32, i32),
+) {
 
     USED_TEX.with(|u| {
         let mut u = u.borrow_mut();
@@ -14,7 +44,15 @@ pub(super) fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Text
     });
 
 
+    let masks = scene::clip_views(list);
+    let view = viewport();
+    let mut scissor = None;
     for it in list {
+        let next = scene::clip_for(&masks, &it.path).map(|rect| clip(rect, view));
+        if next != scissor {
+            unsafe { get_internal_gl().quad_gl.scissor(next); }
+            scissor = next;
+        }
         let r = it.rect;
         let (x, y, w, h) = (r.x * k, (CANVAS_H - (r.y + r.h)) * k, r.w * k, r.h * k);
 
@@ -106,5 +144,8 @@ pub(super) fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Text
                 if let Some(prev) = saved_key { FONT_KEY.set(prev); }
             }
         }
+    }
+    if scissor.is_some() {
+        reset_scissor();
     }
 }
