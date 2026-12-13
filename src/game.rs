@@ -561,22 +561,29 @@ impl Game {
         self.flags.is_gedatsu = self.is_gedatsu;
         let mut ctx = events::NightCtx { mita_end_distinct, roll };
         let raw = events::fetch_night_event(&mut self.flags, &mut self.status, &mut ctx);
-        let mut out = vec![];
-        for name in raw {
-            let name = match name.as_str() {
+        raw.iter().filter_map(|name| self.resolve_jine_event(name, roll)).collect()
+    }
+
+    pub fn morning_dialog(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> Option<String> {
+        self.resolve_jine_event(events::fetch_dialog(&self.status), roll)
+    }
+
+    pub fn afternoon_dialog(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> Option<String> {
+        let name = events::fetch_uzagarami(&self.flags, &self.status)?;
+        self.resolve_jine_event(name, roll)
+    }
+
+    fn resolve_jine_event(&mut self, name: &str, roll: &mut dyn FnMut(u32) -> u32) -> Option<String> {
+        let name = match name {
                 "Event_Uzagarami_Kaiwa" => self.pick_uzagarami(roll),
                 "Event_Uzagarami_Dokuhaku" => {
                     let id = crate::uzagarami::pick_dokuhaku(&self.events_history, roll);
                     self.events_history.push(id.clone());
                     id
                 }
-                _ => name,
+                _ => name.to_owned(),
             };
-            if crate::uzagarami::is_playable(&name) {
-                out.push(name);
-            }
-        }
-        out
+        crate::uzagarami::is_playable(&name).then_some(name)
     }
 
     

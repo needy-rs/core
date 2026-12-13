@@ -4041,6 +4041,9 @@ async fn main() {
 
                 match g.day_event() {
                     needy::events::DayEvent::Event(n) => enq(&mut runner, &mut ending_q, &n),
+                    needy::events::DayEvent::Dialog => {
+                        if let Some(n) = g.morning_dialog(&mut roll) { enq(&mut runner, &mut ending_q, &n); }
+                    }
                     needy::events::DayEvent::ForceOdekakeZikka => {
 
 
@@ -4069,6 +4072,9 @@ async fn main() {
                 for n in g.enter_night_with_history(settings.distinct_seen(), &mut roll) { enq(&mut runner, &mut ending_q, &n); }
                 last_part = part;
             } else if part != last_part {
+                if part == 1 {
+                    if let Some(n) = g.afternoon_dialog(&mut roll) { enq(&mut runner, &mut ending_q, &n); }
+                }
                 last_part = part;
             }
         } else {
