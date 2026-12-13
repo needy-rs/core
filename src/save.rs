@@ -13,16 +13,35 @@ struct StatusSave {
 }
 
 
+fn flags_compat<'de, D>(d: D) -> Result<EventFlags, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = serde_json::Value::deserialize(d)?;
+    let mut base = serde_json::to_value(EventFlags::default()).map_err(serde::de::Error::custom)?;
+    if let (Some(base), Some(saved)) = (base.as_object_mut(), v.as_object()) {
+        for (k, val) in saved {
+            base.insert(k.clone(), val.clone());
+        }
+    }
+    serde_json::from_value(base).map_err(serde::de::Error::custom)
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SaveData {
     version: u32,
     statuses: Vec<StatusSave>,
+    #[serde(default, deserialize_with = "flags_compat")]
     flags: EventFlags,
     got_alpha: Vec<(String, i32)>,
     used_alpha: Vec<(String, i32)>,
+    #[serde(default)]
     in_night_bonus: bool,
+    #[serde(default)]
     is_gedatsu: bool,
+    #[serde(default)]
     has_angel5: bool,
+    #[serde(default)]
     moved: bool,
     #[serde(default)]
     day_action_history: Vec<String>,
@@ -92,6 +111,9 @@ impl SaveData {
         if self.version != VERSION {
             return Err(format!("неподдерживаемая версия сохранения: {}", self.version));
         }
+        if !self.statuses.iter().any(|s| s.name == "DayIndex") {
+            return Err("в сохранении нет DayIndex".to_string());
+        }
         let mut g = Game::new();
         for s in &self.statuses {
             let st = g
@@ -115,7 +137,7 @@ impl SaveData {
         g.has_angel5 = self.has_angel5 || g.neta.used_alpha.contains(&("Angel", 5));
         
         
-        g.moved = false;
+        g.moved = self.moved;
         g.day_action_history = self.day_action_history.clone();
         g.events_history = self.events_history.clone();
         g.tweet_history = self.tweet_history.clone();
@@ -178,12 +200,43 @@ mod tests {
         assert!(r.neta.got_alpha.contains(&("Angel", 1)));
         assert!(r.neta.used_alpha.contains(&("PR", 1)));
         
-        assert!(r.has_angel5 && !r.moved);
+        assert!(r.has_angel5 && r.moved == g.moved);
         assert_eq!(r.day_action_history, g.day_action_history);
         assert_eq!(r.events_history, vec!["Event_Sea".to_string()]);
         assert_eq!(r.tweet_history, vec!["Tweet019".to_string()]);
         assert_eq!((r.first_date.as_deref(), r.trauma), (Some("OdekakeShibuya"), Some(3)));
         std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn day_and_part_survive_roundtrip() {
+        let mut g = Game::new();
+        g.status.set(DayIndex, 23);
+        g.status.set(DayPart, 0);
+        g.moved = true;
+        let path = std::env::temp_dir().join(format!("needy_save_day23_{}.json", std::process::id()));
+        save_to(&g, &path).unwrap();
+        let mut r = load_from(&path).unwrap();
+        std::fs::remove_file(path).ok();
+        assert_eq!((r.status.get(DayIndex), r.status.get(DayPart)), (23, 0));
+        assert!(r.moved, "moved восстанавливается, а не сбрасывается");
+        assert_ne!(r.day_event(), crate::events::DayEvent::Event("Scenario_loop1_day1_day".into()), "загрузка 23-го дня не начинает сценарий первого дня");
+    }
+
+    #[test]
+    fn legacy_save_without_optional_fields_loads() {
+        let g = Game::new();
+        let mut v = serde_json::to_value(SaveData::capture(&g)).unwrap();
+        let obj = v.as_object_mut().unwrap();
+        for k in ["in_night_bonus", "is_gedatsu", "has_angel5", "moved", "tweet_queue", "achievements", "midokumushi", "day_action_history", "events_history", "tweet_history", "first_date", "trauma"] {
+            obj.remove(k);
+        }
+        let flags = obj.get_mut("flags").unwrap().as_object_mut().unwrap();
+        flags.remove("kyuusi_count");
+        flags.remove("psyche_count");
+        let d: SaveData = serde_json::from_value(v).unwrap();
+        let r = d.restore().unwrap();
+        assert_eq!(r.status.get(DayIndex), 1);
     }
 
     #[test]
@@ -195,6 +248,9 @@ mod tests {
         let mut d = SaveData::capture(&g);
         d.statuses[0].name = "Bogus".into();
         assert!(d.restore().unwrap_err().contains("Bogus"));
+        let mut d = SaveData::capture(&g);
+        d.statuses.clear();
+        assert!(d.restore().unwrap_err().contains("DayIndex"), "сейв без дня не должен молча начинать первый день");
     }
 
     #[test]

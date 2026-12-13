@@ -3182,26 +3182,38 @@ async fn main() {
                         }
                         Action::Resume { slot, file } => {
                             boot_slot = slot;
-                            if let Ok(loaded) = boot_slots.load_file(&file) { g = loaded; }
-                            
-                            
-                            reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
-                            tekitou = needy::jine::Tekitouhenji::new();
-                            jine_shown = None;
-                            jine_timer = 0;
-                            jine_len = 0;
-                            
-                            just_loaded = true;
-                            
-                            last_saved_day = g.status.get(StatusType::DayIndex);
-                            last_day = last_saved_day;
-                            last_part = -1;
-                            if let Some(b) = needy::audio::mainloop_bgm(g.status.get(StatusType::DayIndex), g.status.get(StatusType::Follower), g.flags.is_horror) { want_bgm = Some((b.to_string(), true)); }
-                            if slot == 0 { g.flags.now_ending = true; g.flags.ending_completed = true; g.flags.now_ending_name = Some("Completed".into()); }
-                            
-                            load_entry = true;
-                            basic_opened = false;
-                            boot_stage = 3;
+                            match boot_slots.load_file(&file) {
+                                Ok(loaded) => {
+                                    g = loaded;
+                                    runner = Runner::new();
+                                    reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
+                                    tekitou = needy::jine::Tekitouhenji::new();
+                                    jine_shown = None;
+                                    jine_timer = 0;
+                                    jine_len = 0;
+                                    just_loaded = true;
+                                    last_saved_day = g.status.get(StatusType::DayIndex);
+                                    last_day = -1;
+                                    last_part = -1;
+                                    if let Some(b) = needy::audio::mainloop_bgm(g.status.get(StatusType::DayIndex), g.status.get(StatusType::Follower), g.flags.is_horror) { want_bgm = Some((b.to_string(), true)); }
+                                    if slot == 0 { g.flags.now_ending = true; g.flags.ending_completed = true; g.flags.now_ending_name = Some("Completed".into()); }
+                                    load_entry = true;
+                                    basic_opened = false;
+                                    boot_stage = 3;
+                                }
+                                Err(e) => {
+                                    eprintln!("не удалось загрузить {file}: {e}");
+                                    status_line = format!("не удалось загрузить {file}: {e}");
+                                    let mut m = needy::boot::start(&settings, &saves_dir).0;
+                                    m.accept();
+                                    boot_dm = if (1..=3).contains(&slot) { m.choose_slot(slot) } else { None };
+                                    boot_menu = m;
+                                    boot_dd_open = false;
+                                    boot_stage = 2;
+                                    boot_frames = 0;
+                                    boot_sound_stage = u8::MAX;
+                                }
+                            }
                         }
                         _ => {}
                     }
@@ -4904,24 +4916,29 @@ async fn main() {
                 let p: Vec<&str> = r.split(':').collect();
                 match p.as_slice() {
                     ["load", n, d] => if let (Ok(n), Ok(d)) = (n.parse::<u32>(), d.parse::<u32>()) {
-                        if let Ok(loaded) = boot_slots.load_file(&needy::boot::Slots::file_name(n, d)) {
-                            if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("LOAD OK Data{n}_Day{d} day={} part={}", loaded.status.get(StatusType::DayIndex), loaded.status.get(StatusType::DayPart)); }
-                            g = loaded; boot_slot = n; runner = Runner::new();
-                            last_saved_day = g.status.get(StatusType::DayIndex);
-                            
-                            reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
-                            tekitou = needy::jine::Tekitouhenji::new();
-                            jine_shown = None; jine_timer = 0; jine_len = 0;
-                            timeline = needy::poketter::Timeline::default(); live_s = None; live_comments.clear();
-                            fx_queue.clear(); daypass = None; yearspass = None;
-                            last_day = -1; last_part = -1;
-                            
-                            let c = load_scene_windows(&mut g, &mut roll);
-                            if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = frame as f32 / 60.0; }
-                            basic_opened = true;
-                            load_entry = false;
-                            just_loaded = true;
-                            status_line = format!("загружено Data{n}_Day{d}");
+                        match boot_slots.load_file(&needy::boot::Slots::file_name(n, d)) {
+                            Ok(loaded) => {
+                                g = loaded; boot_slot = n; runner = Runner::new();
+                                last_saved_day = g.status.get(StatusType::DayIndex);
+                                
+                                reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
+                                tekitou = needy::jine::Tekitouhenji::new();
+                                jine_shown = None; jine_timer = 0; jine_len = 0;
+                                timeline = needy::poketter::Timeline::default(); live_s = None; live_comments.clear();
+                                fx_queue.clear(); daypass = None; yearspass = None;
+                                last_day = -1; last_part = -1;
+                                
+                                let c = load_scene_windows(&mut g, &mut roll);
+                                if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = frame as f32 / 60.0; }
+                                basic_opened = true;
+                                load_entry = false;
+                                just_loaded = true;
+                                status_line = format!("загружено Data{n}_Day{d}");
+                            }
+                            Err(e) => {
+                                status_line = format!("ошибка загрузки Data{n}_Day{d}: {e}");
+                                eprintln!("{status_line}");
+                            }
                         }
                     },
                     ["new", n] => if let Ok(n) = n.parse::<u32>() {
@@ -5091,14 +5108,17 @@ async fn main() {
                 needy_prompt = None;
                 live_s = None;
                 timeline = needy::poketter::Timeline::default();
-                jine_msgs.clear(); jine_births.clear();
-                jine_opts.clear();
+                reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
+                jine_shown = None;
+                jine_timer = 0;
+                jine_len = 0;
                 tekitou = needy::jine::Tekitouhenji::new();
                 poke_state.clear();
                 poke_feeds.clear();
                 poke_fresh.clear();
                 fx_queue.clear();
                 daypass = None;
+                yearspass = None;
                 last_day = -1;
                 last_part = -1;
                 last_saved_day = -1;
@@ -5927,7 +5947,7 @@ async fn main() {
                 if let Some(b) = needy::audio::mainloop_bgm(day, g.status.get(StatusType::Follower), g.flags.is_horror) { want_bgm = Some((b.to_string(), true)); }
                 
                 
-                if !just_loaded { match g.day_event() {
+                match g.day_event() {
                     needy::events::DayEvent::Event(n) => enq(&mut runner, &mut ending_q, &n),
                     needy::events::DayEvent::ForceOdekakeZikka => {
                         
@@ -5950,7 +5970,7 @@ async fn main() {
                         enq(&mut runner, &mut ending_q, needy::endings::class_id(ending));
                     }
                     _ => {}
-                } }
+                }
             }
             if needy::events::night_due(part, last_part) {
                 
@@ -6974,9 +6994,6 @@ async fn main() {
             toast = None;
         }
         
-        if std::env::var("NEEDY_CUE_LOG").is_ok() && frame % 60 == 0 {
-            eprintln!("TICK f={frame} boot={boot_stage} day={} part={} runner={:?} queued={} status={status_line}", g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart), runner.current.as_ref().map(|a| a.event.as_str()), runner.queued().len());
-        }
         if show_hud {
             text(&hud, view.ox + 8.0, view.oy + 18.0, 16.0, RED);
             text(&status_line, view.ox + 8.0, view.oy + 38.0, 16.0, RED);
