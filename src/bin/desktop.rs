@@ -317,6 +317,8 @@ async fn main() {
     let mut tutorial_after_bank = false;
 
     let mut broadcast_after_bank = false;
+    let mut pill_preroll_until = None;
+    let mut missing_wig = None;
     let clips = needy::anim::load();
 
     let mut ame_clip = String::from("stream_ame_idle_normal_a");
@@ -364,6 +366,7 @@ async fn main() {
     let needy_text_env = std::env::var("NEEDY_TEXT").ok();
     let mut ending_q: Vec<String> = vec![];
     let mut playback: Option<needy::ending_script::Playback> = None;
+    let mut happy_probe: Option<(std::sync::mpsc::Receiver<bool>, f64)> = None;
     let mut completed_departure_at = None;
 
     let mut chip_get: Option<needy::chipget::ChipGet> = std::env::var("NEEDY_CHIPGET").ok().and_then(|v| {
@@ -1648,20 +1651,34 @@ async fn main() {
         };
 
 
+        if pill_preroll_until.is_some_and(|at| real_now >= at) {
+            pill_preroll_until = None;
+            if live_s.is_some() && broadcast_after_bank {
+                g.windows.clean_on_command(false, false);
+                g.windows.close_app("Webcam");
+                g.windows.minify_app("Jine");
+                g.windows.minify_app("Poketter");
+                g.windows.new_window("Bank", false);
+                bank_ad = true;
+                bank_t0 = None;
+                bank_bgm = false;
+            }
+        }
         let mut bank_frame: Option<String> = None;
         if g.windows.is_app_open("Bank") {
             let t0 = *bank_t0.get_or_insert(real_now);
-            if bank_ad && !bank_bgm {
+            if bank_ad && !bank_bgm && real_now - t0 >= 0.35 {
                 want_bgm = Some(("BANK_bank".into(), false));
                 bank_bgm = true;
             }
             let angel6 = g.flags.alpha.as_deref() == Some("Angel") && g.flags.alpha_level == 6;
             let clip = bank_clip(needy::settings::current_lang(), angel6 || g.flags.now_ending_name.as_deref() == Some("DarkAngel"));
             bank_frame = clips.get(&clip).map(|c| c.frame_at((real_now - t0) as f32).to_string());
-            let dur = bank_ad_duration(bank_short);
+            let dur = bank_ad_duration(bank_short) + if bank_ad { 0.35 } else { 0.0 };
             if real_now - t0 >= dur {
                 if std::env::var("NEEDY_TRACE").is_ok() { eprintln!("TRACE bank close f={frame} t={real_now:.2} t0={t0:.2} dur={dur}"); }
                 g.windows.close_app("Bank");
+                if bank_short { missing_wig = Some((1, real_now)); }
                 if bank_bgm || bank_close_stops(audio.channels.bgm.as_deref()) {
 
 
@@ -1684,7 +1701,23 @@ async fn main() {
         }
 
 
-        if broadcast_after_bank && !g.windows.is_app_open("Bank") {
+        if let Some((line, at)) = missing_wig {
+            if real_now >= at {
+                if line > 5 || live_s.is_none() {
+                    missing_wig = None;
+                } else {
+                    let id = format!("Event_Missingwig_JINE{line:03}");
+                    let token = jine_token(&line_t, &id, "");
+                    let hold = f64::from(jine_hold_ms(&jine_hold_text(&token), needy::settings::current_lang())) / 1000.0;
+                    let part = g.status.get(StatusType::DayPart);
+                    g.windows.new_window("Jine", false);
+                    push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, token);
+                    want_se.push("SE_jine_send_stamp".into());
+                    missing_wig = Some((line + 1, real_now + hold.max(0.35)));
+                }
+            }
+        }
+        if broadcast_after_bank && pill_preroll_until.is_none() && missing_wig.is_none() && !g.windows.is_app_open("Bank") {
             broadcast_after_bank = false;
             live_next_at = frame as f32 / 60.0;
 
@@ -2601,7 +2634,7 @@ async fn main() {
             click = None;
         }
 
-        if bank_ad && g.windows.is_app_open("Bank") && click.is_some() {
+        if bank_ad && !bank_short && g.windows.is_app_open("Bank") && click.is_some() {
             if std::env::var("NEEDY_TRACE").is_ok() { eprintln!("TRACE bank skip by click {:?} f={frame}", click); }
             g.windows.close_app("Bank");
             want_stop = true;
@@ -3246,16 +3279,16 @@ async fn main() {
 
 
 
-                                g.windows.clean_on_command(false, false);
-                                g.windows.close_app("Webcam");
-                                g.windows.minify_app("Jine");
-                                g.windows.minify_app("Poketter");
                                 g.windows.close_app("NetaChoose");
                                 broadcast_after_bank = true;
-                                g.windows.new_window("Bank", false);
-                                bank_ad = true;
-                                bank_t0 = None;
-                                bank_bgm = false;
+                                let preroll = if alpha == "Yamihaishin" {
+                                    g.windows.new_window("Webcam", false);
+                                    want_se.push("SE_takepill_lv1".into());
+                                    ame_clip = "stream_ame_drag_b".into();
+                                    ame_t0 = frame as f32 / 60.0;
+                                    2.2
+                                } else { 0.0 };
+                                pill_preroll_until = Some(get_time() + preroll);
 
                                 bank_short = g.flags.alpha.as_deref() == Some("Darkness") && !g.flags.now_ending && g.roll(300) == 0;
 
@@ -4247,7 +4280,26 @@ async fn main() {
             }
         }
 
-        if playback.is_none() && needy.is_none() && runner.current.is_none() && !ending_q.is_empty() {
+        let happy_online = if ending_q.first().is_some_and(|id| id == "Ending_Happy")
+            && playback.is_none() && needy.is_none() && runner.current.is_none()
+            && settings.has_seen("Ending_Happy") && std::env::var("NEEDY_NO_INTERNET").is_err()
+        {
+            let (result, deadline) = happy_probe.get_or_insert_with(|| {
+                let (send, receive) = std::sync::mpsc::channel();
+                std::thread::spawn(move || { let _ = send.send(needy::boot::internet_ok()); });
+                (receive, get_time() + 4.0)
+            });
+            match result.try_recv() {
+                Ok(online) => Some(online),
+                Err(std::sync::mpsc::TryRecvError::Empty) if get_time() < *deadline => None,
+                Err(_) => Some(false),
+            }
+        } else {
+            happy_probe = None;
+            Some(std::env::var("NEEDY_NO_INTERNET").is_err())
+        };
+        if playback.is_none() && needy.is_none() && runner.current.is_none() && !ending_q.is_empty() && happy_online.is_some() {
+            happy_probe = None;
             let id = ending_q.remove(0);
             if id == "Ending_Completed_Day30_afterOut" {
                 completed_departure_at = Some(frame);
@@ -4267,7 +4319,7 @@ async fn main() {
 
                 let ctx = needy::ending_script::PlayCtx {
                     happy_seen: settings.has_seen("Ending_Happy"),
-                    internet_ok: std::env::var("NEEDY_NO_INTERNET").is_err(),
+                    internet_ok: happy_online.unwrap_or(false),
                 };
                 playback = needy::ending_script::Playback::start_with(&id, ctx);
 
