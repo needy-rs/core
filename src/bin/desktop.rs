@@ -354,6 +354,10 @@ async fn main() {
     let mut wrist_bar_y: f32;
     let mut wrist_scars: Vec<f32> = vec![];
     let mut wrist_remaining = 3i32;
+    let mut wrist_finish_at: Option<f64> = None;
+    let mut wrist_dialog_done_at: Option<u64> = None;
+    let mut wrist_red_since: Option<f64> = None;
+    let mut wrist_fade_since: Option<f64> = None;
     let mut wrist_label: Option<String> = None;
 
     let mut pill_dose: HashMap<String, i32> = HashMap::new();
@@ -1387,6 +1391,18 @@ async fn main() {
         if let Some(h) = &last_hints {
             apply_sidebar_hints(&mut list, h, g.status.get(StatusType::Yami));
         }
+        if wrist_red_since.is_some() {
+            let fade = wrist_fade_since.map_or(0.0, |t| ((get_time() - t) / 32.0).clamp(0.0, 1.0) as f32);
+            if let Some(item) = list.iter_mut().find(|it| it.path.ends_with("/MainPanel")) {
+                if let Kind::Image { color, .. } = &mut item.kind {
+                    *color = [1.0, fade, fade, 1.0];
+                }
+            }
+            if fade >= 1.0 {
+                wrist_red_since = None;
+                wrist_fade_since = None;
+            }
+        }
 
 
         if needy::settings::current_lang() != shell_lang {
@@ -1452,7 +1468,7 @@ async fn main() {
 
 
         ensure_item_tex(&list, &mut tex).await;
-        let taskbar_locked = live_s.is_some() && g.windows.is_app_open("Broadcast");
+        let taskbar_locked = (live_s.is_some() && g.windows.is_app_open("Broadcast")) || wrist_red_since.is_some();
         if taskbar_locked {
             g.windows.close_app("LoadData");
             g.windows.close_app("LoadDialog");
@@ -1794,6 +1810,7 @@ async fn main() {
             wrist_bar_y = -100.0;
             wrist_scars.clear();
             wrist_remaining = 3;
+            wrist_finish_at = None;
             wrist_label = None;
         }
 
@@ -1863,6 +1880,11 @@ async fn main() {
 
             let rect = window_screen_rect(&titles, app, *x, *y, *w, *h);
             let title = titles.get(app).map_or_else(|| app.to_string(), |a| a.title());
+            let poke_clip = if matches!(app.as_str(), "Poketter" | "Result" | "App_Ending_Grand" | "App_Ending_Netshut") {
+                let empty = scene::PokeView::default();
+                let (items, _) = scene::window_layout_dyn(&prefabs, app, &title, rect, &|_| None, &scene::Dyn { poke: Some(&empty), win_kind: Some(*win_kind), ..Default::default() });
+                items.iter().find(|i| i.path == "poke").map(|i| i.rect)
+            } else { None };
 
 
             let tooltips_off = app == "TaskManager" && g.flags.now_ending_name.as_deref() == Some("Ideon");
@@ -2122,8 +2144,8 @@ async fn main() {
                     None
                 };
                 let e = poke_state.entry(app.clone()).or_insert((0.0, 0usize));
-                let view_h = (rect.h - 90.0).max(40.0);
-                let mut max = (scene::poke_content_height(&tweets, e.1) - view_h).max(0.0);
+                let view = poke_clip.unwrap_or(rect);
+                let mut max = (scene::poke_content_height_measured(&tweets, e.1, view.w, Some(measure_scene_text)) + if loading.is_some() { 58.0 } else { 0.0 } - view.h).max(0.0);
                 if mouse_in_canvas_rect(rect) {
                     e.0 = (e.0 - mouse_wheel().1 * 40.0).clamp(0.0, max);
                 }
@@ -2133,7 +2155,7 @@ async fn main() {
                 } else if e.0 <= 0.5 && e.1 > 0 {
                     e.1 -= 1;
                 }
-                max = (scene::poke_content_height(&tweets, e.1) - view_h).max(0.0);
+                max = (scene::poke_content_height_measured(&tweets, e.1, view.w, Some(measure_scene_text)) + if loading.is_some() { 58.0 } else { 0.0 } - view.h).max(0.0);
                 e.0 = e.0.clamp(0.0, max);
                 scene::PokeView { tweets, day: g.status.get(StatusType::DayIndex), scroll: e.0, extra: e.1, clip_bottom: 0.0, anims, loading }
             });
@@ -2219,7 +2241,8 @@ async fn main() {
                 e.0
             } else if app == "App_Ending_Grand" || app == "App_Ending_Netshut" {
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
-                let max = (scene::ending_content_height(&app) - (rect.h - 40.0).max(40.0)).max(0.0);
+                let view = poke_clip.unwrap_or(rect);
+                let max = (scene::ending_content_height_measured(&app, view.w, Some(measure_scene_text)) - view.h).max(0.0);
                 if mouse_in_canvas_rect(rect) {
                     e.0 -= mouse_wheel().1 * 40.0;
                 }
@@ -2245,7 +2268,7 @@ async fn main() {
             let end_id = g.flags.now_ending_name.as_ref().map(|n| if n.starts_with("Ending_") { n.clone() } else { format!("Ending_{n}") });
 
             let train_pose = train_t0.get(app).and_then(|t0| needy::goout::odekake_pose(app, (real_now - t0) as f32));
-            let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
+            let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
             localize_dialog(app, &mut items);
             lastend_buttons(app, &mut items, &mut hits_w);
             if scene::TEXT_PAGES.contains(&app.as_str()) {
@@ -2919,7 +2942,7 @@ async fn main() {
             } else if act == "wrist:go" {
 
                 do_action = None;
-                if wrist_remaining > 0 {
+                if wrist_remaining > 0 && wrist_finish_at.is_none() {
                     wrist_scars.push(wrist_bar_y);
                     wrist_remaining -= 1;
                     wrist_label = Some(wrist_remaining.to_string());
@@ -2927,8 +2950,8 @@ async fn main() {
                     if wrist_remaining == 0 {
 
                         wrist_scars.push(wrist_bar_y);
-                        g.windows.close_app("Darkness");
-                        do_action = Some("Darkness".into());
+                        want_se.push("SE_zubasi".into());
+                        wrist_finish_at = Some(get_time() + 0.08);
                     }
                 }
             } else if let Some(r) = act.strip_prefix("ld:") {
@@ -3591,6 +3614,11 @@ async fn main() {
                 }
             }
         }
+        if wrist_finish_at.is_some_and(|at| get_time() >= at) {
+            wrist_finish_at = None;
+            g.windows.close_app("Darkness");
+            do_action = Some("Darkness".into());
+        }
         if let Some(act) = do_action {
 
             if act != "timepass:ok" { tips.hide("action"); }
@@ -4086,6 +4114,17 @@ async fn main() {
         if runner.current.is_none() && !runner.queued().is_empty() {
             if let Some(a) = runner.start_next(&mut g) {
                 let ev = a.event.clone();
+                if ev == "Status_Stress1_Day" {
+                    wrist_red_since = Some(get_time());
+                    wrist_fade_since = None;
+                    wrist_dialog_done_at = None;
+                    g.shortcuts_enabled = false;
+                    ame_base = "stream_ame_craziness".into();
+                    ame_clip.clone_from(&ame_base);
+                    ame_t0 = frame as f32 / 60.0;
+                } else if ev == "Status_Stress1_Night" && wrist_red_since.is_some() {
+                    wrist_fade_since = Some(get_time());
+                }
 
 
                 if tutorial_holds_turn(&ev) {
@@ -4161,7 +4200,10 @@ async fn main() {
                         poem_morning_pending = true;
                         event_hold_until = u64::MAX;
                     } else {
-                        for (ms, fx) in needy::actionfx::event_effects(&ev, &g.status, g.flags.is_horror).into_iter().chain(needy::actionfx::shader_ops(&ev)) { fx_queue.push((frame + (ms as f32 * 0.06) as u64, fx)); }
+                        for (ms, fx) in needy::actionfx::event_effects(&ev, &g.status, g.flags.is_horror).into_iter().chain(needy::actionfx::shader_ops(&ev)) {
+                            if ev == "Status_Stress1_Day" && matches!(&fx, needy::actionfx::Fx::Window(app) if app == "Darkness") { continue; }
+                            fx_queue.push((frame + (ms as f32 * 0.06) as u64, fx));
+                        }
                     }
                     if ev == "Scenario_loop1_day0_night_AfterHaisin" {
 
@@ -4628,14 +4670,15 @@ async fn main() {
 
 
 
-        if any_click && was_finished && !g.windows.is_app_open("Darkness")
-            && runner.current.as_ref().is_some_and(|a| a.event == "Status_Stress1_Day")
-        {
-            if std::env::var("NEEDY_TRACE").is_ok() { eprintln!("TRACE darkness skip f={frame}"); }
-            fx_queue.retain(|(_, f)| !matches!(f, needy::actionfx::Fx::Window(w) if w == "Darkness"));
-            g.windows.new_window("Darkness", false);
-            g.windows.uncloseable("Darkness");
-            event_hold_until = frame;
+        if runner.current.as_ref().is_some_and(|a| a.event == "Status_Stress1_Day" && a.finished()) {
+            let due = *wrist_dialog_done_at.get_or_insert(frame + 264);
+            if frame >= due || (any_click && was_finished) {
+                g.windows.new_window("Darkness", false);
+                g.windows.uncloseable("Darkness");
+                event_hold_until = frame;
+            } else {
+                event_hold_until = due;
+            }
         }
         if frame >= event_hold_until
             && runner.current.as_ref().is_some_and(|a| a.finished()) { if let Some(done) = runner.finish(&mut g) {
@@ -4953,6 +4996,8 @@ async fn main() {
         }
         let audio_fx = if live_paused {
             needy::audio::AudioFx { pitch: 0.8, lowpass_cutoff: 1200.0, lowpass_q: 1.0, ..Default::default() }
+        } else if wrist_red_since.is_some() && wrist_fade_since.is_none() {
+            needy::audio::shader_fx(Some("WristCut"), 1.0)
         } else {
             needy::audio::shader_fx(shader_active.last().copied(), shader_w)
         };

@@ -883,6 +883,21 @@ mod mem_tests {
     }
 
     #[test]
+    fn drawn_texture_gets_grace_after_its_last_frame() {
+        let mut c = TexCache::new();
+        c.insert_sized("avatar".into(), None, 10);
+        for _ in 0..(TEX_GRACE_TICKS + 2) {
+            c.finish_frame(set(&["avatar"]), &HashSet::new());
+        }
+        for _ in 0..TEX_GRACE_TICKS {
+            c.finish_frame(HashSet::new(), &HashSet::new());
+            assert!(c.map.contains_key("avatar"));
+        }
+        c.finish_frame(HashSet::new(), &HashSet::new());
+        assert!(!c.map.contains_key("avatar"));
+    }
+
+    #[test]
     fn byte_limit_evicts_oldest_not_used() {
         let mut c = TexCache::new();
         let big = 100 * 1024 * 1024;

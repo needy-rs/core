@@ -34,6 +34,8 @@ struct Raw {
     option_var: Option<String>,
     achievement: Option<String>,
     now_ending: Option<String>,
+    alpha: Option<String>,
+    alpha_level: Option<i32>,
     anim: Option<String>,
     set_stat: Option<String>,
     range: Option<Vec<i32>>,
@@ -76,6 +78,8 @@ pub enum Cue {
     Prompt(Vec<String>),
     Achievement(String),
     NowEnding(String),
+    Alpha(String),
+    AlphaLevel(i32),
     Anim(String),
     SetStat { stat: String, range: Option<(i32, i32)>, value: Option<i32> },
     Call(String),
@@ -130,6 +134,10 @@ fn cue_of(r: Raw) -> Option<Cue> {
         Cue::Achievement(a)
     } else if let Some(n) = r.now_ending {
         Cue::NowEnding(n)
+    } else if let Some(alpha) = r.alpha {
+        Cue::Alpha(alpha)
+    } else if let Some(level) = r.alpha_level {
+        Cue::AlphaLevel(level)
     } else if let Some(a) = r.anim {
         Cue::Anim(a)
     } else if let Some(st) = r.set_stat {
@@ -219,6 +227,8 @@ impl EndingScripts {
 pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
     let mut events = vec![];
     match cue {
+        Cue::Alpha(alpha) => g.flags.alpha = Some(alpha.clone()),
+        Cue::AlphaLevel(level) => g.flags.alpha_level = *level,
         Cue::NowEnding(n) => {
             let name = n.strip_prefix("Ending_").unwrap_or(n);
             g.flags.now_ending = name != "None";
@@ -821,6 +831,25 @@ mod tests {
         assert!(p.finished());
         assert_eq!(g.flags.now_ending_name.as_deref(), Some("Kyouso"));
         assert_eq!(p.take_events(), vec!["Action_HaishinStart".to_string()]);
+    }
+
+    #[test]
+    fn yami_ending_prepares_its_fifth_stream_before_opening_broadcast() {
+        let mut game = Game::new();
+        let mut playback = Playback::start("Ending_Yami").unwrap();
+        while let Some(cue) = playback.next(&mut game, &mut |_| 0) {
+            if cue == Cue::Window("Broadcast".into()) {
+                assert_eq!(game.flags.alpha.as_deref(), Some("Yamihaishin"));
+                assert_eq!(game.flags.alpha_level, 5);
+                let context = crate::live::StreamCtx {
+                    day: 10, loop_count: 1, now_ending: game.flags.now_ending_name.as_deref(),
+                    is_gedatsu: false, is_horror: false, alpha: game.flags.alpha.as_deref().unwrap(), level: game.flags.alpha_level,
+                };
+                assert_eq!(crate::live::choose_scenario(&context, &crate::live::scenarios()).as_deref(), Some("Netatip_Yamihaishin_Level5"));
+                return;
+            }
+        }
+        panic!("Ending_Yami не открыл Broadcast");
     }
 
     #[test]

@@ -135,6 +135,12 @@ def parse_body(body):
         m = re.search(r"nowEnding = EndingType\.(\w+)", ln)
         if m:
             cues.append({"now_ending": m.group(1)}); continue
+        m = re.search(r"\.alpha = AlphaType\.(\w+)", ln)
+        if m:
+            cues.append({"alpha": m.group(1)}); continue
+        m = re.search(r"\.alphaLevel = (\d+)", ln)
+        if m:
+            cues.append({"alpha_level": int(m.group(1))}); continue
         m = re.search(r"SetBaseAnim\(\"(\w+)\"\)|PlayAnim\(\"(\w+)\"\)", ln)
         if m:
             cues.append({"anim": m.group(1) or m.group(2)}); continue

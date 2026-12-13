@@ -99,6 +99,7 @@ impl TexCache {
 
     pub(super) fn finish_frame(&mut self, used: HashSet<String>, pinned: &HashSet<String>) -> usize {
         self.tick();
+        for png in &used { self.touch(png); }
         let plan = self.evict_plan(&used, pinned);
         for k in &plan { self.remove(k); }
         plan.len()

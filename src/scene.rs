@@ -1926,6 +1926,14 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             let size = if is_title { base.min(rect.h * 0.6) } else { base };
             
             let mut trect = rect;
+            if is_title && path.ends_with("/Header/Title") {
+                let icon_path = format!("{}/Icon", path.trim_end_matches("/Title"));
+                if let Some(icon) = out.iter().find(|item| item.path == icon_path) {
+                    let left = trect.x.max(icon.rect.x + icon.rect.w + 4.0);
+                    trect.w = (trect.x + trect.w - left).max(0.0);
+                    trect.x = left;
+                }
+            }
             if path.contains("/Scroll View/Viewport/Content/") {
                 let [l, t0, r, b] = t.margin;
                 trect = if rect.h > 1.0 {
@@ -2370,6 +2378,7 @@ pub struct PokeData {
     pub anims: Vec<CellAnim>,
     
     pub loading: Option<String>,
+    pub measure: Option<fn(&str, f32) -> f32>,
 }
 
 #[derive(Default)]
@@ -2688,17 +2697,45 @@ impl<T: PartialEq> PokeQueue<T> {
     }
 }
 
-fn poke_body_lines(text: &str) -> Vec<String> {
-    if text.is_empty() {
-        return vec![];
+fn poke_wrap(text: &str, width: f32, size: f32, measure: Option<fn(&str, f32) -> f32>) -> Vec<String> {
+    let Some(measure) = measure else { return crate::ui::wrap_px(text, width, size) };
+    let mut out = Vec::new();
+    for para in text.lines() {
+        let mut line = String::new();
+        for segment in crate::emoji::segments(para, crate::emoji::map()) {
+            let units: Vec<&str> = match segment {
+                crate::emoji::Segment::Text(s) => s.char_indices().map(|(i, c)| &s[i..i + c.len_utf8()]).collect(),
+                crate::emoji::Segment::Emoji { text, .. } => vec![text],
+            };
+            for unit in units {
+                if line.is_empty() && unit == " " { continue; }
+                let mut candidate = line.clone();
+                candidate.push_str(unit);
+                if !line.is_empty() && measure(&candidate, size) > width {
+                    if let Some(i) = line.rfind(' ') {
+                        let rest = line.split_off(i + 1);
+                        out.push(line.trim_end().to_string());
+                        line = rest;
+                        if !line.is_empty() && measure(&format!("{line}{unit}"), size) > width {
+                            out.push(std::mem::take(&mut line));
+                        }
+                    } else {
+                        out.push(std::mem::take(&mut line));
+                    }
+                    if line.is_empty() && unit == " " { continue; }
+                }
+                line.push_str(unit);
+            }
+        }
+        out.push(line);
     }
-    crate::ui::wrap_px(text, POKE_BODY_W, POKE_BODY_SIZE)
+    out
 }
 
 
 
-fn poke_reply_height(reply: &str, user: &str) -> f32 {
-    let lines = crate::ui::wrap_px(reply, 566.0, POKE_REPLY_SIZE).len().max(1);
+fn poke_reply_height(reply: &str, user: &str, width: f32, measure: Option<fn(&str, f32) -> f32>) -> f32 {
+    let lines = poke_wrap(reply, width, POKE_REPLY_SIZE, measure).len().max(1);
     let body = lines as f32 * POKE_REPLY_LINE_H + 6.0;
     let user_h = if user.is_empty() || user == "N/A" { 0.0 } else { 24.0 + 6.0 };
     (user_h + body).max(51.0)
@@ -2706,19 +2743,32 @@ fn poke_reply_height(reply: &str, user: &str) -> f32 {
 
 
 pub fn poke_cell_height(t: &PokeTweet) -> f32 {
+    poke_cell_height_measured(t, POKE_CELL_W + 40.0, None)
+}
+
+fn poke_widths(clip_width: f32) -> (f32, f32, f32) {
+    let cell = POKE_CELL_W.min((clip_width - 40.0).max(1.0));
+    let body = POKE_BODY_W.min((clip_width - 20.0 - POKE_TEXT_X).max(1.0));
+    let reply = 566.0f32.min((clip_width - 20.0 - 28.0 - 95.7).max(1.0));
+    (cell, body, reply)
+}
+
+pub fn poke_cell_height_measured(t: &PokeTweet, clip_width: f32, measure: Option<fn(&str, f32) -> f32>) -> f32 {
+    let (_, body_w, reply_w) = poke_widths(clip_width);
+    let bare_w = 566.0f32.min((clip_width - 20.0 - 95.7).max(1.0));
     if t.bare {
-        let lines = crate::ui::wrap_px(&t.text, 566.0, POKE_BODY_SIZE).len().max(1);
+        let lines = poke_wrap(&t.text, bare_w, POKE_BODY_SIZE, measure).len().max(1);
         let body = lines as f32 * POKE_LINE_H + 6.0;
         let user = if t.user.is_empty() || t.user == "N/A" { 0.0 } else { 30.0 };
         return (user + body).max(51.0);
     }
-    let body_h = poke_body_lines(&t.text).len() as f32 * POKE_LINE_H;
+    let body_h = poke_wrap(&t.text, body_w, POKE_BODY_SIZE, measure).len() as f32 * POKE_LINE_H;
     let image = if t.image.is_empty() { 0.0 } else { POKE_IMAGE_H + 6.0 };
     let num = POKE_USER_SIZE + 6.0 + body_h + 6.0 + image + 20.0 + 6.0 + 30.0;
     let reps = if t.replies.is_empty() {
         0.0
     } else {
-        t.replies.iter().map(|(txt, user, _)| poke_reply_height(txt, user)).sum::<f32>() + 16.0 * (t.replies.len() as f32 - 1.0)
+        t.replies.iter().map(|(txt, user, _)| poke_reply_height(txt, user, reply_w, measure)).sum::<f32>() + 16.0 * (t.replies.len() as f32 - 1.0)
     };
     num + 12.0 + reps
 }
@@ -2730,11 +2780,15 @@ pub fn poke_visible(tweets: &[PokeTweet], extra: usize) -> usize {
 
 
 pub fn poke_content_height(tweets: &[PokeTweet], extra: usize) -> f32 {
+    poke_content_height_measured(tweets, extra, POKE_CELL_W + 40.0, None)
+}
+
+pub fn poke_content_height_measured(tweets: &[PokeTweet], extra: usize, clip_width: f32, measure: Option<fn(&str, f32) -> f32>) -> f32 {
     let n = poke_visible(tweets, extra);
     if n == 0 {
         return 90.0;
     }
-    tweets.iter().take(n).map(poke_cell_height).sum::<f32>() + 18.0 * (n as f32 - 1.0) + 35.0 + 55.0
+    tweets.iter().take(n).map(|t| poke_cell_height_measured(t, clip_width, measure)).sum::<f32>() + 18.0 * (n as f32 - 1.0) + 35.0 + 55.0
 }
 
 
@@ -2823,9 +2877,9 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
     let fav_num_color = find_by_name(&pk.cell, "FavNumber2D").and_then(|t| t.tmp.as_ref()).map(|t| t.color).unwrap_or([0.48, 0.47, 0.09, 1.0]);
     let user_color = find_by_name(&pk.cell, "UserText2D").and_then(|t| t.tmp.as_ref()).map(|t| t.color).unwrap_or([0.07, 0.23, 0.63, 1.0]);
     let left = clip.x + 20.0;
-    let cell_w = POKE_CELL_W.min((clip.w - 40.0).max(1.0));
+    let (cell_w, body_w, reply_w) = poke_widths(clip.w);
+    let bare_w = 566.0f32.min((clip.w - 20.0 - 95.7).max(1.0));
     let x = left + POKE_TEXT_X;
-    let body_w = POKE_BODY_W.min((cell_w - POKE_TEXT_X).max(1.0));
     let user_w = 580.31f32.min((cell_w - POKE_TEXT_X).max(1.0));
     
     let arrow = SpriteRef { png: "image_kusorep_arrow_0.png".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
@@ -2847,7 +2901,7 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
         let show_done = poke_cell_show_duration(text.chars().count());
         let cell_start = out.len();
         if t.bare {
-            let h = poke_cell_height(t);
+            let h = poke_cell_height_measured(t, clip.w, pk.measure);
             out.push(Item { path: "poke/reply_arrow".into(), rect: Rect { x: left, y: top - 33.0, w: 25.0, h: 33.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(arrow.clone()), color: [1.0; 4], sliced: false } });
             
             let reply_sprite = Some(SpriteRef { png: if t.icon.is_empty() { suteaka_icon(&format!("{}{}", t.user, text)) } else { t.icon.clone() }, rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 });
@@ -2857,15 +2911,15 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
                 out.push(Item { path: "poke/reply_user".into(), rect: Rect { x: left + 95.7, y: top - 24.0, w: 550.0, h: 24.0 }, alpha: 1.0, kind: Kind::Text { text: format!("{from} {}", t.user), size: 20.0, color: POKE_REPLY_USER_COLOR, align: 0 } });
                 ttop -= 30.0;
             }
-            let rl = crate::ui::wrap_px(text, 566.0, POKE_BODY_SIZE);
+            let rl = poke_wrap(text, bare_w, POKE_BODY_SIZE, pk.measure);
             for (j, l) in rl.iter().enumerate() {
-                out.push(Item { path: "poke/reply".into(), rect: Rect { x: left + 95.7, y: ttop - (j as f32 + 1.0) * POKE_LINE_H, w: 566.0, h: POKE_LINE_H }, alpha: 1.0, kind: Kind::Text { text: l.clone(), size: POKE_BODY_SIZE, color: POKE_REPLY_BODY_COLOR, align: 0 } });
+                out.push(Item { path: "poke/reply".into(), rect: Rect { x: left + 95.7, y: ttop - (j as f32 + 1.0) * POKE_LINE_H, w: bare_w, h: POKE_LINE_H }, alpha: 1.0, kind: Kind::Text { text: l.clone(), size: POKE_BODY_SIZE, color: POKE_REPLY_BODY_COLOR, align: TEXT_NO_SHRINK } });
             }
             poke_animate_cell(&mut out[cell_start..], top, age);
             top -= h + 18.0;
             continue;
         }
-        let lines = poke_body_lines(text);
+        let lines = poke_wrap(text, body_w, POKE_BODY_SIZE, pk.measure);
         let body_h = lines.len() as f32 * POKE_LINE_H;
         let has_img = !t.image.is_empty();
         let user = if t.user.is_empty() { sys_text("Account_Omote").unwrap_or_default() } else { t.user.clone() };
@@ -2878,7 +2932,7 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
         out.push(Item { path: "poke/user".into(), rect: Rect { x, y: top - POKE_USER_SIZE, w: user_w, h: POKE_USER_SIZE }, alpha: 1.0, kind: Kind::Text { text: user, size: POKE_USER_SIZE, color: user_color, align: 16 } });
         let body_top = top - 26.0;
         for (i, l) in lines.iter().enumerate() {
-            out.push(Item { path: "poke/body".into(), rect: Rect { x, y: body_top - (i as f32 + 1.0) * POKE_LINE_H, w: body_w, h: POKE_LINE_H }, alpha: 1.0, kind: Kind::Text { text: l.clone(), size: POKE_BODY_SIZE, color: body_color, align: 0 } });
+            out.push(Item { path: "poke/body".into(), rect: Rect { x, y: body_top - (i as f32 + 1.0) * POKE_LINE_H, w: body_w, h: POKE_LINE_H }, alpha: 1.0, kind: Kind::Text { text: l.clone(), size: POKE_BODY_SIZE, color: body_color, align: TEXT_NO_SHRINK } });
         }
         let mut y = body_top - body_h;
         if has_img {
@@ -2908,7 +2962,7 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
             let mut ry = top - num - 6.0;
             let rx = left + 28.0;
             for (_i, (txt, user, rico)) in t.replies.iter().enumerate() {
-                let h = poke_reply_height(txt, user);
+                let h = poke_reply_height(txt, user, reply_w, pk.measure);
                 
                 let ra = anim.and_then(|a| a.reply_ages.get(_i)).copied().map_or(1.0, poke_reply_alpha);
                 if ra <= 0.0 { ry -= h + 16.0; continue; }
@@ -2921,14 +2975,14 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
                     out.push(Item { path: "poke/reply_user".into(), rect: Rect { x: rx + 95.7, y: ry - 24.0, w: 550.0, h: 24.0 }, alpha: ra, kind: Kind::Text { text: format!("{from} {user}"), size: 20.0, color: POKE_REPLY_USER_COLOR, align: 0 } });
                     ttop -= 30.0;
                 }
-                let rl = crate::ui::wrap_px(txt, 566.0, POKE_REPLY_SIZE);
+                let rl = poke_wrap(txt, reply_w, POKE_REPLY_SIZE, pk.measure);
                 for (j, l) in rl.iter().enumerate() {
-                    out.push(Item { path: "poke/reply".into(), rect: Rect { x: rx + 95.7, y: ttop - (j as f32 + 1.0) * POKE_REPLY_LINE_H, w: 566.0, h: POKE_REPLY_LINE_H }, alpha: ra, kind: Kind::Text { text: l.clone(), size: POKE_REPLY_SIZE, color: POKE_REPLY_BODY_COLOR, align: 0 } });
+                    out.push(Item { path: "poke/reply".into(), rect: Rect { x: rx + 95.7, y: ttop - (j as f32 + 1.0) * POKE_REPLY_LINE_H, w: reply_w, h: POKE_REPLY_LINE_H }, alpha: ra, kind: Kind::Text { text: l.clone(), size: POKE_REPLY_SIZE, color: POKE_REPLY_BODY_COLOR, align: TEXT_NO_SHRINK } });
                 }
                 ry -= h + 16.0;
             }
         }
-        let cell_h = poke_cell_height(t);
+        let cell_h = poke_cell_height_measured(t, clip.w, pk.measure);
         if let Some(sprite) = &sen {
             out.push(Item { path: "poke/sen".into(), rect: Rect { x: left, y: top - cell_h, w: (cell_w).max(1.0), h: 2.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite.clone()), color: sen_color, sliced: false } });
         }
@@ -3878,11 +3932,19 @@ fn internet_overrides(n: &Node, hinted: &[String], o: &mut Over) {
             (None, Some(s)) => app_title(&s.app),
             _ => None,
         };
-        let hint = n.action_button.as_ref().is_some_and(|ab| hinted.contains(&ab.action));
+        let hint = n.action_button.as_ref().is_some_and(|ab| hinted.contains(&ab.action))
+            || n.shortcut.as_ref().is_some_and(|s| {
+                let action = match s.app.as_str() {
+                    "Keijiban" => "Internet2ch",
+                    "Dinder" => "InternetDeai",
+                    _ => return false,
+                };
+                hinted.iter().any(|h| h == action)
+            });
         for c in &n.children {
             match c.name.as_str() {
                 "Text (TMP)" => { if let Some(t) = &label { o.text.insert(c.id.clone(), t.clone()); } }
-                "Badge" if !hint => { o.off.insert(c.id.clone()); }
+                "Badge" => { if hint { o.on.insert(c.id.clone()); } else { o.off.insert(c.id.clone()); } }
                 "Line" => { o.solid.insert(c.id.clone()); }
                 _ => {}
             }
@@ -4096,6 +4158,7 @@ pub struct Dyn<'a> {
     pub stream: Option<&'a StreamView>,
     pub jine: Option<&'a JineView>,
     pub poke: Option<&'a PokeView>,
+    pub poke_measure: Option<fn(&str, f32) -> f32>,
     pub lines: Option<&'a [String]>,
     pub dinder: Option<&'a DinderView>,
     pub keijiban: Option<&'a KeijibanView>,
@@ -4862,6 +4925,10 @@ pub fn ending_content_height(app: &str) -> f32 {
     poke_content_height(&ending_tweets(app), 1000)
 }
 
+pub fn ending_content_height_measured(app: &str, width: f32, measure: Option<fn(&str, f32) -> f32>) -> f32 {
+    poke_content_height_measured(&ending_tweets(app), 1000, width, measure)
+}
+
 fn ending_static_overrides(root: &Node, o: &mut Over) {
     fn hide(n: &Node, o: &mut Over) {
         if n.scripts.iter().any(|s| s == "PoketterCellStatic2D" || s == "KusoRepViewStatic2D") {
@@ -5088,7 +5155,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             ending_static_overrides(n, &mut over);
             let tweets = ending_tweets(app);
             if let Some(c) = p.extra.get("TweetPrefab2D").and_then(|t| t.first()) {
-                over.ending = Some(PokeData { tweets, day: 0, cell: c.clone(), scroll: d.scroll, extra: 1000, clip_bottom: 0.0, anims: vec![], loading: None });
+                over.ending = Some(PokeData { tweets, day: 0, cell: c.clone(), scroll: d.scroll, extra: 1000, clip_bottom: 0.0, anims: vec![], loading: None, measure: d.poke_measure });
             }
         }
         if app == "EgosaResult" {
@@ -5125,7 +5192,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
         }
         if lines.is_some() { over.lines = lines.map(<[String]>::to_vec); }
         if let (Some(v), Some(c)) = (poke, p.extra.get("TweetPrefab2D").and_then(|t| t.first())) {
-            over.poke = Some(PokeData { tweets: v.tweets.clone(), day: v.day, cell: c.clone(), scroll: v.scroll, extra: v.extra, clip_bottom: v.clip_bottom, anims: v.anims.clone(), loading: v.loading.clone() });
+            over.poke = Some(PokeData { tweets: v.tweets.clone(), day: v.day, cell: c.clone(), scroll: v.scroll, extra: v.extra, clip_bottom: v.clip_bottom, anims: v.anims.clone(), loading: v.loading.clone(), measure: d.poke_measure });
         }
         if let (Some(v), Some(a), Some(pi)) = (jine, p.extra.get("App_Jine_Ame_2D").and_then(|t| t.first()), p.extra.get("App_Jine_Pi_2D").and_then(|t| t.first())) {
             over.jine = Some(JineData { msgs: v.msgs.clone(), births: v.births.clone(), now: v.now, options: v.options.clone(), input: v.input.clone(), scroll: v.scroll, read_last: v.read_last, ame: a.clone(), pi: pi.clone() });
@@ -5145,10 +5212,13 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
     }
     
     if let Some(v) = d.wrist {
-        if let Some(w) = out.iter().find(|i| i.path.ends_with("/Wrist")).map(|i| i.rect) {
+        if let Some((wrist_path, w)) = out.iter().find(|i| i.path.ends_with("/Wrist")).map(|i| (i.path.clone(), i.rect)) {
+            let prefix = format!("{wrist_path}/");
+            let insert_at = out.iter().rposition(|i| i.path == wrist_path || i.path.starts_with(&prefix)).unwrap() + 1;
+            let mut scars = Vec::new();
             for y in &v.scars {
-                out.push(Item {
-                    path: "wrist/scar".into(),
+                scars.push(Item {
+                    path: format!("{prefix}scar"),
                     rect: Rect { x: w.x + (w.w - 140.0) / 2.0, y: w.y + w.h / 2.0 + *y - 2.0, w: 140.0, h: 4.0 },
                     alpha: 1.0,
                     kind: Kind::Image {
@@ -5158,6 +5228,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
                     },
                 });
             }
+            out.splice(insert_at..insert_at, scars);
         }
     }
     if let Some(v) = stream { stream_read_items(&mut out, v); }
@@ -5392,6 +5463,16 @@ mod tests {
         wins.toggle_maximize("Webcam");
         let m = wins.get("Webcam").unwrap();
         assert_eq!((m.w, m.h), (1436.0, 1032.0));
+    }
+
+    #[test]
+    fn jine_window_title_starts_after_header_icon() {
+        let p = prefabs();
+        let r = Rect { x: 400.0, y: 300.0, w: 716.0, h: 508.0 };
+        let list = window_draw_list(&p, "Jine", "JINE", r);
+        let icon = list.iter().find(|i| i.path.ends_with("/Header/Icon")).unwrap();
+        let title = list.iter().find(|i| i.path.ends_with("/Header/Title")).unwrap();
+        assert!(title.rect.x >= icon.rect.x + icon.rect.w, "icon={:?}, title={:?}", icon.rect, title.rect);
     }
 
     #[test]
@@ -6834,7 +6915,42 @@ mod tests {
         let with_img = PokeTweet { text: "short".into(), image: "yakiniku".into(), ..Default::default() };
         assert!(poke_cell_height(&long) > poke_cell_height(&short) + 100.0);
         assert!((poke_cell_height(&with_img) - poke_cell_height(&short) - 360.0).abs() < 0.01, "картинка добавляет 354+6");
-        assert!(poke_body_lines(&long.text).len() >= 2, "длинный текст переносится");
+        assert!(poke_wrap(&long.text, POKE_BODY_W, POKE_BODY_SIZE, None).len() >= 2, "длинный текст переносится");
+    }
+
+    #[test]
+    fn poke_body_and_reply_lines_do_not_autoshrink() {
+        let p = prefabs();
+        let tweet = PokeTweet { text: "Wide WWW text ".repeat(12), replies: vec![("Wide WWW reply ".repeat(12), "fan".into(), String::new())], ..Default::default() };
+        let v = PokeView { tweets: vec![tweet], day: 3, scroll: 0.0, extra: 0, clip_bottom: 0.0, ..Default::default() };
+        let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 1200.0 };
+        let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&v), None);
+        let lines: Vec<_> = items.iter().filter(|i| i.path == "poke/body" || i.path == "poke/reply").collect();
+        assert!(lines.len() > 2);
+        assert!(lines.iter().all(|i| matches!(&i.kind, Kind::Text { align, .. } if align & TEXT_NO_SHRINK != 0)));
+    }
+
+    #[test]
+    fn poke_measured_layout_and_scroll_share_line_breaks() {
+        fn measure(s: &str, size: f32) -> f32 {
+            s.chars().map(|c| if c == 'W' { size } else { size * 0.3 }).sum()
+        }
+        let p = prefabs();
+        let tweet = PokeTweet { text: "WWWWWWWW words ".repeat(12), replies: vec![("WWWWWWWW reply ".repeat(8), "fan".into(), String::new())], ..Default::default() };
+        let r = Rect { x: 0.0, y: 0.0, w: 420.0, h: 450.0 };
+        let view = |scroll| PokeView { tweets: vec![tweet.clone()], scroll, ..Default::default() };
+        let layout = |v: &PokeView| window_layout_dyn(&p, "Poketter", "P", r, &|_| None, &Dyn { poke: Some(v), poke_measure: Some(measure), ..Default::default() }).0;
+        let first = layout(&view(0.0));
+        let clip = first.iter().find(|i| i.path == "poke").unwrap().rect;
+        let height = poke_content_height_measured(std::slice::from_ref(&tweet), 0, clip.w, Some(measure));
+        let items = layout(&view((height - clip.h).max(0.0)));
+        for item in first.iter().chain(&items).filter(|i| i.path == "poke/body" || i.path == "poke/reply") {
+            if let Kind::Text { text, size, .. } = &item.kind {
+                assert!(measure(text, *size) <= item.rect.w + 0.01, "{text:?} {:?}", item.rect);
+                assert!(item.rect.x + item.rect.w <= clip.x + clip.w + 0.01);
+            }
+        }
+        assert!(items.iter().any(|i| i.path == "poke/sen"), "last cell reachable at scroll limit");
     }
 
     #[test]
@@ -6881,7 +6997,7 @@ mod tests {
             k => panic!("{k:?}"),
         }
         
-        assert!((poke_reply_height(&long, "fan") - poke_reply_height(&long, "N/A") - 30.0).abs() < 0.01);
+        assert!((poke_reply_height(&long, "fan", 566.0, None) - poke_reply_height(&long, "N/A", 566.0, None) - 30.0).abs() < 0.01);
         assert!(poke_cell_height(&tweet) > poke_cell_height(&PokeTweet { text: "tweet".into(), replies: vec![(long, "N/A".into(), String::new()), ("short".into(), "N/A".into(), String::new())], ..Default::default() }));
         
         let arrow = items.iter().find(|i| i.path == "poke/reply_arrow").expect("стрелка ответа");
@@ -7281,6 +7397,19 @@ mod tests {
         
         let t = items.iter().find(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "SNS")).expect("подпись");
         assert!(t.rect.x >= r.x && t.rect.x + t.rect.w <= r.x + r.w + 1.0, "{:?} вне окна {:?}", t.rect, r);
+    }
+
+    #[test]
+    fn internet_nested_action_hints_show_on_shortcuts() {
+        let p = prefabs();
+        let r = Rect { x: 100.0, y: 50.0, w: 595.0, h: 622.0 };
+        for (action, shortcut) in [("Internet2ch", "ShortcutPrefab (3)"), ("InternetDeai", "ShortcutPrefab (4)")] {
+            let hinted = [action.to_string()];
+            let (items, _) = window_layout_dyn(&p, "Internet", "I", r, &|_| None, &Dyn { hinted: Some(&hinted), ..Default::default() });
+            let badges: Vec<_> = items.iter().filter(|i| i.path.contains("/List/") && i.path.ends_with("/Badge")).collect();
+            assert_eq!(badges.len(), 1, "{action}");
+            assert!(badges[0].path.contains(&format!("/{shortcut}/")), "{}", badges[0].path);
+        }
     }
 
     #[test]
@@ -8392,12 +8521,16 @@ mod mail_tests {
         }
         
         let bar = items.iter().find(|i| i.path.ends_with("/WristcutBar")).unwrap().rect;
-        let scars: Vec<&Item> = items.iter().filter(|i| i.path == "wrist/scar").collect();
+        let scars: Vec<&Item> = items.iter().filter(|i| i.path.ends_with("/Wrist/scar")).collect();
         assert_eq!(scars.len(), 2);
         assert_eq!((scars[0].rect.w, scars[0].rect.h), (140.0, 4.0));
         let wrist = items.iter().find(|i| i.path.ends_with("/Wrist")).unwrap().rect;
         assert!((bar.y - (wrist.y + wrist.h / 2.0 + 50.0 - 2.0)).abs() < 0.01);
         assert!((scars[1].rect.y - bar.y).abs() < 0.01, "разрез на месте полосы");
+        let clips = clip_views(&items);
+        assert!(scars.iter().all(|scar| clip_for(&clips, &scar.path).is_some()), "разрезы обрезаются границами окна");
+        let last_scar = items.iter().rposition(|i| i.path.ends_with("/Wrist/scar")).unwrap();
+        assert!(items[last_scar + 1..].iter().any(|i| !i.path.contains("/Nakami/content/")), "рамка рисуется поверх содержимого");
         
         assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "2")));
         assert!(hits.iter().any(|h| h.action == "wrist:go"));

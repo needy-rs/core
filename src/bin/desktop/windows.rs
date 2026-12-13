@@ -118,26 +118,22 @@ pub(super) fn taskbar_buttons(
     let mut items = Vec::with_capacity(windows.len() * 2);
     let mut hits = Vec::with_capacity(windows.len());
     for (i, window) in windows.into_iter().enumerate() {
-        let rect = SRect { x: area.x + i as f32 * (width + gap), y: area.y + (area.h - 32.0) / 2.0, w: width, h: 32.0 };
-        let png = match (enabled, window.state) {
-            (false, _) => "BaseButtonDisabled.png",
-            (true, State::Minimized) => "BaseButtonPressed.png",
-            _ => "BaseButton.png",
-        };
+        let rect = SRect { x: area.x + i as f32 * (width + gap), y: area.y + (area.h - 30.0) / 2.0, w: width, h: 30.0 };
+        let png = if window.state == State::Minimized { "BaseButton.png" } else { "BaseButtonPressed.png" };
         let path = format!("{}/TaskBarParent/{}", bar.path, window.id);
         items.push(scene::Item {
             path: path.clone(), rect, alpha: bar.alpha,
             kind: Kind::Image {
                 sprite: Some(scene::SpriteRef { png: png.into(), rect: None, border: [2.0; 4], pivot: [0.5; 2], ppu: 1.0 }),
-                color: [1.0; 4], sliced: true,
+                color: if enabled { [1.0; 4] } else { [0.78431374, 0.78431374, 0.78431374, 0.5019608] }, sliced: false,
             },
         });
         if width >= 24.0 {
             items.push(scene::Item {
-                path: format!("{path}/Title"), rect: SRect { x: rect.x + 4.0, w: rect.w - 8.0, ..rect }, alpha: bar.alpha,
+                path: format!("{path}/Title"), rect: SRect { x: rect.x + 34.0, w: (rect.w - 34.0).max(0.0), ..rect }, alpha: bar.alpha,
                 kind: Kind::Text {
                     text: scene::app_title(&window.app).unwrap_or_else(|| window.app.clone()),
-                    size: 18.0, color: [0.3019608, 0.13725491, 0.8117647, 1.0], align: 4,
+                    size: 16.0, color: [0.3019608, 0.13725491, 0.8117647, 1.0], align: 3,
                 },
             });
         }
@@ -213,11 +209,14 @@ fn taskbar_buttons_keep_their_slots_when_a_window_is_restored() {
     windows.toggle_task_button(first);
     let (items, hits) = taskbar_buttons(&roots, &list, &windows, true);
     assert_eq!(hits.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [first, second]);
-    assert_eq!(items[0].sprite().unwrap().png, "BaseButtonPressed.png");
+    assert_eq!(items[0].sprite().unwrap().png, "BaseButton.png");
+    assert_eq!(items[0].rect.h, 30.0);
+    assert!(matches!(&items[1].kind, Kind::Text { size, align, .. } if *size == 16.0 && *align == 3));
+    assert_eq!(items[1].rect.x, items[0].rect.x + 34.0);
     assert!(hits[0].1.x + hits[0].1.w < hits[1].1.x);
     windows.toggle_task_button(first);
     let (items, restored_hits) = taskbar_buttons(&roots, &list, &windows, true);
-    assert_eq!(items[0].sprite().unwrap().png, "BaseButton.png");
+    assert_eq!(items[0].sprite().unwrap().png, "BaseButtonPressed.png");
     for ((id, rect), (restored_id, restored_rect)) in hits.iter().zip(restored_hits) {
         assert_eq!((*id, rect.x, rect.y), (restored_id, restored_rect.x, restored_rect.y));
     }

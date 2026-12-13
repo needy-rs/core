@@ -672,7 +672,10 @@ impl Windows {
         }
         let is2d = self.data.get(app).is_some_and(|d| d.is2d);
         let (w, h) = (self.list[i].w, self.list[i].h);
-        let (x, y) = Self::clamp_position(is2d, w, h, self.list[i].x + dx, self.list[i].y + dy);
+        let (mut x, y) = Self::clamp_position(is2d, w, h, self.list[i].x + dx, self.list[i].y + dy);
+        if app == "Webcam" && !is2d {
+            x = x.min((CANVAS.0 - 242.0 - w).max(0.0).floor());
+        }
         self.list[i].x = x;
         self.list[i].y = y;
         true
@@ -1055,6 +1058,15 @@ mod tests {
         assert!(!w.resize_window("Asobu", o, edge(false, true, false, false), 5.0, 0.0, false), "UnMovable: обычное окно не растягивается");
         assert!(w.resize_window("Asobu", o, edge(false, true, false, false), 5.0, 0.0, true), "2D-окно растягивается всегда");
         assert!(!w.resize_window("Nope", o, edge(false, true, false, false), 5.0, 0.0, false));
+    }
+
+    #[test]
+    fn webcam_drag_stays_inside_visible_screen() {
+        let mut windows = Windows::new();
+        windows.new_window("Webcam", false).unwrap();
+        windows.move_window("Webcam", 5000.0, 0.0);
+        let webcam = windows.get("Webcam").unwrap();
+        assert!(242.0 + webcam.x + webcam.w <= CANVAS.0, "{webcam:?}");
     }
 
     #[test]

@@ -160,6 +160,11 @@ pub(super) fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
     width
 }
 
+pub(super) fn measure_scene_text(t: &str, size: f32) -> f32 {
+    let k = super::viewport::viewport().k;
+    FONT.with(|f| measure_advance(t, f.borrow().as_ref(), (size * k).max(6.0))) / k
+}
+
 pub(super) fn emoji_source_rect(sprite: needy::emoji::Sprite, tw: f32, th: f32) -> Option<Rect> {
     if sprite.w <= 0.0 || sprite.h <= 0.0 || sprite.x < 0.0 || sprite.y < 0.0
         || sprite.x + sprite.w > EMOJI_ATLAS_SIZE || sprite.y + sprite.h > EMOJI_ATLAS_SIZE
