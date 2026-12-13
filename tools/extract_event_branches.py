@@ -48,7 +48,8 @@ RE_OPS = [
     (re.compile(r'AddTweet\(TweetType\.(\w+)\)'), lambda m: ['tweet', m.group(1)]),
     (re.compile(r'AddTimePassingNotifier\((\d+)\)'), lambda m: ['notify', int(m.group(1))]),
     (re.compile(r'WebCamManager>\.Instance\.GoOut\(\)'), lambda m: ['webcam', 'GoOut']),
-    (re.compile(r'(?:SetBaseAnim|PlayAnim)\("(\w+)"\)'), lambda m: ['anim', m.group(1)]),
+    (re.compile(r'SetBaseAnim\("(\w+)"\)'), lambda m: ['anim_base', m.group(1)]),
+    (re.compile(r'PlayAnim\("(\w+)"\)'), lambda m: ['anim', m.group(1)]),
     (re.compile(r'Uncloseable\(AppType\.(\w+)\)'), lambda m: ['unclose', m.group(1)]),
 ]
 

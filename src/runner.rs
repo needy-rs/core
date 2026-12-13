@@ -240,35 +240,15 @@ impl Runner {
     
     
     pub fn choose(&mut self, g: &mut Game, idx: usize) -> Option<Line> {
-        let ev = self.current.as_ref()?.event.clone();
-        let br = self.branches.get(&ev).cloned();
         let a = self.current.as_mut()?;
         let d = a.dialogue.as_mut()?;
         let group = d.choice_ids();
         let picked = d.choose(idx)?;
         effects::on_option(&self.effects, &a.event, &picked.id, &mut g.status);
-        let Some(ops) = br.as_ref().and_then(|b| b.get(&picked.id)) else { return Some(picked) };
-        
-        let own = jine_ids(ops);
-        let mut skip: Vec<String> = vec![];
-        if let (Some(group), Some(b)) = (&group, br.as_ref()) {
-            for other in group {
-                if other == &picked.id {
-                    continue;
-                }
-                if let Some(oops) = b.get(other) {
-                    for id in jine_ids(oops) {
-                        if !own.contains(&id) && !skip.contains(&id) {
-                            skip.push(id);
-                        }
-                    }
-                }
-            }
-        }
-        if let Some(d) = a.dialogue.as_mut() {
-            d.set_skip_ids(skip);
-        }
-        a.branch_fx = branch_ops_fx(&ops, g, &mut a.pending_ending, &mut a.pending_achv);
+        let Some(branches) = self.branches.get(&a.event) else { return Some(picked) };
+        let Some(ops) = branches.get(&picked.id) else { return Some(picked) };
+        d.set_skip_ids(other_branch_lines(branches, group.as_deref().unwrap_or_default(), &picked.id, ops));
+        a.branch_fx = branch_ops_fx(ops, g, &mut a.pending_ending, &mut a.pending_achv);
         Some(picked)
     }
 
@@ -280,9 +260,9 @@ impl Runner {
         if line_id.contains("_Option") || a.fired_lines.iter().any(|x| x == line_id) {
             return false;
         }
-        let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(line_id)).cloned() else { return false };
+        let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(line_id)) else { return false };
         a.fired_lines.push(line_id.to_string());
-        let fx = branch_ops_fx(&ops, g, &mut a.pending_ending, &mut a.pending_achv);
+        let fx = branch_ops_fx(ops, g, &mut a.pending_ending, &mut a.pending_achv);
         a.branch_fx.extend(fx);
         true
     }
@@ -359,12 +339,26 @@ fn branch_ops_fx(ops: &[Value], g: &Game, pending_ending: &mut Option<String>, p
 }
 
 
-fn jine_ids(ops: &BranchOps) -> Vec<String> {
+fn other_branch_lines(
+    branches: &HashMap<String, BranchOps>,
+    choices: &[String],
+    picked: &str,
+    picked_ops: &BranchOps,
+) -> Vec<String> {
+    let mut seen: std::collections::HashSet<_> = jine_ids(picked_ops).collect();
+    choices.iter()
+        .filter(|choice| choice.as_str() != picked)
+        .filter_map(|choice| branches.get(choice))
+        .flat_map(jine_ids)
+        .filter(|id| seen.insert(id))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn jine_ids(ops: &BranchOps) -> impl Iterator<Item = &str> {
     ops.iter()
         .filter(|o| o.as_array().and_then(|a| a.first()).and_then(Value::as_str) == Some("jine"))
         .filter_map(|o| o.as_array().and_then(|a| a.get(1)).and_then(Value::as_str))
-        .map(str::to_string)
-        .collect()
 }
 
 

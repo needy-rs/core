@@ -237,7 +237,7 @@ mod tests {
         let root = env!("CARGO_MANIFEST_DIR");
         for bg in [Background::Default, Background::Horror] {
             for f in 0..2 {
-                let p = format!("{root}/assets/{}", idle_sprite(bg, f));
+                let p = format!("{root}/assets/scene/{}", idle_sprite(bg, f));
                 assert!(std::path::Path::new(&p).exists(), "{p}");
             }
         }
