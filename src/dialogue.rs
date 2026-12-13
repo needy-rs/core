@@ -4,6 +4,12 @@ use std::collections::HashMap;
 
 const SCENARIOS_JSON: &str = include_str!("../data/scenarios.json");
 
+pub const PINOJIEN_REPLY_DELAY_MS: u32 = 1600;
+
+pub fn pinojien_reply(body: &str) -> Line {
+    Line { id: "Event_Pinojien_Tweet001".into(), speaker: "ame".into(), text: body.into() }
+}
+
 
 pub fn scenario_ids() -> HashMap<String, Vec<String>> {
     serde_json::from_str::<HashMap<String, Value>>(SCENARIOS_JSON)
@@ -54,7 +60,12 @@ impl Dialogue {
     
     pub fn start(event: &str, lines: &Table, en: bool) -> Option<Self> {
         let ids = scenario_ids().remove(event)?;
-        let steps = build_steps(&ids, lines, en);
+        let steps = if event == "Event_Pinojien" {
+            let row = lines.find("Event_Pinojien_JINE001")?;
+            vec![Step::Say(line_of(row, en)), Step::Choice(vec![])]
+        } else {
+            build_steps(&ids, lines, en)
+        };
         if steps.is_empty() {
             return None;
         }
@@ -122,6 +133,18 @@ impl Dialogue {
         }
     }
 
+    pub fn awaiting_freeform(&self) -> bool {
+        self.event == "Event_Pinojien" && matches!(self.current(), Some(Step::Choice(_)))
+    }
+
+    pub fn submit_freeform(&mut self, body: &str) -> Option<Line> {
+        if !self.awaiting_freeform() || body.is_empty() {
+            return None;
+        }
+        self.pos = self.steps.len();
+        Some(Line { id: String::new(), speaker: "pi".into(), text: body.into() })
+    }
+
     
     pub fn set_skip_ids(&mut self, ids: Vec<String>) {
         self.skip_ids = ids;
@@ -179,6 +202,57 @@ pub fn load_lines() -> Table {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pinojien_pc_freeform_echoes_exact_custom_body() {
+        let mut d = Dialogue::start("Event_Pinojien", &load_lines(), true).unwrap();
+        assert!(!d.awaiting_freeform());
+        assert!(d.submit_freeform("too early").is_none());
+        while matches!(d.current(), Some(Step::Say(_))) { d.advance(); }
+        assert!(d.awaiting_freeform());
+        assert!(!d.advance());
+        assert_eq!(d.choice_ids(), Some(vec![]));
+        assert!(d.choose(0).is_none());
+        assert!(d.choose(usize::MAX).is_none());
+        assert!(d.awaiting_freeform());
+        assert!(d.submit_freeform("").is_none());
+        assert!(d.awaiting_freeform());
+        let body = "  custom あめ <3\nsecond line  ";
+        let pi = d.submit_freeform(body).unwrap();
+        assert_eq!(pi.speaker, "pi");
+        assert_eq!(pi.text, body);
+        assert!(pi.id.is_empty());
+        assert!(d.finished());
+        assert!(!d.awaiting_freeform());
+        assert!(d.submit_freeform("duplicate").is_none());
+        let ame = pinojien_reply(&pi.text);
+        assert_eq!(ame.id, "Event_Pinojien_Tweet001");
+        assert_eq!(ame.speaker, "ame");
+        assert_eq!(ame.text, body);
+        assert_eq!(PINOJIEN_REPLY_DELAY_MS, 1600);
+    }
+
+    #[test]
+    fn ordinary_choices_reject_freeform() {
+        let mut d = Dialogue::start("Event_Hairstyle", &load_lines(), true).unwrap();
+        while matches!(d.current(), Some(Step::Say(_))) { d.advance(); }
+        assert!(matches!(d.current(), Some(Step::Choice(_))));
+        assert!(!d.awaiting_freeform());
+        assert!(d.submit_freeform("custom text").is_none());
+        assert!(d.choose(0).is_some());
+    }
+
+    #[test]
+    fn pinojien_whitespace_and_unicode_are_not_normalized() {
+        for body in [" ", "\t\n", "あめ💜𐐀", "e\u{301}", "\u{200b}", "  text  "] {
+            let mut d = Dialogue::start("Event_Pinojien", &load_lines(), true).unwrap();
+            d.advance();
+            let pi = d.submit_freeform(body).unwrap();
+            assert_eq!(pi.text.as_bytes(), body.as_bytes());
+            assert_eq!(pinojien_reply(&pi.text).text.as_bytes(), body.as_bytes());
+            assert!(d.submit_freeform(body).is_none());
+        }
+    }
 
     #[test]
     fn scenario_table_covers_events() {

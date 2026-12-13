@@ -253,11 +253,21 @@ pub(super) fn font_path(key: &str) -> &'static str {
 
 pub(super) async fn ensure_font(key: &'static str) {
     if FONTS.with(|m| m.borrow().contains_key(key)) { return; }
+    if key == "jp" {
+        if let Some(f) = fallback_font() {
+            FONTS.with(|m| m.borrow_mut().insert(key, f));
+            return;
+        }
+    }
     if let Ok(f) = load_ttf_font(font_path(key)).await { FONTS.with(|m| m.borrow_mut().insert(key, f)); }
 }
 
 pub(super) async fn ensure_fallback_font() {
     if FALLBACK_FONT.with(|f| f.borrow().is_some()) { return; }
+    if let Some(f) = FONTS.with(|m| m.borrow().get("jp").cloned()) {
+        FALLBACK_FONT.with(|c| *c.borrow_mut() = Some(f));
+        return;
+    }
     if let Ok(f) = load_ttf_font(font_path("jp")).await { FALLBACK_FONT.with(|c| *c.borrow_mut() = Some(f)); }
 }
 
@@ -329,4 +339,5 @@ pub(super) fn retain_current_font() {
 
         if m.len() > 1 && m.contains_key(keep) { m.retain(|k, _| *k == keep); }
     });
+    COVERAGE.with(|m| m.borrow_mut().retain(|k, _| *k == keep || *k == "jp"));
 }

@@ -3,7 +3,7 @@ use needy::scene;
 use std::collections::{HashMap, HashSet};
 use super::{audio::{Audio, sound_pcm_bytes}, fonts::{EMOJI_TEX, FONTS}};
 
-pub(super) const TEX_GRACE_TICKS: u64 = 4;
+pub(super) const TEX_GRACE_TICKS: u64 = 120;
 
 pub(super) const TEX_MAX_COUNT: usize = 128;
 pub(super) const TEX_MAX_BYTES: usize = 96 * 1024 * 1024;
@@ -138,14 +138,6 @@ pub(super) fn pinned_textures() -> HashSet<String> {
     p.insert("icon_pinkheart.png".into());
 
 
-    for f in needy::goout::TRAIN_FRAMES_DAY
-        .iter()
-        .chain(needy::goout::TRAIN_FRAMES_EVENING.iter())
-        .chain(needy::goout::TRAIN_FRAMES_NIGHT.iter())
-        .chain(needy::goout::TRAIN_FRAMES_GALAXY.iter())
-    {
-        p.insert((*f).to_string());
-    }
     p
 }
 
@@ -194,4 +186,37 @@ pub(super) fn finish_frame(tex: &mut TexCache, audio: &Audio, clips: usize) {
 thread_local! {
     pub(super) static USED_TEX: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::new(HashSet::new());
     pub(super) static MEM_LAST: std::cell::Cell<f64> = const { std::cell::Cell::new(f64::NEG_INFINITY) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn animation_frame_survives_between_poses() {
+        let mut cache = TexCache::new();
+        cache.insert_sized("pose".into(), None, 1024);
+        for _ in 0..60 {
+            cache.finish_frame(HashSet::new(), &HashSet::new());
+        }
+        assert!(cache.map.contains_key("pose"));
+    }
+
+    #[test]
+    fn budget_overrides_animation_grace() {
+        let mut cache = TexCache::new();
+        cache.insert_sized("old".into(), None, TEX_MAX_BYTES);
+        cache.tick();
+        cache.insert_sized("current".into(), None, 1024);
+        let used = HashSet::from(["current".to_string()]);
+        assert_eq!(cache.evict_plan(&used, &HashSet::new()), vec!["old"]);
+    }
+
+    #[test]
+    fn train_frames_are_not_permanently_pinned() {
+        let pinned = pinned_textures();
+        for frame in needy::goout::TRAIN_FRAMES_DAY {
+            assert!(!pinned.contains(frame));
+        }
+    }
 }

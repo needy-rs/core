@@ -18,16 +18,16 @@ pub(super) fn draw_calendar(
     let mut daypass_noise = 0.0_f32;
     if let Ok(d) = std::env::var("NEEDY_DAYPASS_DEMO") {
         if frame == 10 && daypass.is_none() {
-            if let Ok(d) = d.parse::<i32>() { *daypass = Some((d - 1, d, 0, frame as f32 / 60.0, false)); }
+            if let Ok(d) = d.parse::<i32>() { *daypass = Some((d - 1, d, 0, get_time() as f32, false)); }
         }
     }
     #[cfg(target_os = "android")]
     if frame == 30 && daypass.is_none() && data_dir().join("daypass_demo").exists() {
-        *daypass = Some((4, 5, 0, frame as f32 / 60.0, false));
+        *daypass = Some((4, 5, 0, get_time() as f32, false));
     }
 
     if let Some((prev, day, part, t0, mut notified)) = *daypass {
-        let t = frame as f32 / 60.0 - t0;
+        let t = get_time() as f32 - t0;
         let f = needy::daypass::frame(prev, day, part, t);
         if t >= needy::daypass::NOTIFY_AT && !notified { notified = true; want_se.push(needy::daypass::SE_NOTIFICATION.into()); }
         *daypass = if f.done { None } else { Some((prev, day, part, t0, notified)) };
@@ -78,7 +78,7 @@ pub(super) fn draw_calendar(
     }
 
     if let Some((prev, t0, back)) = *yearspass {
-        let t = frame as f32 / 60.0 - t0;
+        let t = get_time() as f32 - t0;
         let y = needy::daypass::years_frame(t);
 
 

@@ -77,6 +77,8 @@ use actions::*;
 #[path = "desktop/calendar.rs"]
 mod calendar;
 use calendar::*;
+#[path = "desktop/fx_timing.rs"]
+mod fx_timing;
 
 #[cfg(test)]
 #[path = "desktop/tests.rs"]
@@ -431,13 +433,19 @@ async fn main() {
     let stand_ui = std::env::var("NEEDY_ENDING_SCREEN").is_ok() || std::env::var("NEEDY_OMAKE").is_ok() || std::env::var("NEEDY_OMAKE_OPEN").is_ok();
     let omake_env_open = std::env::var("NEEDY_OMAKE_OPEN").ok().and_then(|v| v.parse::<usize>().ok());
     let mut omake: Option<OmakeState> = if std::env::var("NEEDY_OMAKE").is_ok() || omake_env_open.is_some() { Some(OmakeState::new(omake_env_open)) } else { None };
-    let mut pb_wait = 0u32;
+    let mut pb_wait = 0.0_f64;
     let mut pb_prompt: Vec<String> = vec![];
     let line_t = needy::master::line();
     let mut jine_msgs: Vec<(bool, String)> = vec![];
     let mut jine_births: Vec<f64> = vec![];
     let mut jine_opts: Vec<String> = vec![];
     let mut jine_input: Option<String> = None;
+    let mut pinojien_reply: Option<(f64, String)> = None;
+    let mut pinojien_input = String::new();
+    let water_frames: Vec<scene::SpriteRef> = serde_json::from_str(include_str!("../../data/water.json")).expect("data/water.json invalid");
+    let mut horror_water = false;
+    let mut horror_water_at: Option<f64> = None;
+    let mut fx_drain_gate: Option<u64> = None;
 
     let mut tekitou = needy::jine::Tekitouhenji::new();
 
@@ -632,7 +640,7 @@ async fn main() {
     let mut post_rt2: Option<RenderTarget> = None;
 
 
-    let mut yearspass: Option<(i32, f32, bool)> = std::env::var("NEEDY_YEARS").ok().map(|v| (g.status.get(StatusType::DayIndex) - 1, 0.0, v != "0"));
+    let mut yearspass: Option<(i32, f32, bool)> = std::env::var("NEEDY_YEARS").ok().map(|v| (g.status.get(StatusType::DayIndex) - 1, get_time() as f32, v != "0"));
     if yearspass.is_some() { want_se.push(needy::daypass::SE_YEARS.into()); }
     let mut basic_opened = false;
 
@@ -1643,6 +1651,22 @@ async fn main() {
         pill_dose.retain(|a, _| g.windows.is_app_open(a));
         pill_shake.retain(|a, _| g.windows.is_app_open(a));
         let real_now = get_time();
+        if horror_water_at.is_some_and(|at| real_now >= at) {
+            horror_water = true;
+            horror_water_at = None;
+        }
+        if !runner.current.as_ref().is_some_and(|a| a.event == "Event_Pinojien") { pinojien_reply = None; pinojien_input.clear(); }
+        if pinojien_reply.as_ref().is_some_and(|(at, _)| real_now >= *at) {
+            if let Some((_, body)) = pinojien_reply.take() {
+                g.kitune_jien = body.clone();
+                let part = g.status.get(StatusType::DayPart);
+                let reply = needy::dialogue::pinojien_reply(&body);
+                push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, reply.text);
+                if runner.current.as_ref().is_some_and(|a| a.event == "Event_Pinojien") { event_hold_until = frame; }
+                want_se.push("SE_jine_send_stamp".into());
+                kthread = None;
+            }
+        }
         if completed_after_out || taskbar_locked {
             webcam_angry = None;
         }
@@ -2221,10 +2245,10 @@ async fn main() {
                 }
                 jine_scroll = jine_scroll.clamp(0.0, limit);
             }
-            let jv = (app == "Jine").then(|| scene::JineView { stamps_hidden: runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && frame < event_hold_until, msgs: jine_msgs.clone(), births: jine_births.clone(), now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll, read_last: !jine_last_from_player || frame.saturating_sub(jine_last_frame) > 48 });
+            let jv = (app == "Jine").then(|| scene::JineView { stamps_hidden: pinojien_reply.is_some() || (runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && frame < event_hold_until), msgs: jine_msgs.clone(), births: jine_births.clone(), now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll, read_last: !jine_last_from_player || frame.saturating_sub(jine_last_frame) > 48 });
             let nv = (app == "NetaChoose").then(|| neta::view(&g.neta, neta_page, neta_chosen));
             if app == "Dinder" && deck.is_none() { deck = needy::dinder::Deck::new(needy::dinder::card_files(), &mut roll); }
-            let kc = needy::keijiban::Ctx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, ending: g.flags.now_ending_name.as_deref(), jien: "" };
+            let kc = needy::keijiban::Ctx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, ending: g.flags.now_ending_name.as_deref(), jien: &g.kitune_jien };
             if app == "Keijiban" && kthread.is_none() {
                 kthread = needy::keijiban::update_contents(&kc, -1, &sys_text, &kitune_t, needy::settings::current_lang());
             }
@@ -2594,7 +2618,7 @@ async fn main() {
                 }
                 if let Some(i) = step.strip_prefix("note") { forced_note = Some(i.parse().unwrap_or(0)); }
                 if step == "adv" || step == "w" { forced_adv = true; }
-                if let Some(t) = step.strip_prefix("type:") { if g.windows.is_app_open("Login") { login_text.push_str(t); } }
+                if let Some(t) = step.strip_prefix("type:") { if g.windows.is_app_open("Login") { login_text.push_str(t); } else if runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).is_some_and(|d| d.awaiting_freeform()) { pinojien_input.push_str(t); } }
                 if let Some(i) = step.strip_prefix("pick:").and_then(|i| i.parse().ok()) { forced_pick = Some(i); }
                 if let Some(p) = step.strip_prefix("hover:") {
                     if let Some((x, y)) = parse_canvas_point(p) { hover_at = Some((x, y)); }
@@ -2687,7 +2711,7 @@ async fn main() {
         if poem_show.is_some() {
             if click.is_some() {
                 if let Some(p) = poem_show.as_mut() {
-                    if poem_finish(p, get_time()) && p.blocking { pb_wait = 0; }
+                    if poem_finish(p, get_time()) && p.blocking { pb_wait = 0.0; }
                 }
             }
             click = None;
@@ -2993,7 +3017,7 @@ async fn main() {
                     ["load", n, d] => if let (Ok(n), Ok(d)) = (n.parse::<u32>(), d.parse::<u32>()) {
                         match boot_slots.load_file(&needy::boot::Slots::file_name(n, d)) {
                             Ok(loaded) => {
-                                g = loaded; boot_slot = n; runner = Runner::new();
+                                g = loaded; boot_slot = n; runner = Runner::new(); fx_drain_gate = None; horror_water = false;
                                 reset_wrist!(g);
                                 last_saved_day = g.status.get(StatusType::DayIndex);
 
@@ -3025,7 +3049,7 @@ async fn main() {
                         }
                     },
                     ["new", n] => if let Ok(n) = n.parse::<u32>() {
-                        g = Game::new(); boot_slot = n; runner = Runner::new();
+                        g = Game::new(); boot_slot = n; runner = Runner::new(); fx_drain_gate = None; horror_water = false;
                         reset_wrist!(g);
                         last_saved_day = -1;
                         jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
@@ -3046,7 +3070,7 @@ async fn main() {
                 if let Some(t) = jine_opts.get(i).cloned() { let jine_day = g.status.get(StatusType::DayPart); push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, t); want_se.push("SE_jine_send_stamp".into()); forced_pick = Some(i); }
             } else if let Some(i) = act.strip_prefix("jine:stamp:").and_then(|i| i.parse::<usize>().ok()) {
                 do_action = None;
-                if frame >= jine_stamp_lock && !runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea") {
+                if frame >= jine_stamp_lock && pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea") {
                     if let Some(f) = scene::stamp_file(i, needy::settings::current_lang()) {
                         let jine_day = g.status.get(StatusType::DayPart);
                         push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, format!("\u{1}stamp:{f}"));
@@ -3145,7 +3169,7 @@ async fn main() {
 
                 do_action = None;
                 if let Some(p) = poem_show.as_mut() {
-                    if poem_finish(p, get_time()) && p.blocking { pb_wait = 0; }
+                    if poem_finish(p, get_time()) && p.blocking { pb_wait = 0.0; }
                 }
             } else if act == "die:submit" {
 
@@ -3820,10 +3844,29 @@ async fn main() {
         }
 
 
-        let due: Vec<needy::actionfx::Fx> = { let (d, rest): (Vec<_>, Vec<_>) = fx_queue.drain(..).partition(|(t, _)| *t <= frame); fx_queue = rest; d.into_iter().map(|(_, f)| f).collect() };
-        for fx in due {
+        if runner.current.is_none() { fx_drain_gate = None; }
+        if let Some(gate) = fx_drain_gate {
+            if runner.poll_drain(g.notifications.list().is_empty(), g.tweet_queue.is_empty()) {
+                fx_timing::resume(&mut fx_queue, &mut event_hold_until, gate, frame);
+                fx_drain_gate = None;
+            }
+        }
+        fx_queue.sort_by_key(|(at, _)| *at);
+        let due: Vec<_> = if fx_drain_gate.is_some() { Vec::new() } else { let (d, rest): (Vec<_>, Vec<_>) = fx_queue.drain(..).partition(|(t, _)| *t <= frame); fx_queue = rest; d };
+        for (at, fx) in due {
+            if fx_drain_gate.is_some() { fx_queue.push((at, fx)); continue; }
             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE fx {fx:?}"); }
             match fx {
+                needy::actionfx::Fx::Drain(kind) => {
+                    runner.begin_drain(kind);
+                    if !runner.poll_drain(g.notifications.list().is_empty(), g.tweet_queue.is_empty()) { fx_drain_gate = Some(at); }
+                }
+                needy::actionfx::Fx::ShootTweets => {
+                    for (tid, omote) in g.shoot_all_tweets() {
+                        let reps = needy::poketter::pick_kusoreps(&kpools, g.status.get(StatusType::Follower), false, omote, &mut roll);
+                        if !timeline.post(&tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll) { timeline.post(&tweets_t, &krep_t, &tid, &reps, omote, needy::stream::Lang::En, g.status.get(StatusType::Follower), &mut roll); }
+                    }
+                }
                 needy::actionfx::Fx::NotifyTime(n) => {
                     g.notifications.add_time_passing_lang(n, g.status.get(StatusType::DayPart), sys_text, needy::settings::current_lang());
                 }
@@ -3835,6 +3878,19 @@ async fn main() {
 
                 needy::actionfx::Fx::Stop(id) => want_stop_type.push(id),
                 needy::actionfx::Fx::StopAll => want_stop_all = true,
+                needy::actionfx::Fx::BranchState(op) => {
+                    match op.get(0).and_then(serde_json::Value::as_str) {
+                        Some("water") => { horror_water = op.get(1).and_then(serde_json::Value::as_bool).unwrap_or(false); horror_water_at = None; },
+                        Some("minify") => if let Some(app) = op.get(1).and_then(serde_json::Value::as_str) { g.windows.minify_app(app); },
+                        Some("commands") => if let Some(enabled) = op.get(1).and_then(serde_json::Value::as_bool) { g.commands_enabled = enabled; },
+                        _ => {}
+                    }
+                    runner.apply_scheduled_state(&mut g, &op);
+                }
+                needy::actionfx::Fx::RandomizeAme => {
+                    let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
+                    if clips.contains_key(&c) { ame_clip = c; ame_t0 = frame as f32 / 60.0; }
+                }
                 needy::actionfx::Fx::Video(name) => {
                     video = None;
                     mv_started = None;
@@ -4114,7 +4170,7 @@ async fn main() {
         if !g.flags.now_ending {
             if day != last_day && day < 31 {
 
-                if !just_loaded && std::env::var("NEEDY_NODAYPASS").is_err() && daypass.is_none() { daypass = Some((if last_day < 0 { day - 1 } else { last_day }, day, 0, frame as f32 / 60.0, false)); want_se.push(needy::daypass::SE_START.into()); }
+                if !just_loaded && std::env::var("NEEDY_NODAYPASS").is_err() && daypass.is_none() { daypass = Some((if last_day < 0 { day - 1 } else { last_day }, day, 0, get_time() as f32, false)); want_se.push(needy::daypass::SE_START.into()); }
                 last_day = day;
 
                 jine_msgs.push((true, format!("\u{1}day:{day}")));
@@ -4210,6 +4266,8 @@ async fn main() {
                     if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE haishin from event {alpha}_{}", g.flags.alpha_level); }
                 } else {
                     status_line = format!("событие: {ev}");
+                    if ev == "Scenario_horror_day4_day_hakkyoed" { horror_water_at = Some(get_time() + 1.2); }
+                    if ev == "Event_MV_shuroku" { g.commands_enabled = false; }
 
 
                     if ev == "Scenario_horror_day4_day_hakkyoed" || ev == "Scenario_horror_day5_day" {
@@ -4361,8 +4419,13 @@ async fn main() {
                         if clicked || jine_timer > jine_hold { adv = true; webcam_reset = true; }
                     }
                     Some(needy::dialogue::Step::Choice(opts)) => {
-
-                        opts_now = opts.iter().map(|o| jine_token(&line_t, &o.id, o.text.lines().next().unwrap_or(""))).collect();
+                        if d.awaiting_freeform() {
+                            while let Some(c) = get_char_pressed() { if !c.is_control() { pinojien_input.push(c); } }
+                            if is_key_pressed(KeyCode::Backspace) { pinojien_input.pop(); }
+                            input_now = Some(pinojien_input.clone());
+                        } else {
+                            opts_now = opts.iter().map(|o| jine_token(&line_t, &o.id, o.text.lines().next().unwrap_or(""))).collect();
+                        }
 
 
                         if act.event == "Scenario_loop1_day0_night_AfterLogin" && tips.tutorial.is_none() {
@@ -4378,8 +4441,28 @@ async fn main() {
             }
         }
 
+        if input_now.is_some() && (is_key_pressed(KeyCode::Enter) || jine_send) && !pinojien_input.is_empty() {
+            if let Some(d) = runner.current.as_mut().and_then(|a| a.dialogue.as_mut()).filter(|d| d.awaiting_freeform()) {
+                let body = pinojien_input.clone();
+                if d.submit_freeform(&body).is_some() {
+                    push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, false, body.clone());
+                    want_se.push("SE_jine_send_stamp".into());
+                    pinojien_reply = Some((get_time() + needy::dialogue::PINOJIEN_REPLY_DELAY_MS as f64 / 1000.0, body));
+                    event_hold_until = u64::MAX;
+                    pinojien_input.clear();
+                    input_now = None;
+                    adv = false;
+                    click = None;
+                    jine_send = false;
+                }
+            }
+        }
+
         if let Some(id) = line_fire {
             if runner.fire_line_branch(&mut g, &id) {
+                if let Some(a) = runner.current.as_ref() {
+                    event_hold_until = event_hold_until.max(frame + u64::from(a.branch_duration_ms()) * 60 / 1000);
+                }
                 for (ms, f) in runner.take_branch_fx() { fx_queue.push((frame + (ms as f32 * 0.06) as u64, f)); }
             }
         }
@@ -4529,9 +4612,8 @@ async fn main() {
         let mut pb_pick: Option<usize> = None;
         let mut started_meta = false;
         if let Some(pb) = playback.as_mut() {
-            if forced_adv { pb_wait = 0; }
-            if pb_wait > 0 { pb_wait -= 1; }
-            if pb.awaiting_choice().is_none() && pb_wait == 0 {
+            if forced_adv { pb_wait = 0.0; }
+            if pb.awaiting_choice().is_none() && get_time() >= pb_wait {
                 let cue = pb.next(&mut g, &mut roll);
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { if let Some(c) = &cue { eprintln!("CUE frame {frame}: {c:?}"); } }
                 match cue {
@@ -4561,18 +4643,18 @@ async fn main() {
                         }
                         if let Some(i) = line_image(&line_t, &j) { img_new.push(i); }
                         if !g.windows.is_app_open("Jine") && !g.windows.is_app_open("Broadcast") { g.windows.new_window("Jine", false); }
-                        pb_wait = 40;
+                        pb_wait = get_time() + 40.0 / 60.0;
                     }
                     Some(needy::ending_script::Cue::Tweet { id, kuso }) => { timeline.post(&tweets_t, &krep_t, &id, &kuso, true, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll); }
-                    Some(needy::ending_script::Cue::Wait(ms)) => pb_wait = (ms as f32 / 1000.0 * 60.0) as u32,
+                    Some(needy::ending_script::Cue::Wait(ms)) => pb_wait = get_time() + f64::from(ms) / 1000.0,
                     Some(needy::ending_script::Cue::Window(w)) => { g.windows.new_window(&w, false); }
                     Some(needy::ending_script::Cue::Close(w)) => g.windows.close_app(&w),
                     Some(needy::ending_script::Cue::CloseAll) => g.windows.clean_all(),
                     Some(needy::ending_script::Cue::YearsPass { back }) => {
 
-                        yearspass = Some((g.status.get(StatusType::DayIndex) - 1, frame as f32 / 60.0, back));
+                        yearspass = Some((g.status.get(StatusType::DayIndex) - 1, get_time() as f32, back));
                         want_se.push(needy::daypass::SE_YEARS.into());
-                        pb_wait = (needy::daypass::YEARS_TOTAL * 60.0).ceil() as u32;
+                        pb_wait = get_time() + f64::from(needy::daypass::YEARS_TOTAL);
                     }
                     Some(needy::ending_script::Cue::Poem(id)) => {
 
@@ -4580,7 +4662,7 @@ async fn main() {
                         let d = needy::poem::duration(&text);
                         if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("POEM {id} {} units → {d:.2}s", needy::poem::units(&text)); }
                         poem_show = Some(PoemShow::new(text, get_time(), true));
-                        pb_wait = (d * 60.0).ceil() as u32;
+                        pb_wait = get_time() + f64::from(d);
                     }
                     Some(needy::ending_script::Cue::PoemClean) => {
 
@@ -4687,6 +4769,11 @@ async fn main() {
         if let Some(i) = pick {
             let was_day1_tutorial = runner.current.as_ref().is_some_and(|a| a.event == "Scenario_loop1_day1_day");
             let picked = runner.choose(&mut g, i);
+            if picked.is_some() {
+                if let Some(a) = runner.current.as_ref() {
+                    event_hold_until = event_hold_until.max(frame + u64::from(a.branch_duration_ms()) * 60 / 1000);
+                }
+            }
             if picked.as_ref().is_some_and(|l| l.id == "Event_Yutabon004_Option001") {
                 event_hold_until = frame + 90;
             }
@@ -4885,7 +4972,7 @@ async fn main() {
         if is_key_pressed(KeyCode::F9) {
             status_line = match needy::save::load_from(std::path::Path::new("save.json")) {
                 Ok(n) => {
-                    g = n; runner = Runner::new();
+                    g = n; runner = Runner::new(); fx_drain_gate = None; horror_water = false;
                     reset_wrist!(g);
                     last_saved_day = g.status.get(StatusType::DayIndex);
                     jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
@@ -4941,6 +5028,9 @@ async fn main() {
                     let was_open = start_open;
                     start_open = app == "@start" && !start_open;
                     if app == "@newgame" {
+                        fx_drain_gate = None;
+                        horror_water = false;
+                        horror_water_at = None;
 
                         audio.stop();
                         audio.se("SE_command_execute").await;
@@ -5017,9 +5107,20 @@ async fn main() {
         }
         if is_key_pressed(KeyCode::Escape) && !mv_shown { break; }
         let hud = format!("DAY {} part {} | followers {} stress {} love {} yami {}", g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart), g.status.get(StatusType::Follower), g.status.get(StatusType::Stress), g.status.get(StatusType::Love), g.status.get(StatusType::Yami));
+        if horror_water && !water_frames.is_empty() {
+            let sprite = water_frames[(frame / 4) as usize % water_frames.len()].clone();
+            ensure_tex(&mut tex, &sprite.png).await;
+            let item = scene::Item {
+                path: "EndingCover/water".into(),
+                rect: SRect { x: 0.0, y: 0.0, w: CANVAS_W, h: CANVAS_H },
+                alpha: 1.0,
+                kind: Kind::Image { sprite: Some(sprite), color: [1.0, 1.0, 1.0, 0.7176471], sliced: false },
+            };
+            draw_items(&[item], &tex, k);
+        }
         let daypass_noise = draw_calendar(&mut daypass, &mut yearspass, &mut horror_bakes, &mut g, &tex, &mut want_se, frame, k);
         if std::env::var("NEEDY_TRACE").is_ok() && frame % 30 == 0 {
-            let dp = daypass.map(|(_, d, p, t0, _)| { let t = frame as f32 / 60.0 - t0; (d, p, t, needy::daypass::frame(d - 1, d, p, t).alpha) });
+            let dp = daypass.map(|(_, d, p, t0, _)| { let t = get_time() as f32 - t0; (d, p, t, needy::daypass::frame(d - 1, d, p, t).alpha) });
             eprintln!("TRACE f={frame} t={real_now:.1} day={} part={} alpha={:?} lvl={} daypass={dp:?} bank={} shader={:?} cur={:?} wins={:?} jine={} tl={} fx={} notif={}",
                 g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart),
                 g.flags.alpha, g.flags.alpha_level, g.windows.is_app_open("Bank"), shader_active,
@@ -5146,6 +5247,7 @@ async fn main() {
         {
             let want_kb = g.windows.is_app_open("Login")
                 || g.windows.is_app_open("ManualHaishin")
+                || runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).is_some_and(|d| d.awaiting_freeform())
                 || matches!(needy_prompt, Some(needy::needy_end::Prompt::Text));
             let prev = SOFT_KB.swap(want_kb, std::sync::atomic::Ordering::Relaxed);
             if prev != want_kb { macroquad::miniquad::window::show_keyboard(want_kb); }

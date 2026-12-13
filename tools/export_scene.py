@@ -63,6 +63,15 @@ def export(scene, out, path=None, quiet=False):
     app_names = enum_names("decomp/ngov3/AppType.cs")
     act_names = enum_names("decomp/ngov3/ActionType.cs")
     spr = build_sprite_index()
+    if scene == "WindowUITestScene":
+        frames = []
+        for _, (c, b, _) in objs.items():
+            script = re.search(r"m_Script: \{fileID: -?\d+, guid: (\w+)", b) if c == 114 else None
+            owner, _ = fileref(b, "m_GameObject")
+            if script and guid2cls().get(script.group(1)) == "noisetex" and owner in objs and val(objs[owner][1], "m_Name") == "water":
+                frames = [spr[g] for g in re.findall(r"- \{fileID: -?\d+, guid: (\w+)", b)]
+        if out:
+            json.dump(frames, open(os.path.join(os.path.dirname(out), "water.json"), "w"))
     go = {}
     for fid, (c, b, _) in objs.items():
         if c == 1:

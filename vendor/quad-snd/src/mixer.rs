@@ -68,14 +68,14 @@ pub struct SoundState {
     play_id: u32,
     /// Position in frames (a frame is one stereo pair).
     position: f64,
-    data: Arc<[f32]>,
+    data: Arc<Box<[f32]>>,
     looped: bool,
     volume: f32,
 }
 
 pub struct Mixer {
     rx: mpsc::Receiver<AudioMessage>,
-    sounds: HashMap<u32, Arc<[f32]>>,
+    sounds: HashMap<u32, Arc<Box<[f32]>>>,
     mixer_state: Vec<SoundState>,
     fx: AudioFxParams,
     filter_l: Svf,
@@ -323,7 +323,7 @@ impl Mixer {
         while let Ok(message) = self.rx.try_recv() {
             match message {
                 AudioMessage::AddSound(id, data) => {
-                    self.sounds.insert(id, data.into());
+                    self.sounds.insert(id, Arc::new(data.into_boxed_slice()));
                 }
                 AudioMessage::Play(sound_id, play_id, looped, volume) => {
                     if let Some(data) = self.sounds.get(&sound_id) {
@@ -459,6 +459,16 @@ pub fn load_samples_from_file(bytes: &[u8]) -> Result<Vec<f32>, ()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn queued_sound_keeps_decoded_sample_allocation() {
+        let (mut m, c) = mixer();
+        let data = ramp(1024).into_boxed_slice().into_vec();
+        let allocation = data.as_ptr();
+        c.send(AudioMessage::AddSound(0, data));
+        m.fill_audio_buffer(&mut [], 0);
+        assert_eq!(m.sounds[&0].as_ptr(), allocation);
+    }
+
     fn mixer() -> (Mixer, MixerControl) {
         let (builder, control) = Mixer::new();
         (builder.build(), control)
@@ -476,7 +486,7 @@ mod tests {
     #[test]
     fn fractional_pitch_advances_playback_position() {
         let (mut m, c) = mixer();
-        m.sounds.insert(0, ramp(8).into());
+        m.sounds.insert(0, Arc::new(ramp(8).into_boxed_slice()));
         c.play(
             0,
             PlaySoundParams {
@@ -499,7 +509,7 @@ mod tests {
     #[test]
     fn half_speed_pitch_repeats_samples() {
         let (mut m, c) = mixer();
-        m.sounds.insert(0, ramp(8).into());
+        m.sounds.insert(0, Arc::new(ramp(8).into_boxed_slice()));
         c.play(
             0,
             PlaySoundParams {
@@ -525,7 +535,7 @@ mod tests {
         let mut data = vec![0.0; 1000 * 2];
         data[0] = 1.0;
         data[1] = 1.0;
-        m.sounds.insert(0, data.into());
+        m.sounds.insert(0, Arc::new(data.into_boxed_slice()));
         c.play(
             0,
             PlaySoundParams {
@@ -562,7 +572,7 @@ mod tests {
             data.push(v);
             data.push(v);
         }
-        m.sounds.insert(0, data.into());
+        m.sounds.insert(0, Arc::new(data.into_boxed_slice()));
         c.play(
             0,
             PlaySoundParams {

@@ -21,6 +21,10 @@ pub struct EventMeta {
     pub bgm: Vec<String>,
     pub tooltips: Vec<String>,
     pub day_passing: bool,
+    #[serde(default)]
+    pub love_ending_flags: Vec<(String, String)>,
+    #[serde(default)]
+    pub love_ending_next: Vec<String>,
 }
 
 pub fn load_meta() -> HashMap<String, EventMeta> {
@@ -103,9 +107,19 @@ pub struct Active {
     fired_lines: Vec<String>,
 
     sea_trip: bool,
+    dialog_points: i32,
+    pending_action: Option<String>,
+    pending_unclose: Option<String>,
+    pending_state: Vec<Value>,
+    branch_duration_ms: u32,
+    drain: Option<actionfx::DrainKind>,
 }
 
 impl Active {
+    pub fn branch_duration_ms(&self) -> u32 {
+        self.branch_duration_ms
+    }
+
     pub fn finished(&self) -> bool {
         self.dialogue.as_ref().is_none_or(Dialogue::finished)
     }
@@ -185,7 +199,12 @@ impl Runner {
     
     pub fn apply_meta_flags(&mut self, g: &mut Game, name: &str) {
         let Some(meta) = self.meta.get(name) else { return };
-        for (k, v) in &meta.flags {
+        let love_action = matches!(name, "Action_PlayMakeLove" | "Action_PlayKimeLove");
+        let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
+        for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
+            if love_action && k == "nowEnding" && !love_ending {
+                continue;
+            }
             apply_flag(g, k, v);
         }
         g.events_history.push(name.to_string());
@@ -193,9 +212,14 @@ impl Runner {
 
     pub fn start_next(&mut self, g: &mut Game) -> Option<&Active> {
         let name = self.queue.pop_front()?;
+        let love_action = matches!(name.as_str(), "Action_PlayMakeLove" | "Action_PlayKimeLove");
+        let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
         effects::on_event_start(&self.effects, &name, &mut g.status);
         let meta = self.meta.get(&name).cloned().unwrap_or_default();
-        for (k, v) in &meta.flags {
+        for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
+            if love_action && !love_ending && k == "nowEnding" {
+                continue;
+            }
             apply_flag(g, k, v);
         }
         g.events_history.push(name.clone());
@@ -203,7 +227,7 @@ impl Runner {
         if name == "Event_LongLine" {
             g.pick_trauma();
         }
-        if name == "Event_Sea" {
+        if matches!(name.as_str(), "Event_Sea" | "Event_LoveJINE" | "Event_Okusan") {
             g.shortcuts_enabled = false;
         }
         
@@ -224,7 +248,7 @@ impl Runner {
             .or_else(|| event_tooltip(&name))
             .and_then(|id| self.tooltips.find(id))
             .map(|r| r.str(if self.en { "BodyEn" } else { "BodyJp" }).split_whitespace().collect::<Vec<_>>().join(" "));
-        let next: Vec<String> = meta.next.iter().filter(|n| *n != "DayPassing").cloned().collect();
+        let next: Vec<String> = meta.next.iter().chain(meta.love_ending_next.iter().filter(|_| love_action && love_ending)).filter(|n| *n != "DayPassing" && (!love_action || love_ending || *n != "Ending_Lust")).cloned().collect();
         self.current = Some(Active {
             dialogue: Dialogue::for_event(&name, &self.lines, self.en),
             event: name,
@@ -237,6 +261,12 @@ impl Runner {
             pending_achv: None,
             fired_lines: vec![],
             sea_trip: false,
+            dialog_points: 0,
+            pending_action: None,
+            pending_unclose: None,
+            pending_state: vec![],
+            branch_duration_ms: 0,
+            drain: None,
         });
         self.current.as_ref()
     }
@@ -259,6 +289,17 @@ impl Runner {
         let Some(branches) = self.branches.get(&a.event) else { return Some(picked) };
         let Some(ops) = branches.get(&picked.id) else { return Some(picked) };
         d.set_skip_ids(other_branch_lines(branches, group.as_deref().unwrap_or_default(), &picked.id, ops));
+        if a.event != "Event_Sea" {
+            defer_branch_state(ops, g, &mut self.queue, &mut a.pending_state);
+        }
+        for op in ops {
+            match op.get(0).and_then(Value::as_str) {
+                Some("point") if a.event == "Event_Dialog" => a.dialog_points += op.get(1).and_then(Value::as_i64).unwrap_or(0) as i32,
+                Some("action") => a.pending_action = op.get(1).and_then(Value::as_str).map(str::to_owned),
+                Some("unclose") => a.pending_unclose = op.get(1).and_then(Value::as_str).map(str::to_owned),
+                _ => {}
+            }
+        }
         if a.event == "Event_Sea" {
             a.sea_trip = picked.id == "Event_Sea_JINE002_Option001";
             if a.sea_trip {
@@ -266,6 +307,22 @@ impl Runner {
             }
         } else {
             a.branch_fx = branch_ops_fx(ops, g, &mut a.pending_ending, &mut a.pending_achv);
+            a.branch_duration_ms = branch_elapsed(ops, None);
+            if a.event == "Event_Dialog" && ops.iter().any(|op| op.get(0).and_then(Value::as_str) == Some("call") && op.get(1).and_then(Value::as_str) == Some("lastTweet")) {
+                let result = if a.dialog_points > 6 { "Good" } else if a.dialog_points >= 3 { "Normal" } else { "Bad" };
+                let t = branch_elapsed(ops, None);
+                a.branch_fx.push((t, Fx::Tweet(format!("Event_Dialog_Tweet_{result}"))));
+                a.branch_fx.push((t, Fx::Window("Poketter".into())));
+                a.branch_fx.push((t + 2 * wait_ms("Constants.SLOW"), Fx::Drain(actionfx::DrainKind::Tweets)));
+                a.branch_duration_ms = t + 3 * wait_ms("Constants.SLOW");
+            }
+            if let Some(id) = &a.pending_action {
+                let t = branch_elapsed(ops, Some("action"));
+                a.branch_fx.extend(actionfx::effects(id, &g.status, g.flags.is_horror, &mut |_| 0).into_iter().map(|(at, fx)| (t + at, fx)));
+                a.branch_fx.extend(actionfx::shader_ops(&format!("Action_{id}")).into_iter().map(|(at, fx)| (t + at, fx)));
+                a.branch_duration_ms = a.branch_duration_ms.max(t + actionfx::duration_ms(id, &g.status, g.flags.is_horror));
+            }
+            a.branch_duration_ms = a.branch_duration_ms.max(fx_duration(&a.branch_fx));
         }
         Some(picked)
     }
@@ -280,8 +337,10 @@ impl Runner {
         }
         let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(line_id)) else { return false };
         a.fired_lines.push(line_id.to_string());
+        defer_branch_state(ops, g, &mut self.queue, &mut a.pending_state);
         let fx = branch_ops_fx(ops, g, &mut a.pending_ending, &mut a.pending_achv);
         a.branch_fx.extend(fx);
+        a.branch_duration_ms = branch_elapsed(ops, None).max(fx_duration(&a.branch_fx));
         true
     }
 
@@ -290,13 +349,68 @@ impl Runner {
         self.current.as_mut().map(|a| std::mem::take(&mut a.branch_fx)).unwrap_or_default()
     }
 
+    pub fn apply_scheduled_state(&mut self, g: &mut Game, op: &Value) {
+        let Some(a) = self.current.as_mut() else { return };
+        let Some(pos) = a.pending_state.iter().position(|pending| pending == op) else { return };
+        a.pending_state.remove(pos);
+        apply_branch_state(std::slice::from_ref(op), g, &mut self.queue);
+    }
+
+    pub fn begin_drain(&mut self, kind: actionfx::DrainKind) {
+        if let Some(a) = self.current.as_mut() {
+            a.drain = Some(kind);
+        }
+    }
+
+    pub fn poll_drain(&mut self, notification_children_empty: bool, tweet_queue_empty: bool) -> bool {
+        let Some(a) = self.current.as_mut() else { return true };
+        let ready = match a.drain {
+            Some(actionfx::DrainKind::Notifications) => notification_children_empty,
+            Some(actionfx::DrainKind::Tweets) => tweet_queue_empty,
+            None => true,
+        };
+        if ready {
+            a.drain = None;
+        }
+        ready
+    }
+
     
     
     pub fn finish(&mut self, g: &mut Game) -> Option<String> {
+        if self.current.as_ref().is_some_and(|a| a.drain.is_some()) {
+            return None;
+        }
         if self.current.as_ref().is_some_and(|a| a.event == "Event_Sea" && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
+        apply_branch_state(&a.pending_state, g, &mut self.queue);
+        if let Some(app) = &a.pending_unclose {
+            g.windows.new_window(app, false);
+            g.windows.uncloseable(app);
+        }
+        if let Some(id) = &a.pending_action {
+            let tweets = crate::master::tweet();
+            let tweet = if id == "PlayMakeLove" {
+                let count = g.status.get(crate::status::StatusType::MadeLoveCounter);
+                if count >= 6 {
+                    apply_flag(g, "nowEnding", "EndingType.Ending_Lust");
+                    self.queue.push_back("Ending_Lust".into());
+                }
+                let tweet = if count < 6 { g.love_tweet(&tweets, id, &mut |_| 0) } else { None };
+                g.status.update(crate::status::StatusType::MadeLoveCounter, 1);
+                tweet
+            } else {
+                g.command_tweet(&tweets, id, &mut |_| 0)
+            };
+            if g.execute_event_command(id) {
+                g.shortcuts_enabled = false;
+                if let Some(tweet) = tweet {
+                    g.add_tweet(&tweets, &tweet);
+                }
+            }
+        }
         if a.event == "Event_Sea" {
             if a.sea_trip {
                 effects::option_stats(&self.effects, &a.event, "Event_Sea_JINE002_Option001", &mut g.status);
@@ -339,6 +453,84 @@ impl Runner {
 
 
 
+fn defer_branch_state(ops: &[Value], _g: &mut Game, _queue: &mut VecDeque<String>, pending: &mut Vec<Value>) {
+    pending.extend(ops.iter().filter(|op| is_branch_state(op)).cloned());
+}
+
+fn is_branch_state(op: &Value) -> bool {
+    matches!(op.get(0).and_then(Value::as_str), Some("wishlist" | "statmax" | "clear" | "tdelta" | "timePassing" | "shortcuts" | "water" | "minify" | "commands"))
+}
+
+fn fx_duration(fx: &[(u32, Fx)]) -> u32 {
+    fx.iter().map(|(t, fx)| t + match fx {
+        Fx::Shader { dur, .. } => (dur.max(0.0) * 1000.0) as u32,
+        _ => 0,
+    }).max().unwrap_or(0)
+}
+
+fn apply_branch_state(ops: &[Value], g: &mut Game, queue: &mut VecDeque<String>) {
+    for op in ops {
+        if op.as_array().and_then(|a| a.last()).and_then(Value::as_str).is_some_and(|cond| (cond == "isHorror" || cond.starts_with("stat:")) && !branch_cond_ok(g, cond)) {
+            continue;
+        }
+        match op.get(0).and_then(Value::as_str) {
+            Some("commands") => {
+                if let Some(value) = op.get(1).and_then(Value::as_bool) {
+                    g.commands_enabled = value;
+                }
+            }
+            Some("minify") => {
+                if let Some(app) = op.get(1).and_then(Value::as_str) {
+                    g.windows.minify_app(app);
+                }
+            }
+            Some("wishlist") => {
+                if let Some(value) = op.get(1).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()) {
+                    g.flags.wishlist = value;
+                }
+            }
+            Some("statmax") => {
+                if let (Some(ty), Some(value)) = (op.get(1).and_then(Value::as_str).and_then(crate::status::StatusType::from_name), op.get(2).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok())) {
+                    g.status.set_max(ty, value);
+                }
+            }
+            Some("clear") => queue.clear(),
+            Some("tdelta") => {
+                if let Some(n) = op.get(1).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()) {
+                    g.time_delta(n);
+                }
+            }
+            Some("timePassing") => {
+                if let Some(n) = op.get(1).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()) {
+                    queue.extend(g.advance_event_time(n));
+                }
+            }
+            Some("shortcuts") => {
+                if let Some(value) = op.get(1).and_then(Value::as_bool) {
+                    g.shortcuts_enabled = value;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn branch_elapsed(ops: &[Value], stop: Option<&str>) -> u32 {
+    let mut t = 0;
+    for op in ops {
+        let kind = op.get(0).and_then(Value::as_str).unwrap_or("");
+        if stop == Some(kind) {
+            break;
+        }
+        match kind {
+            "jine" => t += 1250,
+            "wait" => t += wait_ms(op.get(1).and_then(Value::as_str).unwrap_or("")),
+            _ => {}
+        }
+    }
+    t
+}
+
 fn branch_ops_fx(ops: &[Value], g: &Game, pending_ending: &mut Option<String>, pending_achv: &mut Option<String>) -> Vec<(u32, Fx)> {
     let (yami, love) = (g.status.get(crate::status::StatusType::Yami), g.status.get(crate::status::StatusType::Love));
     let mut t = 0u32;
@@ -349,6 +541,11 @@ fn branch_ops_fx(ops: &[Value], g: &Game, pending_ending: &mut Option<String>, p
         let cond = op.as_array().and_then(|a| a.get(2)).and_then(Value::as_str);
         let live = cond.is_none_or(|c| branch_cond_ok(g, c));
         match kind {
+            _ if is_branch_state(op) => fx.push((t, Fx::BranchState(op.clone()))),
+            "drain" if arg == "notifications" => fx.push((t, Fx::Drain(actionfx::DrainKind::Notifications))),
+            "drain" if arg == "tweets" => fx.push((t, Fx::Drain(actionfx::DrainKind::Tweets))),
+            "shootTweets" => fx.push((t, Fx::ShootTweets)),
+            "clean" => fx.push((t, Fx::Clean { all: arg == "CleanAll" })),
             "notify" if live => {
                 if let Some(n) = op.get(1).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()) {
                     fx.push((t, Fx::NotifyTime(n)));
@@ -363,6 +560,10 @@ fn branch_ops_fx(ops: &[Value], g: &Game, pending_ending: &mut Option<String>, p
             "tweet" if live => fx.push((t, Fx::Tweet(arg.into()))),
             "window" if live => fx.push((t, Fx::Window(arg.into()))),
             "close" if live => fx.push((t, Fx::Close(arg.into()))),
+            "shader" if live => fx.push((t, Fx::Shader { op: arg.into(), kind: String::new(), weight: 1.0, dur: 0.0, ease: String::new(), cond: None })),
+            "shader_set" if live => fx.push((t, Fx::Shader { op: "set".into(), kind: arg.into(), weight: 1.0, dur: 0.0, ease: String::new(), cond: None })),
+            "webcam" if live && arg == "WatchSp" => fx.push((t, Fx::Anim(crate::webcam::action_clip(crate::webcam::Action::WatchSp, yami, love, g.flags.is_horror)))),
+            "webcam" if live && arg == "RandomizeAmeAnimation" => fx.push((t, Fx::RandomizeAme)),
             
             "webcam" | "call" if live && arg == "GoOut" => {
                 fx.push((t, Fx::Anim(crate::webcam::action_clip(crate::webcam::Action::GoOut, yami, love, g.flags.is_horror))));
@@ -449,6 +650,251 @@ mod tests {
     }
 
     #[test]
+    fn love_ending_metadata_is_conditional_and_all_consumers_respect_threshold() {
+        let meta = load_meta();
+        for name in ["Action_PlayMakeLove", "Action_PlayKimeLove"] {
+            let m = &meta[name];
+            assert!(!m.next.iter().any(|n| n == "Ending_Lust"));
+            assert!(!m.flags.iter().any(|(k, _)| k == "nowEnding"));
+            assert_eq!(m.love_ending_next, ["Ending_Lust"]);
+            let source = std::fs::read_to_string(format!("decomp/ngov3/{name}.cs")).unwrap();
+            assert!(source.contains("switch (SingletonMonoBehaviour<StatusManager>.Instance.GetStatus(StatusType.MadeLoveCounter))"));
+            for count in [0, 5, 6, 7] {
+                let mut g = Game::new();
+                g.status.set(StatusType::MadeLoveCounter, count);
+                let mut r = Runner::new();
+                r.apply_meta_flags(&mut g, name);
+                assert_eq!(g.flags.now_ending, name == "Action_PlayMakeLove" && count >= 6);
+                r.enqueue(name);
+                r.start_next(&mut g).unwrap();
+                r.finish(&mut g).unwrap();
+                assert_eq!(r.queued().contains(&"Ending_Lust"), count >= 6);
+            }
+        }
+    }
+
+    #[test]
+    fn dialog_points_select_final_tweet_at_thresholds() {
+        for (points, expected) in [(0, "Bad"), (2, "Bad"), (3, "Normal"), (6, "Normal"), (7, "Good"), (8, "Good")] {
+            let mut g = Game::new();
+            let mut r = Runner::new();
+            r.enqueue("Event_Dialog");
+            r.start_next(&mut g).unwrap();
+            for n in 0..8 {
+                while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+                    assert!(r.advance());
+                }
+                r.choose(&mut g, if n < points { 0 } else { 2 }).unwrap();
+                let fx = r.take_branch_fx();
+                if n == 7 {
+                    assert!(fx.iter().any(|(_, f)| *f == Fx::Tweet(format!("Event_Dialog_Tweet_{expected}"))));
+                    let tweet_at = fx.iter().find(|(_, f)| matches!(f, Fx::Tweet(_))).unwrap().0;
+                    assert!(fx.contains(&(tweet_at + 8800, Fx::Drain(actionfx::DrainKind::Tweets))));
+                    assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), tweet_at + 13200);
+                } else {
+                    assert!(!fx.iter().any(|(_, f)| matches!(f, Fx::Tweet(_))));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn lovejine_event_command_uses_explicit_command_and_counter_threshold() {
+        for count in [0, 5, 6] {
+            let mut g = Game::new();
+            g.status.set(StatusType::MadeLoveCounter, count);
+            g.status.is_today_gangimari = true;
+            let mut r = Runner::new();
+            r.enqueue("Event_LoveJINE");
+            r.start_next(&mut g).unwrap();
+            assert!(!g.shortcuts_enabled);
+            while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+                r.advance();
+            }
+            r.choose(&mut g, 0).unwrap();
+            let a = r.current.as_ref().unwrap();
+            assert!(a.branch_duration_ms() >= 4550 + actionfx::duration_ms("PlayMakeLove", &g.status, g.flags.is_horror));
+            assert!(a.branch_fx.iter().any(|(_, fx)| matches!(fx, Fx::Shader { kind, .. } if kind == "Otona")));
+            assert!(!g.moved);
+            r.finish(&mut g).unwrap();
+            assert_eq!(g.executing_action.as_deref(), Some("PlayMakeLove"));
+            assert_eq!(g.status.get(StatusType::MadeLoveCounter), count + 1);
+            assert_eq!(r.queued().contains(&"Ending_Lust"), count >= 6);
+            assert_eq!(g.midokumushi, 0);
+        }
+    }
+
+    #[test]
+    fn okusan_and_lovejine_branches_extract_event_commands() {
+        let b = load_branches();
+        assert!(b["Event_Okusan"]["Event_Okusan002_Option2"].contains(&serde_json::json!(["action", "PlayIchatukuIchatuku"])));
+        assert!(b["Event_Okusan"]["Event_Okusan002_Option3"].contains(&serde_json::json!(["action", "PlayMakeLove"])));
+        assert!(b["Event_Okusan"]["Event_Okusan002_Option1"].contains(&serde_json::json!(["unclose", "GoOut"])));
+        assert!(b["Event_LoveJINE"]["Event_LoveJINE_JINE001_Option002"].contains(&serde_json::json!(["shortcuts", true])));
+    }
+
+    #[test]
+    fn branch_event_time_and_cosmetic_effects_follow_source() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayPart, 0);
+        g.moved = true;
+        let mut queue = VecDeque::new();
+        apply_branch_state(&[serde_json::json!(["tdelta", 2])], &mut g, &mut queue);
+        assert_eq!(g.status.get(StatusType::DayPart), 0);
+        apply_branch_state(&[serde_json::json!(["timePassing", 1])], &mut g, &mut queue);
+        assert_eq!(g.status.get(StatusType::DayPart), 1);
+        let b = load_branches();
+        let mut ending = None;
+        let mut achv = None;
+        let hair = branch_ops_fx(&b["Event_Hairstyle"]["Event_Hairstyle_JINE001_Option002"], &g, &mut ending, &mut achv);
+        assert!(hair.iter().any(|(t, fx)| *t == 0 && matches!(fx, Fx::Shader { op, dur, .. } if op == "anmaku" && *dur == 0.0)));
+        assert!(hair.iter().any(|(t, fx)| *t == 5600 && matches!(fx, Fx::Shader { op, .. } if op == "reset")));
+        let nails = branch_ops_fx(&b["Event_Manicure"]["Event_Manicure_JINE001_Option1"], &g, &mut ending, &mut achv);
+        assert!(nails.iter().any(|(t, fx)| *t == 2200 && matches!(fx, Fx::Anim(_))));
+        assert!(nails.iter().any(|(t, fx)| *t == 4400 && matches!(fx, Fx::RandomizeAme)));
+    }
+
+    #[test]
+    fn branch_state_defers_time_passing_and_preserves_following_state_order() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayPart, 0);
+        let mut queue = VecDeque::from(["before".to_string()]);
+        let mut pending = vec![];
+        defer_branch_state(&[
+            serde_json::json!(["wishlist", 3]),
+            serde_json::json!(["statmax", "Stress", 150]),
+            serde_json::json!(["wait", "4400"]),
+            serde_json::json!(["timePassing", 1]),
+            serde_json::json!(["wishlist", 4]),
+            serde_json::json!(["clear"]),
+        ], &mut g, &mut queue, &mut pending);
+        assert_eq!(g.flags.wishlist, 0);
+        assert_eq!(g.status.get(StatusType::DayPart), 0);
+        assert_eq!(queue.front().map(String::as_str), Some("before"));
+        apply_branch_state(&pending, &mut g, &mut queue);
+        assert_eq!(g.status.get(StatusType::DayPart), 1);
+        assert_eq!(g.flags.wishlist, 4);
+        assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn mutable_branch_ops_and_randomize_are_scheduled_in_source_order() {
+        let g = Game::new();
+        let ops = vec![
+            serde_json::json!(["wait", "4400"]),
+            serde_json::json!(["wishlist", 3]),
+            serde_json::json!(["statmax", "Stress", 150]),
+            serde_json::json!(["webcam", "RandomizeAmeAnimation"]),
+            serde_json::json!(["jine", "test"]),
+            serde_json::json!(["timePassing", 1]),
+        ];
+        let fx = branch_ops_fx(&ops, &g, &mut None, &mut None);
+        assert_eq!(fx, vec![
+            (4400, Fx::BranchState(ops[1].clone())),
+            (4400, Fx::BranchState(ops[2].clone())),
+            (4400, Fx::RandomizeAme),
+            (5650, Fx::BranchState(ops[5].clone())),
+        ]);
+        let b = load_branches();
+        let wishlist = branch_ops_fx(&b["Event_Wishlist_day1"]["Event_Wishlist_JINE002_Option001"], &g, &mut None, &mut None);
+        assert!(wishlist.contains(&(2350, Fx::BranchState(serde_json::json!(["wishlist", 1])))));
+        let source = std::fs::read_to_string("decomp/ngov3/Event_Wishlist_day1.cs").unwrap();
+        assert!(source.contains("wishlist = 1"));
+    }
+
+    #[test]
+    fn notification_drain_precedes_callback_delay_and_action_in_source() {
+        let b = load_branches();
+        for (event, choice, at) in [
+            ("Event_LoveJINE", "Event_LoveJINE_JINE001_Option001", 2350),
+            ("Event_Okusan", "Event_Okusan002_Option1", 3600),
+            ("Event_Okusan", "Event_Okusan002_Option2", 3600),
+            ("Event_Okusan", "Event_Okusan002_Option3", 3600),
+        ] {
+            let source = std::fs::read_to_string(format!("decomp/ngov3/{event}.cs")).unwrap();
+            assert!(source.contains("_notiferParent.childCount"));
+            assert!(source.contains("where v == 0"));
+            let ops = &b[event][choice];
+            let gate = ops.iter().position(|op| op == &serde_json::json!(["drain", "notifications"])).unwrap();
+            assert_eq!(ops[gate + 1], serde_json::json!(["wait", "Constants.MIDDLE"]));
+            let fx = branch_ops_fx(ops, &Game::new(), &mut None, &mut None);
+            assert!(fx.contains(&(at, Fx::Drain(actionfx::DrainKind::Notifications))));
+        }
+    }
+
+    #[test]
+    fn horror_final_callbacks_emit_timed_state_and_tweet_drain() {
+        let b = load_branches();
+        let g = Game::new();
+        let day4 = &b["Scenario_horror_day4_day_hakkyoed"]["Ending_KowaiInternet_Day4_LINE020_pi"];
+        let fx = branch_ops_fx(day4, &g, &mut None, &mut None);
+        assert_eq!(fx.iter().filter(|(_, f)| matches!(f, Fx::ShootTweets)).count(), 5);
+        assert!(fx.contains(&(29850, Fx::Drain(actionfx::DrainKind::Tweets))));
+        for op in [serde_json::json!(["timePassing", 2]), serde_json::json!(["minify", "Jine"]), serde_json::json!(["minify", "Poketter"]), serde_json::json!(["commands", false])] {
+            assert!(is_branch_state(&op));
+            assert!(fx.contains(&(32050, Fx::BranchState(op))));
+        }
+        assert!(fx.contains(&(32050, Fx::Clean { all: false })));
+        assert!(fx.contains(&(32050, Fx::Close("Webcam".into()))));
+        assert!(fx.iter().any(|(t, f)| *t == 32050 && matches!(f, Fx::Shader { kind, .. } if kind == "Psyche")));
+        let day5 = &b["Scenario_horror_day5_day"]["Ending_KowaiInternet_Day5_LINE023_pi"];
+        let fx = branch_ops_fx(day5, &g, &mut None, &mut None);
+        assert!(fx.contains(&(9250, Fx::BranchState(serde_json::json!(["timePassing", 2])))));
+        assert!(fx.contains(&(11450, Fx::BranchState(serde_json::json!(["water", false])))));
+        assert!(fx.iter().any(|(t, f)| *t == 11450 && matches!(f, Fx::Shader { op, .. } if op == "reset")));
+        let source = std::fs::read_to_string("decomp/ngov3/Scenario_horror_day5_day.cs").unwrap();
+        assert!(source.contains("}, 1f, 2.2f).SetEase"));
+        assert!(source.contains("Find(\"water\").gameObject.SetActive(value: false)"));
+    }
+
+    #[test]
+    fn drain_waits_for_matching_ui_queue_and_blocks_finish() {
+        let mut r = Runner::new();
+        let mut g = Game::new();
+        r.enqueue("Event_LoveJINE");
+        r.start_next(&mut g).unwrap();
+        r.begin_drain(actionfx::DrainKind::Notifications);
+        assert!(!r.poll_drain(false, true));
+        assert!(r.finish(&mut g).is_none());
+        assert!(r.poll_drain(true, false));
+        r.begin_drain(actionfx::DrainKind::Tweets);
+        assert!(!r.poll_drain(true, false));
+        assert!(r.poll_drain(false, true));
+        assert!(r.poll_drain(false, false));
+    }
+
+    #[test]
+    fn scheduled_state_is_acknowledged_and_not_repeated_at_finish() {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        r.enqueue("Event_LoveJINE");
+        r.start_next(&mut g);
+        let op = serde_json::json!(["tdelta", 1]);
+        r.current.as_mut().unwrap().pending_state.push(op.clone());
+        r.apply_scheduled_state(&mut g, &op);
+        assert!(r.current.as_ref().unwrap().pending_state.is_empty());
+        let part = g.status.get(StatusType::DayPart);
+        r.apply_scheduled_state(&mut g, &op);
+        r.finish(&mut g);
+        assert_eq!(g.status.get(StatusType::DayPart), part);
+    }
+
+    #[test]
+    fn branch_state_conditions_use_execution_state_for_dispatch_and_fallback() {
+        let mut g = Game::new();
+        let mut queue = VecDeque::new();
+        let op = serde_json::json!(["wishlist", 3, "stat:Love>=80"]);
+        g.status.set(StatusType::Love, 79);
+        apply_branch_state(std::slice::from_ref(&op), &mut g, &mut queue);
+        assert_eq!(g.flags.wishlist, 0);
+        g.status.set(StatusType::Love, 80);
+        apply_branch_state(std::slice::from_ref(&op), &mut g, &mut queue);
+        assert_eq!(g.flags.wishlist, 3);
+        apply_branch_state(&[serde_json::json!(["wishlist", 4, "isHorror"])], &mut g, &mut queue);
+        assert_eq!(g.flags.wishlist, 3);
+    }
+
+    #[test]
     fn every_extracted_flag_is_either_applied_or_known_dynamic() {
         for (name, m) in load_meta() {
             for (k, v) in &m.flags {
@@ -515,7 +961,7 @@ mod tests {
         r.enqueue("Action_PlayKimeLove");
         r.start_next(&mut g);
         r.finish(&mut g);
-        assert_eq!(r.queued(), vec!["Ending_Lust"]); 
+        assert!(r.queued().is_empty());
 
         let mut g = Game::new();
         let mut r = Runner::new();
@@ -526,6 +972,26 @@ mod tests {
         r.finish(&mut g);
         assert_eq!(g.status.get(StatusType::DayIndex), day + 1);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
+    }
+
+    #[test]
+    fn love_action_metadata_only_reaches_lust_after_six_previous_actions() {
+        for action in ["Action_PlayMakeLove", "Action_PlayKimeLove"] {
+            for count in [0, 5, 6] {
+                let mut g = Game::new();
+                g.status.set(StatusType::MadeLoveCounter, count);
+                let mut r = Runner::new();
+                r.enqueue(action);
+                r.start_next(&mut g).unwrap();
+                assert_eq!(g.flags.now_ending_name.as_deref() == Some("Lust"), action == "Action_PlayMakeLove" && count >= 6, "{action}: {count}");
+                r.finish(&mut g).unwrap();
+                assert_eq!(r.queued().contains(&"Ending_Lust"), count >= 6, "{action}: {count}");
+                let mut g = Game::new();
+                g.status.set(StatusType::MadeLoveCounter, count);
+                r.apply_meta_flags(&mut g, action);
+                assert_eq!(g.flags.now_ending_name.as_deref() == Some("Lust"), action == "Action_PlayMakeLove" && count >= 6);
+            }
+        }
     }
 
     #[test]

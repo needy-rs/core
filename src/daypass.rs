@@ -234,6 +234,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn elapsed_timeline_is_independent_of_sample_rate() {
+        for steps in [&[1.0 / 60.0][..], &[0.5][..], &[0.017, 0.8, 0.031, 1.2][..]] {
+            let mut elapsed = 0.0;
+            let mut index = 0;
+            while elapsed < 2.3 {
+                assert!(!frame(4, 5, 0, elapsed).done);
+                assert!(!years_frame(elapsed).done);
+                elapsed = (elapsed + steps[index % steps.len()]).min(2.3);
+                index += 1;
+            }
+            assert_eq!(frame(4, 5, 0, elapsed), frame(4, 5, 0, 2.3));
+            assert_eq!(years_frame(elapsed), years_frame(2.3));
+            while elapsed < YEARS_TOTAL + 0.5 {
+                let day = frame(4, 5, 0, elapsed);
+                let years = years_frame(elapsed);
+                assert_eq!(day.done, elapsed >= TOTAL);
+                assert_eq!(years.done, elapsed >= YEARS_TOTAL);
+                if day.done {
+                    assert_eq!((day.alpha, day.noise, day.label_day), (0.0, 0.0, 5));
+                }
+                if years.done {
+                    assert_eq!((years.alpha, years.noise, years.text), (0.0, 0.0, 1.0));
+                }
+                elapsed += steps[index % steps.len()];
+                index += 1;
+            }
+            assert!(frame(4, 5, 0, elapsed).done);
+            assert!(years_frame(elapsed).done);
+        }
+    }
+
+    #[test]
+    fn skipped_notification_milestone_still_updates_calendar() {
+        for elapsed in [NOTIFY_AT, 0.95, 1.6, TOTAL + 1.0] {
+            let before = frame(4, 5, 2, NOTIFY_AT - 0.01);
+            assert_eq!(before.label_day, 4);
+            let after = frame(4, 5, 2, elapsed);
+            assert_eq!(after.label_day, 5);
+            assert_eq!(after.scroll, scroll_for(5, 2));
+        }
+    }
+
+    #[test]
+    fn years_callback_precedes_completion_even_when_frames_skip() {
+        let before = years_frame(YEARS_CALLBACK - 0.01);
+        assert!(before.alpha > 0.0);
+        assert!(!before.done);
+        for elapsed in [YEARS_CALLBACK, YEARS_CALLBACK + 0.1] {
+            let callback = years_frame(elapsed);
+            assert_eq!((callback.alpha, callback.text), (0.0, 1.0));
+            assert!(callback.noise > 0.0);
+            assert!(!callback.done);
+        }
+        let stalled = years_frame(YEARS_TOTAL + 3.0);
+        assert_eq!((stalled.alpha, stalled.noise, stalled.text, stalled.done), (0.0, 0.0, 1.0, true));
+    }
+
+    #[test]
     fn horror_calendar_uses_bakes_and_is_stable() {
         let a = horror_calendar(25);
         let b = horror_calendar(25);

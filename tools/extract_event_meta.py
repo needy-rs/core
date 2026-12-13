@@ -78,6 +78,13 @@ for p in sorted(glob.glob("decomp/ngov3/*.cs")):
         "tooltips": list(dict.fromkeys(tip_re.findall(t))),
         "day_passing": "DayPassing" in t and "AddEvent" in t,
     }
+    if name in ("Action_PlayMakeLove", "Action_PlayKimeLove"):
+        conditional_flags = [f for f in flags if f == ["nowEnding", "EndingType.Ending_Lust"]]
+        conditional_next = [n for n in nx if n == "Ending_Lust"]
+        meta["flags"] = [f for f in flags if f not in conditional_flags]
+        meta["next"] = [n for n in nx if n not in conditional_next]
+        meta["love_ending_flags"] = conditional_flags
+        meta["love_ending_next"] = conditional_next
     if any(meta.values()):
         out[name] = meta
 json.dump(out, open("data/event_meta.json", "w"))

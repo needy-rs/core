@@ -20,6 +20,8 @@ pub(super) fn viewport_for(sw: f32, sh: f32) -> Viewport {
 }
 
 pub(super) fn viewport() -> Viewport {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| macroquad::window::gl_set_drawcall_buffer_capacity(1024, 1536));
     viewport_for(screen_width(), screen_height())
 }
 

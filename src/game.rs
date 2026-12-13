@@ -70,6 +70,7 @@ pub struct Game {
     pub first_date: Option<String>,
     
     pub trauma: Option<u32>,
+    pub kitune_jien: String,
     
     pub achievements: Vec<String>,
     
@@ -90,6 +91,7 @@ pub struct Game {
     
     
     pub shortcuts_enabled: bool,
+    pub commands_enabled: bool,
     rng: u64,
 }
 
@@ -208,13 +210,15 @@ impl Game {
             tweet_queue: vec![],
             desktop_history: Default::default(),
             shortcuts_enabled: true,
+            commands_enabled: true,
+            kitune_jien: String::new(),
             rng: 0x9E37_79B9_7F4A_7C15,
         }
     }
 
     
     pub fn execute_action(&mut self, id: &str) -> Option<ActionResult> {
-        if self.moved || self.awaiting_notification() {
+        if self.moved || self.awaiting_notification() || !self.commands_enabled {
             return None;
         }
         let c = cmd::find(&self.cmds, id)?.clone();
@@ -274,6 +278,9 @@ impl Game {
     
     
     pub fn action_status(&self, action: &str) -> ActionStatus {
+        if !self.commands_enabled {
+            return ActionStatus::Yada;
+        }
         let part = self.status.get(StatusType::DayPart);
         
         if (action == "SleepToTwilight" && part > 0) || (action == "SleepToNight" && part > 1) {
@@ -287,6 +294,9 @@ impl Game {
 
     
     pub fn action_block(&self, action: &str) -> Option<ActionBlock> {
+        if !self.commands_enabled {
+            return Some(ActionBlock::Invisible);
+        }
         if self.action_status(action) == ActionStatus::Invisible {
             return Some(ActionBlock::Invisible);
         }
@@ -336,7 +346,7 @@ impl Game {
 
     
     pub fn confirm_action(&mut self, id: &str) -> bool {
-        if self.moved || self.awaiting_notification() {
+        if self.moved || self.awaiting_notification() || !self.commands_enabled {
             return false;
         }
         match cmd::find(&self.cmds, id).cloned() {
@@ -491,6 +501,16 @@ impl Game {
         self.executing_action = None;
         
         self.shortcuts_enabled = true;
+        self.advance_event_time(n)
+    }
+
+    pub fn time_delta(&mut self, pass: i32) {
+        if let Some(status) = self.status.statuses.iter_mut().find(|s| s.ty == StatusType::DayPart) {
+            status.todays_delta = pass;
+        }
+    }
+
+    pub fn advance_event_time(&mut self, n: i32) -> Vec<String> {
         let mut rng = self.rng;
         let out = self.time_passing(n, &mut |k| {
             rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -607,6 +627,7 @@ impl Game {
     
     pub fn time_passing(&mut self, pass: i32, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
         self.moved = false;
+        self.time_delta(0);
         let max = self.status.get_max(StatusType::DayPart);
         let part = self.status.get(StatusType::DayPart);
         if part + pass > max - 1 {
@@ -621,6 +642,7 @@ impl Game {
     
     pub fn next_morning(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
         self.moved = false;
+        self.kitune_jien.clear();
         self.status.is_today_gangimari = false;
         if !self.status.is_today_haishined {
             self.status.set(StatusType::RenzokuHaishinCount, 0);
@@ -664,7 +686,7 @@ impl Game {
     
     
     pub fn start_haishin(&mut self, alpha: &'static str, level: i32) -> Option<Vec<String>> {
-        if self.moved {
+        if self.moved || !self.commands_enabled {
             return None;
         }
         self.moved = true;
@@ -790,6 +812,92 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn command_lock_blocks_player_commands_and_streams_until_restored() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayPart, 0);
+        g.commands_enabled = false;
+        for action in ["EntameGame", "SleepToTwilight", "Haishin"] {
+            assert_eq!(g.action_status(action), ActionStatus::Yada);
+            assert_eq!(g.try_action(action), Err(ActionBlock::Invisible));
+        }
+        assert_eq!(g.execute_action("EntameGame"), None);
+        assert!(!g.confirm_action("EntameGame"));
+        assert_eq!(g.start_haishin("Zatudan", 1), None);
+        assert!(!g.moved);
+        g.advance_event_time(1);
+        assert!(!g.commands_enabled);
+        g.commands_enabled = true;
+        assert_eq!(g.action_status("EntameGame"), ActionStatus::Executable);
+    }
+
+    #[test]
+    fn command_lock_does_not_block_scripted_event_commands() {
+        let mut g = Game::new();
+        g.commands_enabled = false;
+        assert!(g.execute_event_command("PlayMakeLove"));
+        assert_eq!(g.executing_action.as_deref(), Some("PlayMakeLove"));
+    }
+
+    #[test]
+    fn event_time_delta_is_deferred_and_overwrites() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayPart, 0);
+        g.moved = true;
+        g.shortcuts_enabled = false;
+        g.time_delta(1);
+        g.time_delta(2);
+        assert_eq!(g.status.get(StatusType::DayPart), 0);
+        assert_eq!(g.status.todays_delta(StatusType::DayPart), 2);
+        assert!(g.moved);
+        assert!(!g.shortcuts_enabled);
+    }
+
+    #[test]
+    fn event_time_advances_without_command_cleanup() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayPart, 0);
+        g.executing_action = Some("test".into());
+        g.shortcuts_enabled = false;
+        g.kitune_jien = "custom text".into();
+        g.time_delta(2);
+        assert!(g.advance_event_time(1).is_empty());
+        assert_eq!(g.status.get(StatusType::DayPart), 1);
+        assert_eq!(g.status.todays_delta(StatusType::DayPart), 0);
+        assert_eq!(g.executing_action.as_deref(), Some("test"));
+        assert!(!g.shortcuts_enabled);
+        assert_eq!(g.kitune_jien, "custom text");
+        g.advance_event_time(2);
+        assert!(g.kitune_jien.is_empty());
+    }
+
+    #[test]
+    fn kitune_jien_save_roundtrip_and_legacy_default() {
+        let mut g = Game::new();
+        g.kitune_jien = "custom text".into();
+        let save = crate::save::SaveData::capture(&g);
+        assert_eq!(save.restore().unwrap().kitune_jien, "custom text");
+        let mut value = serde_json::to_value(save).unwrap();
+        value.as_object_mut().unwrap().remove("kitune_jien");
+        let legacy: crate::save::SaveData = serde_json::from_value(value).unwrap();
+        assert!(legacy.restore().unwrap().kitune_jien.is_empty());
+    }
+
+    #[test]
+    fn pinojien_custom_body_and_history_survive_save_and_morning() {
+        let mut g = Game::new();
+        let body = "  あめ custom <3  ";
+        g.kitune_jien = body.into();
+        g.desktop_history.jine = vec![(false, body.into()), (true, body.into())];
+        let mut restored = crate::save::SaveData::capture(&g).restore().unwrap();
+        assert_eq!(restored.kitune_jien, body);
+        assert_eq!(restored.desktop_history.jine, g.desktop_history.jine);
+        restored.status.set(StatusType::DayPart, 2);
+        restored.advance_event_time(1);
+        assert!(restored.kitune_jien.is_empty());
+        assert_eq!(restored.desktop_history.jine, g.desktop_history.jine);
+    }
 
     fn game_with(f: i32, love: i32, yami: i32) -> Game {
         let mut g = Game::new();

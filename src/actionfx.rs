@@ -8,7 +8,17 @@ const JSON: &str = include_str!("../data/action_events.json");
 const EVENT_OPS: &str = include_str!("../data/event_ops.json");
 
 #[derive(Debug, Clone, PartialEq)]
+pub enum DrainKind {
+    Notifications,
+    Tweets,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Fx {
+    ShootTweets,
+    Drain(DrainKind),
+    BranchState(Value),
+    RandomizeAme,
     NotifyTime(i32),
     Se(String),
     

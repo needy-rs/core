@@ -60,6 +60,8 @@ pub struct SaveData {
     #[serde(default)]
     trauma: Option<u32>,
     #[serde(default)]
+    kitune_jien: String,
+    #[serde(default)]
     achievements: Vec<String>,
     #[serde(default)]
     midokumushi: i32,
@@ -109,6 +111,7 @@ impl SaveData {
             tweet_history: g.tweet_history.clone(),
             first_date: g.first_date.clone(),
             trauma: g.trauma,
+            kitune_jien: g.kitune_jien.clone(),
             achievements: g.achievements.clone(),
             midokumushi: g.midokumushi,
             tweet_queue: g.tweet_queue.clone(),
@@ -152,6 +155,7 @@ impl SaveData {
         g.tweet_history = self.tweet_history.clone();
         g.first_date = self.first_date.clone();
         g.trauma = self.trauma;
+        g.kitune_jien = self.kitune_jien.clone();
         g.achievements = self.achievements.clone();
         g.midokumushi = self.midokumushi;
         g.tweet_queue = self.tweet_queue.clone();

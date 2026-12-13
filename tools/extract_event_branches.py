@@ -28,6 +28,21 @@ RE_METHOD = re.compile(r'\b(?:private|public|protected)\s+(?:async\s+)?[\w<>\[\]
 COMMON_MEMBERS = {'Awake', 'Start', 'Update', 'startEvent', 'OnDestroy', 'OnEnable', 'OnDisable'}
 
 RE_OPS = [
+    (re.compile(r'Find\("water"\)\.gameObject\.SetActive\(value: (true|false)\)'), lambda m: ['water', m.group(1) == 'true']),
+    (re.compile(r'MinifyApp\(AppType\.(\w+)'), lambda m: ['minify', m.group(1)]),
+    (re.compile(r'disableAllCommands\(\)'), lambda m: ['commands', False]),
+    (re.compile(r'\.shootTweetAll\(\)'), lambda m: ['shootTweets']),
+    (re.compile(r'PostEffectManager\.Instance\.AnmakuWeight\(1f\)'), lambda m: ['shader', 'anmaku']),
+    (re.compile(r'PostEffectManager\.Instance\.ResetShader\(\)'), lambda m: ['shader', 'reset']),
+    (re.compile(r'WebCamManager>\.Instance\.(WatchSp|RandomizeAmeAnimation)\(\)'), lambda m: ['webcam', m.group(1)]),
+    (re.compile(r'\btimePassing\((\d+)\)'), lambda m: ['timePassing', int(m.group(1))]),
+    (re.compile(r'\bpoint\+\+'), lambda m: ['point', 1]),
+    (re.compile(r'ExecuteActionConfirmed\(ActionType\.\w+,\s*CmdType\.(\w+),\s*isEventCommand: true\)'), lambda m: ['action', m.group(1)]),
+    (re.compile(r'SetShortcutState\(isEnable: (true|false)\)'), lambda m: ['shortcuts', m.group(1) == 'true']),
+    (re.compile(r'Uncloseable\(w\)'), lambda m: ['unclose', 'GoOut']),
+    (re.compile(r'EventManager>\.Instance\.wishlist = (\d+)'), lambda m: ['wishlist', int(m.group(1))]),
+    (re.compile(r'UpdateStatusMaxToNumber\(StatusType\.(\w+),\s*(-?\d+)\)'), lambda m: ['statmax', m.group(1), int(m.group(2))]),
+    (re.compile(r'ClearEventQueue\(\)'), lambda m: ['clear']),
     (re.compile(r'AddJineHistory\(JineType\.(\w+)\)'), lambda m: ['jine', m.group(1)]),
     (re.compile(r'NgoEvent\.DelaySkippable\(([^()]+)\)'), lambda m: ['wait', m.group(1).strip()]),
     (re.compile(r'UniTask\.Delay\((\d+)\)'), lambda m: ['wait', m.group(1)]),
@@ -131,6 +146,10 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
                 i += 1
                 continue
             if 'ObserveEveryValueChanged' in s:
+                if '_notiferParent.childCount' in s:
+                    ops.append(['drain', 'notifications'])
+                elif '_tweetQueue.Count' in s:
+                    ops.append(['drain', 'tweets'])
                 ops += [o for o in parse_ops(sub, methods, cls, opt, report, method_bodies, depth)]
             elif '.Message' in s:
                 report.add(cls, opt, f'подписка Message (свободный ввод игрока) пропущена: {s[:60]}')
@@ -167,13 +186,22 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
             continue
 
         op = None
+        if cls == 'Scenario_horror_day4_day_hakkyoed' and 'SetShader(EffectType.Psyche)' in s:
+            ops.append(['shader_set', 'Psyche'])
+            i += 1
+            continue
+        if cls == 'Scenario_horror_day5_day' and '}, 1f, 2.2f).SetEase' in s:
+            ops.append(['wait', '2200'])
+            i += 1
+            continue
         for rx, fn in RE_OPS:
             m = rx.search(s)
             if m:
                 op = fn(m)
                 break
         if op is not None:
-            ops.append(op)
+            if op[0] != 'shortcuts' or cls in ('Event_LoveJINE', 'Event_Okusan'):
+                ops.append(op)
             i += 1
             continue
 
