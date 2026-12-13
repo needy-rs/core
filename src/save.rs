@@ -4,6 +4,12 @@ use crate::status::StatusType;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DesktopHistory {
+    pub jine: Vec<(bool, String)>,
+    pub tweets: Vec<crate::poketter::TweetView>,
+}
+
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 struct StatusSave {
     name: String,
@@ -59,6 +65,8 @@ pub struct SaveData {
     midokumushi: i32,
     #[serde(default)]
     tweet_queue: Vec<(String, bool)>,
+    #[serde(default)]
+    desktop_history: DesktopHistory,
 }
 
 const VERSION: u32 = 1;
@@ -104,6 +112,7 @@ impl SaveData {
             achievements: g.achievements.clone(),
             midokumushi: g.midokumushi,
             tweet_queue: g.tweet_queue.clone(),
+            desktop_history: g.desktop_history.clone(),
         }
     }
 
@@ -146,6 +155,7 @@ impl SaveData {
         g.achievements = self.achievements.clone();
         g.midokumushi = self.midokumushi;
         g.tweet_queue = self.tweet_queue.clone();
+        g.desktop_history = self.desktop_history.clone();
         let _ = StatusType::DayIndex; 
         Ok(g)
     }
@@ -188,9 +198,14 @@ mod tests {
         g.tweet_history.push("Tweet019".into());
         g.first_date = Some("OdekakeShibuya".into());
         g.trauma = Some(3);
+        g.desktop_history.jine.push((true, "\u{1}part:2".into()));
+        let mut timeline = crate::poketter::Timeline::default();
+        assert!(timeline.post(&crate::master::tweet(), &crate::master::krep(), "Tweet019", &[], true, crate::stream::Lang::En, 12345, &mut |_| 0));
+        g.desktop_history.tweets = timeline.tweets;
         let path = std::env::temp_dir().join("needy_save_test.json");
         save_to(&g, &path).unwrap();
         let r = load_from(&path).unwrap();
+        assert_eq!(r.desktop_history, g.desktop_history);
         for (a, b) in g.status.statuses.iter().zip(&r.status.statuses) {
             assert_eq!((a.ty, a.current, a.max, a.todays_delta), (b.ty, b.current, b.max, b.todays_delta));
         }

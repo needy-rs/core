@@ -244,7 +244,11 @@ impl Runner {
         let d = a.dialogue.as_mut()?;
         let group = d.choice_ids();
         let picked = d.choose(idx)?;
-        effects::on_option(&self.effects, &a.event, &picked.id, &mut g.status);
+        if a.event == "Event_Sea" {
+            effects::option_stats(&self.effects, &a.event, &picked.id, &mut g.status);
+        } else {
+            effects::on_option(&self.effects, &a.event, &picked.id, &mut g.status);
+        }
         let Some(branches) = self.branches.get(&a.event) else { return Some(picked) };
         let Some(ops) = branches.get(&picked.id) else { return Some(picked) };
         d.set_skip_ids(other_branch_lines(branches, group.as_deref().unwrap_or_default(), &picked.id, ops));
@@ -315,6 +319,11 @@ fn branch_ops_fx(ops: &[Value], g: &Game, pending_ending: &mut Option<String>, p
         let cond = op.as_array().and_then(|a| a.get(2)).and_then(Value::as_str);
         let live = cond.is_none_or(|c| branch_cond_ok(g, c));
         match kind {
+            "notify" if live => {
+                if let Some(n) = op.get(1).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()) {
+                    fx.push((t, Fx::NotifyTime(n)));
+                }
+            }
             "jine" => t += 1250,
             "wait" => t += wait_ms(arg),
             "se" if live => fx.push((t, Fx::Se(arg.into()))),
@@ -440,6 +449,8 @@ mod tests {
         assert!(l.id.ends_with("Option001"), "{}", l.id);
         assert_eq!(g.status.get(StatusType::Stress), 35);
         assert_eq!(g.status.get(StatusType::Love), 46);
+        assert_eq!(g.status.get(StatusType::DayPart), 0);
+        assert!(r.take_branch_fx().iter().any(|(at, fx)| *at >= 2400 && *fx == Fx::NotifyTime(2)));
         assert_eq!(g.events_history, vec!["Event_Sea".to_string()]);
     }
 

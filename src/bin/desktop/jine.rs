@@ -1,6 +1,24 @@
 use macroquad::prelude::get_time;
 use needy::game::Game;
 
+pub(super) fn restore_history(
+    game: &mut Game,
+    messages: &mut Vec<(bool, String)>,
+    births: &mut Vec<f64>,
+    part: &mut Option<i32>,
+    timeline: &mut needy::poketter::Timeline,
+) {
+    let history = std::mem::take(&mut game.desktop_history);
+    *messages = history.jine;
+    births.resize(messages.len(), get_time() - 10.0);
+    *part = messages.iter().rev().find_map(|(_, text)| {
+        text.strip_prefix('\u{1}')?.split_once(':').and_then(|(kind, value)| {
+            matches!(kind, "part" | "day").then_some((kind, value))
+        })
+    }).and_then(|(kind, value)| if kind == "part" { value.parse().ok() } else { None });
+    *timeline = needy::poketter::Timeline { tweets: history.tweets, ..Default::default() };
+}
+
 pub(super) fn jine_notify_text(raw: &str) -> Option<String> {
     let text = if let Some(id) = raw.strip_prefix("\u{1}line:") {
         needy::scene::jine_line_text_lang(id, needy::settings::current_lang())

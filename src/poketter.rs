@@ -77,7 +77,7 @@ pub fn pick_kusoreps(
 }
 
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 pub struct ReplyView {
     
     pub id: String,
@@ -87,7 +87,7 @@ pub struct ReplyView {
     pub image: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 pub struct TweetView {
     pub id: String,
     

@@ -86,6 +86,7 @@ pub struct Game {
     pub this_turn_midoku: bool,
     
     pub tweet_queue: Vec<(String, bool)>,
+    pub desktop_history: crate::save::DesktopHistory,
     
     
     pub shortcuts_enabled: bool,
@@ -201,6 +202,7 @@ impl Game {
             midokumushi: 0,
             this_turn_midoku: false,
             tweet_queue: vec![],
+            desktop_history: Default::default(),
             shortcuts_enabled: true,
             rng: 0x9E37_79B9_7F4A_7C15,
         }

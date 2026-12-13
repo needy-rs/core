@@ -9,6 +9,7 @@ const EVENT_OPS: &str = include_str!("../data/event_ops.json");
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Fx {
+    NotifyTime(i32),
     Se(String),
     
     Stop(String),

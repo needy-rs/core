@@ -627,7 +627,7 @@ async fn main() {
     let mut video: Option<needy::video::Video> = None;
     let mut video_inside = false;
     let mut video_tex = Texture2D::empty();
-    let mut mh = Manual { now: -1, ..Default::default() };
+    let mut mh = Manual { history: settings.manual_animation_history.clone(), ..Default::default() };
     let mut pic_scroll = 0.0f32;
 
     let mut pic_open: Option<usize> = std::env::var("NEEDY_PICS_OPEN").ok().and_then(|v| v.parse().ok());
@@ -645,6 +645,7 @@ async fn main() {
         if let Some(Action::Resume { slot, file }) = &boot_info.auto_resume {
             if let Ok(loaded) = boot_slots.load_file(file) {
                 g = loaded;
+                restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
                 boot_slot = *slot;
                 boot_stage = 3;
                 last_saved_day = g.status.get(StatusType::DayIndex);
@@ -1069,6 +1070,8 @@ async fn main() {
                                     g = loaded;
                                     runner = Runner::new();
                                     reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
+                                    restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
+                                    poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
                                     tekitou = needy::jine::Tekitouhenji::new();
                                     jine_shown = None;
                                     jine_timer = 0;
@@ -1100,6 +1103,10 @@ async fn main() {
                         _ => {}
                     }
                 }
+            }
+            if settings.manual_animation_history != mh.history {
+                settings.manual_animation_history.clone_from(&mh.history);
+                let _ = settings.save(&settings_path);
             }
             if let Some(f) = &viewer { draw_viewer(&tex, f); }
 
@@ -2806,8 +2813,11 @@ async fn main() {
                                 reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
                                 tekitou = needy::jine::Tekitouhenji::new();
                                 jine_shown = None; jine_timer = 0; jine_len = 0;
-                                timeline = needy::poketter::Timeline::default(); live_s = None; live_comments.clear();
+                                restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
+                                poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
+                                live_s = None; live_comments.clear();
                                 fx_queue.clear(); daypass = None; yearspass = None;
+                                shader_active.clear(); shader_tween = None; shader_w = 0.0; shader_fade_out = false;
                                 last_day = -1; last_part = -1;
 
                                 let c = load_scene_windows(&mut g, &mut roll);
@@ -2830,6 +2840,7 @@ async fn main() {
                         tekitou = needy::jine::Tekitouhenji::new();
                         timeline = needy::poketter::Timeline::default(); live_s = None; live_comments.clear();
                         fx_queue.clear(); daypass = None; yearspass = None;
+                                shader_active.clear(); shader_tween = None; shader_w = 0.0; shader_fade_out = false;
                         last_day = -1; last_part = -1;
 
                         basic_opened = false;
@@ -3548,6 +3559,9 @@ async fn main() {
         for fx in due {
             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE fx {fx:?}"); }
             match fx {
+                needy::actionfx::Fx::NotifyTime(n) => {
+                    g.notifications.add_time_passing_lang(n, g.status.get(StatusType::DayPart), sys_text, needy::settings::current_lang());
+                }
                 needy::actionfx::Fx::Se(id) => want_se.push(id),
                 needy::actionfx::Fx::Bgm(id) => want_bgm = Some((id, true)),
                 needy::actionfx::Fx::Anim(c) => { if clips.contains_key(&c) { ame_clip = c; ame_t0 = frame as f32 / 60.0; } }
@@ -4293,6 +4307,8 @@ async fn main() {
 
             if pb.finished() {
                 if pb.class() == "Ending_Completed_Day30" {
+                    g.desktop_history.jine.clone_from(&jine_msgs);
+                    g.desktop_history.tweets.clone_from(&timeline.tweets);
                     if let Ok(()) = boot_slots.save_day(&g, boot_slot, 30) {
                         settings.adieu = true;
                         let _ = settings.save(&settings_path);
@@ -4488,6 +4504,10 @@ async fn main() {
 
 
         let day_now = g.status.get(StatusType::DayIndex);
+        if autosave_needed(day_now, last_saved_day) || is_key_pressed(KeyCode::F5) {
+            g.desktop_history.jine.clone_from(&jine_msgs);
+            g.desktop_history.tweets.clone_from(&timeline.tweets);
+        }
         if autosave_needed(day_now, last_saved_day) {
             match boot_slots.save_day(&g, boot_slot, day_now as u32) {
                 Ok(()) => last_saved_day = day_now,
@@ -4504,7 +4524,10 @@ async fn main() {
                     last_saved_day = g.status.get(StatusType::DayIndex);
                     jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
                     tekitou = needy::jine::Tekitouhenji::new();
-                    timeline = needy::poketter::Timeline::default(); live_s = None; live_comments.clear();
+                    restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
+                    poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
+                    jine_shown = None; jine_timer = 0; jine_len = 0;
+                    live_s = None; live_comments.clear();
                     fx_queue.clear(); daypass = None; yearspass = None;
                     last_day = -1; last_part = -1;
                     "загружено".into()

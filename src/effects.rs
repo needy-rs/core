@@ -55,6 +55,12 @@ pub fn on_option(map: &HashMap<String, EventEffects>, event: &str, option_id: &s
     e.options.get(option_id).map_or(0, |l| apply_list(st, l))
 }
 
+pub(crate) fn option_stats(map: &HashMap<String, EventEffects>, event: &str, option_id: &str, st: &mut StatusManager) {
+    if let Some(changes) = map.get(event).and_then(|e| e.options.get(option_id)) {
+        apply_list(st, changes);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

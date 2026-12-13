@@ -24,6 +24,8 @@ pub struct Settings {
     
     #[serde(default)]
     pub haishin_speed: i32,
+    #[serde(default)]
+    pub manual_animation_history: Vec<String>,
     
     #[serde(default = "res_default")]
     pub resolution: String,
@@ -41,7 +43,7 @@ fn se_default() -> i32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: lang_name(language_from_locale(&system_locale())).into(), mita_end: vec![], adieu: false, bgm_volume: bgm_default(), se_volume: se_default(), image_history: vec![], unlocked_zip: vec![], haishin_speed: 0, resolution: res_default() }
+        Self { language: lang_name(language_from_locale(&system_locale())).into(), mita_end: vec![], adieu: false, bgm_volume: bgm_default(), se_volume: se_default(), image_history: vec![], unlocked_zip: vec![], haishin_speed: 0, manual_animation_history: vec![], resolution: res_default() }
     }
 }
 
