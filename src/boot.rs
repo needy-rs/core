@@ -48,7 +48,19 @@ impl Slots {
     }
 
     pub fn save_day(&self, g: &Game, slot: u32, day: u32) -> std::io::Result<()> {
-        save::save_to(g, &self.path(slot, day))
+        save::save_to(g, &self.path(slot, day))?;
+        let mut future = Vec::new();
+        for later in day.saturating_add(1)..=30 {
+            let path = self.path(slot, later);
+            if !path.try_exists()? {
+                break;
+            }
+            future.push(path);
+        }
+        for path in future.into_iter().rev() {
+            std::fs::remove_file(path)?;
+        }
+        Ok(())
     }
 
     pub fn load_file(&self, name: &str) -> Result<Game, String> {
@@ -252,6 +264,26 @@ pub fn ending_gallery(settings: &Settings, endings: &Table, lang: Lang) -> Vec<G
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_an_older_day_prunes_only_consecutive_days_in_that_slot() {
+        let dir = std::env::temp_dir().join(format!("needy-prune-{}", std::process::id()));
+        let slots = Slots::new(&dir);
+        let game = Game::new();
+        for (slot, day) in [(1, 2), (1, 3), (1, 5), (2, 2)] {
+            save::save_to(&game, &slots.path(slot, day)).unwrap();
+        }
+        slots.save_day(&game, 1, 1).unwrap();
+        assert!(slots.exists(1, 1));
+        assert!(!slots.exists(1, 2));
+        assert!(!slots.exists(1, 3));
+        assert!(slots.exists(1, 5));
+        assert!(slots.exists(2, 2));
+        for (slot, day) in [(1, 1), (1, 5), (2, 2)] {
+            std::fs::remove_file(slots.path(slot, day)).unwrap();
+        }
+        std::fs::remove_dir(dir).unwrap();
+    }
     use crate::master;
 
     fn tmp(name: &str) -> PathBuf {

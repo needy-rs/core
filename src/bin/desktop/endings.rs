@@ -1,5 +1,13 @@
 use needy::scene::{self, Rect as SRect};
 
+pub(super) fn completed_game() -> needy::game::Game {
+    let mut game = needy::game::Game::new();
+    game.flags.now_ending = true;
+    game.flags.ending_completed = true;
+    game.flags.now_ending_name = Some("Completed".into());
+    game
+}
+
 pub(super) fn line_image(t: &needy::master::Table, id: &str) -> Option<String> {
     t.find(id).map(|r| r.str("ImageId")).filter(|i| !i.is_empty() && *i != "N/A").map(str::to_string)
 }

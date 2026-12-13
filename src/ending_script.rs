@@ -284,6 +284,12 @@ pub struct Playback {
     seen_achievements: std::collections::HashSet<String>,
 }
 
+impl Playback {
+    pub fn class(&self) -> &str {
+        &self.class
+    }
+}
+
 
 #[derive(Debug, Clone, Copy)]
 pub struct PlayCtx {

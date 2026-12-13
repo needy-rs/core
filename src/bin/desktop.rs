@@ -641,6 +641,19 @@ async fn main() {
     let mut boot_script: Vec<String> = std::env::var("NEEDY_BOOT_SCRIPT").map(|v| v.split(',').map(str::to_string).collect()).unwrap_or_default();
     boot_script.reverse();
     let mut res_applied = false;
+    if boot_stage < 3 {
+        if let Some(Action::Resume { slot, file }) = &boot_info.auto_resume {
+            if let Ok(loaded) = boot_slots.load_file(file) {
+                g = loaded;
+                boot_slot = *slot;
+                boot_stage = 3;
+                last_saved_day = g.status.get(StatusType::DayIndex);
+                load_entry = true;
+                just_loaded = true;
+                ending_q.push("Ending_Completed_Day30_afterOut".into());
+            }
+        }
+    }
     loop {
         clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
         let view = viewport();
@@ -942,8 +955,11 @@ async fn main() {
                     else if h.action == "lastend:ok" {
 
                         boot_win.clean_all();
-                        g = Game::new();
+                        g = completed_game();
+                        boot_slot = 0;
                         runner = Runner::new();
+                        ending_q.clear();
+                        ending_q.push("Ending_Completed".into());
                         boot_stage = 3;
                         boot_frames = 0;
                         boot_sound_stage = u8::MAX;
@@ -2839,7 +2855,7 @@ async fn main() {
                         }
 
 
-                        if day1_wait_stamp && runner.current.as_ref().is_some_and(|a| a.event == "Scenario_loop1_day1_day") {
+                        if day1_wait_stamp && day_now_label <= 2 {
                             day1_wait_stamp = false;
                             tips.show_tutorial(scene::tutorial_by_id("tooltip_day2"));
                         }
@@ -3018,9 +3034,11 @@ async fn main() {
                 shader_tween = None;
                 shader_w = 0.0;
                 shader_fade_out = false;
-                g = Game::new();
+                g = completed_game();
+                boot_slot = 0;
                 runner = Runner::new();
                 ending_q.clear();
+                ending_q.push("Ending_Completed".into());
                 playback = None;
                 meta = None;
                 needy = None;
@@ -3840,7 +3858,7 @@ async fn main() {
             }
             if needy::events::night_due(part, last_part) {
 
-                for n in g.enter_night(&mut roll) { enq(&mut runner, &mut ending_q, &n); }
+                for n in g.enter_night_with_history(settings.distinct_seen(), &mut roll) { enq(&mut runner, &mut ending_q, &n); }
                 last_part = part;
             } else if part != last_part {
                 last_part = part;
@@ -4083,8 +4101,6 @@ async fn main() {
                 shader_fade_out = false;
             }
             status_line = format!("концовка: {id}");
-            settings.add_mita_end(&id);
-            let _ = settings.save(&settings_path);
         }
 
         let mut needy_dead = false;
@@ -4276,6 +4292,12 @@ async fn main() {
             for e in pb.take_events() { enq(&mut runner, &mut ending_q, &e); }
 
             if pb.finished() {
+                if pb.class() == "Ending_Completed_Day30" {
+                    if let Ok(()) = boot_slots.save_day(&g, boot_slot, 30) {
+                        settings.adieu = true;
+                        let _ = settings.save(&settings_path);
+                    }
+                }
                 playback = None;
                 if !started_meta { want_stop_all = true; status_line = "концовка окончена".into(); }
 
@@ -4337,7 +4359,6 @@ async fn main() {
             event_hold_until = frame;
         }
         if frame >= event_hold_until
-            && !(day1_wait_stamp && runner.current.as_ref().is_some_and(|a| a.event == "Scenario_loop1_day1_day"))
             && runner.current.as_ref().is_some_and(|a| a.finished()) { if let Some(done) = runner.finish(&mut g) {
             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE finish {done}"); }
             status_line = format!("событие закончено: {done}");
@@ -4351,7 +4372,9 @@ async fn main() {
 
                 g.moved = false;
                 g.shortcuts_enabled = true;
-                tips.show_tutorial(scene::tutorial_by_id("tooltip_day2"));
+                if !day1_wait_stamp {
+                    tips.show_tutorial(scene::tutorial_by_id("tooltip_day2"));
+                }
             }
             if done == "Scenario_loop1_day1_night" {
                 tips.hide("event done");
@@ -4466,8 +4489,10 @@ async fn main() {
 
         let day_now = g.status.get(StatusType::DayIndex);
         if autosave_needed(day_now, last_saved_day) {
-            last_saved_day = day_now;
-            let _ = boot_slots.save_day(&g, boot_slot, day_now as u32);
+            match boot_slots.save_day(&g, boot_slot, day_now as u32) {
+                Ok(()) => last_saved_day = day_now,
+                Err(e) => status_line = format!("ошибка автосохранения Data{boot_slot}_Day{day_now}: {e}"),
+            }
         }
         if is_key_pressed(KeyCode::F5) {
             status_line = match needy::save::save_to(&g, std::path::Path::new("save.json")) { Ok(_) => "сохранено (save.json)".into(), Err(e) => format!("ошибка: {e}") };

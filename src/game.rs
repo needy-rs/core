@@ -551,9 +551,13 @@ impl Game {
     
     
     pub fn enter_night(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
+        self.enter_night_with_history(0, roll)
+    }
+
+    pub fn enter_night_with_history(&mut self, mita_end_distinct: usize, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
         self.status.set(StatusType::DayPart, 2);
         self.flags.is_gedatsu = self.is_gedatsu;
-        let mut ctx = events::NightCtx { mita_end_distinct: 0, roll };
+        let mut ctx = events::NightCtx { mita_end_distinct, roll };
         let raw = events::fetch_night_event(&mut self.flags, &mut self.status, &mut ctx);
         let mut out = vec![];
         for name in raw {
@@ -780,6 +784,17 @@ mod tests {
         g.status.set(StatusType::Love, love);
         g.status.set(StatusType::Yami, yami);
         g
+    }
+
+    #[test]
+    fn night_history_unlocks_extra_megaten_roll() {
+        for count in [15, 16] {
+            let mut g = Game::new();
+            g.status.set(StatusType::DayIndex, 10);
+            g.status.set(StatusType::Yami, g.status.get_max(StatusType::Yami));
+            let events = g.enter_night_with_history(count, &mut |range| if range == 20 { 6 } else { 0 });
+            assert_eq!(events.iter().any(|event| event == "Ending_Megaten"), count == 16);
+        }
     }
 
     #[test]

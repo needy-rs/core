@@ -146,12 +146,13 @@ impl Settings {
         self.mita_end.iter().any(|e| e == id)
     }
 
+    pub fn distinct_seen(&self) -> usize {
+        crate::boot::ENDING_TYPES.iter().filter(|id| self.has_seen(id)).count()
+    }
+
     
     pub fn distinct_seen_without_netshut(&self) -> usize {
-        let mut v: Vec<&String> = self.mita_end.iter().filter(|e| *e != "Ending_NetShut").collect();
-        v.sort();
-        v.dedup();
-        v.len()
+        self.distinct_seen() - usize::from(self.has_seen("Ending_NetShut"))
     }
 
     
@@ -247,7 +248,9 @@ mod tests {
         s.add_mita_end("Ending_Bad");
         s.add_mita_end("Ending_NetShut");
         s.add_mita_end("Ending_Happy");
+        s.mita_end.push("Ending_Happy_AfterHaishin".into());
         assert_eq!(s.distinct_seen_without_netshut(), 2);
+        assert_eq!(s.distinct_seen(), 3);
         assert!(!s.all_endings_seen());
         for e in crate::boot::ENDING_TYPES.iter().filter(|e| **e != "Ending_Completed" && **e != "Ending_NetShut") {
             s.add_mita_end(e);
