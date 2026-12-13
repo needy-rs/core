@@ -324,6 +324,8 @@ async fn main() {
 
     let mut ame_base = String::from("stream_ame_idle_normal_a");
     let mut ame_t0 = 0f32;
+    let mut webcam_angry = None;
+    let mut webcam_angry_reset = None;
 
     let mut ten_clip = String::from(needy::webcam::STREAM_DEFAULT_CLIP);
     let mut ten_t0 = 0f32;
@@ -1447,6 +1449,16 @@ async fn main() {
 
 
         ensure_item_tex(&list, &mut tex).await;
+        let taskbar_locked = live_s.is_some() && g.windows.is_app_open("Broadcast");
+        if taskbar_locked {
+            g.windows.close_app("LoadData");
+            g.windows.close_app("LoadDialog");
+            if start_open {
+                start_open = false;
+                list = scene::draw_list_ex(&roots, Some(&only), false);
+                hits = scene::shortcuts_ex(&roots, false);
+            }
+        }
         let split = scene::taskbar_index(&list);
         draw_items(&list[..split], &tex, k);
         if frame == 3 {
@@ -1577,6 +1589,24 @@ async fn main() {
         pill_dose.retain(|a, _| g.windows.is_app_open(a));
         pill_shake.retain(|a, _| g.windows.is_app_open(a));
         let real_now = get_time();
+        if completed_after_out || taskbar_locked {
+            webcam_angry = None;
+        }
+        if webcam_angry.is_some_and(|at| real_now >= at) {
+            webcam_angry = None;
+            if !g.windows.is_app_open("Webcam") { g.windows.new_window("Webcam", false); }
+            g.windows.touched("Webcam");
+            ame_clip = "stream_ame_henoji".into();
+            ame_t0 = frame as f32 / 60.0;
+            webcam_angry_reset = Some(real_now + 1.8);
+        }
+        if webcam_angry_reset.is_some_and(|at| real_now >= at) {
+            webcam_angry_reset = None;
+            if ame_clip == "stream_ame_henoji" {
+                ame_clip.clone_from(&ame_base);
+                ame_t0 = frame as f32 / 60.0;
+            }
+        }
 
         train_t0.retain(|app, _| g.windows.is_app_open(app));
         for w in g.windows.list() {
@@ -2279,7 +2309,7 @@ async fn main() {
         }
         let taskbar_end = if split < list.len() { split + 1 } else { split };
         draw_items(&list[split..taskbar_end], &tex, k);
-        let task_buttons_enabled = g.shortcuts_enabled && live_s.is_none();
+        let task_buttons_enabled = g.shortcuts_enabled && !taskbar_locked;
         let (task_items, task_hits) = taskbar_buttons(&roots, &list[split..], &g.windows, task_buttons_enabled);
         for it in &task_items {
             if let Some(sp) = it.sprite() { ensure_tex(&mut tex, &sp.png).await; }
@@ -2591,7 +2621,11 @@ async fn main() {
                     click = None;
                 }
             } else if let Some(&(id, _)) = task_hits.iter().find(|(_, r)| r.contains(pt)) {
-                if task_buttons_enabled { g.windows.toggle_task_button(id); }
+                if task_buttons_enabled {
+                    let webcam = g.windows.get("Webcam").is_some_and(|w| w.id == id);
+                    g.windows.toggle_task_button(id);
+                    if webcam && !completed_after_out { webcam_angry = Some(get_time() + 0.3); }
+                }
                 click = None;
             }
         }
@@ -2987,12 +3021,18 @@ async fn main() {
                 do_action = None;
 
                 g.windows.close_button(app);
+                if app == "Webcam" && !completed_after_out && !g.windows.is_app_open(app) {
+                    webcam_angry = Some(get_time() + 0.3);
+                }
             } else if let Some(app) = act.strip_prefix("win:max:") {
                 do_action = None;
                 g.windows.toggle_maximize(app);
             } else if let Some(app) = act.strip_prefix("win:min:") {
                 do_action = None;
                 g.windows.minify_app(app);
+                if app == "Webcam" && !completed_after_out && !g.windows.is_app_open(app) {
+                    webcam_angry = Some(get_time() + 0.3);
+                }
             } else if act == "uraura:tweets" {
 
                 do_action = None;
@@ -3273,7 +3313,11 @@ async fn main() {
                     .find(|(_, r)| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)
                     .map(|(id, _)| *id);
             }
-            live_paused = live_hover.is_some();
+            let hovering = live_hover.is_some();
+            if live_paused && !hovering {
+                live_next_at = live_next_at.max(frame as f32 / 60.0 + 3.5);
+            }
+            live_paused = hovering;
         }
         let now = frame as f32 / 60.0;
 
@@ -4720,7 +4764,9 @@ async fn main() {
             let on_taskbar = shell_overlay((cx, cy)) || taskbar_hit_at(&hits, (cx, cy));
             if on_taskbar || win_rects.iter().all(|(_, r, _)| !(cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)) {
                 let inside = |h: &&scene::Hit| cx >= h.rect.x && cx <= h.rect.x + h.rect.w && cy >= h.rect.y && cy <= h.rect.y + h.rect.h;
-                let hit = if on_taskbar {
+                let hit = if on_taskbar && taskbar_locked {
+                    None
+                } else if on_taskbar {
                     hits.iter().rev().find(|h| h.on_taskbar && inside(h) && (g.shortcuts_enabled || h.app == "Login" || h.app == "@start"))
                 } else {
 
@@ -4847,7 +4893,11 @@ async fn main() {
                 shader_fade_out = false;
             }
         }
-        let audio_fx = needy::audio::shader_fx(shader_active.last().copied(), shader_w);
+        let audio_fx = if live_paused {
+            needy::audio::AudioFx { pitch: 0.8, lowpass_cutoff: 1200.0, lowpass_q: 1.0, ..Default::default() }
+        } else {
+            needy::audio::shader_fx(shader_active.last().copied(), shader_w)
+        };
         audio.set_shader_fx(audio_fx);
 
 
@@ -4863,7 +4913,9 @@ async fn main() {
             let edge = resize.as_ref().map(|r| r.1).or_else(|| edge_at(&hits, pt.0, pt.1).map(|(_, e, _)| e));
             let inside = |r: SRect| pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= r.y && pt.1 <= r.y + r.h;
 
-            let over_clickable = if task_hits.iter().any(|(_, r)| inside(*r)) {
+            let over_clickable = if taskbar_locked && shell_overlay(pt) {
+                false
+            } else if task_hits.iter().any(|(_, r)| inside(*r)) {
                 task_buttons_enabled && !start_open
             } else if taskbar_hit_at(&hits, pt) {
                 true

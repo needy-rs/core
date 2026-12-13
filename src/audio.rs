@@ -311,6 +311,7 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
             fx.pitch = 1.0 + w / 10.0;
             fx.highpass_cutoff = 10.0 + w * 5_000.0;
             fx.echo_wet = w;
+            fx.echo_delay_ms = 150.0 - w * 10.0;
             fx.echo_decay = 0.6;
             
         }
