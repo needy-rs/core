@@ -186,6 +186,10 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
             continue
 
         op = None
+        if cls == 'Scenario_horror_day4_day_hakkyoed' and 'ResetShaderCalmly()' in s:
+            ops.append(['shader_calm', '16'])
+            i += 1
+            continue
         if cls == 'Scenario_horror_day4_day_hakkyoed' and 'SetShader(EffectType.Psyche)' in s:
             ops.append(['shader_set', 'Psyche'])
             i += 1

@@ -610,7 +610,13 @@ const SHADER_JSON: &str = include_str!("../data/shader_ops.json");
 pub fn shader_ops(class: &str) -> Vec<(u32, Fx)> {
     let all: HashMap<String, Vec<Value>> = serde_json::from_str(SHADER_JSON).unwrap_or_default();
     let Some(ops) = all.get(class) else { return vec![] };
+    let branch_tail = if class == "Scenario_horror_day4_day_hakkyoed" {
+        ops.iter().position(|o| o.get("op").and_then(Value::as_str) == Some("set") && o.get("kind").and_then(Value::as_str) == Some("Psyche")).unwrap_or(ops.len())
+    } else {
+        ops.len()
+    };
     ops.iter()
+        .take(branch_tail)
         .filter_map(|o| {
             let t = o.get("t")?.as_u64()? as u32;
             let op = o.get("op")?.as_str()?.to_string();
@@ -627,6 +633,15 @@ pub fn shader_ops(class: &str) -> Vec<(u32, Fx)> {
 #[cfg(test)]
 mod shader_tests {
     use super::*;
+
+    #[test]
+    fn horror_day4_startup_preserves_initial_shader_and_excludes_branch_tail() {
+        let fx = shader_ops("Scenario_horror_day4_day_hakkyoed");
+        assert_eq!(fx.len(), 4);
+        assert!(fx.iter().any(|(t, f)| *t == 0 && matches!(f, Fx::Shader { kind, .. } if kind == "GoCrazy")));
+        assert!(fx.iter().any(|(t, f)| *t == 1200 && matches!(f, Fx::Shader { op, dur, .. } if op == "calm" && *dur == 16.0)));
+        assert!(!fx.iter().any(|(_, f)| matches!(f, Fx::Shader { kind, .. } if kind == "Psyche")));
+    }
 
     fn op(s: &Fx) -> (&str, &str, f32, f32, &str) {
         match s {

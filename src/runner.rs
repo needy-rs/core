@@ -562,6 +562,7 @@ fn branch_ops_fx(ops: &[Value], g: &Game, pending_ending: &mut Option<String>, p
             "close" if live => fx.push((t, Fx::Close(arg.into()))),
             "shader" if live => fx.push((t, Fx::Shader { op: arg.into(), kind: String::new(), weight: 1.0, dur: 0.0, ease: String::new(), cond: None })),
             "shader_set" if live => fx.push((t, Fx::Shader { op: "set".into(), kind: arg.into(), weight: 1.0, dur: 0.0, ease: String::new(), cond: None })),
+            "shader_calm" if live => fx.push((t, Fx::Shader { op: "calm".into(), kind: String::new(), weight: 0.0, dur: arg.parse().unwrap_or(16.0), ease: "Linear".into(), cond: None })),
             "webcam" if live && arg == "WatchSp" => fx.push((t, Fx::Anim(crate::webcam::action_clip(crate::webcam::Action::WatchSp, yami, love, g.flags.is_horror)))),
             "webcam" if live && arg == "RandomizeAmeAnimation" => fx.push((t, Fx::RandomizeAme)),
             
@@ -837,6 +838,16 @@ mod tests {
         assert!(fx.contains(&(32050, Fx::Clean { all: false })));
         assert!(fx.contains(&(32050, Fx::Close("Webcam".into()))));
         assert!(fx.iter().any(|(t, f)| *t == 32050 && matches!(f, Fx::Shader { kind, .. } if kind == "Psyche")));
+        let psyche = fx.iter().position(|(_, f)| matches!(f, Fx::Shader { kind, .. } if kind == "Psyche")).unwrap();
+        assert!(matches!(&fx[psyche + 1], (32050, Fx::Shader { op, dur, ease, .. }) if op == "calm" && *dur == 16.0 && ease == "Linear"));
+        let gate = fx.iter().position(|(_, f)| matches!(f, Fx::Drain(actionfx::DrainKind::Tweets))).unwrap();
+        assert!(gate < psyche);
+        assert_eq!(fx[psyche].0 - fx[gate].0, 2200);
+        let source4 = std::fs::read_to_string("decomp/ngov3/Scenario_horror_day4_day_hakkyoed.cs").unwrap();
+        let tail = source4.split("SetShader(EffectType.Psyche)").nth(1).unwrap();
+        assert!(tail.find("SetShaderWeight(1f)").unwrap() < tail.find("ResetShaderCalmly()").unwrap());
+        let manager = std::fs::read_to_string("decomp/ngov3/PostEffectManager.cs").unwrap();
+        assert!(manager.contains("}, 0f, 16f).SetEase(Ease.Linear)"));
         let day5 = &b["Scenario_horror_day5_day"]["Ending_KowaiInternet_Day5_LINE023_pi"];
         let fx = branch_ops_fx(day5, &g, &mut None, &mut None);
         assert!(fx.contains(&(9250, Fx::BranchState(serde_json::json!(["timePassing", 2])))));
