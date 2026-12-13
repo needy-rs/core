@@ -698,6 +698,7 @@ async fn main() {
         }
     }
     loop {
+        audio.evict_se(get_time());
         clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
         let view = viewport();
         set_camera(&camera_for(screen_width(), screen_height(), view));
