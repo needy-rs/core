@@ -1,0 +1,97 @@
+use macroquad::prelude::*;
+use needy::{game::Game, scene::{self, CANVAS_W}, status::StatusType};
+use super::{fonts::{FONT, measure_advance, text}, textures::TexCache};
+#[cfg(target_os = "android")]
+use super::data_dir;
+
+
+pub(super) fn draw_calendar(
+    daypass: &mut Option<(i32, i32, i32, f32, bool)>,
+    yearspass: &mut Option<(i32, f32, bool)>,
+    horror_bakes: &mut Option<Vec<String>>,
+    g: &mut Game,
+    tex: &TexCache,
+    want_se: &mut Vec<String>,
+    frame: u64,
+    k: f32,
+) -> f32 {
+    let mut daypass_noise = 0.0_f32;
+    if let Ok(d) = std::env::var("NEEDY_DAYPASS_DEMO") {
+        if frame == 10 && daypass.is_none() {
+            if let Ok(d) = d.parse::<i32>() { *daypass = Some((d - 1, d, 0, frame as f32 / 60.0, false)); }
+        }
+    }
+    #[cfg(target_os = "android")]
+    if frame == 30 && daypass.is_none() && data_dir().join("daypass_demo").exists() {
+        *daypass = Some((4, 5, 0, frame as f32 / 60.0, false));
+    }
+
+    if let Some((prev, day, part, t0, mut notified)) = *daypass {
+        let t = frame as f32 / 60.0 - t0;
+        let f = needy::daypass::frame(prev, day, part, t);
+        if t >= needy::daypass::NOTIFY_AT && !notified { notified = true; want_se.push(needy::daypass::SE_NOTIFICATION.into()); }
+        *daypass = if f.done { None } else { Some((prev, day, part, t0, notified)) };
+        let a = f.alpha;
+        draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.145, 0.137, 0.169, a));
+        let sc = needy::daypass::COVER_SCALE * k;
+        let label = scene::day_text(f.label_day, false);
+        let size = 170.0 * k;
+        let w = FONT.with(|ft| measure_advance(&label, ft.borrow().as_ref(), size));
+        text(&label, (CANVAS_W * k - w) / 2.0, (540.0 - 178.0 * needy::daypass::COVER_SCALE) * k + size * 0.35, size, Color::new(1.0, 1.0, 1.0, a));
+
+
+
+        if g.flags.is_horror && horror_bakes.is_none() {
+            *horror_bakes = Some(needy::daypass::horror_calendar(g.status.get(StatusType::DayIndex) as u32));
+        }
+        for i in 1..=30 {
+            let cx = (960.0 + (f.scroll + 252.0 + 188.0 * (i as f32 - 1.0)) * needy::daypass::COVER_SCALE) * k;
+            if cx < -200.0 || cx > screen_width() + 200.0 { continue; }
+            let n = if g.flags.is_horror {
+                horror_bakes.as_ref().and_then(|b| b.get((i - 1) as usize)).cloned().unwrap_or_else(|| i.to_string())
+            } else {
+                i.to_string()
+            };
+            let nsz = 90.0 * k;
+            let nw = FONT.with(|ft| measure_advance(&n, ft.borrow().as_ref(), nsz));
+            let cur = i == f.label_day;
+            let number_y = (540.0 + needy::daypass::HEART_Y * needy::daypass::COVER_SCALE) * k + nsz * 0.35;
+            text(&n, cx - nw / 2.0, number_y, nsz, Color::new(1.0, 1.0, 1.0, a * if cur { 1.0 } else { 0.45 }));
+            let arrow = "▶ ▶ ▶";
+            let asz = 28.0 * k;
+            let aw = FONT.with(|ft| measure_advance(arrow, ft.borrow().as_ref(), asz));
+            let arrow_a = a * if cur { 1.0 } else { 0.55 };
+            text(arrow, cx - aw / 2.0, number_y + 30.0 * k, asz, Color::new(0.60, 0.60, 0.60, arrow_a));
+        }
+
+        if let Some(Some(t)) = tex.get("icon_pinkheart.png") {
+            let hs = needy::daypass::HEART_SIZE * sc;
+            let hx = (960.0 + needy::daypass::heart_x(f.scroll) * needy::daypass::COVER_SCALE) * k;
+            let hy = (540.0 + needy::daypass::HEART_Y * needy::daypass::COVER_SCALE) * k;
+            draw_texture_ex(t, hx - hs / 2.0, hy - hs / 2.0, Color::new(1.0, 1.0, 1.0, a), DrawTextureParams { dest_size: Some(vec2(hs, hs)), ..Default::default() });
+        }
+        let asz = 60.0 * k;
+        let aw = FONT.with(|ft| measure_advance("▲", ft.borrow().as_ref(), asz));
+        text("▲", (CANVAS_W * k - aw) / 2.0, (540.0 + 286.2 * needy::daypass::COVER_SCALE - f.arrow_dy * needy::daypass::COVER_SCALE) * k, asz, Color::new(1.0, 1.0, 1.0, a));
+
+        daypass_noise = daypass_noise.max(f.noise);
+    }
+
+    if let Some((prev, t0, back)) = *yearspass {
+        let t = frame as f32 / 60.0 - t0;
+        let y = needy::daypass::years_frame(t);
+
+
+        if t >= needy::daypass::YEARS_CALLBACK && g.status.get(StatusType::DayIndex) != 100 {
+            g.status.set(StatusType::DayIndex, 100);
+        }
+        if y.done { *yearspass = None; } else { *yearspass = Some((prev, t0, back)); }
+        let label = needy::daypass::years_label(&scene::day_text(prev, false), y.text, frame);
+        draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.145, 0.137, 0.169, y.alpha));
+        let size = 170.0 * k;
+        let w = FONT.with(|ft| measure_advance(&label, ft.borrow().as_ref(), size));
+        text(&label, (CANVAS_W * k - w) / 2.0, (540.0 - 178.0 * needy::daypass::COVER_SCALE) * k + size * 0.35, size, Color::new(1.0, 1.0, 1.0, y.alpha));
+        daypass_noise = daypass_noise.max(y.noise);
+    }
+    daypass_noise
+}

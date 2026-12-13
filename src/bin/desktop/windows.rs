@@ -1,0 +1,157 @@
+use needy::{scene::{self, Kind, Rect as SRect}, windows::State};
+use std::collections::HashMap;
+
+pub(super) fn wrist_bar_offset(phase: f32) -> f32 {
+    let p = phase.rem_euclid(6.0);
+    if p <= 3.0 { p / 3.0 * 200.0 } else { (6.0 - p) / 3.0 * 200.0 }
+}
+
+pub(super) fn pill_tekiryou(app: &str) -> Option<i32> {
+    match app {
+        "PillPuron" => Some(1),
+        "PillDypass" => Some(2),
+        "PillHipron" => Some(3),
+        _ => None,
+    }
+}
+
+
+
+
+
+pub(super) fn pill_drag_cues(app: &str) -> Option<(&'static str, &'static str)> {
+    matches!(
+        app,
+        "Pills" | "PillDypass" | "PillPuron" | "PillHipron" | "PillHappa" | "PillPsyche" | "PillPuron_Horror"
+    )
+    .then_some(("SE_pill_guiiin", "SE_poko"))
+}
+
+
+pub(super) fn pill_shake_offset(t: f32) -> f32 {
+    if !(0.0..0.3).contains(&t) {
+        return 0.0;
+    }
+    let step = (t % 0.15) / 0.05;
+    if step < 1.0 {
+        (-10.0 * step).round()
+    } else if step < 2.0 {
+        (-10.0 + 20.0 * (step - 1.0)).round()
+    } else {
+        (10.0 - 10.0 * (step - 2.0)).round()
+    }
+}
+
+pub(super) fn localize_dialog(app: &str, items: &mut [scene::Item]) {
+    let body = match app {
+        "RebootDialog" => Some(scene::sys_text("System_Reboot")),
+        "ShutDownDialog" => Some(scene::sys_text("Start_Alert_ShutDown")),
+        "LastEnd" => Some(scene::sys_text("adieuDialog")),
+        "sayonalastDialog" => Some(Some("あと戻りできません".to_string())),
+        _ => None,
+    };
+    let Some(body) = body else { return };
+    let ok = scene::sys_text("Dialog_OK");
+    let cancel = scene::sys_text("Dialog_Cancell");
+    for it in items.iter_mut() {
+        let p = it.path.as_str();
+        if let Kind::Text { text, .. } = &mut it.kind {
+
+            if p.ends_with("/Title") {
+                continue;
+            }
+            if p.contains("/ConfirmButton") {
+                if let Some(o) = &ok { *text = o.clone(); }
+            } else if p.contains("/CloseButton") {
+                if let Some(c) = &cancel { *text = c.clone(); }
+            } else if let Some(b) = &body {
+                *text = b.clone();
+            }
+        }
+    }
+}
+
+
+
+
+pub(super) fn lastend_buttons(app: &str, items: &mut Vec<scene::Item>, hits: &mut Vec<scene::ActionHit>) {
+    if app != "LastEnd" && app != "sayonalastDialog" {
+        return;
+    }
+    let Some(ok_rect) = items.iter().find(|i| i.path.ends_with("/ConfirmButton")).map(|i| i.rect) else { return };
+    hits.push(scene::ActionHit { action: "lastend:ok".into(), rect: ok_rect });
+    if let Some(cr) = items.iter().find(|i| i.path.ends_with("/CloseButton")).map(|i| i.rect) {
+        hits.push(scene::ActionHit { action: "lastend:cancel".into(), rect: cr });
+    } else {
+        let cancel = SRect { x: ok_rect.x - 230.0, y: ok_rect.y, w: 200.0, h: 40.0 };
+        items.push(scene::Item { path: "lastend/cancel".into(), rect: cancel, alpha: 1.0, kind: Kind::Image { sprite: Some(scene::SpriteRef { png: "BaseButton.png".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 }), color: [1.0; 4], sliced: false } });
+        let label = scene::sys_text("Dialog_Cancell").unwrap_or_default();
+        items.push(scene::Item { path: "lastend/cancel/text".into(), rect: cancel, alpha: 1.0, kind: Kind::Text { text: label, size: 20.0, color: [0.3019608, 0.13725491, 0.8117647, 1.0], align: 0 } });
+        hits.push(scene::ActionHit { action: "lastend:cancel".into(), rect: cancel });
+    }
+}
+
+pub(super) fn cursor_waiting(executing_action: bool, busy: bool) -> bool {
+    executing_action && busy
+}
+
+
+pub(super) fn taskbar_hit_at(hits: &[scene::Hit], pt: (f32, f32)) -> bool {
+    hits.iter().any(|h| h.on_taskbar && pt.0 >= h.rect.x && pt.0 <= h.rect.x + h.rect.w && pt.1 >= h.rect.y && pt.1 <= h.rect.y + h.rect.h)
+}
+
+
+
+pub(super) fn raise_clicked_window(windows: &mut needy::windows::Windows, click: Option<(f32, f32)>, rects: &[(String, SRect, needy::windows::WinKind)]) {
+    let Some((cx, cy)) = click else { return };
+    let Some((app, _, _)) = rects.iter().rev().find(|(_, r, _)| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) else { return };
+    let app = app.clone();
+    if windows.list().last().map(|w| w.app.as_str()) != Some(app.as_str()) {
+        windows.touched(&app);
+    }
+}
+
+
+
+pub(super) fn window_screen_rect(titles: &HashMap<String, needy::windows::AppData>, app: &str, x: f32, y: f32, w: f32, h: f32) -> SRect {
+    if titles.get(app).is_some_and(|a| a.is2d) {
+        let sc = 0.926;
+        SRect { x: 960.0 + x * sc - w * sc / 2.0, y: 540.0 + y * sc - h * sc / 2.0, w: w * sc, h: h * sc }
+    } else {
+        SRect { x: 242.0 + x, y: y - h, w, h }
+    }
+}
+
+
+
+
+
+
+
+
+pub(super) fn kakusinikuru_snap(windows: &mut needy::windows::Windows, icon: SRect, point: (f32, f32), occluded: bool) -> bool {
+    if occluded || !icon.contains(point) {
+        return false;
+    }
+    if !windows.get("Webcam").is_some_and(|w| w.state != State::Minimized) {
+        return false;
+    }
+    windows.reset_size("Webcam");
+    windows.place_window("Webcam", 591.0, 852.0);
+    true
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct WindowDrag {
+    pub(super) app: String,
+    pub(super) x: f32,
+    pub(super) y: f32,
+
+    pub(super) moved: bool,
+
+    pub(super) guiiin: bool,
+}
+
+pub(super) fn click_on_window(click: Option<(f32, f32)>, rects: &[(String, SRect, needy::windows::WinKind)]) -> bool {
+    click.is_some_and(|(cx, cy)| rects.iter().any(|(_, r, _)| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h))
+}

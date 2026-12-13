@@ -1,0 +1,327 @@
+use macroquad::prelude::*;
+use std::collections::HashMap;
+use super::read_asset;
+
+thread_local! {
+    pub(super) static FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
+    pub(super) static FONTS: std::cell::RefCell<HashMap<&'static str, Font>> = std::cell::RefCell::new(HashMap::new());
+    pub(super) static FONT_KEY: std::cell::Cell<&'static str> = const { std::cell::Cell::new("jp") };
+    pub(super) static FALLBACK_FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
+    pub(super) static COVERAGE: std::cell::RefCell<HashMap<&'static str, fontdue::Font>> = std::cell::RefCell::new(HashMap::new());
+    pub(super) static EMOJI_TEX: std::cell::RefCell<Option<Texture2D>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(super) const EMOJI_PNG: &str = "EmojiData_v14_google_64.png";
+
+pub(super) const EMOJI_CELL: f32 = 64.0;
+
+
+
+pub(super) const EMOJI_ATLAS_SIZE: f32 = 4096.0;
+pub(super) const EMOJI_ATLAS_MAX: u16 = 2048;
+
+pub(super) fn font_key(l: needy::stream::Lang) -> &'static str {
+    use needy::stream::Lang::*;
+
+    match l { Cn | Tw | Ru => "zh", Ko => "ko", Vn => "latin", _ => "jp" }
+}
+
+
+pub(super) fn label_font_key(path: &str) -> Option<&'static str> {
+    let name = path.split("/langRoot/").nth(1)?.split('/').next()?;
+    Some(match name {
+        "Korean" => "ko",
+        "Chinese" | "Taiwan" => "zh",
+        "Viet" => "latin",
+        _ => "jp",
+    })
+}
+
+pub(super) fn apply_font(l: needy::stream::Lang) {
+    let key = font_key(l);
+    let (f, used) = FONTS.with(|m| {
+        let m = m.borrow();
+        match m.get(key).cloned() {
+            Some(f) => (Some(f), key),
+            None => (m.get("jp").cloned(), "jp"),
+        }
+    });
+    FONT.with(|c| *c.borrow_mut() = f);
+    FONT_KEY.set(used);
+}
+
+pub(super) fn emoji_px(size: f32) -> f32 {
+    size.max(6.0)
+}
+
+
+
+pub(super) fn coverage_has(key: &'static str, ch: char) -> bool {
+    let loaded = COVERAGE.with(|m| m.borrow().contains_key(key));
+    if !loaded {
+        if let Ok(bytes) = read_asset(font_path(key)) {
+            if let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()) {
+                COVERAGE.with(|m| { m.borrow_mut().insert(key, font); });
+            }
+        }
+    }
+    COVERAGE.with(|m| m.borrow().get(key).is_some_and(|f| f.has_glyph(ch)))
+}
+
+
+
+
+pub(super) fn char_font_key(ch: char, primary: &'static str) -> &'static str {
+    if coverage_has(primary, ch) {
+        primary
+    } else if primary != "jp" && coverage_has("jp", ch) {
+        "jp"
+    } else {
+        primary
+    }
+}
+
+pub(super) fn fallback_font() -> Option<Font> {
+    FALLBACK_FONT.with(|f| f.borrow().clone())
+}
+
+pub(super) fn font_for_char_key(key: &'static str, primary: Option<&Font>, primary_key: &'static str) -> Option<Font> {
+    if key == primary_key {
+        primary.cloned()
+    } else if key == "jp" {
+        fallback_font()
+    } else {
+        primary.cloned()
+    }
+}
+
+
+
+
+pub(super) fn emoji_has_text_fallback(raw: &str, primary_key: &'static str) -> bool {
+    !raw.is_empty() && raw.chars().all(|ch| coverage_has(primary_key, ch) || (primary_key != "jp" && coverage_has("jp", ch)))
+}
+
+pub(super) fn text_runs<'a>(text: &'a str, primary_key: &'static str) -> Vec<(&'static str, &'a str)> {
+    let mut out: Vec<(&'static str, &'a str)> = vec![];
+    let mut start = 0;
+    let mut current: Option<&'static str> = None;
+    for (i, ch) in text.char_indices() {
+        let key = char_font_key(ch, primary_key);
+        match current {
+            Some(k) if k == key => {}
+            Some(k) => {
+                out.push((k, &text[start..i]));
+                start = i;
+                current = Some(key);
+            }
+            None => {
+                start = i;
+                current = Some(key);
+            }
+        }
+    }
+    if let Some(k) = current {
+        out.push((k, &text[start..]));
+    }
+    out
+}
+
+
+pub(super) fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
+    let t = needy::scene::normalize_spaces(t);
+    let t = t.as_ref();
+    let size = emoji_px(size);
+    if EMOJI_TEX.with(|c| c.borrow().is_none()) {
+        return measure_text(t, font, size as u16, 1.0).width;
+    }
+    let primary_key = FONT_KEY.get();
+    let mut width = 0.0;
+    for seg in needy::emoji::segments(t, needy::emoji::map()) {
+        match seg {
+            needy::emoji::Segment::Text(s) => {
+                for (key, run) in text_runs(s, primary_key) {
+                    let f = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
+                    width += measure_text(run, f.as_ref(), size as u16, 1.0).width;
+                }
+            }
+            needy::emoji::Segment::Emoji { text: raw, sprite } => {
+                if emoji_has_text_fallback(raw, primary_key) {
+                    for (key, run) in text_runs(raw, primary_key) {
+                        let f = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
+                        width += measure_text(run, f.as_ref(), size as u16, 1.0).width;
+                    }
+                } else {
+                    width += sprite.w * size / EMOJI_CELL;
+                }
+            }
+        }
+    }
+    width
+}
+
+pub(super) fn emoji_source_rect(sprite: needy::emoji::Sprite, tw: f32, th: f32) -> Option<Rect> {
+    if sprite.w <= 0.0 || sprite.h <= 0.0 || sprite.x < 0.0 || sprite.y < 0.0
+        || sprite.x + sprite.w > EMOJI_ATLAS_SIZE || sprite.y + sprite.h > EMOJI_ATLAS_SIZE
+        || tw <= 0.0 || th <= 0.0
+    {
+        return None;
+    }
+    let sx = sprite.x * tw / EMOJI_ATLAS_SIZE;
+    let sy_scale = th / EMOJI_ATLAS_SIZE;
+    let sw = sprite.w * tw / EMOJI_ATLAS_SIZE;
+    let sh = sprite.h * sy_scale;
+
+    let sy = th - (sprite.y + sprite.h) * sy_scale;
+    Some(Rect::new(sx, sy, sw, sh))
+}
+
+pub(super) fn draw_emoji(sprite: needy::emoji::Sprite, x: f32, baseline: f32, size: f32, c: Color) -> bool {
+    EMOJI_TEX.with(|t| {
+        let t = t.borrow();
+        let Some(tex) = t.as_ref() else { return false };
+        let Some(source) = emoji_source_rect(sprite, tex.width(), tex.height()) else { return false };
+        let scale = size / EMOJI_CELL;
+        let (dw, dh) = (sprite.w * scale, sprite.h * scale);
+        draw_texture_ex(tex, x, baseline - dh, c, DrawTextureParams {
+            dest_size: Some(vec2(dw, dh)),
+            source: Some(source),
+            ..Default::default()
+        });
+        true
+    })
+}
+
+pub(super) fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
+
+
+    let t = needy::scene::normalize_spaces(t);
+    let t = t.as_ref();
+    FONT.with(|f| {
+        let f = f.borrow();
+        let font = f.as_ref();
+        let size = emoji_px(size);
+        let primary_key = FONT_KEY.get();
+        let mut cx = x;
+        for seg in needy::emoji::segments(t, needy::emoji::map()) {
+            match seg {
+                needy::emoji::Segment::Text(s) => {
+                    for (key, run) in text_runs(s, primary_key) {
+                        let run_font = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
+                        draw_text_ex(run, cx, y, TextParams { font: run_font.as_ref(), font_size: size as u16, color: c, ..Default::default() });
+                        cx += measure_text(run, run_font.as_ref(), size as u16, 1.0).width;
+                    }
+                }
+                needy::emoji::Segment::Emoji { text: raw, sprite } => {
+                    if emoji_has_text_fallback(raw, primary_key) {
+                        for (key, run) in text_runs(raw, primary_key) {
+                            let run_font = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
+                            draw_text_ex(run, cx, y, TextParams { font: run_font.as_ref(), font_size: size as u16, color: c, ..Default::default() });
+                            cx += measure_text(run, run_font.as_ref(), size as u16, 1.0).width;
+                        }
+                    } else if !draw_emoji(sprite, cx, y, size, c) {
+                        draw_text_ex(raw, cx, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
+                        cx += measure_text(raw, font, size as u16, 1.0).width;
+                    } else {
+                        cx += sprite.w * size / EMOJI_CELL;
+                    }
+                }
+            }
+        }
+    });
+}
+
+
+
+pub(super) fn wrap_measured(text: &str, max_w: f32, measure: &dyn Fn(&str) -> f32) -> Vec<String> {
+    needy::emoji::wrap_text(text, max_w, measure)
+}
+
+pub(super) fn font_path(key: &str) -> &'static str {
+    match key {
+        "jp" => "assets/font/PixelMplus10-Regular.ttf",
+        "zh" => "assets/font/zpix.ttf",
+        "ko" => "assets/font/NotoSansKR-Medium.otf",
+        _ => "assets/font/LiberationSans.ttf",
+    }
+}
+
+pub(super) async fn ensure_font(key: &'static str) {
+    if FONTS.with(|m| m.borrow().contains_key(key)) { return; }
+    if let Ok(f) = load_ttf_font(font_path(key)).await { FONTS.with(|m| m.borrow_mut().insert(key, f)); }
+}
+
+pub(super) async fn ensure_fallback_font() {
+    if FALLBACK_FONT.with(|f| f.borrow().is_some()) { return; }
+    if let Ok(f) = load_ttf_font(font_path("jp")).await { FALLBACK_FONT.with(|c| *c.borrow_mut() = Some(f)); }
+}
+
+pub(super) fn emoji_atlas_max() -> u16 {
+    std::env::var("NEEDY_EMOJI_ATLAS")
+        .ok()
+        .and_then(|v| v.parse::<u16>().ok())
+        .map(|v| v.clamp(256, EMOJI_ATLAS_SIZE as u16))
+        .unwrap_or(EMOJI_ATLAS_MAX)
+}
+
+
+
+pub(super) fn halve_rgba(src: &Image) -> Image {
+    let w = src.width as usize / 2;
+    let h = src.height as usize / 2;
+    let sw = src.width as usize;
+    let mut bytes = vec![0u8; w * h * 4];
+    for y in 0..h {
+        for x in 0..w {
+            let (mut sa, mut sr, mut sg, mut sb) = (0u32, 0u32, 0u32, 0u32);
+            for (dy, dx) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let i = (((y * 2 + dy) * sw + x * 2 + dx) * 4) as usize;
+                let a = src.bytes[i + 3] as u32;
+                sa += a;
+                sr += src.bytes[i] as u32 * a;
+                sg += src.bytes[i + 1] as u32 * a;
+                sb += src.bytes[i + 2] as u32 * a;
+            }
+            let o = (y * w + x) * 4;
+            if sa > 0 {
+                bytes[o] = (sr / sa) as u8;
+                bytes[o + 1] = (sg / sa) as u8;
+                bytes[o + 2] = (sb / sa) as u8;
+            }
+            bytes[o + 3] = ((sa + 2) / 4) as u8;
+        }
+    }
+    Image { bytes, width: w as u16, height: h as u16 }
+}
+
+pub(super) fn downscale_image_to_cap(mut img: Image, cap: u16) -> Image {
+    while (img.width > cap || img.height > cap) && img.width % 2 == 0 && img.height % 2 == 0 {
+        img = halve_rgba(&img);
+    }
+    img
+}
+
+pub(super) async fn ensure_emoji_tex() {
+    if EMOJI_TEX.with(|t| t.borrow().is_some()) { return; }
+    let Ok(img) = load_image(&format!("assets/scene/{EMOJI_PNG}")).await else { return };
+    let (ow, oh) = (img.width, img.height);
+    let img = downscale_image_to_cap(img, emoji_atlas_max());
+    if std::env::var("NEEDY_TEX_LOG").is_ok() {
+        eprintln!("TEX emoji atlas {ow}x{oh} -> {}x{} ({:.1}MB)", img.width, img.height,
+            img.width as f64 * img.height as f64 * 4.0 / 1048576.0);
+    }
+    let t = Texture2D::from_image(&img);
+    t.set_filter(FilterMode::Linear);
+    EMOJI_TEX.with(|c| *c.borrow_mut() = Some(t));
+}
+
+
+
+pub(super) fn retain_current_font() {
+    let keep = font_key(needy::settings::current_lang());
+    FONTS.with(|m| {
+        let mut m = m.borrow_mut();
+
+        if m.len() > 1 && m.contains_key(keep) { m.retain(|k, _| *k == keep); }
+    });
+}

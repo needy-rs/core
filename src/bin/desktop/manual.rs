@@ -1,0 +1,265 @@
+use needy::scene;
+use std::collections::HashMap;
+
+#[derive(serde::Deserialize)]
+pub(super) struct ManualAnims {
+    pub(super) categories: Vec<AnimCategory>,
+    pub(super) keys: Vec<AnimKey>,
+}
+
+#[derive(serde::Deserialize, Clone)]
+pub(super) struct AnimCategory {
+    pub(super) id: String,
+    pub(super) icon: Option<String>,
+}
+
+#[derive(serde::Deserialize, Clone)]
+pub(super) struct AnimKey {
+    pub(super) id: String,
+    pub(super) cat: String,
+}
+
+pub(super) fn manual_anims() -> &'static ManualAnims {
+    pub(super) static T: std::sync::OnceLock<ManualAnims> = std::sync::OnceLock::new();
+    T.get_or_init(|| serde_json::from_str(include_str!("../../../data/manual_anims.json")).expect("data/manual_anims.json invalid"))
+}
+
+
+#[derive(Default, Clone)]
+pub(super) struct MhField {
+    pub(super) text: String,
+    pub(super) anim: String,
+}
+
+
+pub(super) struct Manual {
+    pub(super) fields: Vec<MhField>,
+    pub(super) selected: usize,
+    pub(super) now: i32,
+    pub(super) full: String,
+    pub(super) t0: u64,
+    pub(super) speed: i32,
+    pub(super) gb: bool,
+    pub(super) ended: bool,
+
+    pub(super) pane: scene::ManualPane,
+
+    pub(super) keys: Vec<String>,
+
+    pub(super) history: Vec<String>,
+
+    pub(super) playing_anim: String,
+    pub(super) anim_t0: f32,
+}
+
+impl Default for Manual {
+    fn default() -> Self {
+        Self {
+            fields: vec![MhField::default()],
+            selected: 0,
+            now: -1,
+            full: String::new(),
+            t0: 0,
+            speed: 0,
+            gb: false,
+            ended: false,
+            pane: scene::ManualPane::Choten,
+            keys: vec![],
+            history: vec![],
+            playing_anim: String::new(),
+            anim_t0: 0.0,
+        }
+    }
+}
+
+impl Manual {
+    pub(super) fn clamp_selected(&mut self) {
+        if self.fields.is_empty() { self.fields.push(MhField::default()); }
+        self.selected = self.selected.min(self.fields.len() - 1);
+    }
+
+    pub(super) fn field(&self) -> &MhField { &self.fields[self.selected.min(self.fields.len().saturating_sub(1))] }
+
+    pub(super) fn text_mut(&mut self) -> &mut String {
+        self.clamp_selected();
+        &mut self.fields[self.selected].text
+    }
+
+    pub(super) fn anim_mut(&mut self) -> &mut String {
+        self.clamp_selected();
+        &mut self.fields[self.selected].anim
+    }
+
+    pub(super) fn select(&mut self, i: usize) {
+        self.clamp_selected();
+        if i < self.fields.len() { self.selected = i; }
+    }
+
+
+    pub(super) fn create_child(&mut self) {
+        self.clamp_selected();
+        let at = self.selected + 1;
+        self.fields.insert(at, MhField::default());
+        self.selected = at;
+    }
+
+
+    pub(super) fn enter(&mut self) {
+        self.clamp_selected();
+        let f = &self.fields[self.selected];
+        if !f.text.is_empty() || !f.anim.is_empty() { self.create_child(); }
+    }
+
+
+    pub(super) fn delete_item(&mut self) {
+        self.clamp_selected();
+        if self.fields.len() <= 1 || self.selected == 0 || !self.field().text.is_empty() { return; }
+        self.fields.remove(self.selected);
+        self.selected -= 1;
+    }
+
+
+    pub(super) fn readable(&self) -> Vec<usize> {
+        (0..self.fields.len()).filter(|i| !self.fields[*i].text.is_empty() || !self.fields[*i].anim.is_empty()).collect()
+    }
+
+
+    pub(super) fn readline(&mut self, frame: u64) {
+        let readable = self.readable();
+        self.now += 1;
+        match readable.get(self.now as usize) {
+            Some(&i) => {
+                let f = &self.fields[i];
+                self.full = f.text.replace('_', "\n").replace("<br>", "\n");
+                self.t0 = frame;
+                self.ended = false;
+                if !f.anim.is_empty() {
+                    self.playing_anim = f.anim.clone();
+                    self.anim_t0 = frame as f32 / 60.0;
+                }
+            }
+            None => {
+                self.now = readable.len() as i32;
+                self.ended = true;
+            }
+        }
+    }
+
+
+    pub(super) fn rewind(&mut self, frame: u64) {
+        self.now = -1;
+        self.full.clear();
+        self.ended = false;
+        self.playing_anim.clear();
+        self.anim_t0 = frame as f32 / 60.0;
+    }
+
+
+    pub(super) fn reset(&mut self) {
+        let speed = self.speed;
+        let history = std::mem::take(&mut self.history);
+        *self = Manual { speed, history, ..Default::default() };
+    }
+
+
+
+    pub(super) fn add_history(&mut self, id: &str) {
+        let mut seen = std::collections::HashSet::new();
+        self.history.retain(|k| seen.insert(k.clone()));
+        if self.history.len() >= 15 { self.history.remove(0); }
+        self.history.push(id.to_string());
+        self.history.truncate(15);
+    }
+
+    pub(super) fn show_categories(&mut self) {
+        self.pane = scene::ManualPane::Categories;
+        self.keys.clear();
+    }
+
+
+    pub(super) fn show_category(&mut self, i: usize) {
+        if let Some(cat) = manual_anims().categories.get(i) {
+            self.keys = manual_anims().keys.iter().filter(|k| k.cat == cat.id).map(|k| k.id.clone()).collect();
+            self.pane = scene::ManualPane::Keys;
+        }
+    }
+
+
+    pub(super) fn show_history(&mut self) {
+        self.keys = self.history.iter().rev().filter_map(|h| manual_anims().keys.iter().find(|k| &k.id == h).map(|k| k.id.clone())).collect();
+        self.pane = scene::ManualPane::Keys;
+    }
+
+
+    pub(super) fn choose_key(&mut self, i: usize) {
+        if let Some(id) = self.keys.get(i).cloned() {
+            self.add_history(&id);
+            *self.anim_mut() = id;
+            self.pane = scene::ManualPane::Choten;
+            self.keys.clear();
+        }
+    }
+
+
+    pub(super) fn return_to_choten(&mut self) {
+        self.anim_mut().clear();
+        self.pane = scene::ManualPane::Choten;
+        self.keys.clear();
+    }
+
+
+
+    pub(super) fn act(&mut self, a: &str, frame: u64) {
+        let a = a.strip_prefix("mh:").unwrap_or(a);
+        if let Some(x) = a.strip_prefix("t=") { self.text_mut().push_str(x); return; }
+        if let Some(n) = a.strip_prefix("sel:").and_then(|s| s.parse().ok()) { self.select(n); return; }
+        if let Some(n) = a.strip_prefix("cat:").and_then(|s| s.parse().ok()) { self.select(n); self.show_categories(); return; }
+        if let Some(n) = a.strip_prefix("catid:").and_then(|s| s.parse().ok()) { self.show_category(n); return; }
+        if let Some(n) = a.strip_prefix("key:").and_then(|s| s.parse().ok()) { self.choose_key(n); return; }
+        match a {
+            "next" => self.readline(frame),
+            "replay" => self.rewind(frame),
+            "reset" => self.reset(),
+            "speed" => self.speed = (self.speed + 1) % 3,
+            "gb" => self.gb = !self.gb,
+            "enter" => self.enter(),
+            "del" => self.delete_item(),
+            "up" => self.selected = self.selected.saturating_sub(1),
+            "down" => { self.clamp_selected(); self.selected = (self.selected + 1).min(self.fields.len() - 1); }
+            "cat" => self.show_categories(),
+            "hist" => self.show_history(),
+            "ret" => self.return_to_choten(),
+            "close" => { self.pane = scene::ManualPane::Choten; self.keys.clear(); }
+            _ => {}
+        }
+    }
+
+
+    pub(super) fn subtitle(&self, frame: u64) -> String {
+        let per = match self.speed { 0 => 3.0, 1 => 1.2, _ => 0.0 };
+        if per == 0.0 { return self.full.clone(); }
+
+        let n = ((frame.saturating_sub(self.t0)) as f32 / per).ceil() as usize;
+        self.full.chars().take(n).collect()
+    }
+
+    pub(super) fn view(&self, frame: u64, clips: &HashMap<String, needy::anim::Clip>) -> scene::ManualView {
+        let clip = if self.playing_anim.is_empty() { "stream_cho_akaruku" } else { self.playing_anim.as_str() };
+        let anim_frame = clips.get(clip).map(|c| c.frame_at(frame as f32 / 60.0 - self.anim_t0).to_string());
+        scene::ManualView {
+            fields: self.fields.iter().map(|f| (f.text.clone(), f.anim.clone())).collect(),
+            selected: self.selected,
+            subtitle: self.subtitle(frame),
+            speed: self.speed,
+            gb: self.gb,
+            ended: self.ended,
+            pane: self.pane,
+            categories: manual_anims().categories.iter().map(|c| {
+                let label = scene::sys_text(&c.id).unwrap_or_else(|| c.id.clone());
+                (label, c.icon.as_ref().map(|i| format!("../tex/{i}")).unwrap_or_default())
+            }).collect(),
+            keys: self.keys.clone(),
+            anim_frame,
+        }
+    }
+}

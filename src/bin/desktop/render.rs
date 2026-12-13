@@ -1,0 +1,110 @@
+use macroquad::prelude::*;
+use needy::scene::{self, Kind, CANVAS_H};
+use std::collections::HashMap;
+use super::fonts::{label_font_key, measure_advance, text, wrap_measured, FONT, FONTS, FONT_KEY};
+use super::textures::USED_TEX;
+
+pub(super) fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k: f32) {
+
+    USED_TEX.with(|u| {
+        let mut u = u.borrow_mut();
+        for it in list {
+            if let Some(sp) = it.sprite() { u.insert(sp.png.clone()); }
+        }
+    });
+
+
+    for it in list {
+        let r = it.rect;
+        let (x, y, w, h) = (r.x * k, (CANVAS_H - (r.y + r.h)) * k, r.w * k, r.h * k);
+
+
+
+
+        match &it.kind {
+            Kind::Image { sprite, color, sliced } => {
+                let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                if let Some(s) = sprite.as_ref().filter(|s| s.png == "__solid") {
+
+                    let _ = s;
+                    draw_rectangle(x, y, w, h, c);
+                } else if let Some(s) = sprite {
+                    if let Some(Some(t)) = tex.get(&s.png) {
+                        let (sx, sy, sw, sh) = match s.rect { Some(r) => (r[0], t.height() - (r[1] + r[3]), r[2], r[3]), None => (0.0, 0.0, t.width(), t.height()) };
+                        let b = s.border;
+                        if *sliced && (b[0] + b[2] > 0.0 || b[1] + b[3] > 0.0) {
+
+                            let (l, bt, r, tp) = (b[0] * k, b[1] * k, b[2] * k, b[3] * k);
+                            let xs = [(sx, b[0], x, l), (sx + b[0], sw - b[0] - b[2], x + l, (w - l - r).max(0.0)), (sx + sw - b[2], b[2], x + w - r, r)];
+                            let ys = [(sy, b[3], y, tp), (sy + b[3], sh - b[3] - b[1], y + tp, (h - tp - bt).max(0.0)), (sy + sh - b[1], b[1], y + h - bt, bt)];
+                            for (sy0, sh0, dy, dh) in ys { for (sx0, sw0, dx, dw) in xs {
+                                if sw0 > 0.0 && sh0 > 0.0 && dw > 0.0 && dh > 0.0 {
+                                    draw_texture_ex(t, dx, dy, c, DrawTextureParams { dest_size: Some(vec2(dw, dh)), source: Some(Rect::new(sx0, sy0, sw0, sh0)), ..Default::default() });
+                                }
+                            } }
+                        } else {
+                            draw_texture_ex(t, x, y, c, DrawTextureParams { dest_size: Some(vec2(w, h)), source: Some(Rect::new(sx, sy, sw, sh)), ..Default::default() });
+                        }
+                    }
+                }
+            }
+            Kind::ImageFit { sprite, color } => {
+                let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                if let Some(s) = sprite {
+                    if let Some(Some(t)) = tex.get(&s.png) {
+                        let (sx, sy, sw, sh) = match s.rect { Some(r) => (r[0], t.height() - (r[1] + r[3]), r[2], r[3]), None => (0.0, 0.0, t.width(), t.height()) };
+                        if sw > 0.0 && sh > 0.0 {
+                            let sc = (w / sw).min(h / sh);
+                            let (dw, dh) = (sw * sc, sh * sc);
+                            draw_texture_ex(t, x + (w - dw) / 2.0, y + (h - dh) / 2.0, c, DrawTextureParams { dest_size: Some(vec2(dw, dh)), source: Some(Rect::new(sx, sy, sw, sh)), ..Default::default() });
+                        }
+                    }
+                }
+            }
+            Kind::Text { text: t, size, color, align } => {
+
+                let label_key = label_font_key(&it.path);
+                let saved = label_key.and_then(|k| FONTS.with(|m| m.borrow().get(k).cloned())).map(|f| FONT.with(|c| c.replace(Some(f))));
+                let saved_key = if saved.is_some() { label_key.map(|k| FONT_KEY.replace(k)) } else { None };
+
+
+                let jimaku = it.path.contains("/jimaku/");
+                let wrap = align & 16 != 0 && label_key.is_none() && !jimaku;
+                let (row, col) = ((align & 15) / 3, (align & 15) % 3);
+                let mut sz = (*size * k).max(6.0);
+                let measure = |t: &str, sz: f32| FONT.with(|f| measure_advance(t, f.borrow().as_ref(), sz));
+                let t = t.replace("\\n", "\n");
+                let make = |sz: f32| -> Vec<String> { if wrap && w > 1.0 { wrap_measured(&t, w, &|s| measure(s, sz)) } else { t.lines().map(str::to_string).collect() } };
+                let mut lines = make(sz);
+
+
+                if align & scene::TEXT_OVERFLOW == 0 && align & scene::TEXT_NO_SHRINK == 0 && !jimaku {
+                    loop {
+                        let widest = lines.iter().map(|l| measure(l, sz)).fold(0.0, f32::max);
+                        let tall = lines.len() as f32 * sz * 1.25;
+                        let too_wide = !wrap && w > 1.0 && widest > w;
+                        let too_tall = h > 1.0 && tall > h * 1.05;
+                        if sz <= 6.0 || !(too_wide || too_tall) { break; }
+                        sz -= 1.0;
+                        lines = make(sz);
+                    }
+                }
+                if lines.is_empty() { lines.push(String::new()); }
+
+
+                let lh = sz * if align & scene::TEXT_OVERFLOW != 0 { 1.0 } else { 1.25 };
+                let top = needy::ui::text_block_top(y, h, lh, lines.len(), row);
+                let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                for (i, l) in lines.iter().enumerate() {
+                    let lw = measure(l, sz);
+                    let lx = if w <= 1.0 { x } else { match col { 0 => x, 1 => x + (w - lw) / 2.0, _ => x + w - lw } };
+
+                    let base = if it.path.ends_with("/Title") { y + (h + sz * 0.7) / 2.0 } else { top + sz + i as f32 * lh - sz * 0.2 };
+                    text(l, lx, base, sz, c);
+                }
+                if let Some(prev) = saved { FONT.with(|c| *c.borrow_mut() = prev); }
+                if let Some(prev) = saved_key { FONT_KEY.set(prev); }
+            }
+        }
+    }
+}

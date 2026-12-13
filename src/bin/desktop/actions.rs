@@ -1,0 +1,76 @@
+use needy::runner::Runner;
+
+pub(super) fn enq(r: &mut Runner, q: &mut Vec<String>, n: &str) {
+    if n == "Ending_Needy" || (n.starts_with("Ending_") && needy::ending_script::Playback::start(n).is_some()) {
+        q.push(n.to_string());
+    } else {
+        r.enqueue(n);
+    }
+}
+
+pub(super) fn action_block_text(b: needy::game::ActionBlock) -> String {
+    use needy::game::ActionBlock::*;
+    match b {
+        Invisible => "Это действие сейчас недоступно".into(),
+        Ending => "Идёт концовка".into(),
+        AwaitingTimePass => "Сначала нажмите уведомление «дальше»".into(),
+        Moved => "Действие уже выполняется".into(),
+        UnknownCommand => "Нет такой команды".into(),
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct ActionPost {
+    pub(super) due: u64,
+    pub(super) tweet: String,
+    pub(super) hinted: Vec<String>,
+    pub(super) timepass: bool,
+
+    pub(super) ending: Option<String>,
+
+    pub(super) love_step: bool,
+}
+
+
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct NadeTask {
+    pub(super) id: String,
+    pub(super) seen: u32,
+    pub(super) need: u32,
+}
+
+impl NadeTask {
+    pub(super) fn new(id: &str) -> Self {
+
+        Self { id: id.to_string(), seen: 0, need: 3 }
+    }
+
+
+    pub(super) fn nade(&mut self) -> bool {
+        if self.seen >= self.need {
+            return false;
+        }
+        self.seen += 1;
+        self.seen >= self.need
+    }
+}
+
+pub(super) fn tutorial_holds_turn(event: &str) -> bool {
+    matches!(event, "Scenario_loop1_day0_night" | "Scenario_loop1_day0_night_AfterLogin" | "Scenario_loop1_day0_night_AfterHaisin" | "Scenario_loop1_day1_day")
+}
+
+pub(super) fn is_love_action(id: &str) -> bool {
+    matches!(id, "PlayMakeLove" | "PlayKimeLove")
+}
+
+
+pub(super) fn is_nade_action(id: &str) -> bool {
+    matches!(id, "PlayIchatukuIchatuku" | "PlayIchatukuKizu")
+}
+
+
+
+pub(super) fn is_badtrip_od(id: &str) -> bool {
+    matches!(id, "OkusuriDaypassOverdoseY1" | "OkusuriPuronOverdoseY2" | "OkusuriHiPuronOverdoseY3")
+}

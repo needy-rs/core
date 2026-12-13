@@ -1,0 +1,263 @@
+use needy::{commands::choose_command, game::Game, scene, status::StatusType};
+
+pub(super) fn sidebar_badge_visible(path: &str, hints: &[String], yami: i32) -> bool {
+
+    if !path.contains("/MainPanel/") {
+        return true;
+    }
+    let Some((parent, tail)) = path.rsplit_once('/') else { return true };
+    if tail != "Badge" && tail != "badge" {
+        return true;
+    }
+    let name = parent.rsplit('/').next().unwrap_or("");
+    needy::neta::shortcut_hinted(name, hints, yami)
+}
+
+pub(super) fn apply_sidebar_hints(list: &mut Vec<scene::Item>, hints: &[String], yami: i32) {
+    list.retain(|it| sidebar_badge_visible(&it.path, hints, yami));
+}
+
+
+
+
+pub(super) fn action_tooltip(g: &Game, action: &str) -> Option<scene::StatusTooltipView> {
+    let cmd_id = choose_command(action, &g.status, g.status.is_today_gangimari)?;
+    status_tooltip(g, action, &cmd_id)
+}
+
+
+
+pub(super) fn status_tooltip(g: &Game, action_type: &str, cmd_id: &str) -> Option<scene::StatusTooltipView> {
+    let action = scene::act_title(action_type)?;
+    let c = needy::cmd::find(needy::cmd::all(), cmd_id)?;
+    let lang = needy::settings::current_lang();
+    let mut v = scene::StatusTooltipView {
+        action,
+        command: c.label(lang).to_string(),
+        description: c.desc(lang).to_string(),
+        ..Default::default()
+    };
+
+    if c.follower_delta != 0 {
+        let mut bonuses = vec![];
+        if c.parent_act == "Haishin" {
+            for (ty, ratio) in needy::status::bonus_rows(&g.status, c) {
+                bonuses.push((scene::bonus_label(ty), format!("\u{00d7}{}", needy::status::ratio_text(ratio))));
+            }
+        }
+        v.follower = Some(scene::FollowerDiffView {
+            name: scene::status_label(StatusType::Follower).unwrap_or_default(),
+            arrows: needy::status::follower_arrows(c.follower_delta),
+            bonuses,
+        });
+    }
+    let diffs = needy::status::StatusManager::diffs(Some(c), g.has_angel5);
+
+    for d in &diffs {
+        if !matches!(d.ty, StatusType::Stress | StatusType::Love | StatusType::Yami) || d.delta == 0 { continue; }
+        let cur = g.status.get(d.ty);
+        let new = (cur + d.delta).clamp(g.status.get_min(d.ty), g.status.get_max(d.ty));
+        let icon = match d.ty {
+            StatusType::Stress => scene::status_icon(3),
+            StatusType::Love => scene::status_icon(4),
+            StatusType::Yami => scene::status_icon(5),
+            _ => None,
+        };
+        v.main_diffs.push(scene::DiffRowView {
+            icon: icon.map(str::to_string),
+            name: scene::status_label(d.ty).unwrap_or_default(),
+            current: cur.to_string(),
+            arrows: needy::status::diff_arrows(d.delta),
+            new: new.to_string(),
+            delta: d.delta,
+            positive: d.delta > 0,
+        });
+    }
+
+    if needy::status::bonus_line_visible(c) {
+        v.bonus_line = scene::sys_text("System_HaishinBonus");
+        for d in &diffs {
+            if matches!(d.ty, StatusType::Follower | StatusType::Stress | StatusType::Yami | StatusType::Love) || d.delta == 0 { continue; }
+            let cur = g.status.get(d.ty);
+            let new = (cur + d.delta).clamp(g.status.get_min(d.ty), g.status.get_max(d.ty));
+            v.diffs.push(scene::DiffRowView {
+                icon: None,
+                name: scene::status_label(d.ty).unwrap_or_default(),
+                current: cur.to_string(),
+                arrows: needy::status::diff_arrows(d.delta),
+                new: new.to_string(),
+                delta: d.delta,
+                positive: d.delta > 0,
+            });
+        }
+    }
+
+    let part = g.status.get(StatusType::DayPart);
+    let go = part + c.passing_time;
+    let daypart = |p: i32| scene::sys_text(&format!("System_Daypart{}", match p { 0 | 1 | 2 => p, _ => 4 })).unwrap_or_default();
+    v.time = Some(scene::TimeDiffView {
+        arrows: match c.passing_time { 0 => "", 1 => "▶", 2 => "▶▶", _ => "▶▶▶" }.to_string(),
+        before: daypart(part),
+        after: daypart(go),
+        pass: match go {
+            1 => scene::sys_text("System_AttentionDaypart1"),
+            2 => scene::sys_text("System_AttentionDaypart2"),
+            _ => scene::sys_text("System_AttentionNextDay"),
+        }.unwrap_or_default(),
+    });
+    Some(v)
+}
+
+
+
+pub(super) fn chip_tooltip(g: &Game, alpha: &str, level: i32) -> Option<scene::StatusTooltipView> {
+    status_tooltip(g, "Haishin", &format!("{alpha}_{level}"))
+}
+
+pub(super) const NADE_FAST: f64 = 1.1;
+
+
+
+pub(super) fn nade_tip_from(first: Option<scene::HoverTip>, more: Option<scene::HoverTip>) -> Option<scene::HoverTip> {
+    first.or(more)
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct NadeTip {
+    pub(super) tip: scene::HoverTip,
+    pub(super) show_at: f64,
+    pub(super) visible: bool,
+}
+
+impl NadeTip {
+
+    pub(super) fn new(now: f64) -> Option<Self> {
+        let tip = nade_tip_from(scene::tooltip_by_id("Tooltip_nadenade"), scene::tooltip_by_id("Tooltip_more"))?;
+        Some(Self { tip, show_at: now + NADE_FAST, visible: false })
+    }
+
+
+    pub(super) fn tick(&mut self, now: f64) {
+        if !self.visible && now >= self.show_at {
+            self.visible = true;
+        }
+    }
+
+
+    pub(super) fn more(&mut self) {
+        if let Some(tip) = scene::tooltip_by_id("Tooltip_more") {
+            self.tip = tip;
+            self.visible = true;
+        }
+    }
+
+
+
+    pub(super) fn hide(&mut self) -> bool {
+        let was = self.visible;
+        self.visible = false;
+        self.show_at = f64::INFINITY;
+        was
+    }
+}
+
+
+
+
+
+
+#[derive(Default)]
+pub(super) struct Tips {
+
+    pub(super) tutorial: Option<scene::HoverTip>,
+
+    pub(super) nade: Option<NadeTip>,
+}
+
+impl Tips {
+
+    pub(super) fn show_tutorial(&mut self, tip: Option<scene::HoverTip>) {
+        if std::env::var("NEEDY_TIP_LOG").is_ok() {
+            if let Some(t) = tip.as_ref() {
+                eprintln!("TIP show_tutorial {}", t.body.chars().take(20).collect::<String>());
+            }
+        }
+        self.nade = None;
+        self.tutorial = tip;
+    }
+
+
+
+    pub(super) fn hover_shown(&mut self) {
+        self.tutorial = None;
+    }
+
+
+
+
+    pub(super) fn hide_tutorial(&mut self, why: &str) {
+        let had = self.tutorial.take().is_some();
+        if had && std::env::var("NEEDY_TIP_LOG").is_ok() {
+            eprintln!("TIP hide tutorial ({why})");
+        }
+    }
+
+
+
+    pub(super) fn hide(&mut self, why: &str) {
+        let had = self.tutorial.is_some() || self.nade.as_ref().is_some_and(|n| n.visible);
+        self.tutorial = None;
+        if let Some(n) = self.nade.as_mut() {
+            n.hide();
+        }
+        if had && std::env::var("NEEDY_TIP_LOG").is_ok() {
+            eprintln!("TIP hide ({why})");
+        }
+    }
+
+
+
+    pub(super) fn active<'a>(&'a self, hover: Option<&'a scene::HoverTip>) -> Option<&'a scene::HoverTip> {
+        self.tutorial.as_ref().or(hover).or_else(|| self.nade.as_ref().filter(|n| n.visible).map(|n| &n.tip))
+    }
+}
+
+pub(super) fn desktop_hint(g: &Game, hit: &scene::Hit, hints: &[String]) -> Option<scene::HoverTip> {
+    if hit.app.starts_with('@') {
+        return None;
+    }
+    let with_rect = |mut tip: scene::HoverTip| {
+        tip.rect = hit.rect;
+        Some(tip)
+    };
+    let ame_hint = |body: String| {
+        with_rect(scene::HoverTip {
+            rect: hit.rect,
+            speaker: scene::sys_text("Tooltip_Ame").unwrap_or_default(),
+            body,
+            icon: Some(scene::TIP_ICON_AME),
+            tutorial: false,
+        })
+    };
+    if hit.app == "NetaChoose" {
+        if g.flags.kyuusi_count > 0 {
+            return scene::tooltip_by_id("tooltip_kyuusi").and_then(with_rect);
+        }
+        if g.status.get(StatusType::DayPart) != 2 {
+
+
+            return scene::sys_text("System_CollectNeta").and_then(ame_hint);
+        }
+        return None;
+    }
+    if !needy::neta::shortcut_hinted(&hit.name, hints, g.status.get(StatusType::Yami)) {
+        return None;
+    }
+    scene::sys_text("System_NewNeta").and_then(ame_hint)
+}
+
+pub(super) fn desktop_hint_at(g: &Game, hits: &[scene::Hit], point: (f32, f32), hints: &[String]) -> Option<scene::HoverTip> {
+    hits.iter().rev()
+        .find(|h| point.0 >= h.rect.x && point.0 <= h.rect.x + h.rect.w && point.1 >= h.rect.y && point.1 <= h.rect.y + h.rect.h)
+        .and_then(|h| desktop_hint(g, h, hints))
+}

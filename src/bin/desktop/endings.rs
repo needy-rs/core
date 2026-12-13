@@ -1,0 +1,126 @@
+use needy::scene::{self, Rect as SRect};
+
+pub(super) fn line_image(t: &needy::master::Table, id: &str) -> Option<String> {
+    t.find(id).map(|r| r.str("ImageId")).filter(|i| !i.is_empty() && *i != "N/A").map(str::to_string)
+}
+
+
+pub(super) fn ending_images(id: &str) -> &'static [&'static str] {
+    match id {
+        "Ending_Ideon" => &["wikipedia", "seinarukana", "news", "futaba2", "futaba", "insta"],
+        "Ending_kyouso" => &["kyouso_ending"],
+        "Ending_NetShut" => &["tweet_selfie_cho_net_disconnection"],
+        _ => &[],
+    }
+}
+
+
+pub(super) struct EndingScreenState {
+    pub(super) id: String,
+
+    pub(super) jisatu: bool,
+    pub(super) t0: f64,
+    pub(super) clicked: Option<f64>,
+}
+
+pub(super) fn ending_is_direct(name: &str) -> bool {
+    matches!(name, "Meta" | "Needy" | "DarkAngel" | "Jisatu")
+}
+
+
+pub(super) fn ending_full_id(name: &str) -> String {
+    if name.starts_with("Ending_") { name.to_string() } else { format!("Ending_{name}") }
+}
+
+pub(super) fn set_text_at_path(nodes: &mut [scene::Node], target: &str, text: &str) -> bool {
+    fn walk(nodes: &mut [scene::Node], path: &str, target: &str, text: &str) -> bool {
+        for n in nodes {
+            let p = if path.is_empty() { n.name.clone() } else { format!("{path}/{}", n.name) };
+            let mut hit = false;
+            if p == target {
+                if let Some(t) = n.tmp.as_mut() {
+                    t.text = text.to_string();
+                    hit = true;
+                } else if let Some(t) = n.text.as_mut() {
+                    t.text = text.to_string();
+                    hit = true;
+                }
+            }
+            if walk(&mut n.children, &p, target, text) {
+                hit = true;
+            }
+            if hit {
+                return true;
+            }
+        }
+        false
+    }
+    walk(nodes, "", target, text)
+}
+
+
+
+pub(super) fn set_rect_at_path(nodes: &mut [scene::Node], target: &str, pos: [f32; 2], size: [f32; 2]) -> bool {
+    fn walk(nodes: &mut [scene::Node], path: &str, target: &str, pos: [f32; 2], size: [f32; 2]) -> bool {
+        for n in nodes {
+            let p = if path.is_empty() { n.name.clone() } else { format!("{path}/{}", n.name) };
+            if p == target {
+                n.xf.pos = Some(pos);
+                n.xf.size = Some(size);
+                n.xf.amin = Some([0.5, 0.5]);
+                n.xf.amax = Some([0.5, 0.5]);
+                n.xf.pivot = Some([0.5, 0.5]);
+                return true;
+            }
+            if walk(&mut n.children, &p, target, pos, size) {
+                return true;
+            }
+        }
+        false
+    }
+    walk(nodes, "", target, pos, size)
+}
+
+
+pub(super) fn meta_prepare_scene(roots: &mut [scene::Node]) {
+    fn paint(nodes: &mut [scene::Node], name: &str) {
+        for n in nodes {
+            if n.name == name {
+                if let Some(img) = n.image.as_mut() {
+                    img.color = [0.0, 0.0, 0.0, 1.0];
+                }
+            }
+            paint(&mut n.children, name);
+        }
+    }
+    paint(roots, "MainPanel");
+    for name in ["Taskbar", "ShortCutParent", "HakkyoShortCutParent", "LoginShortCut", "Obi"] {
+        scene::set_active(roots, name, false);
+    }
+}
+
+
+pub(super) fn meta_sync_scene(roots: &mut [scene::Node], m: &needy::ending_script::MetaScene, scale: f32) {    scene::set_active(roots, "jimaku", true);
+    scene::set_active(roots, "chotenchanbody", m.body);
+    scene::set_active(roots, "meta", m.hand);
+    scene::set_scale(roots, "chotenchanbody", scale, scale);
+    set_rect_at_path(roots, "Main Camera/MainCanvas/MainPanel/EndingCover/jimaku/jimakuText", [0.0, -40.0], [900.0, 120.0]);
+    set_text_at_path(roots, "Main Camera/MainCanvas/MainPanel/EndingCover/jimaku/jimakuText", &m.visible_text());
+    let (b1, b2) = m.buttons();
+    scene::set_active(roots, "Button1", b1.is_some());
+    scene::set_active(roots, "Button2", b2.is_some());
+    if let Some(l) = b1 {
+        set_text_at_path(roots, "stack/MetaCanvas/Meta/Metacover/Button1/ButtonText", l);
+    }
+    if let Some(l) = b2 {
+        set_text_at_path(roots, "stack/MetaCanvas/Meta/Metacover/Button2/ButtonText", l);
+    }
+}
+
+
+
+pub(super) fn meta_button_rects(roots: &[scene::Node]) -> (Option<SRect>, Option<SRect>) {
+    let mc = scene::draw_list(roots, Some("MetaCanvas"));
+    let find = |name: &str| mc.iter().find(|i| i.path.ends_with(&format!("/{name}"))).map(|i| i.rect);
+    (find("Button1"), find("Button2"))
+}

@@ -1,0 +1,74 @@
+use macroquad::prelude::*;
+use std::collections::HashMap;
+use super::viewport::{camera_for_rt, reset_scissor, Viewport};
+
+pub(super) const FX_VERT: &str = "#version 100\nattribute vec3 position; attribute vec2 texcoord; attribute vec4 color0; varying lowp vec2 uv; uniform mat4 Model; uniform mat4 Projection; void main() { gl_Position = Projection * Model * vec4(position, 1.0); uv = texcoord; }";
+
+pub(super) const RT_PLAIN_FLIP: bool = false;
+
+
+pub(super) struct PostFx { mat: Material }
+
+impl PostFx {
+
+    pub(super) fn new(effect: &str) -> Option<Self> {
+        let frag = needy::postfx::fragment_source(effect)?;
+        let mat = load_material(ShaderSource::Glsl { vertex: FX_VERT, fragment: &frag }, MaterialParams {
+            uniforms: vec![UniformDesc::new("weight", UniformType::Float1), UniformDesc::new("time", UniformType::Float1)],
+            ..Default::default()
+        }).ok()?;
+        Some(Self { mat })
+    }
+
+    pub(super) fn apply_to(&self, src: &Texture2D, weight: f32, flip: bool) {
+        self.mat.set_uniform("weight", weight);
+        self.mat.set_uniform("time", get_time() as f32);
+        gl_use_material(&self.mat);
+        draw_texture_ex(src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), flip_y: flip, ..Default::default() });
+        gl_use_default_material();
+    }
+}
+
+pub(super) fn composite(
+    post_fx: &HashMap<&str, PostFx>,
+    targets: [&RenderTarget; 2],
+    (sw, sh): (f32, f32),
+    shader_active: &[&str],
+    shader_w: f32,
+    daypass_noise: f32,
+    poem_noise: f32,
+) {
+    set_default_camera();
+    reset_scissor();
+    let mut fx_list: Vec<(&PostFx, f32)> = Vec::new();
+    if shader_w > 0.003 {
+        for k in shader_active {
+            if let Some(fx) = post_fx.get(*k) { fx_list.push((fx, shader_w)); }
+        }
+    }
+    if daypass_noise > 0.003 {
+        if let Some(fx) = post_fx.get("DayPassingNoise") { fx_list.push((fx, daypass_noise)); }
+    }
+    if poem_noise > 0.003 {
+        if let Some(fx) = post_fx.get("PoemNoise") { fx_list.push((fx, poem_noise)); }
+    }
+    if fx_list.len() == 1 {
+        let (fx, w) = fx_list[0];
+        fx.apply_to(&targets[0].texture, w, false);
+    } else if fx_list.is_empty() {
+        draw_texture_ex(&targets[0].texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: RT_PLAIN_FLIP, ..Default::default() });
+    } else {
+        let mut src = targets[0].texture.clone();
+        let mut dst_first = true;
+        for (fx, w) in fx_list {
+            let dst = targets[usize::from(dst_first)].clone();
+            set_camera(&camera_for_rt(sw, sh, Viewport { k: 1.0, ox: 0.0, oy: 0.0 }, dst.clone()));
+            clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
+            fx.apply_to(&src, w, false);
+            set_default_camera();
+            src = dst.texture.clone();
+            dst_first = !dst_first;
+        }
+        draw_texture_ex(&src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: false, ..Default::default() });
+    }
+}
