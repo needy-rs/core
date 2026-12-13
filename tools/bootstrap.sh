@@ -57,6 +57,7 @@ cp tools/data_src/*.json data/
 echo "== текстуры/шрифты/курсоры/видео"
 copy() { cp -l "$1" "$2" 2>/dev/null || cp -a "$1" "$2"; }
 while IFS= read -r -d '' f; do copy "$f" "assets/scene/$(basename "$f")"; done < <(find "$A/Texture2D" -maxdepth 1 -name '*.png' -print0)
+bash tools/poketter_icons.sh
 while IFS= read -r -d '' f; do copy "$f" "assets/tex/$(basename "$f")"; done < <(find "$A/Texture2D" -maxdepth 1 -name '*.png' -print0)
 while IFS= read -r -d '' f; do copy "$f" "assets/tinder/$(basename "$f")"; done < <(find "$A/Texture2D" -maxdepth 1 -name 'tinder_*.png' -print0)
 if [[ -d "$A/Font" ]]; then cp -a "$A/Font/." assets/font/; fi

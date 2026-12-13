@@ -7,6 +7,7 @@ if [ ! -d assets ]; then
     exit 1
 fi
 
+bash tools/poketter_icons.sh
 rm -rf android_assets
 mkdir -p android_assets/assets
 cp -al assets/. android_assets/assets/ 2>/dev/null || cp -a assets/. android_assets/assets/

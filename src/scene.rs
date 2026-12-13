@@ -7038,6 +7038,17 @@ mod tests {
     }
 
     #[test]
+    fn poketter_reply_avatars_are_available_in_scene_assets() {
+        let replies = crate::master::krep();
+        let explicit = replies.0.iter().map(|r| r.str("IconId")).filter(|id| !id.is_empty() && *id != "N/A");
+        for id in SUTEAKA_ICONS.into_iter().chain(explicit) {
+            let path = format!("assets/scene/{id}.png");
+            let bytes = std::fs::read(&path).unwrap_or_else(|err| panic!("{path}: {err}"));
+            image::load_from_memory(&bytes).unwrap_or_else(|err| panic!("{path}: {err}"));
+        }
+    }
+
+    #[test]
     fn poke_reply_uses_kusorep_2d_metrics_name_and_colors() {
         let p = prefabs();
         let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 700.0 };
