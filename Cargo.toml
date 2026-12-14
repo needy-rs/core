@@ -33,7 +33,7 @@ opengles_version_minor = 0
 "android:debuggable" = "true"
 
 [package.metadata.android.activity_attributes]
-"android:screenOrientation" = "reverseLandscape"
+"android:screenOrientation" = "userLandscape"
 "android:exported" = "true"
 
 [[package.metadata.android.bin]]

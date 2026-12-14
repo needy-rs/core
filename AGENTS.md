@@ -111,9 +111,9 @@ Check the corresponding JSON/PNG before changing code.
   `quad_main` leaves the activity on a black screen.
 - `NEEDY_DAYPASS_DEMO` and `files/daypass_demo` are debug hooks for the day
   transition.
-- The activity uses `reverseLandscape`. `sensorLandscape` is not usable yet: the
-  GL surface does not follow the 180° display flip, so the picture turns upside
-  down at `ROTATION_270`.
+- The activity uses `userLandscape` so Android can switch landscape sides with
+  system auto-rotate enabled. Check both directions on hardware, including
+  touch alignment and the previous upside-down image at `ROTATION_270`.
 - The RT composite is drawn to the screen with `flip_y: false` on every platform,
   and material passes also use `false`. Getting this wrong flips the whole game.
 
