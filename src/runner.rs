@@ -202,7 +202,7 @@ impl Runner {
         let love_action = matches!(name, "Action_PlayMakeLove" | "Action_PlayKimeLove");
         let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
         for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
-            if love_action && k == "nowEnding" && !love_ending {
+            if k == "nowEnding" && (name == "Scenario_horror_day5_day" || love_action && !love_ending) {
                 continue;
             }
             apply_flag(g, k, v);
@@ -217,13 +217,32 @@ impl Runner {
         effects::on_event_start(&self.effects, &name, &mut g.status);
         let meta = self.meta.get(&name).cloned().unwrap_or_default();
         for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
-            if love_action && !love_ending && k == "nowEnding" {
+            if k == "nowEnding" && (name == "Scenario_horror_day5_day" || love_action && !love_ending) {
                 continue;
             }
             apply_flag(g, k, v);
         }
         g.events_history.push(name.clone());
         crate::mail::window_event(g, &name);
+        if name == "Scenario_horror_day5_day" {
+            g.shortcuts_enabled = false;
+            g.windows.close_app("TaskManager");
+        }
+        if name == "Action_HaishinDark" {
+            g.windows.clean_on_command(false, false);
+            for app in ["Webcam", "NetaChoose", "Login", "Bank"] { g.windows.close_app(app); }
+            for app in ["Jine", "Poketter"] { g.windows.minify_app(app); }
+            g.commands_enabled = false;
+            g.shortcuts_enabled = false;
+            g.moved = true;
+            g.windows.new_window("LiveDark", false);
+            g.windows.uncloseable("LiveDark");
+            g.windows.unmovable("LiveDark");
+        }
+        if name == "Event_MV_shuroku" {
+            g.commands_enabled = false;
+            g.shortcuts_enabled = false;
+        }
         if name == "Event_LongLine" {
             g.pick_trauma();
         }
@@ -283,7 +302,9 @@ impl Runner {
         let d = a.dialogue.as_mut()?;
         let group = d.choice_ids();
         let picked = d.choose(idx)?;
-        if a.event != "Event_Sea" {
+        if a.event == "Event_MV_shuroku" {
+            effects::option_stats(&self.effects, &a.event, &picked.id, &mut g.status);
+        } else if a.event != "Event_Sea" {
             effects::on_option(&self.effects, &a.event, &picked.id, &mut g.status);
         }
         let Some(branches) = self.branches.get(&a.event) else { return Some(picked) };
@@ -345,6 +366,20 @@ impl Runner {
     }
 
     
+    pub fn horror_finale(&mut self, g: &mut Game) -> bool {
+        let Some(a) = self.current.as_mut().filter(|a| a.event == "Scenario_horror_day5_day") else { return false };
+        let reply = "Ending_KowaiInternet_Day5_LINE023_pi";
+        if a.fired_lines.iter().any(|id| id == reply) { return false; }
+        let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(reply)) else { return false };
+        let Some(last) = ops.iter().rposition(|op| op[0] == "jine") else { return false };
+        let tail = &ops[last + 1..];
+        a.fired_lines.push(reply.into());
+        defer_branch_state(tail, g, &mut self.queue, &mut a.pending_state);
+        a.branch_fx = branch_ops_fx(tail, g, &mut a.pending_ending, &mut a.pending_achv);
+        a.branch_duration_ms = branch_elapsed(tail, None);
+        true
+    }
+
     pub fn take_branch_fx(&mut self) -> Vec<(u32, Fx)> {
         self.current.as_mut().map(|a| std::mem::take(&mut a.branch_fx)).unwrap_or_default()
     }
@@ -434,7 +469,9 @@ impl Runner {
                     g.achievements.push(achv.clone());
                 }
             }
-            self.last_ending = Some(name.clone());
+            if a.event != "Scenario_horror_day5_day" {
+                self.last_ending = Some(name.clone());
+            }
         }
         if a.day_passing {
             g.pass_day();
@@ -525,6 +562,7 @@ fn branch_elapsed(ops: &[Value], stop: Option<&str>) -> u32 {
         match kind {
             "jine" => t += 1250,
             "wait" => t += wait_ms(op.get(1).and_then(Value::as_str).unwrap_or("")),
+            "call" if op[1] == "GoOut" => t += actionfx::SEA_TRIP_MS,
             _ => {}
         }
     }
@@ -566,7 +604,11 @@ fn branch_ops_fx(ops: &[Value], g: &Game, pending_ending: &mut Option<String>, p
             "webcam" if live && arg == "WatchSp" => fx.push((t, Fx::Anim(crate::webcam::action_clip(crate::webcam::Action::WatchSp, yami, love, g.flags.is_horror)))),
             "webcam" if live && arg == "RandomizeAmeAnimation" => fx.push((t, Fx::RandomizeAme)),
             
-            "webcam" | "call" if live && arg == "GoOut" => {
+            "call" if live && arg == "GoOut" => {
+                fx.extend(actionfx::sea_trip(&g.status, g.flags.is_horror, false).into_iter().map(|(at, f)| (t + at, f)));
+                t += actionfx::SEA_TRIP_MS;
+            }
+            "webcam" if live && arg == "GoOut" => {
                 fx.push((t, Fx::Anim(crate::webcam::action_clip(crate::webcam::Action::GoOut, yami, love, g.flags.is_horror))));
             }
             "ending" => *pending_ending = Some(arg.trim_start_matches("Ending_").to_string()),
@@ -821,6 +863,47 @@ mod tests {
             let fx = branch_ops_fx(ops, &Game::new(), &mut None, &mut None);
             assert!(fx.contains(&(at, Fx::Drain(actionfx::DrainKind::Notifications))));
         }
+    }
+
+    #[test]
+    fn horror_day29_dialogue_to_locked_cast() {
+        use crate::status::StatusType;
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 29);
+        g.status.set(StatusType::DayPart, 0);
+        g.windows.new_window("Webcam", false);
+        let mut r = Runner::new();
+        r.enqueue("Scenario_horror_day5_day");
+        r.start_next(&mut g).unwrap();
+        let mut replies = 0;
+        while let Some(crate::dialogue::Step::Say(l)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current().cloned() {
+            if l.id.ends_with("_pi") { replies += 1; }
+            if l.id == "Ending_KowaiInternet_Day5_LINE026" {
+                assert!(r.horror_finale(&mut g));
+                assert!(!r.horror_finale(&mut g));
+            } else if l.id != "Ending_KowaiInternet_Day5_LINE023_pi" {
+                r.fire_line_branch(&mut g, &l.id);
+            }
+            r.advance();
+        }
+        assert_eq!(replies, 5);
+        assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), 4400);
+        for (ms, fx) in r.take_branch_fx() {
+            if let Fx::BranchState(op) = fx {
+                assert_eq!(ms, if op[0] == "timePassing" { 2200 } else { 4400 });
+                r.apply_scheduled_state(&mut g, &op);
+            }
+        }
+        assert_eq!(g.status.get(StatusType::DayPart), 2);
+        assert!(!g.flags.now_ending);
+        r.finish(&mut g).unwrap();
+        assert_eq!(g.flags.now_ending_name.as_deref(), Some("KowaiInternet"));
+        assert!(r.take_last_ending().is_none());
+        assert_eq!(r.queued(), ["Action_HaishinDark"]);
+        r.start_next(&mut g).unwrap();
+        let w = g.windows.get("LiveDark").unwrap();
+        assert!(!w.closeable && !w.movable && g.moved && !g.commands_enabled && !g.shortcuts_enabled);
+        assert!(!g.windows.is_app_open("Webcam") && !g.windows.is_app_open("EndingDialog"));
     }
 
     #[test]
@@ -1151,6 +1234,47 @@ mod tests {
         r.enqueue("Event_Jisatumisui");
         r.start_next(&mut g);
         assert!(g.flags.now_ending_name.is_none());
+    }
+
+    #[test]
+    fn mv_recording_restores_controls_after_notification() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 27);
+        g.status.set(StatusType::DayPart, 0);
+        g.status.set(StatusType::Follower, 500_000);
+        let mut r = Runner::new();
+        r.enqueue("Event_MV_shuroku");
+        r.start_next(&mut g);
+        assert!(!g.commands_enabled && !g.shortcuts_enabled);
+        while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+            assert!(r.advance());
+        }
+        assert_eq!(r.choose(&mut g, 0).unwrap().id, "Event_Song_LINE004_pi");
+        assert_eq!(g.status.get(StatusType::DayPart), 0);
+        let scheduled = r.take_branch_fx();
+        let arrival = scheduled.iter().position(|(_, f)| matches!(f, Fx::SeaReturn { .. })).unwrap();
+        assert!(scheduled[arrival + 1..].contains(&(scheduled[arrival].0, Fx::NotifyTime(2))));
+        for (_, fx) in scheduled {
+            match fx {
+                Fx::BranchState(op) => r.apply_scheduled_state(&mut g, &op),
+                Fx::NotifyTime(n) => g.notifications.add_time_passing(n, 0, crate::master::system_text_cached(), true),
+                _ => {}
+            }
+        }
+        while !r.current.as_ref().unwrap().finished() { assert!(r.advance()); }
+        r.finish(&mut g);
+        assert_eq!(g.status.get(StatusType::DayPart), 0);
+        assert!(!g.commands_enabled);
+        let mut notes = std::mem::take(&mut g.notifications);
+        let id = notes.list().iter().find(|n| matches!(n.kind, crate::notifications::Kind::TimePassing(2))).unwrap().id;
+        let click = notes.click(id, &mut g).unwrap();
+        g.notifications = notes;
+        assert_eq!(click.events, ["TimePassing2"]);
+        r.enqueue(&click.events[0]);
+        r.start_next(&mut g);
+        r.finish(&mut g);
+        assert_eq!(g.status.get(StatusType::DayPart), 2);
+        assert!(g.commands_enabled && g.shortcuts_enabled && g.neta_choose_enabled());
     }
 
     #[test]

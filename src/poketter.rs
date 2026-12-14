@@ -18,6 +18,13 @@ pub fn pools() -> Pools {
     serde_json::from_str(KUSOREPS_JSON).expect("data/kusoreps.json invalid")
 }
 
+impl Pools {
+    pub fn for_tweet(&self, id: &str, followers: i32, omote: bool, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
+        let angel = matches!(id.strip_prefix("AfterTweet_Angel"), Some("1" | "2" | "3" | "4" | "5"));
+        pick_kusoreps(self, followers, angel, omote, roll)
+    }
+}
+
 
 pub fn kusorep_allowed(omote: bool, id: &str) -> bool {
     omote && !id.starts_with("Ending_") && !id.starts_with("horror") && !id.starts_with("None")
@@ -77,19 +84,37 @@ pub fn pick_kusoreps(
 }
 
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, Deserialize)]
 pub struct ReplyView {
     
     pub id: String,
     pub text: String,
     pub user: String,
+    #[serde(default)]
     pub icon: String,
+    #[serde(default)]
     pub image: String,
+}
+
+fn reply_icon(id: &str, roll: &mut dyn FnMut(u32) -> u32) -> String {
+    let icons = &crate::scene::SUTEAKA_ICONS;
+    let name = if id.is_empty() || id == "N/A" { icons[roll(icons.len() as u32) as usize % icons.len()] } else { id };
+    format!("{name}.png")
+}
+
+pub fn reply_picture(id: &str) -> &str {
+    if id.is_empty() || id == "N/A" { return ""; }
+    static PICTURES: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+    PICTURES.get_or_init(crate::scene::picture_list).iter()
+        .find(|(key, file)| file == id || (id.starts_with('@') && key == id))
+        .map_or("", |(_, file)| file.as_str())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 pub struct TweetView {
     pub id: String,
+    #[serde(default)]
+    pub day: Option<i32>,
     
     #[allow(dead_code)]
     pub icon: String,
@@ -131,6 +156,35 @@ pub struct Timeline {
 }
 
 impl Timeline {
+    pub fn restore_posts(&mut self, day: i32, krep: &Table, roll: &mut dyn FnMut(u32) -> u32) {
+        for tweet in &mut self.tweets {
+            tweet.day.get_or_insert(day);
+            for reply in &mut tweet.replies {
+                let row = krep.find(&reply.id);
+                if reply.icon.is_empty() || reply.icon == "N/A" {
+                    reply.icon = reply_icon(row.map_or("", |r| r.str("IconId")), roll);
+                }
+                if reply.image.is_empty() {
+                    reply.image = row.map_or("", |r| r.str("ImageId")).to_string();
+                }
+                reply.image = reply_picture(&reply.image).to_string();
+                if !reply.image.is_empty() { self.new_images.push(reply.image.clone()); }
+            }
+        }
+    }
+
+    pub fn publish(&mut self, tweet: TweetView) {
+        self.new_images.extend(std::iter::once(&tweet.image).chain(tweet.replies.iter().map(|r| &r.image)).filter(|i| !i.is_empty()).cloned());
+        self.tweets.insert(0, tweet);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn post_on(&mut self, day: i32, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, roll: &mut dyn FnMut(u32) -> u32) -> bool {
+        if !self.post(tweets, krep, tweet_id, replies, omote, lang, followers, roll)
+            && !self.post(tweets, krep, tweet_id, replies, omote, Lang::En, followers, roll) { return false; }
+        self.tweets[0].day = Some(day);
+        true
+    }
     
     #[allow(clippy::too_many_arguments)]
     pub fn post(&mut self, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, roll: &mut dyn FnMut(u32) -> u32) -> bool {
@@ -151,20 +205,19 @@ impl Timeline {
         } else {
             (0, 0)
         };
-        self.new_images.extend(std::iter::once(img).chain(replies.iter().filter_map(|id| krep.find(id)).map(|k| k.str("ImageId"))).filter(|i| !i.is_empty() && *i != "N/A").map(str::to_string));
         let replies = replies
             .iter()
             .filter_map(|id| krep.find(id).map(|r| (id, r)))
             .map(|(id, r)| ReplyView {
                 id: id.clone(),
-                icon: { let v = r.str("IconId"); if v.is_empty() || v == "N/A" { String::new() } else { format!("{v}.png") } },
+                icon: reply_icon(r.str("IconId"), roll),
                 text: body(r, lang).to_string(),
                 user: r.str("UserId").to_string(),
-                image: r.str("ImageId").to_string(),
+                image: reply_picture(r.str("ImageId")).to_string(),
             })
             .filter(|r| !r.text.is_empty())
             .collect();
-        self.tweets.insert(0, TweetView { id: tweet_id.to_string(), icon: { let v = r.str("IconId"); if v.is_empty() || v == "N/A" { String::new() } else { format!("{v}.png") } }, text, omote, image: if img == "N/A" { String::new() } else { img.to_string() }, cmd: r.str("CommandID").to_string(), rt, fav, replies });
+        self.publish(TweetView { day: None, id: tweet_id.to_string(), icon: { let v = r.str("IconId"); if v.is_empty() || v == "N/A" { String::new() } else { format!("{v}.png") } }, text, omote, image: if img == "N/A" { String::new() } else { img.to_string() }, cmd: r.str("CommandID").to_string(), rt, fav, replies });
         true
     }
 
@@ -211,6 +264,50 @@ fn lang_suffix(l: Lang) -> &'static str {
 mod tests {
     use super::*;
     use crate::master;
+
+    #[test]
+    fn angel_pool_is_guaranteed_only_for_public_levels_one_to_five() {
+        let p = pools();
+        let mut roll = |n| if n == 100 { 99 } else { 0 };
+        for level in 1..=5 {
+            let id = format!("AfterTweet_Angel{level}");
+            assert_eq!(p.for_tweet(&id, 100, true, &mut roll), [p.angel[0].clone()]);
+            assert!(p.for_tweet(&id, 100, false, &mut roll).is_empty());
+        }
+        for id in ["AfterTweet_Angel6", "AfterTweet_Angel10", "Tweet009"] {
+            assert!(p.for_tweet(id, 100, true, &mut roll).is_empty());
+        }
+    }
+
+    #[test]
+    fn reply_files_and_avatars_survive_legacy_import_and_relocalization() {
+        let tw = master::tweet();
+        let kr = master::krep();
+        let mut tl = Timeline::default();
+        let ids = ["KusoRep001".into(), "BoshuuRep001".into(), "BoshuuRep098".into()];
+        assert!(tl.post_on(7, &tw, &kr, "Tweet009", &ids, true, Lang::En, 1000, &mut |_| 0));
+        let file = "'@_cab8d9_'";
+        let replies = &tl.tweets[0].replies;
+        assert_eq!(replies[1].image, file);
+        assert!(replies[2].image.is_empty() && !replies[2].text.is_empty());
+        assert!(tl.new_images.iter().any(|v| v == file));
+        let mut legacy = serde_json::to_value(&tl.tweets[0]).unwrap();
+        legacy.as_object_mut().unwrap().remove("day");
+        legacy["replies"][0].as_object_mut().unwrap().remove("icon");
+        legacy["replies"][1]["image"] = "@_cab8d9_".into();
+        tl.tweets.push(serde_json::from_value(legacy).unwrap());
+        tl.new_images.clear();
+        tl.restore_posts(12, &kr, &mut |_| 1);
+        assert_eq!(tl.new_images, [file, file]);
+        assert_ne!(tl.tweets[0].replies[0].icon, tl.tweets[1].replies[0].icon);
+        let saved = tl.tweets.clone();
+        tl.tweets = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+        tl.restore_posts(30, &kr, &mut |_| panic!("avatar rerolled"));
+        tl.relocalize(&tw, &kr, Lang::Ru);
+        assert_eq!((tl.tweets[0].day, tl.tweets[1].day), (Some(7), Some(12)));
+        assert_eq!(tl.tweets[1].replies[0].icon, saved[1].replies[0].icon);
+        assert_eq!(tl.tweets[1].replies[1].image, file);
+    }
 
     #[test]
     fn posting_tweet_with_photo_reports_its_image() {

@@ -170,7 +170,7 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
     for id in ids {
         let Some(row) = lines.find(id) else { continue };
         let l = line_of(row, en);
-        if id.contains("_Option") {
+        if id.contains("_Option") || id == "Event_Song_LINE004_pi" {
             if seen_opts.contains(id) {
                 continue; 
             }

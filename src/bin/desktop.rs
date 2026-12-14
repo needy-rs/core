@@ -449,6 +449,9 @@ async fn main() {
     let mut pinojien_input = String::new();
     let water_frames: Vec<scene::SpriteRef> = serde_json::from_str(include_str!("../../data/water.json")).expect("data/water.json invalid");
     let mut horror_water = false;
+    let mut horror_panel = HorrorPanel::default();
+    let mut horror_wait_until = 0u64;
+    let mut horror_caption_ms = 0u64;
     let mut horror_water_at: Option<f64> = None;
     let mut fx_drain_gate: Option<u64> = None;
 
@@ -465,7 +468,7 @@ async fn main() {
 
     let mut jine_send = false;
 
-    let mut jine_last_frame = 0u64;
+    let mut jine_last_ms = 0u64;
     let mut jine_last_from_player = false;
 
     let mut text_scroll: HashMap<String, (f32, f32)> = HashMap::new();
@@ -477,9 +480,9 @@ async fn main() {
     let mut poke_fresh: HashSet<(String, bool)> = HashSet::new();
     let mut jine_len = 0usize;
     let mut jine_shown: Option<String> = None;
-    let mut jine_timer = 0u32;
+    let mut jine_since = 0u64;
 
-    let mut jine_hold = 75u32;
+    let mut jine_hold = 1250u32;
 
     let mut jine_option_touched = false;
     let mut last_day = -1;
@@ -636,9 +639,7 @@ async fn main() {
 
     let mut result_view: Vec<(String, bool)> = vec![];
 
-    let mut result_reps: HashMap<(String, bool), Vec<String>> = HashMap::new();
-
-    let mut result_buzz: HashMap<(String, bool), (i32, i32)> = HashMap::new();
+    let mut result_posts = needy::poketter::Timeline::default();
     let mut daypass: Option<(i32, i32, i32, f32, bool)> = None;
     let mut post_rt: Option<RenderTarget> = None;
     let mut post_rt2: Option<RenderTarget> = None;
@@ -654,6 +655,9 @@ async fn main() {
 
     let mut just_loaded = false;
     let mut boot_frames = 0u32;
+    let mut boot_started = 0.0;
+    let mut hdd_played = false;
+    let mut bios_template = None;
     let mut drag: Option<WindowDrag> = None;
 
     let mut resize: Option<(String, needy::windows::Edge, (f32, f32), (f32, f32, f32, f32), bool)> = None;
@@ -692,6 +696,7 @@ async fn main() {
                 g = loaded;
                 reset_wrist!(g);
                 restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
+                timeline.restore_posts(g.status.get(StatusType::DayIndex), &krep_t, &mut roll);
                 boot_slot = *slot;
                 boot_stage = 3;
                 last_saved_day = g.status.get(StatusType::DayIndex);
@@ -702,15 +707,36 @@ async fn main() {
         }
     }
     let mut pointer_input = input::PointerInput::default();
+    let mut previous_clock = get_time();
     let pointer_subscriber = macroquad::input::utils::register_input_subscriber();
     loop {
-        audio.evict_se(get_time());
+        let clock = get_time();
+        let elapsed_s = (clock - previous_clock).max(0.0) as f32;
+        previous_clock = clock;
+        let now_ms = (clock * 1000.0) as u64;
+        let now_s = clock as f32;
+        let anim_tick = (clock * 60.0) as u64;
+        audio.evict_se(clock);
         clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
         let view = viewport();
-        let pointer_press = pointer_input.next_press(pointer_subscriber).map(|(x, y)| {
-            let dpi = miniquad::window::dpi_scale();
-            view.to_canvas(x / dpi, y / dpi)
-        });
+        let pointer = pointer_input.next_frame(pointer_subscriber, view, viewer.is_some() || omake.is_some() || ending_screen.is_some());
+        let pointer_press = pointer.press;
+        let drag_point = pointer.drag.or_else(|| (!pointer.touch && is_mouse_button_down(MouseButton::Left)).then(|| {
+            let (x, y) = mouse_position();
+            view.to_canvas(x, y)
+        }));
+        let scroll_delta = |app: &str, rect| pointer.delta(app) + if mouse_in_canvas_rect(rect) { mouse_wheel().1 * 40.0 } else { 0.0 };
+        #[cfg(target_os = "android")]
+        {
+            let want_kb = if boot_stage < 3 { boot_stage == 2 && boot_win.is_app_open("ManualHaishin") } else {
+                omake.is_none() && ending_screen.is_none() && (g.windows.is_app_open("Login")
+                    || g.windows.is_app_open("ManualHaishin")
+                    || runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).is_some_and(|d| d.awaiting_freeform())
+                    || matches!(needy_prompt, Some(needy::needy_end::Prompt::Text)))
+            };
+            let prev = SOFT_KB.swap(want_kb, std::sync::atomic::Ordering::Relaxed);
+            if prev != want_kb { macroquad::miniquad::window::show_keyboard(want_kb); }
+        }
         set_camera(&camera_for(screen_width(), screen_height(), view));
 
         if !g.windows.is_app_open("ControlPanel") { retain_current_font(); }
@@ -722,13 +748,17 @@ async fn main() {
         if boot_stage < 3 {
             let k = view.k;
             boot_frames += 1;
-            let mut roots_b = scene::bios_scene();
+            let mut roots_b = bios_template.get_or_insert_with(scene::bios_scene).clone();
             let mut click_b = pointer_press;
             let only = ["Bios", "Splash", "Login"][boot_stage as usize];
 
             scene::set_active(&mut roots_b, "nso", needy::settings::current_lang() == needy::stream::Lang::En);
 
-            let bt = boot_frames as f32 / 60.0;
+            if boot_sound_stage != boot_stage {
+                boot_started = clock;
+                hdd_played = false;
+            }
+            let bt = (clock - boot_started) as f32;
             let splash_a = if boot_stage == 1 {
                 if bt < 2.2 { bt / 2.2 } else if bt > 9.2 { ((9.4 - bt) / 0.2).max(0.0) } else { 1.0 }
             } else { 1.0 };
@@ -758,7 +788,10 @@ async fn main() {
 
                 _ => { audio.stop_by_type(needy::audio::BOOT_SE_BOOT); audio.se(needy::audio::BOOT_SE_CAUTION).await; audio.bgm(needy::audio::BOOT_BGM_PV, true).await; }
             } }
-            if boot_stage == 0 && boot_frames == 84 { audio.se(needy::audio::BOOT_SE_HDD).await; }
+            if boot_stage == 0 && !hdd_played && bt >= 1.4 {
+                hdd_played = true;
+                audio.se(needy::audio::BOOT_SE_HDD).await;
+            }
             let mut list_b = scene::draw_list(&roots_b, Some(only));
 
             for it in list_b.iter_mut() {
@@ -820,7 +853,7 @@ async fn main() {
             for it in &list_b { if let Kind::Image { sprite: Some(sp), .. } = &it.kind { ensure_tex(&mut tex, &sp.png).await; } }
 
             if let Some((_, t0, new_game)) = welcome {
-                let t = (frame.saturating_sub(t0)) as f32 / 60.0;
+                let t = (now_ms.saturating_sub(t0)) as f32 / 1000.0;
                 scene::set_active(&mut roots_b, "Welcome", true);
                 if let Some(txt) = scene::sys_text("Window_Welcome") {
                     for it in list_b.iter_mut() {
@@ -855,9 +888,9 @@ async fn main() {
                     let (mx, my) = mouse_position();
                     let pt = view.to_canvas(mx, my);
                     let over = pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= list.y && pt.1 <= r.y + r.h;
-                    if over {
-                        boot_dd_scroll = (boot_dd_scroll - mouse_wheel().1 * DD_ROW_H * 2.0).clamp(0.0, max_scroll);
-                    }
+                    pointer_input.list(list, "Dropdown");
+                    boot_dd_scroll -= pointer.delta("Dropdown");
+                    if over { boot_dd_scroll -= mouse_wheel().1 * DD_ROW_H * 2.0; }
                     boot_dd_scroll = boot_dd_scroll.clamp(0.0, max_scroll);
                     let start = dd_start(boot_dd_scroll, dm.days.len());
                     for (i, d) in dm.days.iter().enumerate().skip(start).take(rows) {
@@ -879,25 +912,17 @@ async fn main() {
                     let title = titles.get(app).map_or_else(|| app.to_string(), |a| a.title());
                     if app == "ControlPanel" && cp.is_none() { cp = Some(Cp::from(&settings)); }
                     let pnl = (app == "ControlPanel").then(|| cp.as_ref().map(|c| scene::PanelView { bgm: c.bgm, se: c.se, lang: c.lang, res: c.res })).flatten();
-                    if app == "MyPicture" { pic_scroll = (pic_scroll - mouse_wheel().1 * 40.0).max(0.0); }
+                    if app == "MyPicture" { pic_scroll = (pic_scroll - scroll_delta(app, rect)).max(0.0); }
                     let pcv = (app == "MyPicture").then(|| pic_view(&settings, pic_open, pic_scroll));
-                    if app == "ManualHaishin" {
-
-
-                        while let Some(c) = get_char_pressed() { if !c.is_control() { mh.text_mut().push(c); } }
-                        if is_key_pressed(KeyCode::Backspace) { if mh.text_mut().pop().is_none() { mh.delete_item(); } }
-                        if is_key_pressed(KeyCode::Delete) { mh.delete_item(); }
-                        if is_key_pressed(KeyCode::Up) { mh.act("mh:up", frame); }
-                        if is_key_pressed(KeyCode::Down) { mh.act("mh:down", frame); }
-                        if is_key_pressed(KeyCode::Enter) { mh.act("mh:enter", frame); }
-                    }
-                    let mhv = (app == "ManualHaishin").then(|| mh.view(frame, &clips));
+                    if app == "ManualHaishin" { input::manual_keys(&mut mh, anim_tick); }
+                    let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
                     let (mut items, mut hits) = scene::window_layout_dyn(&prefabs, app, &title, rect, &|_| None, &scene::Dyn { panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), ..Default::default() });
             localize_dialog(app, &mut items);
                     lastend_buttons(app, &mut items, &mut hits);
                     for h in hits.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{app}", h.action); } }
                     for it in &items { if let Some(sp) = it.sprite() { ensure_tex(&mut tex, &sp.png).await; } }
                     draw_items(&items, &tex, k);
+                    pointer_input.window(app, rect, &hits, None);
                     boot_hits = hits;
                     boot_rects.push(rect);
                 }
@@ -974,7 +999,7 @@ async fn main() {
                     }
                 }
             }
-            if let Some(st) = pressed.as_deref().filter(|p| p.starts_with("mh:")) { mh.act(st, frame); }
+            if let Some(st) = pressed.as_deref().filter(|p| p.starts_with("mh:")) { mh.act(st, anim_tick); }
             if let Some(st) = pressed.as_deref().filter(|p| p.starts_with("pic:")) {
                 if let Some(f) = pic_action(st, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(f); }
             }
@@ -984,7 +1009,7 @@ async fn main() {
                     if let Some(app) = h.action.strip_prefix("win:close:") { boot_win.close_app(app); if app == "ManualHaishin" { audio.bgm("BGM_OP_PV", false).await; } }
                     else if let Some(app) = h.action.strip_prefix("win:min:") { boot_win.minify_app(app); }
                     else if let Some(app) = h.action.strip_prefix("win:max:") { boot_win.toggle_maximize(app); }
-                    else if h.action.starts_with("mh:") { mh.act(&h.action, frame); }
+                    else if h.action.starts_with("mh:") { mh.act(&h.action, anim_tick); }
                     else if h.action.starts_with("pic:") {
                         if let Some(f) = pic_action(&h.action, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(f); }
                     }
@@ -1038,8 +1063,8 @@ async fn main() {
             };
             match boot_stage {
 
-                0 => if boot_frames > 564 || click_b.is_some() { boot_stage = 1; boot_frames = 0; },
-                1 => if boot_frames > 564 || click_b.is_some() { boot_stage = 2; boot_frames = 0; },
+                0 => if bt >= 9.4 || click_b.is_some() { boot_stage = 1; boot_frames = 0; },
+                1 => if bt >= 9.4 || click_b.is_some() { boot_stage = 2; boot_frames = 0; },
                 _ => {
                     use needy::boot::{Action, Screen};
                     let is = |n: &str| pressed.as_deref() == Some(n) || hit(n);
@@ -1097,7 +1122,7 @@ async fn main() {
                             audio.stop();
                             audio.se("SE_command_execute").await;
                             let new_game = matches!(a, Action::NewGame { .. });
-                            welcome = Some((a, frame, new_game));
+                            welcome = Some((a, now_ms, new_game));
                         }
                         Some(Action::Quit) => break,
                         None => {}
@@ -1106,7 +1131,7 @@ async fn main() {
             }
 
             if let Some((a, t0, _)) = welcome.clone() {
-                if frame.saturating_sub(t0) > 90 {
+                if now_ms.saturating_sub(t0) >= 1500 {
                     welcome = None;
                     match a {
                         Action::NewGame { slot } => {
@@ -1126,10 +1151,11 @@ async fn main() {
                                     runner = Runner::new();
                                     reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
                                     restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
+                                    timeline.restore_posts(g.status.get(StatusType::DayIndex), &krep_t, &mut roll);
                                     poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
                                     tekitou = needy::jine::Tekitouhenji::new();
                                     jine_shown = None;
-                                    jine_timer = 0;
+                                    jine_since = now_ms;
                                     jine_len = 0;
                                     just_loaded = true;
                                     last_saved_day = g.status.get(StatusType::DayIndex);
@@ -1262,7 +1288,7 @@ async fn main() {
                         last_day = -1;
                         last_part = -1;
                         result_view.clear();
-                        result_reps.clear();
+                        result_posts = Default::default();
                         start_open = false;
                         boot_menu = needy::boot::start(&settings, &saves_dir).0;
                         boot_dm = None;
@@ -1358,7 +1384,7 @@ async fn main() {
                     last_day = -1;
                     last_part = -1;
                     result_view.clear();
-                    result_reps.clear();
+                    result_posts = Default::default();
                     start_open = false;
                     boot_menu = needy::boot::start(&settings, &saves_dir).0;
                     boot_dm = None;
@@ -1387,23 +1413,26 @@ async fn main() {
             for r in [post_rt.as_ref(), post_rt2.as_ref()].into_iter().flatten() { r.texture.set_filter(FilterMode::Nearest); }
         }
         let rt = post_rt.clone().unwrap();
-        set_camera(&camera_for_rt(sw, sh, view, rt.clone()));
+        let horror_dialogue = runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day");
+        let panel_flipped = horror_dialogue && horror_panel.flipped(now_ms);
+        let mut panel_camera = camera_for_rt(sw, sh, view, rt.clone());
+        if panel_flipped { panel_camera.zoom.y *= -1.0; }
+        set_camera(&panel_camera);
         clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
 
         let tutorial_at_start = tips.tutorial.is_some();
 
 
         if let Some((kind, r)) = cp_drag.clone() {
-            if is_mouse_button_down(MouseButton::Left) {
+            if let Some((mx, _)) = drag_point {
                 if let Some(c) = cp.as_mut() {
-                    let mx = (mouse_position().0 - view.ox) / k;
                     let v = (((mx - r.x) / r.w.max(1.0)) * 100.0).round().clamp(0.0, 100.0) as i32;
                     let changed = if kind == "cp:bgm" { let old = c.bgm; c.bgm = v; old != v } else { let old = c.se; c.se = v; old != v };
                     if changed {
                         audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se));
-                        if kind == "cp:se" && frame >= cp_se_preview {
+                        if kind == "cp:se" && now_ms >= cp_se_preview {
                             want_se.push("SE_per".into());
-                            cp_se_preview = frame + 100;
+                            cp_se_preview = now_ms + 1667;
                         }
                     }
                 }
@@ -1450,6 +1479,7 @@ async fn main() {
             list = scene::draw_list_ex(&roots, Some(&only), start_open);
             hits = scene::shortcuts_ex(&roots, start_open);
             timeline.relocalize(&tweets_t, &krep_t, shell_lang);
+            result_posts.relocalize(&tweets_t, &krep_t, shell_lang);
         }
 
         let day_now_label = g.status.get(StatusType::DayIndex);
@@ -1466,7 +1496,7 @@ async fn main() {
 
         let mut meta_finished = false;
         if let Some(m) = meta.as_mut() {
-            m.tick((1.0 / 60.0) * meta_speed);
+            m.tick(elapsed_s * meta_speed);
             if meta_auto && m.waiting_click {
                 m.click(1);
             }
@@ -1508,7 +1538,10 @@ async fn main() {
 
 
         ensure_item_tex(&list, &mut tex).await;
-        let taskbar_locked = (live_s.is_some() && g.windows.is_app_open("Broadcast")) || wrist_red_since.is_some();
+        let horror_cast = g.flags.now_ending_name.as_deref() == Some("KowaiInternet") && g.windows.is_app_open("LiveDark");
+        let taskbar_locked = (live_s.is_some() && g.windows.is_app_open("Broadcast")) || wrist_red_since.is_some()
+            || g.flags.now_ending_name.as_deref() == Some("KowaiInternet")
+            || runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day");
         if taskbar_locked {
             g.windows.close_app("LoadData");
             g.windows.close_app("LoadDialog");
@@ -1526,11 +1559,11 @@ async fn main() {
             if let Ok(v) = std::env::var("NEEDY_TWEET") {
                 for t in v.split(',').map(str::trim).filter(|t| !t.is_empty()) {
                     let reps = if std::env::var("NEEDY_POKE_REPS").is_ok() {
-                        needy::poketter::pick_kusoreps(&kpools, g.status.get(StatusType::Follower), false, true, &mut roll)
+                        kpools.for_tweet(t, g.status.get(StatusType::Follower), true, &mut roll)
                     } else {
                         vec![]
                     };
-                    timeline.post(&tweets_t, &krep_t, t, &reps, true, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
+                    timeline.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, t, &reps, true, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
                 }
             }
         }
@@ -1559,7 +1592,7 @@ async fn main() {
             }
         }
         if frame == 5 {
-            if let Ok(n) = std::env::var("NEEDY_VIDEO") { fx_queue.push((frame, needy::actionfx::Fx::Video(n))); }
+            if let Ok(n) = std::env::var("NEEDY_VIDEO") { fx_queue.push((now_ms, needy::actionfx::Fx::Video(n))); }
 
             if let Ok(v) = std::env::var("NEEDY_CHIPGET_EVENT") {
                 if let Some((a, l)) = v.split_once(':').and_then(|(a, l)| Some((a.trim().to_string(), l.trim().parse::<i32>().ok()?))) {
@@ -1611,8 +1644,7 @@ async fn main() {
         let result_open = g.windows.is_app_open("Result");
         if !result_open {
             result_view.clear();
-            result_reps.clear();
-            result_buzz.clear();
+            result_posts = Default::default();
 
             poke_state.remove("Result");
         } else {
@@ -1621,13 +1653,8 @@ async fn main() {
 
 
                     result_view.insert(0, q.clone());
-                    let reps = needy::poketter::pick_kusoreps(&kpools, g.status.get(StatusType::Follower), false, q.1, &mut roll);
-                    result_reps.insert(q.clone(), reps);
-                    let buzz = tweets_t.find(&q.0).map(|r| {
-                        let (rt, fav) = needy::poketter::buzz_numbers(g.status.get(StatusType::Follower), r.int("BuzzPowerFav") as i32, r.int("BuzzPowerRT") as i32, &mut roll);
-                        if q.1 { (rt, fav) } else { (0, 0) }
-                    }).unwrap_or((0, 0));
-                    result_buzz.insert(q.clone(), buzz);
+                    let reps = kpools.for_tweet(&q.0, g.status.get(StatusType::Follower), q.1, &mut roll);
+                    result_posts.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, &q.0, &reps, q.1, shell_lang, g.status.get(StatusType::Follower), &mut roll);
                 }
             }
         }
@@ -1645,7 +1672,7 @@ async fn main() {
             list = scene::draw_list_ex(&roots, Some(&only), start_open);
         }
         let webcam_hidden = completed_after_out && completed_departure_at.is_some_and(|start: u64| {
-            let second = frame.saturating_sub(start) / 60;
+            let second = now_ms.saturating_sub(start) / 1000;
             second < 8 && second % 2 == 0
         });
         let wl: Vec<(String, f32, f32, f32, f32, Option<String>, needy::windows::WinKind)> = g.windows.list().iter().filter(|w| w.state != State::Minimized && !(webcam_hidden && w.app == "Webcam")).map(|w| (w.app.clone(), w.x, w.y, w.w, w.h, w.tag.clone(), w.kind)).collect();
@@ -1673,7 +1700,7 @@ async fn main() {
                 let part = g.status.get(StatusType::DayPart);
                 let reply = needy::dialogue::pinojien_reply(&body);
                 push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, reply.text);
-                if runner.current.as_ref().is_some_and(|a| a.event == "Event_Pinojien") { event_hold_until = frame; }
+                if runner.current.as_ref().is_some_and(|a| a.event == "Event_Pinojien") { event_hold_until = now_ms; }
                 want_se.push("SE_jine_send_stamp".into());
                 kthread = None;
             }
@@ -1686,14 +1713,14 @@ async fn main() {
             if !g.windows.is_app_open("Webcam") { g.windows.new_window("Webcam", false); }
             g.windows.touched("Webcam");
             ame_clip = "stream_ame_henoji".into();
-            ame_t0 = frame as f32 / 60.0;
+            ame_t0 = now_s;
             webcam_angry_reset = Some(real_now + 1.8);
         }
         if webcam_angry_reset.is_some_and(|at| real_now >= at) {
             webcam_angry_reset = None;
             if ame_clip == "stream_ame_henoji" {
                 ame_clip.clone_from(&ame_base);
-                ame_t0 = frame as f32 / 60.0;
+                ame_t0 = now_s;
             }
         }
 
@@ -1805,7 +1832,7 @@ async fn main() {
         }
         if broadcast_after_bank && pill_preroll_until.is_none() && missing_wig.is_none() && !g.windows.is_app_open("Bank") {
             broadcast_after_bank = false;
-            live_next_at = frame as f32 / 60.0;
+            live_next_at = now_s;
 
 
             g.windows.clean_on_command(false, false);
@@ -1853,7 +1880,7 @@ async fn main() {
                 live_scroll = 0.0;
                 live_end = None;
                 live_end_card = false;
-                live_next_at = frame as f32 / 60.0;
+                live_next_at = now_s;
                 live_s = Some(sess);
                 tutorial_stream = true;
 
@@ -1884,6 +1911,7 @@ async fn main() {
             wrist_label = None;
         }
 
+        if g.windows.is_app_open("ManualHaishin") && !g.windows.is_app_open("Login") { input::manual_keys(&mut mh, anim_tick); }
         if g.windows.is_app_open("Login") {
             while let Some(c) = get_char_pressed() { if !c.is_control() { login_text.push(c); } }
             if is_key_pressed(KeyCode::Backspace) { login_text.pop(); }
@@ -1895,26 +1923,24 @@ async fn main() {
 
         let graph_open = g.windows.get("TaskManager").is_some_and(|w| w.state != State::Closed);
         if graph_open {
-            graph_tick += 1.0 / 60.0;
+            graph_tick += elapsed_s;
         } else {
             graph_tick = 0.0;
             graph_hist.clear();
         }
         let graph_sample = graph_open && graph_tick >= scene::GRAPH_INTERVAL;
-        if graph_sample { graph_tick -= scene::GRAPH_INTERVAL; }
+        if graph_sample { graph_tick %= scene::GRAPH_INTERVAL; }
         scene::update_graphs(
             &mut graph_hist,
             |t| StatusType::from_index(t).map_or((0, 0), |ty| (g.status.get(ty), g.status.get_max(ty))),
             |t| StatusType::from_index(t).and_then(|ty| needy::scene::sys_text(&format!("{ty:?}"))).unwrap_or_default(),
-            1.0 / 60.0,
+            elapsed_s,
             graph_sample,
         );
 
 
         if let Some(r) = live_scroll_rect {
-            if mouse_in_canvas_rect(r) {
-                live_scroll += mouse_wheel().1 * 40.0;
-            }
+            live_scroll += scroll_delta("Broadcast", r);
         }
         live_scroll = live_scroll.clamp(0.0, scene::stream_scroll_limit(&live_comments));
         let (hmx, hmy) = mouse_position();
@@ -2012,7 +2038,7 @@ async fn main() {
                 }
             }
             let stat = |t: i32| StatusType::from_index(t).map(|ty| (g.status.get(ty), g.status.get_max(ty), sys_text.find(&format!("{ty:?}")).map_or(String::new(), |r| r.str("BodyJp").to_string())));
-            let sv = (app == "Broadcast").then(|| {
+            let sv = (app == "Broadcast" || horror_cast && app == "LiveDark").then(|| {
                 let watcher = live_s.as_ref().map_or((g.status.get(StatusType::Follower) / 5).max(192), |s| s.watcher);
 
                 let (jimaku, jimaku_plate) = if live_s.is_some() && !live_jimaku.is_empty() {
@@ -2032,14 +2058,14 @@ async fn main() {
                     title: live_title.clone(),
                     anti: live_s.as_ref().and_then(|s| s.anti.clone()),
                     speed_tint: live_speed_flash.map_or(0.0, |start: f32| {
-                        let age = frame as f32 / 60.0 - start;
+                        let age = now_s - start;
                         if (0.0..4.0).contains(&age) { age.fract() } else { 0.0 }
                     }),
                     detail: scene::live_detail_for(watcher, g.status.get(StatusType::DayIndex), g.flags.now_ending_name.as_deref() == Some("Meta")),
                     jimaku,
                     jimaku_plate,
                     comments: live_comments.clone(),
-                    deletion_tints: live_deletions.iter().map(|(id, at)| (*id, live::comment_delete_tint(frame as f32 / 60.0 - at))).collect(),
+                    deletion_tints: live_deletions.iter().map(|(id, at)| (*id, live::comment_delete_tint(now_s - at))).collect(),
 
                     read_comments: live_s.as_ref().map_or_else(Vec::new, |s| s.read_list.iter().map(|c| scene::StreamComment {
                         id: c.id,
@@ -2053,7 +2079,7 @@ async fn main() {
                     hover: live_hover,
                     scroll: live_scroll,
 
-                    ame_frame: if live_end_card { None } else { clips.get(&ten_clip).map(|c| c.frame_at(frame as f32 / 60.0 - ten_t0).to_string()) },
+                    ame_frame: if live_end_card { None } else { clips.get(&ten_clip).map(|c| c.frame_at(now_s - ten_t0).to_string()) },
                     bg: {
                         let al = g.flags.alpha.clone().unwrap_or_default();
                         Some(live::stream_background(g.status.get(StatusType::Follower), g.status.get(StatusType::DayIndex), &al, g.flags.alpha_level, g.flags.now_ending_name.as_deref(), g.flags.is_horror))
@@ -2079,15 +2105,7 @@ async fn main() {
             let el: Option<&[String]> = (app == "EgosaResult").then_some(egosa_page.as_slice());
             let mut result_shot = None;
             let pv = (app == "Result" || app == "Poketter").then(|| {
-                let lang = needy::settings::current_lang();
                 let acct = |omote: bool| scene::sys_text(if omote { "Account_Omote" } else { "Account_Ura_Name" }).unwrap_or_default();
-                let lbody = |r: &needy::master::Row, prefix: &str| -> String {
-                    for l in [lang, needy::stream::Lang::En, needy::stream::Lang::Jp] {
-                        let t = needy::stream::body_with(r, prefix, l);
-                        if !t.is_empty() && t != "N/A" { return t.to_string(); }
-                    }
-                    String::new()
-                };
 
 
                 let entries: Vec<(String, bool)> = if app == "Result" {
@@ -2095,42 +2113,12 @@ async fn main() {
                 } else {
                     timeline.tweets.iter().map(|t| (t.id.clone(), t.omote)).collect()
                 };
-                let timeline_index: HashMap<(&str, bool), _> = timeline.tweets.iter().rev().map(|t| ((t.id.as_str(), t.omote), t)).collect();
-                let mk = |id: &str, omote: bool| -> Option<scene::PokeTweet> {
-                    if app == "Result" {
-                        tweets_t.find(id).map(|r| {
-                            let img = r.str(if omote { "OmoteImageId" } else { "UraImageId" });
-                            let replies = result_reps.get(&(id.to_string(), omote)).map(|ids| ids.iter().filter_map(|k| krep_t.find(k)).map(|k| (lbody(k, "Body"), k.str("UserId").to_string(), { let v = k.str("IconId"); if v.is_empty() || v == "N/A" { String::new() } else { format!("{v}.png") } })).filter(|(t, _, _)| !t.is_empty()).collect()).unwrap_or_default();
-                            let (rt, fav) = result_buzz.get(&(id.to_string(), omote)).copied().unwrap_or((0, 0));
-                            scene::PokeTweet {
-                                text: lbody(r, if omote { "OmoteBody" } else { "UraBody" }),
-                                user: acct(omote),
-                                icon: { let v = r.str("IconId"); if v.is_empty() || v == "N/A" { String::new() } else { format!("{v}.png") } },
-                                image: if img == "N/A" { String::new() } else { img.to_string() },
-                                cmd: r.str("CommandID").to_string(),
-                                omote,
-                                rt,
-                                fav,
-                                replies,
-                                bare: false,
-                                no_date: false,
-                            }
-                        })
-                    } else {
-                        timeline_index.get(&(id, omote)).map(|t| scene::PokeTweet {
-                            text: t.text.clone(),
-                            user: acct(t.omote),
-                            icon: t.icon.clone(),
-                            image: t.image.clone(),
-                            cmd: t.cmd.clone(),
-                            omote: t.omote,
-                            rt: t.rt,
-                            fav: t.fav,
-                            replies: t.replies.iter().map(|r| (r.text.clone(), r.user.clone(), r.icon.clone())).collect(),
-                            bare: false,
-                            no_date: false,
-                        })
-                    }
+                let posts = if app == "Result" { &result_posts.tweets } else { &timeline.tweets };
+                let find_post = |id: &str, omote: bool| posts.iter().find(|t| t.id == id && t.omote == omote);
+                let mk = |t: &needy::poketter::TweetView| scene::PokeTweet {
+                    day: t.day, text: t.text.clone(), user: acct(t.omote), icon: t.icon.clone(),
+                    image: t.image.clone(), cmd: t.cmd.clone(), omote: t.omote, rt: t.rt, fav: t.fav,
+                    replies: t.replies.clone(), ..Default::default()
                 };
 
                 let now = get_time();
@@ -2168,7 +2156,7 @@ async fn main() {
                 }
                 if just_opened { st.queue.resume(now); }
                 if let Some((id, omote)) = st.queue.front().cloned() {
-                    let len = mk(&id, omote).map_or(0, |t| scene::poke_text_len(&t.text));
+                    let len = find_post(&id, omote).map_or(0, |t| scene::poke_text_len(&t.text));
                     let show = scene::poke_cell_show_duration(len);
                     if st.queue.tick(now, accel, show).is_some() {
                         st.births.insert((id.clone(), omote), now);
@@ -2178,7 +2166,7 @@ async fn main() {
 
                         want_se.push("SE_tweet_load".into());
                         if std::env::var("NEEDY_CUE_LOG").is_ok() {
-                            let n = mk(&id, omote).map_or(0, |t| t.replies.len());
+                            let n = find_post(&id, omote).map_or(0, |t| t.replies.len());
                             let first_reply = if n > 0 { now + f64::from(show) + f64::from(needy::scene::POKE_REPLY_DELAY_S) } else { f64::NAN };
                             eprintln!("POKE {app} spawn {id} omote={omote} f={frame} t={now:.2} show={show:.2} replies={n} first_reply={first_reply:.2} queue {}", st.queue.len());
                         }
@@ -2186,7 +2174,7 @@ async fn main() {
                 }
                 let mut tweets: Vec<scene::PokeTweet> = vec![];
                 let mut anims: Vec<scene::CellAnim> = vec![];
-                for (id, omote) in &entries {
+                for (index, (id, omote)) in entries.iter().enumerate() {
                     let key = (id.clone(), *omote);
                     let age = if let Some(b) = st.births.get(&key) {
                         Some((now - b) as f32 + st.reading_skips.get(&key).copied().unwrap_or(0.0))
@@ -2195,7 +2183,8 @@ async fn main() {
                     } else {
                         continue;
                     };
-                    let Some(t) = mk(id, *omote) else { continue };
+                    let post = if app == "Result" { find_post(id, *omote) } else { posts.get(index) };
+                    let Some(t) = post.map(mk) else { continue };
                     anims.push(match age {
                         Some(a) => scene::CellAnim::at(a, scene::poke_text_len(&t.text), t.replies.len()),
                         None => scene::CellAnim::default(),
@@ -2204,19 +2193,7 @@ async fn main() {
                 }
 
                 if app == "Result" && tweets.is_empty() && result_view.is_empty() {
-                    tweets = timeline.tweets.iter().map(|t| scene::PokeTweet {
-                        text: t.text.clone(),
-                        user: acct(t.omote),
-                        icon: t.icon.clone(),
-                        image: t.image.clone(),
-                        cmd: t.cmd.clone(),
-                        omote: t.omote,
-                        rt: t.rt,
-                        fav: t.fav,
-                        replies: t.replies.iter().map(|r| (r.text.clone(), r.user.clone(), r.icon.clone())).collect(),
-                        bare: false,
-                        no_date: false,
-                    }).collect();
+                    tweets = timeline.tweets.iter().map(mk).collect();
                     anims.clear();
                 }
 
@@ -2228,9 +2205,7 @@ async fn main() {
                 let e = poke_state.entry(app.clone()).or_insert((0.0, 0usize));
                 let view = poke_clip.unwrap_or(rect);
                 let mut max = (scene::poke_content_height_measured(&tweets, e.1, view.w, Some(measure_scene_text)) + if loading.is_some() { 58.0 } else { 0.0 } - view.h).max(0.0);
-                if mouse_in_canvas_rect(rect) {
-                    e.0 = (e.0 - mouse_wheel().1 * 40.0).clamp(0.0, max);
-                }
+                e.0 = (e.0 - scroll_delta(app, rect)).clamp(0.0, max);
 
                 if e.0 >= max - 0.5 && scene::poke_visible(&tweets, e.1) < tweets.len() {
                     e.1 += 1;
@@ -2246,9 +2221,8 @@ async fn main() {
                     g.tweet_queue.remove(i);
                     if !g.tweet_history.contains(&tid) { g.tweet_history.push(tid.clone()); }
                     g.notifications.on_tweet_queue_removed();
-                    let reps = result_reps.get(&(tid.clone(), omote)).cloned().unwrap_or_default();
-                    if !timeline.post(&tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll) {
-                        timeline.post(&tweets_t, &krep_t, &tid, &reps, omote, needy::stream::Lang::En, g.status.get(StatusType::Follower), &mut roll);
+                    if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
+                        timeline.publish(post.clone());
                     }
                 }
             }
@@ -2269,16 +2243,14 @@ async fn main() {
                         jine_scroll += (content_h - jine_content_h).max(0.0);
                     }
                     jine_len = jine_msgs.len();
-                    jine_last_frame = frame;
+                    jine_last_ms = now_ms;
                     jine_last_from_player = from_player;
                 }
                 jine_content_h = content_h;
-                if mouse_in_canvas_rect(rect) {
-                    jine_scroll = (jine_scroll + mouse_wheel().1 * 40.0).clamp(0.0, limit);
-                }
+                jine_scroll += scroll_delta(app, rect);
                 jine_scroll = jine_scroll.clamp(0.0, limit);
             }
-            let jv = (app == "Jine").then(|| scene::JineView { stamps_hidden: pinojien_reply.is_some() || (runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && frame < event_hold_until), msgs: jine_msgs.clone(), births: jine_births.clone(), now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll, read_last: !jine_last_from_player || frame.saturating_sub(jine_last_frame) > 48 });
+            let jv = (app == "Jine").then(|| scene::JineView { stamps_hidden: pinojien_reply.is_some() || (runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && now_ms < event_hold_until), msgs: jine_msgs.clone(), births: jine_births.clone(), now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll, read_last: !jine_last_from_player || now_ms.saturating_sub(jine_last_ms) >= 800 });
             let nv = (app == "NetaChoose").then(|| neta::view(&g.neta, neta_page, neta_chosen));
             if app == "Dinder" && deck.is_none() { deck = needy::dinder::Deck::new(needy::dinder::card_files(), &mut roll); }
             let kc = needy::keijiban::Ctx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, ending: g.flags.now_ending_name.as_deref(), jien: &g.kitune_jien };
@@ -2314,47 +2286,39 @@ async fn main() {
             });
             let wc_frame = (app == "Webcam").then(|| {
                 let clip = if completed_after_out { "stream_ame_out_a" } else { &ame_clip };
-                clips.get(clip).map(|c| c.frame_at(frame as f32 / 60.0 - ame_t0).to_string())
+                clips.get(clip).map(|c| c.frame_at(now_s - ame_t0).to_string())
             }).flatten();
             if app == "ControlPanel" && cp.is_none() { cp = Some(Cp::from(&settings)); }
             let pnl = (app == "ControlPanel").then(|| cp.as_ref().map(|c| scene::PanelView { bgm: c.bgm, se: c.se, lang: c.lang, res: c.res })).flatten();
-            if app == "MyPicture" { pic_scroll = (pic_scroll - mouse_wheel().1 * 40.0).max(0.0); }
+            if app == "MyPicture" { pic_scroll = (pic_scroll - scroll_delta(app, rect)).max(0.0); }
             let pcv = (app == "MyPicture").then(|| pic_view(&settings, pic_open, pic_scroll));
-            let mhv = (app == "ManualHaishin").then(|| mh.view(frame, &clips));
+            let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
             let ldv = (app == "LoadData").then(|| scene::LoadView { slots: [1u32, 2, 3].map(|n| { let d: Vec<u32> = (1..=30).rev().filter(|d| boot_slots.exists(n, *d)).collect(); let has1 = d.contains(&1); (d, has1) }) });
-            let lgv = (app == "Login").then(|| scene::LoginView { text: login_text.clone(), caret: frame / 30 % 2 == 0 });
+            let lgv = (app == "Login").then(|| scene::LoginView { text: login_text.clone(), caret: anim_tick / 30 % 2 == 0 });
             let dv = (app == "Dinder").then(|| deck.as_ref().map(|d| scene::DinderView { front: d.front().to_string(), chosen: d.chosen })).flatten();
 
             let page_scroll = if scene::TEXT_PAGES.contains(&app.as_str()) {
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
-                if mouse_in_canvas_rect(rect) {
-                    e.0 -= mouse_wheel().1 * 40.0;
-                }
+                e.0 -= scroll_delta(app, rect);
                 e.0 = e.0.clamp(0.0, e.1);
                 e.0
             } else if app == "App_Ending_Grand" || app == "App_Ending_Netshut" {
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
                 let view = poke_clip.unwrap_or(rect);
                 let max = (scene::ending_content_height_measured(&app, view.w, Some(measure_scene_text)) - view.h).max(0.0);
-                if mouse_in_canvas_rect(rect) {
-                    e.0 -= mouse_wheel().1 * 40.0;
-                }
+                e.0 -= scroll_delta(app, rect);
                 e.0 = e.0.clamp(0.0, max);
                 e.0
             } else if app == "EgosaResult" {
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
                 let max = (scene::egosa_content_height(&egosa_page) - (rect.h - 80.0).max(40.0)).max(0.0);
-                if mouse_in_canvas_rect(rect) {
-                    e.0 -= mouse_wheel().1 * 40.0;
-                }
+                e.0 -= scroll_delta(app, rect);
                 e.0 = e.0.clamp(0.0, max);
                 e.0
             } else if app == "Keijiban" {
 
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
-                if mouse_in_canvas_rect(rect) {
-                    e.0 -= mouse_wheel().1 * 40.0;
-                }
+                e.0 = (e.0 - scroll_delta(app, rect)).max(0.0);
                 e.0.max(0.0)
             } else { 0.0 };
 
@@ -2390,9 +2354,10 @@ async fn main() {
                     }
                 }
             }
+            pointer_input.window(app, rect, &hits_w, (*win_kind == needy::windows::WinKind::Normal).then(|| titles.get(app).is_some_and(|a| a.is2d)));
             win_rects.push((app.clone(), rect, *win_kind));
             win_hits.push((rect, hits_w));
-            if app == "Broadcast" || std::env::var("NEEDY_DUMP_ALL").is_ok() {
+            if app == "Broadcast" || horror_cast && app == "LiveDark" || std::env::var("NEEDY_DUMP_ALL").is_ok() {
 
                 live_comment_rects = win_hits.last().map(|(_, hs)| hs.iter().filter_map(|h| h.action.strip_prefix("comment:").and_then(|i| i.parse().ok()).map(|id| (id, h.rect))).collect()).unwrap_or_default();
 
@@ -2423,7 +2388,7 @@ async fn main() {
             draw_items_in_target(&items, &tex, k);
 
             if app == "Broadcast" && !live_superchats.is_empty() {
-                let tnow = frame as f32 / 60.0;
+                let tnow = now_s;
                 live_superchats.retain(|(t0, ..)| tnow - *t0 < live::SUPERCHAT_MOVE_S);
                 if let Some(area) = items.iter().find(|i| i.path.contains("/tenArea/")).map(|i| i.rect) {
                     for (t0, color, ox, oy) in &live_superchats {
@@ -2485,7 +2450,7 @@ async fn main() {
 
         if let Some((id, clip_name, t0)) = effect.clone() {
             let mut rr = roots.clone();
-            let t = frame as f32 / 60.0 - t0;
+            let t = now_s - t0;
             let clip = clips.get(&clip_name);
             if scene::chance_effect(&mut rr, &id, clip.map(|c| (c, t))) {
                 let el = scene::draw_list(&rr, Some(&format!("ChanceEffect_{id}Layout")));
@@ -2620,7 +2585,7 @@ async fn main() {
             draw_items(&items, &tex, k);
         }
 
-        let mut click = pointer_press;
+        let mut click = if horror_cast && !g.windows.is_app_open("EndingDialog") { None } else { pointer_press };
         let mut forced_action: Option<String> = None;
         let mut forced_note: Option<usize> = None;
         let mut forced_adv = false;
@@ -2678,15 +2643,24 @@ async fn main() {
 
         let any_click = click.is_some();
         if any_click {
-            if let Some((at, _)) = fx_queue.iter_mut().find(|(_, fx)| {
+            if let Some(index) = fx_queue.iter().position(|(_, fx)| {
                 matches!(fx, needy::actionfx::Fx::SeaReturn { train, bgm: Some(_) } if g.windows.is_app_open(train))
             }) {
-                *at = frame;
+                if runner.current.as_ref().is_some_and(|a| a.event == "Event_MV_shuroku") {
+                    let skipped = fx_queue[index].0.saturating_sub(now_ms);
+                    for (at, fx) in &mut fx_queue[index..] {
+                        *at = at.saturating_sub(skipped);
+                        if matches!(fx, needy::actionfx::Fx::Window(app) if app == "Webcam") { break; }
+                    }
+                    event_hold_until = event_hold_until.saturating_sub(skipped);
+                } else {
+                    fx_queue[index].0 = now_ms;
+                }
                 click = None;
-            } else if frame < event_hold_until
+            } else if now_ms < event_hold_until
                 && runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea")
             {
-                event_hold_until = frame;
+                event_hold_until = now_ms;
                 click = None;
             }
         }
@@ -2884,7 +2858,7 @@ async fn main() {
 
                     if let Some(clip) = needy::webcam::first_existing(&[c, "stream_ame_smile", "stream_ame_idle_happy_a", "stream_ame_idle"], |name| clips.contains_key(name)) {
                         ame_clip = clip.to_string();
-                        ame_t0 = frame as f32 / 60.0;
+                        ame_t0 = now_s;
                     }
                 }
                 if std::env::var("NEEDY_DEBUG_NADE").is_ok() {
@@ -2991,7 +2965,7 @@ async fn main() {
 
                     g.windows.new_window("Webcam", false);
                     ame_clip = "stream_ame_idle".to_string();
-                    ame_t0 = frame as f32 / 60.0;
+                    ame_t0 = now_s;
                     g.windows.new_window("TaskManager", false);
                     g.windows.close_app("Login");
                     want_bgm = Some(("BGM_mainloop_normal".into(), true));
@@ -3016,7 +2990,7 @@ async fn main() {
 
                 do_action = None;
                 fx_queue.retain(|(_, f)| !matches!(f, needy::actionfx::Fx::Video(_) | needy::actionfx::Fx::Bgm(_)));
-                fx_queue.push((frame, needy::actionfx::Fx::Video("INTERNETOVERDOSE".into())));
+                fx_queue.push((now_ms, needy::actionfx::Fx::Video("INTERNETOVERDOSE".into())));
                 want_stop = true;
             } else if let Some(p) = act.strip_prefix("pill:dose:") {
 
@@ -3055,8 +3029,9 @@ async fn main() {
 
                                 reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
                                 tekitou = needy::jine::Tekitouhenji::new();
-                                jine_shown = None; jine_timer = 0; jine_len = 0;
+                                jine_shown = None; jine_since = now_ms; jine_len = 0;
                                 restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
+                                timeline.restore_posts(g.status.get(StatusType::DayIndex), &krep_t, &mut roll);
                                 poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
                                 live_s = None; live_comments.clear();
                                 fx_queue.clear(); daypass = None; yearspass = None;
@@ -3068,7 +3043,7 @@ async fn main() {
                                     g.windows.new_window("Darkness", false);
                                     g.windows.uncloseable("Darkness");
                                 }
-                                if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = frame as f32 / 60.0; }
+                                if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; }
                                 basic_opened = true;
                                 load_entry = false;
                                 just_loaded = true;
@@ -3102,12 +3077,12 @@ async fn main() {
                 if let Some(t) = jine_opts.get(i).cloned() { let jine_day = g.status.get(StatusType::DayPart); push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, t); want_se.push("SE_jine_send_stamp".into()); forced_pick = Some(i); }
             } else if let Some(i) = act.strip_prefix("jine:stamp:").and_then(|i| i.parse::<usize>().ok()) {
                 do_action = None;
-                if frame >= jine_stamp_lock && pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea") {
+                if now_ms >= jine_stamp_lock && pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea") {
                     if let Some(f) = scene::stamp_file(i, needy::settings::current_lang()) {
                         let jine_day = g.status.get(StatusType::DayPart);
                         push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, format!("\u{1}stamp:{f}"));
                         want_se.push("SE_jine_send_stamp".into());
-                        jine_stamp_lock = frame + 30;
+                        jine_stamp_lock = now_ms + 500;
 
                         if let Some(kind) = scene::USER_STAMPS.get(i) {
                             tekitou.on_stamp(get_time(), kind);
@@ -3153,9 +3128,9 @@ async fn main() {
                             if act == "cp:bgm" || act == "cp:se" {
                                 audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se));
                                 if do_rect.is_some() { cp_drag = Some((act.clone(), r)); }
-                                if act == "cp:se" && frame >= cp_se_preview {
+                                if act == "cp:se" && now_ms >= cp_se_preview {
                                     want_se.push("SE_per".into());
-                                    cp_se_preview = frame + 100;
+                                    cp_se_preview = now_ms + 1667;
                                 }
                             }
                         }
@@ -3259,7 +3234,7 @@ async fn main() {
                 timeline = needy::poketter::Timeline::default();
                 reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
                 jine_shown = None;
-                jine_timer = 0;
+                jine_since = now_ms;
                 jine_len = 0;
                 tekitou = needy::jine::Tekitouhenji::new();
                 poke_state.clear();
@@ -3272,7 +3247,7 @@ async fn main() {
                 last_part = -1;
                 last_saved_day = -1;
                 result_view.clear();
-                result_reps.clear();
+                result_posts = Default::default();
                 start_open = false;
                 boot_menu = needy::boot::start(&settings, &saves_dir).0;
                 boot_dm = None;
@@ -3325,7 +3300,7 @@ async fn main() {
                 last_part = -1;
                 last_saved_day = -1;
                 result_view.clear();
-                result_reps.clear();
+                result_posts = Default::default();
                 start_open = false;
                 boot_dm = None;
                 boot_dd_open = false;
@@ -3380,11 +3355,11 @@ async fn main() {
                                 live_scroll = 0.0;
                                 live_end = None;
                                 live_end_card = false;
-                                live_next_at = frame as f32 / 60.0;
+                                live_next_at = now_s;
 
 
                                 ten_clip = needy::webcam::STREAM_DEFAULT_CLIP.into();
-                                ten_t0 = frame as f32 / 60.0;
+                                ten_t0 = now_s;
                                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("TEN CLIP {ten_clip} (haishin {alpha}_{level})"); }
                                 live_s = Some(sess);
 
@@ -3402,7 +3377,7 @@ async fn main() {
                                     g.windows.new_window("Webcam", false);
                                     want_se.push("SE_takepill_lv1".into());
                                     ame_clip = "stream_ame_drag_b".into();
-                                    ame_t0 = frame as f32 / 60.0;
+                                    ame_t0 = now_s;
                                     2.2
                                 } else { 0.0 };
                                 pill_preroll_until = Some(get_time() + preroll);
@@ -3410,7 +3385,7 @@ async fn main() {
                                 bank_short = g.flags.alpha.as_deref() == Some("Darkness") && !g.flags.now_ending && g.roll(300) == 0;
 
 
-                                for (ms, fx) in needy::actionfx::shader_ops("Action_HaishinStart") { fx_queue.push((frame + (ms as f32 * 0.06) as u64, fx)); }
+                                for (ms, fx) in needy::actionfx::shader_ops("Action_HaishinStart") { fx_queue.push((now_ms + u64::from(ms), fx)); }
                                 status_line = format!("стрим {alpha}_{level} идёт");
                             } else {
                                 match g.end_haishin(&tweets_t, &mut roll) {
@@ -3441,7 +3416,7 @@ async fn main() {
 
                 if sess.delete_comment(id, &mut g.status) {
                     want_se.push("SE_pien".into());
-                    live_deletions.insert(id, frame as f32 / 60.0);
+                    live_deletions.insert(id, now_s);
                     if let Some(c) = live_comments.iter_mut().find(|c| c.id == id) { c.clickable = false; c.deleted = true; }
                 } else if sess.pick_comment(id) {
 
@@ -3459,7 +3434,7 @@ async fn main() {
 
 
             let reaction = live_s.as_ref().is_some_and(|s| !s.is_start_read && !s.uncontrollable && !s.is_oiwai);
-            if reaction && g.windows.is_app_open("Broadcast") {
+            if reaction && (horror_cast || g.windows.is_app_open("Broadcast")) {
                 live_hover = live_comment_rects.iter()
                     .find(|(_, r)| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)
                     .map(|(id, _)| *id);
@@ -3475,11 +3450,11 @@ async fn main() {
             }
             let hovering = live_hover.is_some();
             if live_paused && !hovering {
-                live_next_at = live_next_at.max(frame as f32 / 60.0 + 3.5);
+                live_next_at = live_next_at.max(now_s + 3.5);
             }
             live_paused = hovering;
         }
-        let now = frame as f32 / 60.0;
+        let now = now_s;
         live_deletions.retain(|_, at| now - *at < 0.4);
 
         if let Some((t0, per)) = live_typing {
@@ -3495,11 +3470,13 @@ async fn main() {
 
 
 
-        if live_s.is_none() && !bank_ad && !broadcast_after_bank && !tutorial_after_bank && g.windows.is_app_open("Broadcast") {
+        let horror_playing = horror_cast && !g.windows.is_app_open("EndingDialog");
+        if live_s.is_none() && !bank_ad && !broadcast_after_bank && !tutorial_after_bank && (horror_playing || g.windows.is_app_open("Broadcast")) {
             let al = g.flags.alpha.clone().unwrap_or_default();
             let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
             if let Some((name, mut sess)) = live::choose_scenario(&sctx, &live_all).and_then(|n| live::Session::new_lang(&n, &live_all, &ten_t, &al, g.flags.alpha_level, needy::settings::current_lang()).map(|s| (n, s))) {
                 sess.ending = g.flags.now_ending_name.clone();
+                if horror_playing { settings.haishin_speed = 0; }
                 sess.set_speed(settings.haishin_speed);
                 sess.init_watcher(g.status.get(StatusType::Follower));
                 sess.update_detail(&mut roll);
@@ -3515,12 +3492,14 @@ async fn main() {
                 live_end_card = false;
                 live_next_at = now;
 
-                g.windows.uncloseable("Broadcast");
-                g.windows.unmovable("Broadcast");
+                if !horror_playing {
+                    g.windows.uncloseable("Broadcast");
+                    g.windows.unmovable("Broadcast");
+                }
 
                 ten_clip = needy::webcam::haishin_first_animation(g.status.get(StatusType::DayIndex), g.flags.now_ending_name.as_deref(), g.flags.is_horror, &al, g.flags.alpha_level).into();
                 ten_t0 = now;
-                g.stream_started();
+                if !horror_playing { g.stream_started(); }
                 tutorial_stream = name == "Haishin_Day0";
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("TEN CLIP {ten_clip} (event haishin {name})"); }
                 live_s = Some(sess);
@@ -3530,7 +3509,7 @@ async fn main() {
 
 
 
-        let scenario_ready = live::scenario_tick_ready(g.windows.is_app_open("Broadcast"), bank_ad);
+        let scenario_ready = live::scenario_tick_ready(horror_playing || g.windows.is_app_open("Broadcast"), bank_ad);
         if !scenario_ready || live_s.is_none() {
             live_tutorial_tip = None;
             live_speed_flash = None;
@@ -3552,6 +3531,7 @@ async fn main() {
             }
             if let Some(end) = &live_end {
                 match end {
+                    LiveEnd::Card { .. } if horror_playing => stream_finish = live::horror_dialog_due(horror_caption_ms, now_ms),
                     LiveEnd::Card { since } if now - since >= live::MIDDLE as f32 / 1000.0 => {
                         if sess.name == "Haishin_Day0" {
                             live_end = Some(LiveEnd::Tutorial);
@@ -3651,6 +3631,7 @@ async fn main() {
                     if matches!(ending, Some("Grand") | Some("Ideon")) {
                         stream_finish = true;
                     } else {
+                        if horror_playing { horror_caption_ms = now_ms; }
                         live_end = Some(LiveEnd::Card { since: now });
                         live_end_card = !matches!(ending, Some("Meta") | Some("KowaiInternet") | Some("Kyouso") | Some("Grand") | Some("Sucide") | Some("Ginga"));
 
@@ -3660,7 +3641,15 @@ async fn main() {
                 }
             }
         }
-        if stream_finish {
+        if stream_finish && horror_playing {
+            shader_active.clear();
+            shader_tween = None;
+            g.windows.new_window("EndingDialog", true);
+            g.windows.uncloseable("EndingDialog");
+            if !g.achievements.iter().any(|id| id == "Ending_KowaiInternet") { g.achievements.push("Ending_KowaiInternet".into()); }
+            live_s = None;
+            live_end = None;
+        } else if stream_finish {
 
 
             let scenario_followup = live_s.as_ref().and_then(|s| live::scenario_next(&s.name)).map(|e| e.to_string());
@@ -3756,7 +3745,7 @@ async fn main() {
                                 g.windows.uncloseable("Webcam");
 
                                 let c = needy::webcam::action_clip(needy::webcam::Action::WatchSp, g.status.get(StatusType::Yami), g.status.get(StatusType::Love), g.flags.is_horror);
-                                if clips.contains_key(&c) { ame_clip = c; ame_t0 = frame as f32 / 60.0; }
+                                if clips.contains_key(&c) { ame_clip = c; ame_t0 = now_s; }
                                 nade_task = Some(NadeTask::new(&id));
 
                                 tips.nade = NadeTip::new(get_time());
@@ -3795,7 +3784,7 @@ async fn main() {
                     }
                     if r == Some(ActionResult::Done) {
 
-                        for (ms, fx) in needy::actionfx::effects(&id, &g.status, g.flags.is_horror, &mut roll).into_iter().chain(needy::actionfx::shader_ops(&format!("Action_{id}"))).chain(needy::actionfx::video_ops(&format!("Action_{id}"))) { fx_queue.push((frame + (ms as f32 * 0.06) as u64, fx)); }
+                        for (ms, fx) in needy::actionfx::effects(&id, &g.status, g.flags.is_horror, &mut roll).into_iter().chain(needy::actionfx::shader_ops(&format!("Action_{id}"))).chain(needy::actionfx::video_ops(&format!("Action_{id}"))) { fx_queue.push((now_ms + u64::from(ms), fx)); }
 
                         if is_badtrip_od(&id) && stress_before > 80 {
                             want_se.push("SE_jine_send_stamp".into());
@@ -3824,16 +3813,16 @@ async fn main() {
                             pending_goout = Some(GoOutPost {
                                 action: act.clone(),
                                 id: id.clone(),
-                                due: frame + 900,
+                                due: now_ms + 15_000,
                                 train: needy::goout::train_app(&id, g.status.get(StatusType::DayPart)),
                             });
-                            if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT travel {id} train={} due={}", needy::goout::train_app(&id, g.status.get(StatusType::DayPart)), frame + 900); }
+                            if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT travel {id} train={} due={}", needy::goout::train_app(&id, g.status.get(StatusType::DayPart)), now_ms + 15_000); }
                         } else {
 
 
                             let body = needy::actionfx::duration_ms(&id, &g.status, g.flags.is_horror);
                             let mut post = ActionPost {
-                                due: frame + (body as f32 * 0.06) as u64,
+                                due: now_ms + u64::from(body),
                                 timepass: g.notifications.take_time_passing(),
                                 ..Default::default()
                             };
@@ -3867,10 +3856,10 @@ async fn main() {
 
 
         if let Some(p) = pending_goout.as_mut() {
-            if frame < p.due && click.is_some() && g.windows.is_app_open(p.train) {
+            if now_ms < p.due && click.is_some() && g.windows.is_app_open(p.train) {
                 let due = p.due;
-                for e in fx_queue.iter_mut() { if e.0 > frame && e.0 <= due { e.0 = frame; } }
-                p.due = frame;
+                for e in fx_queue.iter_mut() { if e.0 > now_ms && e.0 <= due { e.0 = now_ms; } }
+                p.due = now_ms;
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT skip train {}", p.id); }
             }
         }
@@ -3879,12 +3868,12 @@ async fn main() {
         if runner.current.is_none() { fx_drain_gate = None; }
         if let Some(gate) = fx_drain_gate {
             if runner.poll_drain(g.notifications.list().is_empty(), g.tweet_queue.is_empty()) {
-                fx_timing::resume(&mut fx_queue, &mut event_hold_until, gate, frame);
+                fx_timing::resume(&mut fx_queue, &mut event_hold_until, gate, now_ms);
                 fx_drain_gate = None;
             }
         }
         fx_queue.sort_by_key(|(at, _)| *at);
-        let due: Vec<_> = if fx_drain_gate.is_some() { Vec::new() } else { let (d, rest): (Vec<_>, Vec<_>) = fx_queue.drain(..).partition(|(t, _)| *t <= frame); fx_queue = rest; d };
+        let due: Vec<_> = if fx_drain_gate.is_some() { Vec::new() } else { let (d, rest): (Vec<_>, Vec<_>) = fx_queue.drain(..).partition(|(t, _)| *t <= now_ms); fx_queue = rest; d };
         for (at, fx) in due {
             if fx_drain_gate.is_some() { fx_queue.push((at, fx)); continue; }
             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE fx {fx:?}"); }
@@ -3895,8 +3884,12 @@ async fn main() {
                 }
                 needy::actionfx::Fx::ShootTweets => {
                     for (tid, omote) in g.shoot_all_tweets() {
-                        let reps = needy::poketter::pick_kusoreps(&kpools, g.status.get(StatusType::Follower), false, omote, &mut roll);
-                        if !timeline.post(&tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll) { timeline.post(&tweets_t, &krep_t, &tid, &reps, omote, needy::stream::Lang::En, g.status.get(StatusType::Follower), &mut roll); }
+                        if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
+                            timeline.publish(post.clone());
+                        } else {
+                            let reps = kpools.for_tweet(&tid, g.status.get(StatusType::Follower), omote, &mut roll);
+                            timeline.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
+                        }
                     }
                 }
                 needy::actionfx::Fx::NotifyTime(n) => {
@@ -3904,9 +3897,9 @@ async fn main() {
                 }
                 needy::actionfx::Fx::Se(id) => want_se.push(id),
                 needy::actionfx::Fx::Bgm(id) => want_bgm = Some((id, true)),
-                needy::actionfx::Fx::Anim(c) => { if clips.contains_key(&c) { ame_clip = c; ame_t0 = frame as f32 / 60.0; } }
+                needy::actionfx::Fx::Anim(c) => { if clips.contains_key(&c) { ame_clip = c; ame_t0 = now_s; } }
 
-                needy::actionfx::Fx::AnimBase(c) => { if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = frame as f32 / 60.0; } }
+                needy::actionfx::Fx::AnimBase(c) => { if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; } }
 
                 needy::actionfx::Fx::Stop(id) => want_stop_type.push(id),
                 needy::actionfx::Fx::StopAll => want_stop_all = true,
@@ -3921,7 +3914,7 @@ async fn main() {
                 }
                 needy::actionfx::Fx::RandomizeAme => {
                     let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
-                    if clips.contains_key(&c) { ame_clip = c; ame_t0 = frame as f32 / 60.0; }
+                    if clips.contains_key(&c) { ame_clip = c; ame_t0 = now_s; }
                 }
                 needy::actionfx::Fx::Video(name) => {
                     video = None;
@@ -4019,7 +4012,7 @@ async fn main() {
         }
 
 
-        if pending_goout.as_ref().is_some_and(|p| frame >= p.due) {
+        if pending_goout.as_ref().is_some_and(|p| now_ms >= p.due) {
             let p = pending_goout.take().expect("pending_goout");
             let tweet_of = |g: &Game, id: &str| g.cmds.iter().find(|c| c.id == id).map(|c| c.tweet_id.clone()).unwrap_or_default();
             if p.id != "OdekakeGinga" {
@@ -4049,7 +4042,7 @@ async fn main() {
         }
 
 
-        if pending_action_post.as_ref().is_some_and(|p| frame >= p.due) {
+        if pending_action_post.as_ref().is_some_and(|p| now_ms >= p.due) {
             let p = pending_action_post.take().expect("pending_action_post");
             for e in &p.hinted { enq(&mut runner, &mut ending_q, e); }
             if let Some(ending) = p.ending {
@@ -4077,9 +4070,9 @@ async fn main() {
 
 
         if let Some(next) = needy::webcam::after_clip_ends(&ame_clip) {
-            if clips.get(&ame_clip).is_some_and(|c| frame as f32 / 60.0 - ame_t0 > c.stop) {
+            if clips.get(&ame_clip).is_some_and(|c| now_s - ame_t0 > c.stop) {
                 ame_clip = next.into();
-                ame_t0 = frame as f32 / 60.0;
+                ame_t0 = now_s;
             }
         }
 
@@ -4116,9 +4109,11 @@ async fn main() {
                     if c.stop_bgm { want_stop = true; }
                     if c.shoot_tweets {
                         for (tid, omote) in g.shoot_all_tweets() {
-                            let reps = needy::poketter::pick_kusoreps(&kpools, g.status.get(StatusType::Follower), false, omote, &mut roll);
-                            if !timeline.post(&tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll) {
-                                timeline.post(&tweets_t, &krep_t, &tid, &reps, omote, needy::stream::Lang::En, g.status.get(StatusType::Follower), &mut roll);
+                            if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
+                                timeline.publish(post.clone());
+                            } else {
+                                let reps = kpools.for_tweet(&tid, g.status.get(StatusType::Follower), omote, &mut roll);
+                                timeline.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
                             }
 
 
@@ -4157,7 +4152,7 @@ async fn main() {
             }
 
             let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
-            if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = frame as f32 / 60.0; }
+            if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; }
         }
 
         let (day, part) = (g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart));
@@ -4189,7 +4184,7 @@ async fn main() {
             }
         }
 
-        if !g.flags.now_ending {
+        if !g.flags.now_ending && !runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day") {
             if day != last_day && day < 31 {
 
                 if !just_loaded && std::env::var("NEEDY_NODAYPASS").is_err() && daypass.is_none() { daypass = Some((if last_day < 0 { day - 1 } else { last_day }, day, 0, get_time() as f32, false)); want_se.push(needy::daypass::SE_START.into()); }
@@ -4210,11 +4205,11 @@ async fn main() {
 
 
                         if g.execute_event_command("OdekakeZikka") {
-                            for (ms, fx) in needy::actionfx::effects("OdekakeZikka", &g.status, g.flags.is_horror, &mut roll) { fx_queue.push((frame + (ms as f32 * 0.06) as u64, fx)); }
+                            for (ms, fx) in needy::actionfx::effects("OdekakeZikka", &g.status, g.flags.is_horror, &mut roll) { fx_queue.push((now_ms + u64::from(ms), fx)); }
                             pending_goout = Some(GoOutPost {
                                 action: "OdekakeZikka".into(),
                                 id: "OdekakeZikka".into(),
-                                due: frame + 900,
+                                due: now_ms + 15_000,
                                 train: needy::goout::train_app("OdekakeZikka", g.status.get(StatusType::DayPart)),
                             });
                             status_line = "день 24: поездка домой (OdekakeZikka)".into();
@@ -4255,7 +4250,7 @@ async fn main() {
                     g.shortcuts_enabled = false;
                     ame_base = "stream_ame_craziness".into();
                     ame_clip.clone_from(&ame_base);
-                    ame_t0 = frame as f32 / 60.0;
+                    ame_t0 = now_s;
                 } else if ev == "Status_Stress1_Night" && wrist_red_since.is_some() {
                     wrist_fade_since = Some(get_time());
                 }
@@ -4289,7 +4284,11 @@ async fn main() {
                 } else {
                     status_line = format!("событие: {ev}");
                     if ev == "Scenario_horror_day4_day_hakkyoed" { horror_water_at = Some(get_time() + 1.2); }
-                    if ev == "Event_MV_shuroku" { g.commands_enabled = false; }
+                    if ev == "Action_HaishinDark" { want_se.push("SE_busuri".into()); }
+                    if ev == "Scenario_horror_day5_day" {
+                        horror_panel = HorrorPanel::default();
+                        horror_wait_until = 0;
+                    }
 
 
                     if ev == "Scenario_horror_day4_day_hakkyoed" || ev == "Scenario_horror_day5_day" {
@@ -4301,20 +4300,20 @@ async fn main() {
 
                     if !ev.starts_with("Action_") {
                         let c = needy::webcam::action_clip(needy::webcam::Action::WatchSp, g.status.get(StatusType::Yami), g.status.get(StatusType::Love), g.flags.is_horror);
-                        if clips.contains_key(&c) { ame_clip = c; ame_t0 = frame as f32 / 60.0; }
+                        if clips.contains_key(&c) { ame_clip = c; ame_t0 = now_s; }
                     }
 
 
                     if ev == "BlurWatchingSp" {
                         let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
-                        if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = frame as f32 / 60.0; }
+                        if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; }
                     }
 
 
 
 
                     let hold = if a.dialogue.is_none() || ev == "Status_Stress1_Day" { needy::actionfx::event_duration_ms(&ev, &g.status, g.flags.is_horror) } else { 0 };
-                    event_hold_until = frame + (hold as f32 * 0.06) as u64;
+                    event_hold_until = now_ms + u64::from(hold);
 
                     if ev == "ChipGet_Show" {
                         let ch = pending_chip.clone().or_else(|| g.events_history.iter().rev().find_map(|e| needy::chipget::parse_chip_event(e)));
@@ -4323,7 +4322,7 @@ async fn main() {
                             event_hold_until = u64::MAX;
                         } else {
 
-                            event_hold_until = frame;
+                            event_hold_until = now_ms;
                         }
                     }
                     if ev == "Scenario_horror_day4_Afterhaisin" {
@@ -4337,8 +4336,9 @@ async fn main() {
                         event_hold_until = u64::MAX;
                     } else {
                         for (ms, fx) in needy::actionfx::event_effects(&ev, &g.status, g.flags.is_horror).into_iter().chain(needy::actionfx::shader_ops(&ev)) {
+                            if ev == "Scenario_horror_day5_day" && ms > 0 { continue; }
                             if ev == "Status_Stress1_Day" && matches!(&fx, needy::actionfx::Fx::Window(app) if app == "Darkness") { continue; }
-                            fx_queue.push((frame + (ms as f32 * 0.06) as u64, fx));
+                            fx_queue.push((now_ms + u64::from(ms), fx));
                         }
                     }
                     if ev == "Scenario_loop1_day0_night_AfterHaisin" {
@@ -4369,6 +4369,7 @@ async fn main() {
 
 
                         let stream_pending = live_s.is_some()
+                            || name == "KowaiInternet"
                             || bank_ad
                             || broadcast_after_bank
                             || g.windows.is_app_open("Bank")
@@ -4394,7 +4395,7 @@ async fn main() {
 
         let mut opts_now: Vec<String> = vec![];
         let mut input_now: Option<String> = None;
-        let pick: Option<usize> = forced_pick;
+        let mut pick: Option<usize> = forced_pick;
         let mut adv = forced_adv;
         let mut line_fire: Option<String> = None;
 
@@ -4403,13 +4404,22 @@ async fn main() {
 
         let was_finished = runner.current.as_ref().is_some_and(|a| a.finished());
         let sea_waiting_for_reply = runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea")
-            && (frame < event_hold_until || fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::SeaReturn { .. })));
-        if let Some(act) = runner.current.as_ref().filter(|_| !sea_waiting_for_reply) {
+            && (now_ms < event_hold_until || fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::SeaReturn { .. })));
+        let horror_wait = horror_dialogue && now_ms < horror_wait_until;
+        if let Some(act) = runner.current.as_ref().filter(|_| !sea_waiting_for_reply && !horror_wait) {
             if let Some(d) = act.dialogue.as_ref() {
 
 
                 let clicked = jine_click_skips(click.is_some(), ui_click);
                 match d.current().cloned() {
+                    Some(needy::dialogue::Step::Say(l)) if act.event == "Scenario_horror_day5_day" && l.id.ends_with("_pi") => {
+                        adv = pick.take() == Some(0);
+                        if adv {
+                            line_fire = Some(l.id);
+                        } else {
+                            opts_now.push(jine_token(&line_t, &l.id, &l.text));
+                        }
+                    }
                     Some(needy::dialogue::Step::Say(l)) => {
                         jine_option_touched = false;
 
@@ -4427,18 +4437,17 @@ async fn main() {
                                 want_se.push("SE_jine_send_stamp".into());
 
                                 if from_ame {
-                                    jine_hold = (jine_hold_ms(&jine_hold_text(&tok), needy::settings::current_lang()) * 60 / 1000).max(1);
+                                    jine_hold = jine_hold_ms(&jine_hold_text(&tok), needy::settings::current_lang()).max(1);
                                 }
                                 push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, from_ame, tok);
                             }
                             if let Some(i) = line_image(&line_t, &l.id) { img_new.push(i); }
                             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE say {} [{}]", l.id, l.speaker); }
                             line_fire = Some(l.id.clone());
-                            jine_timer = 0;
+                            jine_since = now_ms;
                             if !g.windows.is_app_open("Jine") && !g.windows.is_app_open("Broadcast") { g.windows.new_window("Jine", false); }
                         }
-                        jine_timer += 1;
-                        if clicked || jine_timer > jine_hold { adv = true; webcam_reset = true; }
+                        if clicked || now_ms.saturating_sub(jine_since) >= u64::from(jine_hold) { adv = true; webcam_reset = true; }
                     }
                     Some(needy::dialogue::Step::Choice(opts)) => {
                         if d.awaiting_freeform() {
@@ -4481,11 +4490,11 @@ async fn main() {
         }
 
         if let Some(id) = line_fire {
-            if runner.fire_line_branch(&mut g, &id) {
+            if id != "Ending_KowaiInternet_Day5_LINE023_pi" && runner.fire_line_branch(&mut g, &id) {
                 if let Some(a) = runner.current.as_ref() {
-                    event_hold_until = event_hold_until.max(frame + u64::from(a.branch_duration_ms()) * 60 / 1000);
+                    event_hold_until = event_hold_until.max(now_ms + u64::from(a.branch_duration_ms()));
                 }
-                for (ms, f) in runner.take_branch_fx() { fx_queue.push((frame + (ms as f32 * 0.06) as u64, f)); }
+                for (ms, f) in runner.take_branch_fx() { fx_queue.push((now_ms + u64::from(ms), f)); }
             }
         }
 
@@ -4511,7 +4520,7 @@ async fn main() {
             happy_probe = None;
             let id = ending_q.remove(0);
             if id == "Ending_Completed_Day30_afterOut" {
-                completed_departure_at = Some(frame);
+                completed_departure_at = Some(now_ms);
                 for shortcut in ["Live", "asobu", "neru", "okusuri", "internet", "Odekake", "AmechanShortcut", "TaskManagerShortcut"] {
                     scene::set_active(&mut roots, shortcut, false);
                 }
@@ -4538,7 +4547,7 @@ async fn main() {
             }
             img_new.extend(ending_images(&id).iter().map(|s| s.to_string()));
             if id != "Ending_Normal" {
-                for (ms, fx) in needy::actionfx::shader_ops(&id) { fx_queue.push((frame + (ms as f32 * 0.06) as u64, fx)); }
+                for (ms, fx) in needy::actionfx::shader_ops(&id) { fx_queue.push((now_ms + u64::from(ms), fx)); }
             }
 
             if id == "Ending_NetShut" {
@@ -4667,7 +4676,7 @@ async fn main() {
                         if !g.windows.is_app_open("Jine") && !g.windows.is_app_open("Broadcast") { g.windows.new_window("Jine", false); }
                         pb_wait = get_time() + 40.0 / 60.0;
                     }
-                    Some(needy::ending_script::Cue::Tweet { id, kuso }) => { timeline.post(&tweets_t, &krep_t, &id, &kuso, true, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll); }
+                    Some(needy::ending_script::Cue::Tweet { id, kuso }) => { timeline.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, &id, &kuso, true, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll); }
                     Some(needy::ending_script::Cue::Wait(ms)) => pb_wait = get_time() + f64::from(ms) / 1000.0,
                     Some(needy::ending_script::Cue::Window(w)) => { g.windows.new_window(&w, false); }
                     Some(needy::ending_script::Cue::Close(w)) => g.windows.close_app(&w),
@@ -4793,14 +4802,14 @@ async fn main() {
             let picked = runner.choose(&mut g, i);
             if picked.is_some() {
                 if let Some(a) = runner.current.as_ref() {
-                    event_hold_until = event_hold_until.max(frame + u64::from(a.branch_duration_ms()) * 60 / 1000);
+                    event_hold_until = event_hold_until.max(now_ms + u64::from(a.branch_duration_ms()));
                 }
             }
             if picked.as_ref().is_some_and(|l| l.id == "Event_Yutabon004_Option001") {
-                event_hold_until = frame + 90;
+                event_hold_until = now_ms + 1500;
             }
             if picked.as_ref().is_some_and(|l| l.id == "Event_Sea_JINE002_Option002") {
-                event_hold_until = frame + u64::from(needy::runner::SEA_DECLINE_WAIT_MS) * 60 / 1000;
+                event_hold_until = now_ms + u64::from(needy::runner::SEA_DECLINE_WAIT_MS);
             }
 
             if picked.is_some() { tips.hide("choice"); }
@@ -4814,24 +4823,49 @@ async fn main() {
                 g.moved = false;
                 g.shortcuts_enabled = true;
                 let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
-                if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = frame as f32 / 60.0; }
+                if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; }
                 tips.show_tutorial(scene::tutorial_by_id("tooltip_firstStamp"));
                 day1_wait_stamp = true;
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE day1 option → Moved=false, shortcuts on"); }
             }
 
-            for (ms, f) in runner.take_branch_fx() { fx_queue.push((frame + (ms as f32 * 0.06) as u64, f)); }
-        } else if adv && !sea_waiting_for_reply {
+            for (ms, f) in runner.take_branch_fx() { fx_queue.push((now_ms + u64::from(ms), f)); }
+        } else if adv && !sea_waiting_for_reply && !horror_wait {
 
             if runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).and_then(|d| d.current())
                 .is_some_and(|step| matches!(step, needy::dialogue::Step::Say(l) if l.id == "Event_Sea_JINE003"))
             {
-                event_hold_until = frame + u64::from(needy::runner::SEA_REPLY_WAIT_MS) * 60 / 1000;
+                event_hold_until = now_ms + u64::from(needy::runner::SEA_REPLY_WAIT_MS);
             }
 
             if webcam_reset && clips.contains_key(&ame_base) {
                 ame_clip = ame_base.clone();
-                ame_t0 = frame as f32 / 60.0;
+                ame_t0 = now_s;
+            }
+            if let Some(needy::dialogue::Step::Say(l)) = runner.current.as_ref().filter(|a| a.event == "Scenario_horror_day5_day").and_then(|a| a.dialogue.as_ref()).and_then(|d| d.current()) {
+                let pulse = horror_panel.cue(&l.id);
+                let line = l.id.strip_prefix("Ending_KowaiInternet_Day5_LINE").unwrap_or_default();
+                let pause = match line {
+                    "006_pi" | "009_pi" => live::FAST,
+                    "014_pi" | "018" | "024" => live::MIDDLE + live::FAST,
+                    _ => 0,
+                };
+                horror_wait_until = now_ms + pulse + u64::from(pause);
+                match line {
+                    "026" => {
+                        needy::postfx::switch_enable(&mut shader_active, "Yugami");
+                        shader_w = 0.0;
+                        shader_tween = Some(needy::postfx::Tween::new(0.0, 1.0, 2.2, needy::postfx::Ease::OutExpo, get_time()));
+                        if runner.horror_finale(&mut g) {
+                            event_hold_until = now_ms + u64::from(runner.current.as_ref().unwrap().branch_duration_ms());
+                            for (ms, fx) in runner.take_branch_fx() { fx_queue.push((now_ms + u64::from(ms), fx)); }
+                        }
+                    }
+                    "003" | "006" | "008" | "012" | "021" => shader_w = 0.0,
+                    "005" | "006_pi" => shader_w = 0.05,
+                    "011" | "020" => shader_w = 0.02,
+                    _ => {}
+                }
             }
             runner.advance();
         }
@@ -4839,16 +4873,16 @@ async fn main() {
 
 
         if runner.current.as_ref().is_some_and(|a| a.event == "Status_Stress1_Day" && a.finished()) {
-            let due = *wrist_dialog_done_at.get_or_insert(frame + 264);
-            if frame >= due || (any_click && was_finished) {
+            let due = *wrist_dialog_done_at.get_or_insert(now_ms + 4400);
+            if now_ms >= due || (any_click && was_finished) {
                 g.windows.new_window("Darkness", false);
                 g.windows.uncloseable("Darkness");
-                event_hold_until = frame;
+                event_hold_until = now_ms;
             } else {
                 event_hold_until = due;
             }
         }
-        if frame >= event_hold_until
+        if now_ms >= event_hold_until
             && runner.current.as_ref().is_some_and(|a| a.finished()) { if let Some(done) = runner.finish(&mut g) {
             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE finish {done}"); }
             status_line = format!("событие закончено: {done}");
@@ -4910,9 +4944,7 @@ async fn main() {
         } }
 
         if let Some(mut d) = drag.clone() {
-            if is_mouse_button_down(MouseButton::Left) {
-                let (mx, my) = mouse_position();
-                let (cx, cy) = view.to_canvas(mx, my);
+            if let Some((cx, cy)) = drag_point {
                 let sc = if titles.get(&d.app).is_some_and(|a| a.is2d) { 0.926 } else { 1.0 };
                 g.windows.move_window(&d.app, (cx - d.x) / sc, (cy - d.y) / sc);
 
@@ -4941,9 +4973,7 @@ async fn main() {
         }
 
         if let Some((app, e, (sx, sy), orig, is2d)) = resize.clone() {
-            if is_mouse_button_down(MouseButton::Left) {
-                let (mx, my) = mouse_position();
-                let (cx, cy) = view.to_canvas(mx, my);
+            if let Some((cx, cy)) = drag_point {
                 let sc = if is2d { 0.926 } else { 1.0 };
                 g.windows.resize_window(&app, orig, e, (cx - sx) / sc, (cy - sy) / sc, is2d);
             } else {
@@ -5000,8 +5030,9 @@ async fn main() {
                     jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
                     tekitou = needy::jine::Tekitouhenji::new();
                     restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
+                    timeline.restore_posts(g.status.get(StatusType::DayIndex), &krep_t, &mut roll);
                     poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
-                    jine_shown = None; jine_timer = 0; jine_len = 0;
+                    jine_shown = None; jine_since = now_ms; jine_len = 0;
                     live_s = None; live_comments.clear();
                     fx_queue.clear(); daypass = None; yearspass = None;
                     last_day = -1; last_part = -1;
@@ -5014,7 +5045,7 @@ async fn main() {
         }
 
 
-        let poem_noise = draw_poem(&mut poem_show, &mut poem_queue, &mut poem_morning_pending, &mut fx_queue, &mut event_hold_until, &mut want_se, &tex, frame, k);
+        let poem_noise = draw_poem(&mut poem_show, &mut poem_queue, &mut poem_morning_pending, &mut fx_queue, &mut event_hold_until, &mut want_se, &tex, now_ms, k);
 
 
         if click_se { want_se.push("SE_poko".into()); }
@@ -5076,7 +5107,7 @@ async fn main() {
                         last_part = -1;
                         last_saved_day = -1;
                         result_view.clear();
-                        result_reps.clear();
+                        result_posts = Default::default();
                         shader_active.clear();
                         shader_tween = None;
                         shader_w = 0.0;
@@ -5129,8 +5160,9 @@ async fn main() {
         }
         if is_key_pressed(KeyCode::Escape) && !mv_shown { break; }
         let hud = format!("DAY {} part {} | followers {} stress {} love {} yami {}", g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart), g.status.get(StatusType::Follower), g.status.get(StatusType::Stress), g.status.get(StatusType::Love), g.status.get(StatusType::Yami));
+        if panel_flipped { set_camera(&camera_for_rt(sw, sh, view, rt.clone())); }
         if horror_water && !water_frames.is_empty() {
-            let sprite = water_frames[(frame / 4) as usize % water_frames.len()].clone();
+            let sprite = water_frames[(anim_tick / 4) as usize % water_frames.len()].clone();
             ensure_tex(&mut tex, &sprite.png).await;
             let item = scene::Item {
                 path: "EndingCover/water".into(),
@@ -5225,7 +5257,7 @@ async fn main() {
             let denied = live_s.as_ref().is_some_and(|s| s.uncontrollable || s.is_start_read || s.is_oiwai);
 
 
-            let busy = runner.current.is_some() || !runner.queued().is_empty() || !fx_queue.is_empty() || event_hold_until > frame;
+            let busy = runner.current.is_some() || !runner.queued().is_empty() || !fx_queue.is_empty() || event_hold_until > now_ms;
             let waiting = cursor_waiting(g.executing_action.is_some(), busy);
             let kind = cursor::pick(cursor::Hover { over_clickable, edge, waiting, denied });
             if std::env::var("NEEDY_CURSOR_DEBUG").is_ok() { eprintln!("CURSOR {kind:?} canvas={pt:?} edge={edge:?} click={over_clickable} exec={:?} busy={busy} denied={denied}", g.executing_action); }
@@ -5265,15 +5297,6 @@ async fn main() {
             win_events = g.windows.events;
         }
         if let Some(p) = shot.as_deref() { if frame == shot_frame { get_screen_data().export_png(p); break; } }
-        #[cfg(target_os = "android")]
-        {
-            let want_kb = g.windows.is_app_open("Login")
-                || g.windows.is_app_open("ManualHaishin")
-                || runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).is_some_and(|d| d.awaiting_freeform())
-                || matches!(needy_prompt, Some(needy::needy_end::Prompt::Text));
-            let prev = SOFT_KB.swap(want_kb, std::sync::atomic::Ordering::Relaxed);
-            if prev != want_kb { macroquad::miniquad::window::show_keyboard(want_kb); }
-        }
         finish_frame(&mut tex, &audio, clips.len());
         next_frame().await;
     }

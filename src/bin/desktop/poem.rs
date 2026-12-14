@@ -37,7 +37,7 @@ pub(super) fn draw_poem(
     event_hold_until: &mut u64,
     want_se: &mut Vec<String>,
     tex: &TexCache,
-    frame: u64,
+    now_ms: u64,
     k: f32,
 ) -> f32 {
     let mut poem_noise = 0.0f32;
@@ -60,8 +60,8 @@ pub(super) fn draw_poem(
                 } else if *poem_morning_pending {
 
                     *poem_morning_pending = false;
-                    fx_queue.push((frame, needy::actionfx::Fx::Morning));
-                    *event_hold_until = frame;
+                    fx_queue.push((now_ms, needy::actionfx::Fx::Morning));
+                    *event_hold_until = now_ms;
                 }
             }
             if poem_show.is_none() {

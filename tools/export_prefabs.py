@@ -33,6 +33,8 @@ for app, pf in by_app.items():
     out[app] = {"prefab": os.path.basename(pf)[:-7], "tree": tree}
 base = E.export(None, None, path=A + "GameObject/WindowBase2D.prefab", quiet=True)
 base3d = E.export(None, None, path=A + "GameObject/WindowBase.prefab", quiet=True)
+compact = E.export(None, None, path=A + "GameObject/WindowBase_Compact.prefab", quiet=True)
+nointeractive = E.export(None, None, path=A + "GameObject/WindowBase_NoInteractive.prefab", quiet=True)
 extra = {n: E.export(None, None, path=A + "GameObject/%s.prefab" % n, quiet=True) for n in ("App_Jine_Ame_2D", "App_Jine_Pi_2D", "TweetPrefab2D", "Notification")}
 
 ending = E.export(None, None, path=A + "GameObject/EndingBlue.prefab", quiet=True)
@@ -45,6 +47,7 @@ omake = E.export(None, None, path=A + "ChooseZip.unity", quiet=True)
 omake_zip = E.export(None, None, path=A + "GameObject/EndingZip.prefab", quiet=True)
 omake_picture = E.export(None, None, path=A + "GameObject/MyPictureContent.prefab", quiet=True)
 json.dump({"apps": out, "window_base": base, "window_base3d": base3d, "extra": extra,
+           "window_base_compact": compact, "window_base_nointeractive": nointeractive,
            "ending_screen": ending, "ending_blocks": ending_blocks,
            "omake_scene": omake, "omake_zip": omake_zip, "omake_picture": omake_picture}, open("data/prefabs.json", "w"), ensure_ascii=False)
 print(len(out), "app prefabs; missing:", missing)

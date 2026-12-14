@@ -1,6 +1,15 @@
+#[cfg(any(test, target_os = "android"))]
+mod packed;
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+pub use android::{probe, Video};
 
+#[cfg(not(target_os = "android"))]
+pub use desktop::{probe, Video};
 
-
+#[cfg(not(target_os = "android"))]
+mod desktop {
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{sync_channel, Receiver};
@@ -84,4 +93,5 @@ mod tests {
         assert_eq!(f.len(), 360 * 202 * 4);
         assert!(f.iter().any(|b| *b != 0), "кадр не чёрный");
     }
+}
 }

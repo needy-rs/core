@@ -6,6 +6,47 @@ pub(super) const FX_VERT: &str = "#version 100\nattribute vec3 position; attribu
 
 pub(super) const RT_PLAIN_FLIP: bool = false;
 
+#[derive(Default)]
+pub(super) struct HorrorPanel {
+    start: Option<u64>,
+    duration: u64,
+}
+
+impl HorrorPanel {
+    pub(super) fn cue(&mut self, line: &str) -> u64 {
+        let duration = match line.strip_prefix("Ending_KowaiInternet_Day5_LINE") {
+            Some("002") => 50,
+            Some("006" | "008") => 10,
+            Some("014_pi") => 300,
+            _ => return 0,
+        };
+        self.start = None;
+        self.duration = duration;
+        duration
+    }
+
+    pub(super) fn flipped(&mut self, now: u64) -> bool {
+        if self.duration == 0 { return false; }
+        let elapsed = now.saturating_sub(*self.start.get_or_insert(now));
+        if elapsed >= self.duration { self.duration = 0; return false; }
+        !(100..200).contains(&elapsed)
+    }
+}
+
+#[test]
+fn horror_panel_pulses_start_on_render() {
+    let mut panel = HorrorPanel::default();
+    assert!(!panel.flipped(0));
+    for (line, duration) in [("002", 50), ("006", 10), ("008", 10)] {
+        panel.cue(&format!("Ending_KowaiInternet_Day5_LINE{line}"));
+        assert!(panel.flipped(500));
+        assert!(panel.flipped(499 + duration));
+        assert!(!panel.flipped(500 + duration));
+    }
+    panel.cue("Ending_KowaiInternet_Day5_LINE014_pi");
+    assert_eq!([0, 99, 100, 199, 200, 299, 300].map(|t| panel.flipped(t)), [true, true, false, false, true, true, false]);
+}
+
 
 pub(super) struct PostFx { mat: Material }
 

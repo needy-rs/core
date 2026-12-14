@@ -11,6 +11,10 @@ const READ_ANIM_JSON: &str = include_str!("../data/read_anim.json");
 pub const FAST: u32 = 1100;
 
 pub const MIDDLE: u32 = 2200;
+
+pub fn horror_dialog_due(last_caption_ms: u64, now_ms: u64) -> bool {
+    now_ms.saturating_sub(last_caption_ms) >= u64::from(FAST / 8 + MIDDLE)
+}
 pub const SLOW: u32 = 4400;
 
 pub const TOGGLED_BASE_SPEED: i32 = 3000;
@@ -129,6 +133,7 @@ pub fn choose_scenario(c: &StreamCtx, all: &HashMap<String, Scenario>) -> Option
         Some("Grand") => Some("Ending_Grand_haishin"),
         Some("DarkAngel") => Some("Ending_DarkAngel_haishin"),
         Some("Ginga") => Some("Ending_Ginga_haishin"),
+        Some("KowaiInternet") if c.is_horror && c.day == 29 => Some("haishin_horror_day5"),
         Some("Ideon") => Some("Ending_Ideon_haishin"),
         _ => None,
     };
@@ -1172,6 +1177,22 @@ mod tests {
         let pickable = s.comments.iter().find(|c| c.kind() == CommentKind::Pickable).cloned().expect("Kuso016 с ответом");
         assert!(!s.delete_comment(pickable.id, &mut st));
         assert_eq!(st.get(StatusType::Stress), 19);
+    }
+
+    #[test]
+    fn horror_day29_dialog_after_empty_caption() {
+        let mut c = ctx();
+        c.day = 29;
+        c.is_horror = true;
+        c.now_ending = Some("KowaiInternet");
+        let all = scenarios();
+        assert_eq!(choose_scenario(&c, &all).as_deref(), Some("haishin_horror_day5"));
+        assert!(!horror_dialog_due(5000, 7336));
+        assert!(horror_dialog_due(5000, 7337));
+        for (ending, scenario) in [("Grand", "Ending_Grand_haishin"), ("Ginga", "Ending_Ginga_haishin")] {
+            c.now_ending = Some(ending);
+            assert_eq!(choose_scenario(&c, &all).as_deref(), Some(scenario));
+        }
     }
 
     #[test]

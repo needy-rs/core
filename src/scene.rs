@@ -204,7 +204,8 @@ pub fn base_for_kind<'a>(p: &'a Prefabs, app: &str, kind: crate::windows::WinKin
         WinKind::NoInteractive if !p.window_base_nointeractive.is_empty() => return &p.window_base_nointeractive,
         _ => {}
     }
-    let is2d = crate::windows::app_data().get(app).is_some_and(|a| a.is2d);
+    static APPS: std::sync::OnceLock<std::collections::HashMap<String, crate::windows::AppData>> = std::sync::OnceLock::new();
+    let is2d = APPS.get_or_init(crate::windows::app_data).get(app).is_some_and(|a| a.is2d);
     if is2d { &p.window_base } else if p.window_base3d.is_empty() { &p.window_base } else { &p.window_base3d }
 }
 
@@ -2345,6 +2346,7 @@ pub struct KThreadData {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PokeTweet {
+    pub day: Option<i32>,
     pub text: String,
     pub user: String,
     
@@ -2356,7 +2358,7 @@ pub struct PokeTweet {
     pub rt: i32,
     pub fav: i32,
     
-    pub replies: Vec<(String, String, String)>,
+    pub replies: Vec<crate::poketter::ReplyView>,
     
     pub bare: bool,
     
@@ -2757,6 +2759,11 @@ fn poke_reply_height(reply: &str, user: &str, width: f32, measure: Option<fn(&st
     (user_h + body).max(51.0)
 }
 
+fn reply_height(reply: &crate::poketter::ReplyView, width: f32, measure: Option<fn(&str, f32) -> f32>) -> f32 {
+    let text = poke_reply_height(&reply.text, &reply.user, width, measure);
+    if reply.image.is_empty() { text } else { text + width.min(550.0) + 6.0 }
+}
+
 
 pub fn poke_cell_height(t: &PokeTweet) -> f32 {
     poke_cell_height_measured(t, POKE_CELL_W + 40.0, None)
@@ -2784,7 +2791,7 @@ pub fn poke_cell_height_measured(t: &PokeTweet, clip_width: f32, measure: Option
     let reps = if t.replies.is_empty() {
         0.0
     } else {
-        t.replies.iter().map(|(txt, user, _)| poke_reply_height(txt, user, reply_w, measure)).sum::<f32>() + 16.0 * (t.replies.len() as f32 - 1.0)
+        t.replies.iter().map(|r| reply_height(r, reply_w, measure)).sum::<f32>() + 16.0 * (t.replies.len() as f32 - 1.0)
     };
     num + 12.0 + reps
 }
@@ -2967,7 +2974,8 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
         out.push(Item { path: "poke/fav".into(), rect: Rect { x: x + 213.0 + 40.83, y: y - 18.0, w: 80.0, h: 16.0 }, alpha: 1.0, kind: Kind::Text { text: poke_buzz_text(t.fav, age, show_done, t.omote), size: 16.0, color: fav_num_color, align: 0 } });
         y -= 20.0 + 6.0;
         
-        let date = if pk.day >= 30 { "????".into() } else { let cmd = if t.cmd.is_empty() || t.cmd == "N/A" { String::new() } else { crate::needy_end::odekake_label(&t.cmd, crate::settings::current_lang()) }; format!("{} {}", day_text(pk.day, false), cmd).trim().to_string() };
+        let day = t.day.unwrap_or(pk.day);
+        let date = if day >= 30 { "????".into() } else { let cmd = if t.cmd.is_empty() || t.cmd == "N/A" { String::new() } else { crate::needy_end::odekake_label(&t.cmd, crate::settings::current_lang()) }; format!("{} {}", day_text(day, false), cmd).trim().to_string() };
         if !t.no_date {
             out.push(Item { path: "poke/date".into(), rect: Rect { x, y: y - 30.0, w: 536.6, h: 30.0 }, alpha: 1.0, kind: Kind::Text { text: date, size: 16.0, color: [0.36, 0.37, 0.39, 1.0], align: 0 } });
         }
@@ -2977,8 +2985,9 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
         if !t.replies.is_empty() {
             let mut ry = top - num - 6.0;
             let rx = left + 28.0;
-            for (_i, (txt, user, rico)) in t.replies.iter().enumerate() {
-                let h = poke_reply_height(txt, user, reply_w, pk.measure);
+            for (_i, reply) in t.replies.iter().enumerate() {
+                let (txt, user, rico) = (&reply.text, &reply.user, &reply.icon);
+                let h = reply_height(reply, reply_w, pk.measure);
                 
                 let ra = anim.and_then(|a| a.reply_ages.get(_i)).copied().map_or(1.0, poke_reply_alpha);
                 if ra <= 0.0 { ry -= h + 16.0; continue; }
@@ -2994,6 +3003,15 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
                 let rl = poke_wrap(txt, reply_w, POKE_REPLY_SIZE, pk.measure);
                 for (j, l) in rl.iter().enumerate() {
                     out.push(Item { path: "poke/reply".into(), rect: Rect { x: rx + 95.7, y: ttop - (j as f32 + 1.0) * POKE_REPLY_LINE_H, w: reply_w, h: POKE_REPLY_LINE_H }, alpha: ra, kind: Kind::Text { text: l.clone(), size: POKE_REPLY_SIZE, color: POKE_REPLY_BODY_COLOR, align: TEXT_NO_SHRINK } });
+                }
+                if !reply.image.is_empty() {
+                    let side = reply_w.min(550.0);
+                    let rect = Rect { x: rx + 95.7, y: ry - h + 6.0, w: side, h: side };
+                    let sprite = SpriteRef { png: format!("pics/{}.png", reply.image), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
+                    out.push(Item { path: format!("poke/reply_image{idx}_{_i}"), rect, alpha: ra, kind: Kind::ImageFit { sprite: Some(sprite), color: [1.0; 4] } });
+                    if rect.y < clip.y + clip.h && rect.y + rect.h > clip.y && rect.x < clip.x + clip.w && rect.x + rect.w > clip.x {
+                        hits.push(ActionHit { action: format!("poke:img:{}", reply.image), rect: intersect(rect, clip) });
+                    }
                 }
                 ry -= h + 16.0;
             }
@@ -4870,7 +4888,7 @@ struct EndingRowJson {
 }
 
 
-const SUTEAKA_ICONS: [&str; 32] = [
+pub(crate) const SUTEAKA_ICONS: [&str; 32] = [
     "icon_kusoripu_black", "icon_kusoripu_blue", "icon_kusoripu_cyan", "icon_kusoripu_orange", "icon_kusoripu_pink",
     "icon_kusoripu_purple", "icon_kusoripu_yellow", "icon_kusoripu8", "icon_kusoripu9", "icon_kusoripu10", "icon_kusoripu11",
     "icon_kusoripu12", "icon_kusoripu13", "icon_kusoripu14", "icon_kusoripu15", "icon_kusoripu16", "icon_kusoripu17", "icon_kusoripu18",
@@ -4915,8 +4933,11 @@ fn ending_tweets(app: &str) -> Vec<PokeTweet> {
         if let Some(id) = &row.tweet {
             if let Some(r) = tweets.find(id) {
                 let img = r.str("OmoteImageId");
-                let replies = row.reps.iter().filter_map(|id| krep.find(id)).map(|k| (localized(k, "Body"), k.str("UserId").to_string(), icon_name(k))).filter(|(t, _, _)| !t.is_empty()).collect();
+                let replies = row.reps.iter().filter_map(|id| krep.find(id)).map(|k| crate::poketter::ReplyView {
+                    id: k.id().into(), text: localized(k, "Body"), user: k.str("UserId").into(), icon: icon_name(k), image: crate::poketter::reply_picture(k.str("ImageId")).into(),
+                }).filter(|r| !r.text.is_empty()).collect();
                 out.push(PokeTweet {
+                    day: None,
                     text: localized(r, "OmoteBody"),
                     user: account.clone(),
                     icon: icon_name(r),
@@ -4936,7 +4957,7 @@ fn ending_tweets(app: &str) -> Vec<PokeTweet> {
                 continue; 
             }
             if let Some(k) = krep.find(id) {
-                out.push(PokeTweet { text: localized(k, "Body"), user: k.str("UserId").to_string(), icon: icon_name(k), image: String::new(), cmd: String::new(), rt: 0, fav: 0, replies: vec![], bare: true, no_date: true, omote: true });
+                out.push(PokeTweet { day: None, text: localized(k, "Body"), user: k.str("UserId").to_string(), icon: icon_name(k), image: String::new(), cmd: String::new(), rt: 0, fav: 0, replies: vec![], bare: true, no_date: true, omote: true });
             }
         }
     }
@@ -6774,7 +6795,7 @@ mod tests {
         let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 600.0 };
         let tw = |text: &str| PokeTweet { text: text.into(), user: "user".into(), ..Default::default() };
         let mut newest = tw("newest tweet");
-        newest.replies = vec![("a reply".into(), "N/A".into(), String::new())];
+        newest.replies = vec![crate::poketter::ReplyView { text: "a reply".into(), user: "N/A".into(), ..Default::default() }];
         let v = PokeView { tweets: vec![newest, tw("older tweet")], day: 3, scroll: 0.0, extra: 0, clip_bottom: 0.0, ..Default::default() };
         let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&v), None);
         let y = |t: &str| items.iter().find(|i| matches!(&i.kind, Kind::Text { text, .. } if text == t)).unwrap_or_else(|| panic!("{t}")).rect.y;
@@ -6902,7 +6923,7 @@ mod tests {
     fn poke_new_tweet_animates_alpha_scale_and_replies_inside_window() {
         let p = prefabs();
         let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 600.0 };
-        let tw = PokeTweet { text: "new tweet".into(), user: "fan".into(), replies: vec![("re".into(), "N/A".into(), String::new())], ..Default::default() };
+        let tw = PokeTweet { text: "new tweet".into(), user: "fan".into(), replies: vec![crate::poketter::ReplyView { text: "re".into(), user: "N/A".into(), ..Default::default() }], ..Default::default() };
         let view = |age: f32| PokeView { tweets: vec![tw.clone()], day: 3, scroll: 0.0, extra: 0, clip_bottom: 0.0, anims: vec![CellAnim::at(age, 9, 1)], loading: None };
         
         let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&view(0.1)), None);
@@ -6988,7 +7009,7 @@ mod tests {
     #[test]
     fn poke_body_and_reply_lines_do_not_autoshrink() {
         let p = prefabs();
-        let tweet = PokeTweet { text: "Wide WWW text ".repeat(12), replies: vec![("Wide WWW reply ".repeat(12), "fan".into(), String::new())], ..Default::default() };
+        let tweet = PokeTweet { text: "Wide WWW text ".repeat(12), replies: vec![crate::poketter::ReplyView { text: "Wide WWW reply ".repeat(12), user: "fan".into(), ..Default::default() }], ..Default::default() };
         let v = PokeView { tweets: vec![tweet], day: 3, scroll: 0.0, extra: 0, clip_bottom: 0.0, ..Default::default() };
         let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 1200.0 };
         let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&v), None);
@@ -7003,7 +7024,7 @@ mod tests {
             s.chars().map(|c| if c == 'W' { size } else { size * 0.3 }).sum()
         }
         let p = prefabs();
-        let tweet = PokeTweet { text: "WWWWWWWW words ".repeat(12), replies: vec![("WWWWWWWW reply ".repeat(8), "fan".into(), String::new())], ..Default::default() };
+        let tweet = PokeTweet { text: "WWWWWWWW words ".repeat(12), replies: vec![crate::poketter::ReplyView { text: "WWWWWWWW reply ".repeat(8), user: "fan".into(), ..Default::default() }], ..Default::default() };
         let r = Rect { x: 0.0, y: 0.0, w: 420.0, h: 450.0 };
         let view = |scroll| PokeView { tweets: vec![tweet.clone()], scroll, ..Default::default() };
         let layout = |v: &PokeView| window_layout_dyn(&p, "Poketter", "P", r, &|_| None, &Dyn { poke: Some(v), poke_measure: Some(measure), ..Default::default() }).0;
@@ -7018,6 +7039,31 @@ mod tests {
             }
         }
         assert!(items.iter().any(|i| i.path == "poke/sen"), "last cell reachable at scroll limit");
+    }
+
+    #[test]
+    fn poke_dates_and_reply_picture_follow_the_post_and_clip() {
+        let p = prefabs();
+        let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 600.0 };
+        let post = PokeTweet { day: Some(30), text: "post".into(), ..Default::default() };
+        let old = PokeTweet { day: Some(7), ..post.clone() };
+        let mut v = PokeView { tweets: vec![post, old], day: 31, ..Default::default() };
+        let layout = |v: &PokeView| window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(v), None);
+        let (items, _) = layout(&v);
+        let dates: Vec<_> = items.iter().filter(|i| i.path == "poke/date").filter_map(|i| match &i.kind { Kind::Text { text, .. } => Some(text.clone()), _ => None }).collect();
+        assert_eq!(dates, [String::from("????"), day_text(7, false)]);
+        v.tweets[0].replies.push(crate::poketter::ReplyView { text: "art".into(), image: "'@_cab8d9_'".into(), ..Default::default() });
+        let (items, hits) = layout(&v);
+        let clip = items.iter().find(|i| i.path == "poke").unwrap().rect;
+        let action = "poke:img:'@_cab8d9_'";
+        let hit = hits.iter().find(|h| h.action == action).unwrap();
+        let image = items.iter().find(|i| i.path == "poke/reply_image0_0").unwrap();
+        assert_eq!(hit.rect, intersect(image.rect, clip));
+        v.anims.push(CellAnim::at(0.1, 4, 1));
+        assert!(!layout(&v).1.iter().any(|h| h.action == action));
+        v.anims.clear();
+        v.scroll = 1500.0;
+        assert!(!layout(&v).1.iter().any(|h| h.action == action));
     }
 
     #[test]
@@ -7053,7 +7099,7 @@ mod tests {
         let p = prefabs();
         let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 700.0 };
         let long = "ответ на твит ".repeat(16);
-        let tweet = PokeTweet { text: "tweet".into(), replies: vec![(long.clone(), "fan".into(), String::new()), ("short".into(), "N/A".into(), String::new())], ..Default::default() };
+        let tweet = PokeTweet { text: "tweet".into(), replies: vec![crate::poketter::ReplyView { text: long.clone(), user: "fan".into(), ..Default::default() }, crate::poketter::ReplyView { text: "short".into(), user: "N/A".into(), ..Default::default() }], ..Default::default() };
         let v = PokeView { tweets: vec![tweet.clone()], day: 3, scroll: 0.0, extra: 0, clip_bottom: 0.0, ..Default::default() };
         let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&v), None);
         let rep = items.iter().find(|i| i.path == "poke/reply" && matches!(&i.kind, Kind::Text { text, .. } if text.starts_with("ответ на твит"))).expect("текст ответа");
@@ -7076,7 +7122,7 @@ mod tests {
         }
         
         assert!((poke_reply_height(&long, "fan", 566.0, None) - poke_reply_height(&long, "N/A", 566.0, None) - 30.0).abs() < 0.01);
-        assert!(poke_cell_height(&tweet) > poke_cell_height(&PokeTweet { text: "tweet".into(), replies: vec![(long, "N/A".into(), String::new()), ("short".into(), "N/A".into(), String::new())], ..Default::default() }));
+        assert!(poke_cell_height(&tweet) > poke_cell_height(&PokeTweet { text: "tweet".into(), replies: vec![crate::poketter::ReplyView { text: long, user: "N/A".into(), ..Default::default() }, crate::poketter::ReplyView { text: "short".into(), user: "N/A".into(), ..Default::default() }], ..Default::default() }));
         
         let arrow = items.iter().find(|i| i.path == "poke/reply_arrow").expect("стрелка ответа");
         match &arrow.kind {

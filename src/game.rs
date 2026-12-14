@@ -501,6 +501,7 @@ impl Game {
         self.executing_action = None;
         
         self.shortcuts_enabled = true;
+        self.commands_enabled = true;
         self.advance_event_time(n)
     }
 

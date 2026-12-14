@@ -1,21 +1,119 @@
-use std::collections::VecDeque;
+use super::{Manual, SRect, Viewport};
 use macroquad::miniquad::{EventHandler, MouseButton, TouchPhase};
+use macroquad::prelude::{get_char_pressed, is_key_pressed, KeyCode};
+use needy::{scene, windows::Edge};
+
+type Point = (f32, f32);
+
+struct Contact {
+    id: u64,
+    start: Point,
+    last: Point,
+    target: Target,
+    moved: bool,
+}
+
+#[derive(Clone)]
+enum Target {
+    Tap,
+    Drag,
+    Edge(bool),
+    List(String),
+}
+
+#[derive(Default)]
+pub(super) struct Frame {
+    pub press: Option<Point>,
+    pub drag: Option<Point>,
+    pub touch: bool,
+    scroll: Option<(String, f32)>,
+}
+
+impl Frame {
+    pub(super) fn delta(&self, app: &str) -> f32 {
+        self.scroll.as_ref().filter(|(name, _)| name == app).map_or(0.0, |(_, dy)| *dy)
+    }
+}
 
 #[derive(Default)]
 pub(super) struct PointerInput {
-    presses: VecDeque<(f32, f32)>,
+    mouse: Option<Point>,
+    events: Vec<(TouchPhase, u64, Point)>,
+    contact: Option<Contact>,
+    regions: Vec<(SRect, Target)>,
 }
 
 impl PointerInput {
-    pub(super) fn next_press(&mut self, subscriber: usize) -> Option<(f32, f32)> {
+    pub(super) fn next_frame(&mut self, subscriber: usize, view: Viewport, blocked: bool) -> Frame {
         macroquad::input::utils::repeat_all_miniquad_input(self, subscriber);
-        self.take_press()
+        if blocked { self.regions.clear(); }
+        let dpi = macroquad::miniquad::window::dpi_scale();
+        self.consume(|(x, y)| view.to_canvas(x / dpi, y / dpi))
     }
 
-    fn take_press(&mut self) -> Option<(f32, f32)> {
-        let press = self.presses.pop_front();
-        self.presses.clear();
-        press
+    pub(super) fn list(&mut self, rect: SRect, name: &str) {
+        self.regions.push((rect, Target::List(name.into())));
+    }
+
+    pub(super) fn window(&mut self, app: &str, r: SRect, hits: &[scene::ActionHit], resize: Option<bool>) {
+        let list = scene::TEXT_PAGES.contains(&app) || matches!(app, "MyPicture" | "Jine" | "Poketter" | "Result" | "App_Ending_Grand" | "App_Ending_Netshut" | "EgosaResult" | "Keijiban");
+        self.regions.push((r, if list { Target::List(app.into()) } else { Target::Tap }));
+        if let Some(is2d) = resize { self.regions.push((r, Target::Edge(is2d))); }
+        for h in hits {
+            if h.action == "live:scroll" { self.list(h.rect, app); }
+            if h.action.starts_with("win:grab:") || matches!(h.action.as_str(), "cp:bgm" | "cp:se") {
+                self.regions.push((h.rect, Target::Drag));
+            } else if h.action.starts_with("win:") {
+                self.regions.push((h.rect, Target::Tap));
+            }
+        }
+    }
+
+    fn consume(&mut self, canvas: impl Fn(Point) -> Point) -> Frame {
+        let mut frame = Frame::default();
+        frame.touch = !self.events.is_empty() || self.contact.is_some();
+        if !frame.touch {
+            frame.press = self.mouse.map(&canvas);
+        }
+        self.mouse = None;
+        for (phase, id, raw) in self.events.drain(..) {
+            let p = canvas(raw);
+            if phase == TouchPhase::Started && self.contact.is_none() {
+                let target = self.regions.iter().rev().find_map(|(r, target)| {
+                    if let Target::Edge(is2d) = target {
+                        let sc = if *is2d { 0.926 } else { 1.0 };
+                        Edge::hit(*is2d, r.w / sc, r.h / sc, (p.0 - r.x) / sc, (p.1 - r.y) / sc).map(|_| Target::Drag)
+                    } else { r.contains(p).then(|| target.clone()) }
+                }).unwrap_or(Target::Tap);
+                if matches!(target, Target::Drag) { frame.press.get_or_insert(p); }
+                self.contact = Some(Contact { id, start: p, last: p, target, moved: false });
+                continue;
+            }
+            let Some(c) = self.contact.as_mut().filter(|c| c.id == id) else { continue };
+            if phase == TouchPhase::Cancelled {
+                self.contact = None;
+                frame = Frame { touch: true, ..Frame::default() };
+                continue;
+            }
+            c.moved |= (p.0 - c.start.0).hypot(p.1 - c.start.1) >= 10.0;
+            if c.moved {
+                if let Target::List(app) = &c.target {
+                    let (name, dy) = frame.scroll.get_or_insert_with(|| (app.clone(), 0.0));
+                    if name == app { *dy += c.last.1 - p.1; }
+                }
+                c.last = p;
+            }
+            if matches!(c.target, Target::Drag) { c.last = p; frame.drag = Some(p); }
+            if phase == TouchPhase::Ended {
+                if !c.moved && !matches!(c.target, Target::Drag) { frame.press.get_or_insert(c.start); }
+                self.contact = None;
+            }
+        }
+        if let Some(c) = &self.contact {
+            if matches!(c.target, Target::Drag) { frame.drag = Some(c.last); }
+        }
+        self.regions.clear();
+        frame
     }
 }
 
@@ -25,20 +123,88 @@ impl EventHandler for PointerInput {
 
     fn mouse_button_down_event(&mut self, button: MouseButton, x: f32, y: f32) {
         if button == MouseButton::Left {
-            self.presses.push_back((x, y));
+            self.mouse.get_or_insert((x, y));
         }
     }
 
-    fn touch_event(&mut self, _phase: TouchPhase, _id: u64, _x: f32, _y: f32) {}
+    fn touch_event(&mut self, phase: TouchPhase, id: u64, x: f32, y: f32) {
+        self.events.push((phase, id, (x, y)));
+    }
 
     fn window_minimized_event(&mut self) {
-        self.presses.clear();
+        *self = Self::default();
     }
+}
+
+pub(super) fn manual_keys(mh: &mut Manual, tick: u64) {
+    while let Some(c) = get_char_pressed() { if !c.is_control() { mh.text_mut().push(c); } }
+    if is_key_pressed(KeyCode::Backspace) && mh.text_mut().pop().is_none() { mh.delete_item(); }
+    if is_key_pressed(KeyCode::Delete) { mh.delete_item(); }
+    if is_key_pressed(KeyCode::Up) { mh.act("mh:up", tick); }
+    if is_key_pressed(KeyCode::Down) { mh.act("mh:down", tick); }
+    if is_key_pressed(KeyCode::Enter) { mh.act("mh:enter", tick); }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl PointerInput {
+        fn take_press(&mut self) -> Option<Point> { self.consume(|p| p).press }
+    }
+
+    const AREA: SRect = SRect { x: 0.0, y: 0.0, w: 200.0, h: 200.0 };
+
+    #[test]
+    fn touch_waits_for_release_and_ignores_mouse_duplicate() {
+        let mut input = PointerInput::default();
+        input.list(AREA, "Dropdown");
+        input.mouse_button_down_event(MouseButton::Left, 50.0, 50.0);
+        input.touch_event(TouchPhase::Started, 1, 50.0, 50.0);
+        assert_eq!(input.take_press(), None);
+        input.touch_event(TouchPhase::Moved, 1, 52.0, 53.0);
+        input.touch_event(TouchPhase::Ended, 1, 51.0, 50.0);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.press, Some((50.0, 50.0)));
+        assert_eq!(frame.delta("Dropdown"), 0.0);
+    }
+
+    #[test]
+    fn swipe_stays_with_top_list_and_includes_release_motion() {
+        let mut input = PointerInput::default();
+        input.window("Jine", AREA, &[], None);
+        input.window("Poketter", SRect { h: 100.0, ..AREA }, &[], Some(false));
+        input.touch_event(TouchPhase::Started, 1, 50.0, 50.0);
+        input.touch_event(TouchPhase::Moved, 1, 50.0, 54.0);
+        input.touch_event(TouchPhase::Moved, 1, 50.0, 120.0);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.press, None);
+        assert_eq!(frame.delta("Poketter"), -70.0);
+        assert_eq!(frame.delta("Jine"), 0.0);
+        input.touch_event(TouchPhase::Ended, 1, 50.0, 110.0);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.delta("Poketter"), 10.0);
+        assert_eq!(frame.press, None);
+    }
+
+    #[test]
+    fn drag_ignores_second_finger_and_stops_on_cancel() {
+        let mut input = PointerInput::default();
+        let header = scene::ActionHit { action: "win:grab:Jine".into(), rect: AREA };
+        input.window("Jine", AREA, &[header], Some(false));
+        input.touch_event(TouchPhase::Started, 1, 50.0, 50.0);
+        input.touch_event(TouchPhase::Started, 2, 80.0, 80.0);
+        input.touch_event(TouchPhase::Moved, 1, 50.0, 90.0);
+        input.touch_event(TouchPhase::Ended, 2, 90.0, 80.0);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.press, Some((50.0, 50.0)));
+        assert_eq!(frame.drag, Some((50.0, 90.0)));
+        assert_eq!(frame.delta("Jine"), 0.0);
+        input.touch_event(TouchPhase::Cancelled, 1, 50.0, 90.0);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.drag, None);
+        assert_eq!(frame.press, None);
+    }
 
     #[test]
     fn completed_tap_keeps_press_position() {
