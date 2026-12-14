@@ -31,7 +31,8 @@ pub(super) fn pic_action(act: &str, open: &mut Option<usize>, scroll: &mut f32) 
 
 pub(super) fn draw_viewer(tex: &HashMap<String, Option<Texture2D>>, file: &str) {
     USED_TEX.with(|u| { u.borrow_mut().insert(format!("pics/{file}.png")); });
-    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.0, 0.0, 0.0, 0.85));
+    let backdrop = if super::ADAPTIVE { Color::new(0.0, 0.0, 1.0, 0.85) } else { Color::new(0.0, 0.0, 0.0, 0.85) };
+    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), backdrop);
     if let Some(Some(t)) = tex.get(&format!("pics/{file}.png")) {
         let sc = ((screen_width() - 40.0) / t.width()).min((screen_height() - 40.0) / t.height());
         let (w, h) = (t.width() * sc, t.height() * sc);

@@ -269,6 +269,7 @@ impl CachedWindowStore {
 #[derive(Debug)]
 
 pub struct Windows {
+    margin_extension: f32,
     list: Vec<Window>,
     data: HashMap<String, AppData>,
     
@@ -297,12 +298,56 @@ impl Windows {
         
         Self {
             list: vec![],
+            margin_extension: 0.0,
             data: app_data(),
             sounds: vec![],
             maximized: HashSet::new(),
             storage: vec!["Poketter".into(), "Jine".into(), "EgosaResult".into()],
             stored: HashMap::new(),
             events: 0,
+        }
+    }
+
+    pub fn extend_desktop(&mut self, extra: f32) {
+        let extra = extra.max(0.0);
+        if self.margin_extension == extra { return; }
+        let delta = extra - self.margin_extension;
+        let jine_shift = Self::jine_offset(extra) - Self::jine_offset(self.margin_extension);
+        self.margin_extension = extra;
+        for win in &mut self.list {
+            let is2d = self.data.get(&win.app).is_some_and(|d| d.is2d);
+            if self.maximized.contains(&win.id) {
+                if is2d {
+                    win.w = 1440.0 + 2.0 * extra / 0.926;
+                } else {
+                    win.x = -extra;
+                    win.w = BORDER_W + 2.0 * extra;
+                }
+                continue;
+            }
+            win.x += Self::anchor_offset(&win.app, delta);
+            if win.app == "Jine" { win.y += jine_shift; }
+            if delta < 0.0 && win.movable {
+                if is2d {
+                    win.w = win.w.min(PARENT2D.0 + 2.0 * extra / 0.926);
+                } else {
+                    win.w = win.w.min(BORDER_W + 2.0 * extra);
+                }
+                win.x = Self::clamp_in_desktop(is2d, win.w, win.h, win.x, win.y, extra).0;
+            }
+        }
+    }
+
+    fn jine_offset(extra: f32) -> f32 {
+        if extra > 0.0 { -54.0 } else { 0.0 }
+    }
+
+    fn anchor_offset(app: &str, extra: f32) -> f32 {
+        match app {
+            "Webcam" => -extra,
+            "TaskManager" => extra,
+            "Jine" => extra / 0.926,
+            _ => 0.0,
         }
     }
 
@@ -373,7 +418,9 @@ impl Windows {
         
         self.stored.remove(app);
         let x = if d.is2d { d.x } else { d.x.clamp(0.0, (BORDER_W - d.w).max(0.0)) };
-        self.list.push(Window { id: self.events, app: app.into(), state: State::Opened, order: MAX_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x, y: d.y, w: d.w, h: d.h, tag: None });
+        let x = x + Self::anchor_offset(app, self.margin_extension);
+        let y = if app == "Jine" { d.y + Self::jine_offset(self.margin_extension) } else { d.y };
+        self.list.push(Window { id: self.events, app: app.into(), state: State::Opened, order: MAX_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x, y, w: d.w, h: d.h, tag: None });
         if app == "ManualHaishin" {
             let w = self.list.last_mut().unwrap();
             w.movable = false;
@@ -582,9 +629,9 @@ impl Windows {
             self.maximized.insert(win.id);
             self.sounds.push("SE_kari");
             if is2d {
-                (win.x, win.y, win.w, win.h) = (0.0, 0.0, 1440.0, 1030.0);
+                (win.x, win.y, win.w, win.h) = (0.0, 0.0, 1440.0 + 2.0 * self.margin_extension / 0.926, 1030.0);
             } else {
-                (win.x, win.y, win.w, win.h) = (0.0, CANVAS.1, BORDER_W, CANVAS.1 - BORDER_BOTTOM);
+                (win.x, win.y, win.w, win.h) = (-self.margin_extension, CANVAS.1, BORDER_W + 2.0 * self.margin_extension, CANVAS.1 - BORDER_BOTTOM);
             }
         }
         true
@@ -622,38 +669,42 @@ impl Windows {
     
     
     pub fn clamp_position(is2d: bool, w: f32, h: f32, x: f32, y: f32) -> (f32, f32) {
+        Self::clamp_in_desktop(is2d, w, h, x, y, 0.0)
+    }
+
+    fn clamp_in_desktop(is2d: bool, w: f32, h: f32, x: f32, y: f32, extra: f32) -> (f32, f32) {
         if is2d {
-            let hw = ((PARENT2D.0 - w) / 2.0).max(0.0);
+            let hw = ((PARENT2D.0 - w) / 2.0 + extra / 0.926).max(0.0);
             let hh = ((PARENT2D.1 - h) / 2.0).max(0.0);
             (x.clamp(-hw, hw).round(), y.clamp(-hh, hh).round())
         } else {
-            let x_max = (BORDER_W - w).max(0.0);
+            let x_max = (BORDER_W + extra - w).max(-extra);
             
             
             
             let y_min = (h + BORDER_BOTTOM).min(CANVAS.1);
-            (x.round().clamp(0.0, x_max), y.round().clamp(y_min, CANVAS.1))
+            (x.round().clamp(-extra, x_max), y.round().clamp(y_min, CANVAS.1))
         }
     }
 
     
     
-    fn fit_resize(orig: (f32, f32, f32, f32), edge: Edge, x: f32, y: f32, w: f32, h: f32) -> (f32, f32, f32, f32) {
+    fn fit_resize(orig: (f32, f32, f32, f32), edge: Edge, x: f32, y: f32, w: f32, h: f32, extra: f32) -> (f32, f32, f32, f32) {
         let (ox, oy, ow, oh) = orig;
 
         
         let (x, w) = if edge.left {
             let right = ox + ow;
-            let x = x.clamp(0.0, (right - MIN_W).max(0.0));
+            let x = x.clamp(-extra, (right - MIN_W).max(-extra));
             (x, right - x)
         } else if edge.right {
-            let x = ox.clamp(0.0, BORDER_W - MIN_W);
+            let x = ox.clamp(-extra, BORDER_W + extra - MIN_W);
             (x, w)
         } else {
-            let x = x.clamp(0.0, (BORDER_W - w).max(0.0));
+            let x = x.clamp(-extra, (BORDER_W + extra - w).max(-extra));
             (x, w)
         };
-        let w = w.min(BORDER_W - x);
+        let w = w.min(BORDER_W + extra - x);
 
         
         
@@ -679,7 +730,7 @@ impl Windows {
         }
         let is2d = self.data.get(app).is_some_and(|d| d.is2d);
         let (w, h) = (self.list[i].w, self.list[i].h);
-        let (x, y) = Self::clamp_position(is2d, w, h, self.list[i].x + dx, self.list[i].y + dy);
+        let (x, y) = Self::clamp_in_desktop(is2d, w, h, self.list[i].x + dx, self.list[i].y + dy, self.margin_extension);
         self.list[i].x = x;
         self.list[i].y = y;
         true
@@ -715,13 +766,13 @@ impl Windows {
         let (x, y, w, h) = if is2d {
             let (mut x, mut y, mut w, mut h) = edge.apply(orig, tdx, tdy, true);
             
-            w = w.min(PARENT2D.0);
+            w = w.min(PARENT2D.0 + 2.0 * self.margin_extension / 0.926);
             h = h.min(PARENT2D.1);
-            (x, y) = Self::clamp_position(true, w, h, x, y);
+            (x, y) = Self::clamp_in_desktop(true, w, h, x, y, self.margin_extension);
             (x, y, w, h)
         } else {
             let (x, y, w, h) = edge.apply(orig, tdx, tdy, false);
-            Self::fit_resize(orig, edge, x, y, w, h)
+            Self::fit_resize(orig, edge, x, y, w, h, self.margin_extension)
         };
         if w + 0.01 < mw || h + 0.01 < mh {
             return false;

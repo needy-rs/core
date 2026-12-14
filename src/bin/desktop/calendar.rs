@@ -33,7 +33,7 @@ pub(super) fn draw_calendar(
         if t >= needy::daypass::NOTIFY_AT && !notified { notified = true; want_se.push(needy::daypass::SE_NOTIFICATION.into()); }
         *daypass = if f.done { None } else { Some((prev, day, part, t0, notified)) };
         let a = f.alpha;
-        draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.145, 0.137, 0.169, a));
+        draw_rectangle(super::cover_left(), 0.0, screen_width(), screen_height(), Color::new(0.145, 0.137, 0.169, a));
         let sc = needy::daypass::COVER_SCALE * k;
         let label = scene::day_text(f.label_day, false);
         let size = 170.0 * k;
@@ -88,7 +88,7 @@ pub(super) fn draw_calendar(
         }
         if y.done { *yearspass = None; } else { *yearspass = Some((prev, t0, back)); }
         let label = needy::daypass::years_label(&scene::day_text(prev, false), y.text, frame);
-        draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.145, 0.137, 0.169, y.alpha));
+        draw_rectangle(super::cover_left(), 0.0, screen_width(), screen_height(), Color::new(0.145, 0.137, 0.169, y.alpha));
         let size = 170.0 * k;
         let w = FONT.with(|ft| measure_advance(&label, ft.borrow().as_ref(), size));
         text(&label, (CANVAS_W * k - w) / 2.0, (540.0 - 178.0 * needy::daypass::COVER_SCALE) * k + size * 0.35, size, Color::new(1.0, 1.0, 1.0, y.alpha));

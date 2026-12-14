@@ -5,6 +5,30 @@ use needy::{scene, windows::Edge};
 
 type Point = (f32, f32);
 
+#[cfg(any(test, target_os = "android"))]
+pub(super) fn field_bottom(view: Viewport, hits: &[scene::ActionHit], selected: usize, dpi: f32) -> Option<i32> {
+    let field = hits.iter().find(|h| h.action == "input:focus" || h.action.strip_prefix("mh:sel:").and_then(|s| s.parse().ok()) == Some(selected))?;
+    Some((view.to_screen(0.0, field.rect.y - 12.0).1 * dpi).ceil() as i32)
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn position_keyboard(bottom: i32) {
+    use macroquad::miniquad::native::android::{attach_jni_env, ACTIVITY};
+    unsafe {
+        let env = attach_jni_env();
+        let activity = ACTIVITY;
+        if env.is_null() || activity.is_null() { return; }
+        let jni = &**env;
+        let class = jni.GetObjectClass.unwrap()(env, activity);
+        if !class.is_null() {
+            let method = jni.GetMethodID.unwrap()(env, class, c"setFieldBottom".as_ptr(), c"(I)V".as_ptr());
+            if !method.is_null() { jni.CallVoidMethod.unwrap()(env, activity, method, bottom); }
+            jni.DeleteLocalRef.unwrap()(env, class);
+        }
+        if jni.ExceptionCheck.unwrap()(env) != 0 { jni.ExceptionClear.unwrap()(env); }
+    }
+}
+
 struct Contact {
     id: u64,
     start: Point,
@@ -138,6 +162,8 @@ impl EventHandler for PointerInput {
 
 pub(super) fn focus_field(action: &str) {
     if action == "input:focus" || action.starts_with("mh:sel:") {
+        #[cfg(target_os = "android")]
+        super::SOFT_KB.store(true, std::sync::atomic::Ordering::Relaxed);
         #[cfg(target_os = "android")]
         macroquad::miniquad::window::show_keyboard(true);
     }

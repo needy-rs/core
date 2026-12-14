@@ -87,7 +87,7 @@ pub(super) fn draw_poem(
             poem_noise = noise;
             if alpha > 0.001 {
                 let c = needy::poem::COVER_COLOR;
-                draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(c[0], c[1], c[2], alpha));
+                draw_rectangle(super::cover_left(), 0.0, screen_width(), screen_height(), Color::new(c[0], c[1], c[2], alpha));
                 let shown = needy::poem::reveal(&p.text, chars);
                 let m = needy::poem::TEXT_MARGIN;
                 let items = [scene::Item {

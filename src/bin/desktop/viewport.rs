@@ -2,6 +2,51 @@ use macroquad::prelude::*;
 use needy::{cursor, scene::{Rect as SRect, CANVAS_H, CANVAS_W}};
 use std::collections::HashMap;
 
+pub(super) const ADAPTIVE: bool = cfg!(target_os = "android");
+const PHONE_BORDER: f32 = 96.0;
+
+pub(super) fn desktop_extension(view: Viewport) -> f32 {
+    (needy::scene::SIDE_BAR_W - PHONE_BORDER).max(view.ox / view.k)
+}
+
+pub(super) fn adapt_shell(nodes: &mut [needy::scene::Node], extra: f32) {
+    for n in nodes {
+        match n.name.as_str() {
+            "MainPanel" => n.xf.size.as_mut().unwrap()[0] = CANVAS_W + extra * 2.0,
+            "ShortCutParent" | "HakkyoShortCutParent" | "StartMenuParent" => {
+                n.xf.pos.as_mut().unwrap()[0] = -718.0 - extra;
+            }
+            "TaskBarParent" => {
+                n.xf.size.as_mut().unwrap()[0] = 1009.92 + extra * 2.0 - 68.0;
+                n.xf.pos.as_mut().unwrap()[0] = 96.2;
+            }
+            "AmechanShortcut" | "PoketterShortcut" | "JineShortcut" | "TaskManagerShortcut" => {
+                n.xf.size = Some([42.0, 42.0]);
+                n.xf.pos.as_mut().unwrap()[0] = match n.name.as_str() {
+                    "JineShortcut" => 240.0,
+                    "TaskManagerShortcut" => 298.0,
+                    _ => 182.0,
+                };
+            }
+            _ => {}
+        }
+        adapt_shell(&mut n.children, extra);
+    }
+}
+
+pub(super) fn cover_left() -> f32 {
+    if ADAPTIVE { -viewport().ox } else { 0.0 }
+}
+
+pub(super) fn screen_rect(view: Viewport) -> SRect {
+    screen_rect_for(view, screen_width(), screen_height())
+}
+
+pub(super) fn screen_rect_for(view: Viewport, sw: f32, sh: f32) -> SRect {
+    let k = view.k.max(1e-4);
+    SRect { x: -view.ox / k, y: -view.oy / k, w: sw / k, h: sh / k }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Viewport {
     pub(super) k: f32,

@@ -70,7 +70,15 @@ fn draw_items_clipped(
                     if let Some(Some(t)) = tex.get(&s.png) {
                         let (sx, sy, sw, sh) = match s.rect { Some(r) => (r[0], t.height() - (r[1] + r[3]), r[2], r[3]), None => (0.0, 0.0, t.width(), t.height()) };
                         let b = s.border;
-                        if *sliced && (b[0] + b[2] > 0.0 || b[1] + b[3] > 0.0) {
+                        if super::ADAPTIVE && it.path.ends_with("/MainPanel") {
+                            let inset = sw * scene::SIDE_BAR_W / scene::CANVAS_W;
+                            let width = sw - 2.0 * inset;
+                            let scale = (screen_width() / width).max(screen_height() / sh);
+                            let dest = vec2(width * scale, sh * scale);
+                            draw_texture_ex(t, (scene::CANVAS_W * k - dest.x) / 2.0, (CANVAS_H * k - dest.y) / 2.0, c, DrawTextureParams {
+                                dest_size: Some(dest), source: Some(Rect::new(sx + inset, sy, width, sh)), ..Default::default()
+                            });
+                        } else if *sliced && (b[0] + b[2] > 0.0 || b[1] + b[3] > 0.0) {
 
                             let (l, bt, r, tp) = (b[0] * k, b[1] * k, b[2] * k, b[3] * k);
                             let xs = [(sx, b[0], x, l), (sx + b[0], sw - b[0] - b[2], x + l, (w - l - r).max(0.0)), (sx + sw - b[2], b[2], x + w - r, r)];

@@ -1,6 +1,25 @@
 use needy::{scene::{self, Kind, Rect as SRect}, windows::{State, Windows}};
 use std::collections::HashMap;
 
+pub(super) fn adapt_header(window: SRect, items: &mut [scene::Item], hits: &mut [scene::ActionHit]) {
+    let pitch = (window.w / 5.0).min(54.0);
+    if pitch < 32.0 { return; }
+    let top = window.y + window.h;
+    let cy = top - 21.0;
+    let mut left = window.x + window.w - 4.0;
+    for (action, name) in [("win:close", "Button_Close"), ("win:max", "Button_Maximize"), ("win:min", "Button_Minimize")] {
+        let Some(hit) = hits.iter_mut().find(|h| h.action == action) else { continue };
+        let Some(icon) = items.iter_mut().find(|i| i.path.split('/').any(|part| part == name) && i.sprite().is_some()) else { continue };
+        left -= pitch;
+        let cx = left + pitch / 2.0;
+        icon.rect = SRect { x: cx - 11.0, y: cy - 11.0, w: 22.0, h: 22.0 };
+        hit.rect = SRect { x: left + 2.0, y: cy - 20.0, w: pitch - 4.0, h: 40.0 };
+    }
+    for item in items.iter_mut().filter(|i| i.path.ends_with("/Header/Title")) {
+        item.rect.w = item.rect.w.min((left - item.rect.x).max(0.0));
+    }
+}
+
 pub(super) fn wrist_bar_offset(phase: f32) -> f32 {
     let p = phase.rem_euclid(6.0);
     if p <= 3.0 { p / 3.0 * 200.0 } else { (6.0 - p) / 3.0 * 200.0 }

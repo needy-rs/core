@@ -224,6 +224,7 @@ async fn main() {
     ensure_fallback_font().await;
     ensure_emoji_tex().await;
     let mut roots = scene::main_scene();
+    let mut shell_extra = 0.0;
     let only = std::env::var("NEEDY_ROOT").unwrap_or_else(|_| "MainPanel".into());
     let mut start_open = false;
     let mut list = scene::draw_list_ex(&roots, Some(&only), start_open);
@@ -717,6 +718,8 @@ async fn main() {
     let mut previous_clock = get_time();
     #[cfg(target_os = "android")]
     let mut generation = 0;
+    #[cfg(target_os = "android")]
+    let mut keyboard_bottom = 0;
     let pointer_subscriber = macroquad::input::utils::register_input_subscriber();
     loop {
         #[cfg(target_os = "android")]
@@ -724,6 +727,7 @@ async fn main() {
             let (paused, epoch) = lifecycle::status();
             if generation != epoch {
                 generation = epoch;
+                SOFT_KB.store(false, std::sync::atomic::Ordering::Relaxed);
                 pointer_input = input::PointerInput::default();
                 drag = None;
                 resize = None;
@@ -756,9 +760,13 @@ async fn main() {
                     || g.windows.is_app_open("ManualHaishin")
                     || runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).is_some_and(|d| d.awaiting_freeform())
                     || matches!(needy_prompt, Some(needy::needy_end::Prompt::Text)))
-            };
+            } || (SOFT_KB.load(std::sync::atomic::Ordering::Relaxed) && g.windows.is_app_open("Jine"));
             let prev = SOFT_KB.swap(want_kb, std::sync::atomic::Ordering::Relaxed);
             if prev != want_kb { macroquad::miniquad::window::show_keyboard(want_kb); }
+            if !want_kb && keyboard_bottom != 0 {
+                keyboard_bottom = 0;
+                input::position_keyboard(0);
+            }
         }
         set_camera(&camera_for(screen_width(), screen_height(), view));
 
@@ -942,10 +950,18 @@ async fn main() {
                     let (mut items, mut hits) = scene::window_layout_dyn(&prefabs, app, &title, rect, &|_| None, &scene::Dyn { panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), ..Default::default() });
             localize_dialog(app, &mut items);
                     lastend_buttons(app, &mut items, &mut hits);
+                    if ADAPTIVE { adapt_header(rect, &mut items, &mut hits); }
                     for h in hits.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{app}", h.action); } }
                     for it in &items { if let Some(sp) = it.sprite() { ensure_tex(&mut tex, &sp.png).await; } }
                     draw_items(&items, &tex, k);
                     pointer_input.window(app, rect, &hits, None);
+                    #[cfg(target_os = "android")]
+                    if let Some(bottom) = input::field_bottom(view, &hits, mh.selected, macroquad::miniquad::window::dpi_scale()) {
+                        if keyboard_bottom != bottom {
+                            keyboard_bottom = bottom;
+                            input::position_keyboard(bottom);
+                        }
+                    }
                     boot_hits = hits;
                     boot_rects.push(rect);
                 }
@@ -1259,7 +1275,10 @@ async fn main() {
                     let _ = settings.save(&settings_path);
                 }
             }
-            let (items, hits) = scene::omake_items(&prefabs, om.open, om.revealed, om.show_continue, &settings.unlocked_zip);
+            let (mut items, hits) = scene::omake_items(&prefabs, om.open, om.revealed, om.show_continue, &settings.unlocked_zip);
+            if ADAPTIVE {
+                if let Some(panel) = items.iter_mut().find(|i| i.path == "omake/panel") { panel.rect = screen_rect(view); }
+            }
             ensure_item_tex(&items, &mut tex).await;
             draw_items(&items, &tex, k);
             let (mx, my) = mouse_position();
@@ -1327,7 +1346,7 @@ async fn main() {
 
             set_default_camera();
             reset_scissor();
-            draw_letterbox(view);
+            if !ADAPTIVE { draw_letterbox(view); }
             let kind = gallery_cursor(&hits, viewer.is_some(), pt);
             if std::env::var("NEEDY_CURSOR_DEBUG").is_ok() { eprintln!("CURSOR {kind:?} canvas={pt:?} omake"); }
             draw_cursor(&cursor_tex, kind, view.to_screen(pt.0, pt.1));
@@ -1340,7 +1359,12 @@ async fn main() {
 
         if let Some(scr) = ending_screen.as_mut() {
             let k = view.k;
-            let (items, blocks) = scene::ending_screen_items(&prefabs, &scr.id, &settings.mita_end);
+            let (mut items, blocks) = scene::ending_screen_items(&prefabs, &scr.id, &settings.mita_end);
+            if ADAPTIVE {
+                if let Some(bg) = items.iter_mut().find(|i| i.path == "EndingBlue") {
+                    bg.rect = screen_rect(view);
+                }
+            }
             ensure_item_tex(&items, &mut tex).await;
             draw_items(&items, &tex, k);
 
@@ -1421,7 +1445,7 @@ async fn main() {
             }
             set_default_camera();
             reset_scissor();
-            draw_letterbox(view);
+            if !ADAPTIVE { draw_letterbox(view); }
             frame += 1;
             if let Some(p) = shot.as_deref() { if frame == shot_frame { get_screen_data().export_png(p); break; } }
             finish_frame(&mut tex, &audio, clips.len());
@@ -1430,6 +1454,18 @@ async fn main() {
         }
         let k = view.k;
         let (sw, sh) = (screen_width(), screen_height());
+        if ADAPTIVE {
+            let extra = desktop_extension(view);
+            if extra != shell_extra {
+                shell_extra = extra;
+                adapt_shell(&mut roots, extra);
+                list = scene::draw_list_ex(&roots, Some(&only), start_open);
+                hits = scene::shortcuts_ex(&roots, start_open);
+                drag = None;
+                resize = None;
+            }
+            g.windows.extend_desktop(extra);
+        }
         if !post_rt.as_ref().is_some_and(|r| r.texture.width() == sw && r.texture.height() == sh) {
             post_rt = Some(render_target(sw.max(1.0) as u32, sh.max(1.0) as u32));
             post_rt2 = Some(render_target(sw.max(1.0) as u32, sh.max(1.0) as u32));
@@ -1718,6 +1754,7 @@ async fn main() {
             && completed_departure_at.is_some();
         if !completed_after_out && completed_departure_at.take().is_some() {
             roots = scene::main_scene();
+            if ADAPTIVE { adapt_shell(&mut roots, shell_extra); }
             hits = scene::shortcuts_ex(&roots, start_open);
             list = scene::draw_list_ex(&roots, Some(&only), start_open);
         }
@@ -1725,6 +1762,7 @@ async fn main() {
             let second = now_ms.saturating_sub(start) / 1000;
             second < 8 && second % 2 == 0
         });
+        if ADAPTIVE { g.windows.extend_desktop(shell_extra); }
         let wl: Vec<(String, f32, f32, f32, f32, Option<String>, needy::windows::WinKind)> = g.windows.list().iter().filter(|w| w.state != State::Minimized && !(webcam_hidden && w.app == "Webcam")).map(|w| (w.app.clone(), w.x, w.y, w.w, w.h, w.tag.clone(), w.kind)).collect();
 
         let mut win_hits: Vec<(SRect, Vec<scene::ActionHit>)> = vec![];
@@ -2378,6 +2416,7 @@ async fn main() {
             let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
             localize_dialog(app, &mut items);
             lastend_buttons(app, &mut items, &mut hits_w);
+            if ADAPTIVE { adapt_header(rect, &mut items, &mut hits_w); }
             if scene::TEXT_PAGES.contains(&app.as_str()) {
                 if let Some(e) = text_scroll.get_mut(app.as_str()) {
                     e.1 = scene::text_page_max_scroll(&items, page_scroll, &|t, w, sz| needy::ui::wrap_px(t, w, sz).len().max(1) as f32 * sz * 1.25);
@@ -2471,6 +2510,14 @@ async fn main() {
         if hover_tip.is_none() && topmost_hover.is_none() && !start_open {
             hover_tip = desktop_hint_at(&g, &hits, hover_point, &hinted_acts);
         }
+        #[cfg(target_os = "android")]
+        if SOFT_KB.load(std::sync::atomic::Ordering::Relaxed) {
+            let bottom = win_hits.iter().rev().find_map(|(_, hits)| input::field_bottom(view, hits, mh.selected, macroquad::miniquad::window::dpi_scale())).unwrap_or(0);
+            if keyboard_bottom != bottom {
+                keyboard_bottom = bottom;
+                input::position_keyboard(bottom);
+            }
+        }
         let taskbar_end = if split < list.len() { split + 1 } else { split };
         draw_items(&list[split..taskbar_end], &tex, k);
         let task_buttons_enabled = g.shortcuts_enabled && !taskbar_locked;
@@ -2492,8 +2539,10 @@ async fn main() {
             let png = scene::side_bar_sprite(g.status.get(StatusType::DayPart));
             ensure_tex(&mut tex, png).await;
             if let Some(Some(t)) = tex.get(png) {
-                for x in [0.0, CANVAS_W - scene::SIDE_BAR_W] {
-                    draw_texture_ex(t, x * k, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(scene::SIDE_BAR_W * k, CANVAS_H * k)), ..Default::default() });
+                let margin = if ADAPTIVE { view.ox } else { 0.0 };
+                let width = (scene::SIDE_BAR_W - shell_extra) * k + margin;
+                for x in [-margin, CANVAS_W * k + margin - width] {
+                    draw_texture_ex(t, x, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(width, CANVAS_H * k)), ..Default::default() });
                 }
             }
         }
@@ -5222,7 +5271,7 @@ async fn main() {
             ensure_tex(&mut tex, &sprite.png).await;
             let item = scene::Item {
                 path: "EndingCover/water".into(),
-                rect: SRect { x: 0.0, y: 0.0, w: CANVAS_W, h: CANVAS_H },
+                rect: SRect { x: -shell_extra, y: 0.0, w: CANVAS_W + 2.0 * shell_extra, h: CANVAS_H },
                 alpha: 1.0,
                 kind: Kind::Image { sprite: Some(sprite), color: [1.0, 1.0, 1.0, 0.7176471], sliced: false },
             };
@@ -5296,7 +5345,7 @@ async fn main() {
 
 
         {
-            draw_letterbox(view);
+            draw_letterbox(Viewport { ox: if ADAPTIVE { 0.0 } else { view.ox }, ..view });
             let pt = cursor_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
             let edge = resize.as_ref().map(|r| r.1).or_else(|| edge_at(&hits, pt.0, pt.1).map(|(_, e, _)| e));
             let inside = |r: SRect| pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= r.y && pt.1 <= r.y + r.h;

@@ -1,5 +1,110 @@
 use super::*;
 
+#[test]
+fn keyboard_tracks_selected_row_in_screen_pixels() {
+    let view = viewport_for(1200.0, 540.0);
+    let field = |action: &str, y| scene::ActionHit {
+        action: action.into(), rect: SRect { x: 100.0, y, w: 200.0, h: 36.0 },
+    };
+    let rows = [field("mh:sel:0", 600.0), field("mh:sel:1", 560.0)];
+    assert_eq!(input::field_bottom(view, &rows, 1, 1.0), Some(266));
+    assert_eq!(input::field_bottom(view, &rows, 1, 2.0), Some(532));
+    assert_eq!(input::field_bottom(view, &rows, 2, 1.0), None);
+    assert_eq!(input::field_bottom(view, &[field("input:focus", 120.0)], 2, 1.0), Some(486));
+}
+
+#[test]
+fn adaptive_fullscreen_panels_cover_letterboxed_screens() {
+    for (sw, sh) in [(1200.0, 540.0), (2400.0, 1080.0), (2160.0, 1080.0)] {
+        let view = viewport_for(sw, sh);
+        let r = screen_rect_for(view, sw, sh);
+        let left = r.x * view.k + view.ox;
+        let right = (r.x + r.w) * view.k + view.ox;
+        let top = (CANVAS_H - r.y - r.h) * view.k + view.oy;
+        let bottom = (CANVAS_H - r.y) * view.k + view.oy;
+        assert!(left.abs() < 0.01 && right == sw);
+        assert!(top.abs() < 0.01 && (bottom - sh).abs() < 0.01);
+    }
+}
+
+#[test]
+fn adaptive_desktop_anchors_windows_and_taskbar() {
+    let mut roots = scene::main_scene();
+    let titles = needy::windows::app_data();
+    let mut windows = needy::windows::Windows::new();
+    windows.new_window("Jine", false);
+    for width in [2400.0, 1920.0, 2160.0, 2400.0] {
+        let view = viewport_for(width, 1080.0);
+        let extra = desktop_extension(view);
+        adapt_shell(&mut roots, extra);
+        windows.extend_desktop(extra);
+        for app in ["Webcam", "TaskManager", "Jine"] { windows.new_window(app, false); }
+        let rect = |app: &str| {
+            let w = windows.get(app).unwrap();
+            window_screen_rect(&titles, app, w.x, w.y, w.w, w.h)
+        };
+        let (cam, chat, stats) = (rect("Webcam"), rect("Jine"), rect("TaskManager"));
+        assert!(cam.x + cam.w < chat.x && chat.y + chat.h < stats.y && chat.y > 60.0);
+        let list = scene::draw_list_ex(&roots, Some("MainPanel"), true);
+        let bar = list[scene::taskbar_index(&list)].rect;
+        let border = match width as u32 { 2400 => 242.0, 2160 => 216.0, _ => 96.0 };
+        assert_eq!(view.to_screen(bar.x, 0.0).0, border);
+        assert_eq!(view.to_screen(bar.x + bar.w, 0.0).0, width - border);
+        let hits = scene::shortcuts_ex(&roots, true);
+        for name in ["StartButton", "JineShortcut", "PoketterShortcut", "TaskManagerShortcut"] {
+            let r = list.iter().find(|i| i.path.ends_with(&format!("/Taskbar/{name}"))).unwrap().rect;
+            let (x, y) = view.to_screen(r.x + r.w / 2.0, r.y + r.h / 2.0);
+            assert!(hits.iter().any(|h| h.name == name && h.rect.contains(view.to_canvas(x, y))));
+        }
+    }
+}
+
+#[test]
+fn adaptive_taskbar_restores_moved_chat() {
+    let view = viewport_for(1200.0, 540.0);
+    let extra = desktop_extension(view);
+    let mut roots = scene::main_scene();
+    adapt_shell(&mut roots, extra);
+    let list = scene::draw_list_ex(&roots, Some("MainPanel"), false);
+    let mut windows = needy::windows::Windows::new();
+    windows.extend_desktop(extra);
+    windows.new_window("Webcam", false);
+    let id = windows.new_window("Jine", false).unwrap().id;
+    assert!(windows.move_window("Jine", -120.0, 80.0));
+    let chat = windows.get("Jine").unwrap();
+    let position = (chat.x, chat.y);
+    let (_, buttons) = taskbar_buttons(&roots, &list, &windows, true);
+    let r = buttons.iter().find(|b| b.0 == id).unwrap().1;
+    let (x, y) = view.to_screen(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    for expected in [State::Minimized, State::Opened] {
+        let (_, buttons) = taskbar_buttons(&roots, &list, &windows, true);
+        let button = buttons.iter().find(|(_, r)| r.contains(view.to_canvas(x, y))).unwrap();
+        windows.toggle_task_button(button.0);
+        let chat = windows.get("Jine").unwrap();
+        assert_eq!(chat.state, expected);
+        assert_eq!((chat.x, chat.y), position);
+    }
+}
+
+#[test]
+fn adaptive_header_separates_controls_from_drag() {
+    let p = scene::prefabs();
+    for app in ["Webcam", "Jine", "TaskManager"] {
+        let r = SRect { x: -100.0, y: 80.0, w: 400.0, h: 500.0 };
+        let (mut items, mut hits) = scene::window_layout(&p, app, app, r, &|_| None);
+        adapt_header(r, &mut items, &mut hits);
+        let pick = |pt| hits.iter().rev().find(|h| h.rect.contains(pt)).map(|h| h.action.as_str());
+        for (name, action) in [("Button_Close", "win:close"), ("Button_Maximize", "win:max"), ("Button_Minimize", "win:min")] {
+            let Some(h) = hits.iter().find(|h| h.action == action) else { continue };
+            let b = items.iter().find(|i| i.path.split('/').any(|part| part == name)).unwrap().rect;
+            let y = b.y + b.h / 2.0;
+            assert_eq!(pick((b.x + b.w / 2.0, y)), Some(action));
+            assert!(!matches!(pick((h.rect.x - 2.0, y)), Some("win:close" | "win:min" | "win:max")));
+            assert_eq!(pick((r.x + 100.0, y)), Some("win:grab"));
+        }
+    }
+}
+
 #[cfg(test)]
 mod manual_tests {
     use super::*;

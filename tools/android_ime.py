@@ -7,7 +7,27 @@ import sys
 root = Path(sys.argv[1]) / 'miniquad'
 activity = root / 'java/MainActivity.java'
 source = activity.read_text()
+start = source.index('    public WindowInsets onApplyWindowInsets(')
+end = source.index('\n    }', start)
+source = source[:start] + '''    public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            ((MainActivity)getContext()).updateImeHeight(insets.getInsets(WindowInsets.Type.ime()).bottom);
+        }
+        return insets;''' + source[end:]
 replacements = [
+    ('ResizingLayout layout = new ResizingLayout(this);', 'final ResizingLayout layout = new ResizingLayout(this);'),
+    ('setContentView(layout);', '''getWindow().setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        setContentView(layout);
+        if (Build.VERSION.SDK_INT < 30) {
+            layout.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                public void onGlobalLayout() {
+                    android.graphics.Rect visible = new android.graphics.Rect();
+                    layout.getWindowVisibleDisplayFrame(visible);
+                    int hidden = layout.getRootView().getHeight() - visible.bottom;
+                    updateImeHeight(hidden > layout.getHeight() / 5 ? hidden : 0);
+                }
+            });
+        }'''),
     ('private QuadSurface view;', 'private QuadSurface view;\n    private static native void gamePaused(boolean paused);\n' + Path(__file__).with_name('android_movie.java.inc').read_text()),
     ('QuadNative.activityOnPause();', 'gamePaused(true);\n        QuadNative.activityOnPause();'),
     ('QuadNative.activityOnResume();', 'QuadNative.activityOnResume();\n        gamePaused(false);'),
@@ -69,8 +89,37 @@ replacements = [
                 return true;
             }
         };'''),
+    ('public void showKeyboard(final boolean show) {', '''private boolean pendingKeyboard;
+    private int fieldBottom;
+    private int imeHeight;
+
+    void updateImeHeight(int height) {
+        imeHeight = height;
+        int overlap = fieldBottom - (view.getHeight() - height);
+        view.setTranslationY(-Math.min(height, Math.max(0, overlap)));
+    }
+
+    public void setFieldBottom(final int bottom) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                fieldBottom = bottom;
+                updateImeHeight(imeHeight);
+            }
+        });
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && pendingKeyboard) showKeyboard(true);
+    }
+
+    public void showKeyboard(final boolean show) {'''),
     ('imm.showSoftInput(view, 0);', '''view.requestFocus();
-                        imm.showSoftInput(view, 0);'''),
+                        pendingKeyboard = !view.hasWindowFocus();
+                        if (!pendingKeyboard) imm.showSoftInput(view, 0);'''),
+    ('imm.hideSoftInputFromWindow(view.getWindowToken(),0);', '''pendingKeyboard = false;
+                        imm.hideSoftInputFromWindow(view.getWindowToken(),0);'''),
 ]
 for old, new in replacements:
     if new in source:
