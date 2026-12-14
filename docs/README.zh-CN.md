@@ -60,16 +60,35 @@
 
 桌面版先在工作目录查找 `assets/`，找不到时再到可执行文件所在目录查找。设置 `settings.json` 和存档 `saves/` 保存在工作目录中。
 
-### 桌面版打包（可选）
+### Windows x64 （无需 WSL）
 
-请安装 `zstd` 和 `7z`。构建 Windows 版还需要 `cargo-xwin`。
+- Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
+- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`)
+
+完成步骤 1 和 2 后，在项目根目录打开 cmd 并运行以下命令。
+
+```bat
+py -3 -m pip install pyyaml
+tools\bootstrap.bat
+tools\release.bat
+dist\needy.exe
+```
+
+从根目录运行 EXE，或把 `assets` 放在 EXE 旁边。请勿发布包含游戏资源的安装包。
+
+`tools\bundle.bat` = `tools\bundle-win.bat` = `tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
+
+### 在 Linux 上打包
+
+- Linux → `zstd`, `7z`
+- Linux → Windows x64 → `cargo-xwin`, `7z`
 
 ```bash
 ./tools/bundle.sh       # Linux — dist/needy + dist/needy-one
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + 单文件 EXE
 ```
 
-## Android
+## Android (Linux + Docker)
 
 构建脚本为 `arm64-v8a` 和 `armeabi-v7a` 分别生成 APK。APK 包含从你的游戏副本提取的资源，仅供个人使用，请勿公开发布。
 
@@ -86,7 +105,7 @@ adb install -r dist/needy-arm64.apk
 
 应用包名为 `com.needy.desktop`，设置和存档保存在 `/data/data/com.needy.desktop/files`。
 
-上下滑动即可滚动列表。关闭键盘后，点按 Login 输入框、ManualHaishin 文本行或 JINE 输入框即可重新打开。为支持一次输入多个字符，`tools/android_build.sh` 会在 `cargo vendor` 后运行 `tools/android_ime.py`，修改 Android 构建用的 miniquad 副本。
+上下滑动即可滚动列表。关闭键盘后，点按 Login 输入框、ManualHaishin 文本行或 JINE 输入框即可重新打开。为支持一次输入多个字符，`tools/android_build.sh` 会在 `cargo vendor` 后运行 `tools/python/android_ime.py`，修改 Android 构建用的 miniquad 副本。
 
 ## 开发
 

@@ -60,16 +60,35 @@
 
 На ПК игра сначала ищет `assets/` в рабочем каталоге, затем рядом с исполняемым файлом. Настройки `settings.json` и сохранения `saves/` записываются в рабочий каталог.
 
-### Упаковка для ПК по желанию
+### Windows x64 без WSL
 
-Установите `zstd` и `7z`. Для Windows также понадобится `cargo-xwin`.
+- Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
+- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`)
+
+После шагов 1 и 2 выполните эти команды в cmd из корня проекта.
+
+```bat
+py -3 -m pip install pyyaml
+tools\bootstrap.bat
+tools\release.bat
+dist\needy.exe
+```
+
+Запускайте EXE из корня проекта или положите `assets` рядом с ним. Не публикуйте сборки с ресурсами игры.
+
+`tools\bundle.bat` = `tools\bundle-win.bat` = `tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
+
+### Упаковка на Linux
+
+- Linux → `zstd`, `7z`
+- Linux → Windows x64 → `cargo-xwin`, `7z`
 
 ```bash
 ./tools/bundle.sh       # Linux — dist/needy + dist/needy-one
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + отдельный EXE со всеми ресурсами
 ```
 
-## Android
+## Android (Linux + Docker)
 
 Для `arm64-v8a` и `armeabi-v7a` собираются отдельные APK. Они содержат ресурсы из вашей копии игры и предназначены для личного использования. Не публикуйте их.
 
@@ -86,7 +105,7 @@ adb install -r dist/needy-arm64.apk
 
 Пакет `com.needy.desktop` хранит настройки и сохранения в `/data/data/com.needy.desktop/files`.
 
-Прокручивайте списки вертикальным свайпом. Чтобы снова открыть клавиатуру, коснитесь поля Login, текстовой строки ManualHaishin или поля ввода JINE. Для ввода нескольких символов за раз `tools/android_build.sh` после `cargo vendor` запускает `tools/android_ime.py`, который меняет копию miniquad для Android.
+Прокручивайте списки вертикальным свайпом. Чтобы снова открыть клавиатуру, коснитесь поля Login, текстовой строки ManualHaishin или поля ввода JINE. Для ввода нескольких символов за раз `tools/android_build.sh` после `cargo vendor` запускает `tools/python/android_ime.py`, который меняет копию miniquad для Android.
 
 ## Разработка
 

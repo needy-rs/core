@@ -7,7 +7,6 @@
 
 
 import os, re, json, sys, shutil
-sys.path.insert(0, "tools")
 import export_scene as E
 names = E.enum_names("decomp/ngov3/AlphaType.cs")
 acts = E.enum_names("decomp/ngov3/ActionType.cs")

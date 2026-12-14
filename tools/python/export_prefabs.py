@@ -1,5 +1,4 @@
 import sys, re, json, glob, os
-sys.path.insert(0, "tools")
 import export_scene as E
 A = E.A
 guid2prefab = {}

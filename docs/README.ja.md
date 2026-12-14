@@ -60,16 +60,35 @@
 
 デスクトップ版は作業ディレクトリで `assets/` を探し、見つからなければ実行ファイルと同じ場所を探します。設定 `settings.json` とセーブデータ `saves/` は作業ディレクトリに保存されます。
 
-### デスクトップ版のパッケージ作成（任意）
+### Windows x64 （WSL 不要）
 
-`zstd` と `7z` をインストールします。Windows 版には `cargo-xwin` も必要です。
+- Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
+- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`)
+
+手順 1、2 の後、プロジェクトのルートで cmd から次のコマンドを実行します。
+
+```bat
+py -3 -m pip install pyyaml
+tools\bootstrap.bat
+tools\release.bat
+dist\needy.exe
+```
+
+ルートから起動するか、EXE の隣に `assets` を置いてください。ゲーム素材を含むパッケージは公開しないでください。
+
+`tools\bundle.bat` = `tools\bundle-win.bat` = `tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
+
+### Linux でのパッケージ作成
+
+- Linux → `zstd`, `7z`
+- Linux → Windows x64 → `cargo-xwin`, `7z`
 
 ```bash
 ./tools/bundle.sh       # Linux — dist/needy + dist/needy-one
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + 単一の EXE ファイル
 ```
 
-## Android
+## Android (Linux + Docker)
 
 `arm64-v8a` と `armeabi-v7a` 用の APK を個別に生成します。APK にはお手持ちのゲームの素材が含まれます。個人利用に限り、公開しないでください。
 
@@ -86,7 +105,7 @@ adb install -r dist/needy-arm64.apk
 
 パッケージ名は `com.needy.desktop` です。設定とセーブデータは `/data/data/com.needy.desktop/files` に保存されます。
 
-リストは上下にスワイプしてスクロールできます。キーボードを閉じた後は、Login の入力欄、ManualHaishin のテキスト行、JINE の入力欄をタップすると再び開きます。複数文字の一括入力に対応するため、`tools/android_build.sh` は `cargo vendor` の後に `tools/android_ime.py` を実行し、Android ビルド用の miniquad のコピーを変更します。
+リストは上下にスワイプしてスクロールできます。キーボードを閉じた後は、Login の入力欄、ManualHaishin のテキスト行、JINE の入力欄をタップすると再び開きます。複数文字の一括入力に対応するため、`tools/android_build.sh` は `cargo vendor` の後に `tools/python/android_ime.py` を実行し、Android ビルド用の miniquad のコピーを変更します。
 
 ## 開発
 

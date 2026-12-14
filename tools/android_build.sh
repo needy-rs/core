@@ -34,7 +34,7 @@ VENDOR=target/android-vendor
 CARGO_HOME_DIR=target/android-cargo-home
 mkdir -p "$VENDOR" "$CARGO_HOME_DIR" dist
 cargo vendor "$VENDOR" >/dev/null
-python3 tools/android_ime.py "$VENDOR"
+python3 tools/python/android_ime.py "$VENDOR"
 printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/root/src/target/android-vendor"\n' > "$CARGO_HOME_DIR/config.toml"
 BUILD_MANIFEST=$(mktemp "$PWD/target/android-manifest.XXXXXXXX")
 trap 'rm -f "$BUILD_MANIFEST"' EXIT

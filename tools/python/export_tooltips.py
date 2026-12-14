@@ -10,7 +10,6 @@ import json
 import re
 import sys
 
-sys.path.insert(0, "tools")
 import export_scene as E
 
 TOOLTIP_GUID = "dab028c43edcd48adcc65a3f31146096"

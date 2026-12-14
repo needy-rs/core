@@ -60,16 +60,35 @@ El script genera `data/*.json` y los recursos necesarios para ejecutar el juego.
 
 La versión de escritorio busca `assets/` en el directorio de trabajo y, si no lo encuentra, junto al ejecutable. Guarda los ajustes en `settings.json` y las partidas en `saves/` dentro del directorio de trabajo.
 
-### Empaquetado opcional para escritorio
+### Windows x64 sin WSL
 
-Instala `zstd` y `7z`. Para compilar la versión de Windows también necesitas `cargo-xwin`.
+- Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
+- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`)
+
+Tras los pasos 1 y 2, ejecuta estos comandos en cmd desde la raíz del proyecto.
+
+```bat
+py -3 -m pip install pyyaml
+tools\bootstrap.bat
+tools\release.bat
+dist\needy.exe
+```
+
+Ejecuta el EXE desde la raíz o coloca `assets` a su lado. No publiques los paquetes con recursos del juego.
+
+`tools\bundle.bat` = `tools\bundle-win.bat` = `tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
+
+### Empaquetado en Linux
+
+- Linux → `zstd`, `7z`
+- Linux → Windows x64 → `cargo-xwin`, `7z`
 
 ```bash
 ./tools/bundle.sh       # Linux — dist/needy + dist/needy-one
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + un único archivo EXE
 ```
 
-## Android
+## Android (Linux + Docker)
 
 Se genera un APK para `arm64-v8a` y otro para `armeabi-v7a`. Ambos contienen recursos de tu copia del juego y son para uso personal. No los publiques.
 
@@ -86,7 +105,7 @@ adb install -r dist/needy-arm64.apk
 
 El paquete `com.needy.desktop` guarda los ajustes y las partidas en `/data/data/com.needy.desktop/files`.
 
-Desliza el dedo hacia arriba o abajo para recorrer las listas. Para volver a abrir el teclado, toca el campo de Login, una línea de texto de ManualHaishin o el campo de entrada de JINE. Para admitir varios caracteres a la vez, `tools/android_build.sh` ejecuta `tools/android_ime.py` después de `cargo vendor` y modifica la copia de miniquad para Android.
+Desliza el dedo hacia arriba o abajo para recorrer las listas. Para volver a abrir el teclado, toca el campo de Login, una línea de texto de ManualHaishin o el campo de entrada de JINE. Para admitir varios caracteres a la vez, `tools/android_build.sh` ejecuta `tools/python/android_ime.py` después de `cargo vendor` y modifica la copia de miniquad para Android.
 
 ## Desarrollo
 

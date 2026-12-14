@@ -1,0 +1,2 @@
+tools/*.bat text eol=crlf
+tools/*.sh text eol=lf

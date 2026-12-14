@@ -28,7 +28,7 @@ replacements = [
                 }
             });
         }'''),
-    ('private QuadSurface view;', 'private QuadSurface view;\n    private static native void gamePaused(boolean paused);\n' + Path(__file__).with_name('android_movie.java.inc').read_text()),
+    ('private QuadSurface view;', 'private QuadSurface view;\n    private static native void gamePaused(boolean paused);\n' + (Path(__file__).resolve().parents[1] / 'android_movie.java.inc').read_text(encoding='utf-8')),
     ('QuadNative.activityOnPause();', 'gamePaused(true);\n        QuadNative.activityOnPause();'),
     ('QuadNative.activityOnResume();', 'QuadNative.activityOnResume();\n        gamePaused(false);'),
     ('character = characters.charAt(0);', '''for (int i = 0; i < characters.length();) {

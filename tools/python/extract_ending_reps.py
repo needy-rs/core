@@ -4,7 +4,6 @@
 
 
 import re, json, sys
-sys.path.insert(0, "tools")
 from export_scene import enum_names
 
 A = "assets_export/ExportedProject/Assets/GameObject/"

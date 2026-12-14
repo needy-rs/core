@@ -9,7 +9,6 @@ import json
 import os
 import sys
 
-sys.path.insert(0, "tools")
 import export_scene as E
 
 FILES = {

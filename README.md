@@ -70,16 +70,35 @@ Bootstrap generates `data/*.json` and the runtime assets. To include the MyPictu
 
 On desktop, the game uses `assets/` in the working directory if present and otherwise checks next to the executable. It writes `settings.json` and `saves/` in its working directory.
 
-### Optional desktop bundles
+### Windows x64 without WSL
 
-Install `zstd` and `7z` for packaging, plus `cargo-xwin` for Windows builds.
+- Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
+- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`)
+
+After steps 1 and 2, run these commands in cmd from the project root.
+
+```bat
+py -3 -m pip install pyyaml
+tools\bootstrap.bat
+tools\release.bat
+dist\needy.exe
+```
+
+Run the EXE from the root or place `assets` beside it. Keep bundled files private.
+
+`tools\bundle.bat` = `tools\bundle-win.bat` = `tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
+
+### Packaging on Linux
+
+- Linux → `zstd`, `7z`
+- Linux → Windows x64 → `cargo-xwin`, `7z`
 
 ```bash
 ./tools/bundle.sh       # Linux: dist/needy + dist/needy-one
 ./tools/bundle-win.sh   # Windows: dist/needy-win64 + one-file exe
 ```
 
-## Android
+## Android (Linux + Docker)
 
 The port builds separate APKs for `arm64-v8a` and `armeabi-v7a`. It is a personal
 build: the APK contains assets from your own copy of the game, so do not
@@ -105,7 +124,7 @@ The package is
 
 Swipe vertically to scroll lists. If you dismiss the keyboard, tap the Login
 field, a ManualHaishin text row or a JINE text prompt to reopen it.
-`tools/android_build.sh` runs `tools/android_ime.py` after `cargo vendor` to
+`tools/android_build.sh` runs `tools/python/android_ime.py` after `cargo vendor` to
 enable multi-character input in the Android build copy of miniquad.
 
 ## Development

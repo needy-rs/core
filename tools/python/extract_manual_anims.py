@@ -15,7 +15,6 @@ import json
 import re
 import sys
 
-sys.path.insert(0, "tools")
 import export_scene as E
 
 A = "assets_export/ExportedProject/Assets/"

@@ -1,5 +1,4 @@
 import sys, re, json, glob, collections, struct, os
-sys.path.insert(0, "tools")
 from parse_scene import parse, val, vec
 A = "assets_export/ExportedProject/Assets/"
 

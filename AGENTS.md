@@ -9,7 +9,7 @@ redistribute or commit game content.
 
 Do not write comments in code at all: no `//`, `/* */`, `///` or `//!`, including
 Python scripts in `tools/`. If something needs explaining, put it in `AGENTS.md`,
-`README.md` or the commit message. `tools/strip_comments.py <src> <dst>` strips
+`README.md` or the commit message. `tools/python/strip_comments.py <src> <dst>` strips
 comments from a copied tree.
 
 ## Setup: what to take from the game
@@ -73,7 +73,7 @@ cargo test                                  # lib + all bin tests
 cargo test --lib <substr>                   # one lib test, e.g. cargo test --lib branches_json
 cargo test --bin desktop <substr>           # one of the ~70 tests in src/bin/desktop.rs
 cargo run --release --bin autoplay -- 40000 # logic-only run to an ending; SEED=<n>
-python3 tools/compat.py                     # decomp coverage report -> /tmp/opencode/compat_report.json
+python3 tools/python/compat.py --json        # decomp coverage report -> target/compat_report.json
 ```
 
 Tests need `decomp/` and generated `assets/`, not just the Rust code: some check
@@ -143,7 +143,7 @@ NEEDY_FONT_SKIP=en NEEDY_TEX_LOG=1
 - `tools/data_src/*.json` — the only hand-written tables. Edit those, **not**
   `data/*.json` (generated, gitignored). `data/compat_map.json` is the exception:
   it is tracked and maps C# classes to status/location in the port. Statuses live in
-  `tools/build_compat_map.py`, which rewrites the JSON while keeping manual entries;
+  `tools/python/build_compat_map.py`, which rewrites the JSON while keeping manual entries;
   update the map when porting.
 - Assets are resolved relative to the executable: if `assets/` is not in the cwd,
   `desktop` switches to the binary's directory. `settings.json` and `saves/` are

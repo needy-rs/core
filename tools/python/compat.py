@@ -15,7 +15,7 @@ import os
 import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
 os.chdir(ROOT)
 
 MAP_PATH = "data/compat_map.json"
@@ -172,7 +172,9 @@ def main():
             "todo": [{"name": n, "module": c["module"], "refs": c["refs"], "assets": c["assets"], "file": c["file"]} for n, c, _, _, _ in todo],
             "rows": [{"name": n, "module": c["module"], "refs": c["refs"], "assets": c["assets"], "status": st, "where": w, "reason": r} for n, c, st, w, r in rows],
         }
-        json.dump(out, open("/tmp/opencode/compat_report.json", "w"), ensure_ascii=False, indent=1)
+        os.makedirs('target', exist_ok=True)
+        with open('target/compat_report.json', 'w', encoding='utf-8') as report:
+            json.dump(out, report, ensure_ascii=False, indent=1)
     return 0 if not todo else 1
 
 
