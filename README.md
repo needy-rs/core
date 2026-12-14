@@ -83,9 +83,10 @@ adb install -r dist/needy-arm64.apk
 ```
 
 `tools/android_assets.sh` stages assets in `android_assets/` and uses `ffmpeg`
-and `ffprobe` on the build machine to convert the MV and 32 Psyche clips to
-indexed MJPEG. Allow about 653 MiB for the converted clips before packaging.
-The Android player reads individual frames from the APK. The package is
+and `ffprobe` on the build machine. The MV uses H.264 at 960×720 and plays
+through Android MediaCodec. The 32 Psyche clips use indexed MJPEG. The build
+reuses unchanged files from `target/android-video-cache/` (about 362 MiB).
+The package is
 `com.needy.desktop` and stores settings and saves in
 `/data/data/com.needy.desktop/files`.
 

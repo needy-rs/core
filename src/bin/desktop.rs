@@ -1,4 +1,9 @@
 use macroquad::prelude::*;
+#[cfg(any(test, target_os = "android"))]
+#[path = "desktop/lifecycle.rs"]
+mod lifecycle;
+#[cfg(target_os = "android")]
+use lifecycle::get_time;
 use needy::scene::{self, Kind, Rect as SRect, CANVAS_H, CANVAS_W};
 use needy::commands::choose_command;
 use needy::{live, neta};
@@ -675,6 +680,8 @@ async fn main() {
     let mut video_inside = false;
     let mut mv_started: Option<f64> = None;
     let mut mv_music_started = false;
+    #[cfg(target_os = "android")]
+    let mut movie_music: Option<std::sync::mpsc::Receiver<Vec<f32>>> = None;
     let mut video_tex = Texture2D::empty();
     let mut mh = Manual { history: settings.manual_animation_history.clone(), ..Default::default() };
     let mut pic_scroll = 0.0f32;
@@ -708,8 +715,24 @@ async fn main() {
     }
     let mut pointer_input = input::PointerInput::default();
     let mut previous_clock = get_time();
+    #[cfg(target_os = "android")]
+    let mut generation = 0;
     let pointer_subscriber = macroquad::input::utils::register_input_subscriber();
     loop {
+        #[cfg(target_os = "android")]
+        {
+            let (paused, epoch) = lifecycle::status();
+            if generation != epoch {
+                generation = epoch;
+                pointer_input = input::PointerInput::default();
+                drag = None;
+                resize = None;
+                cp_drag = None;
+                post_rt = None;
+                post_rt2 = None;
+            }
+            if paused { next_frame().await; continue; }
+        }
         let clock = get_time();
         let elapsed_s = (clock - previous_clock).max(0.0) as f32;
         previous_clock = clock;
@@ -1610,8 +1633,29 @@ async fn main() {
             if let Some(started) = mv_started {
                 let elapsed = get_time() - started;
                 if !mv_music_started && elapsed >= f64::from(needy::audio::MV_BGM_DELAY_MS) / 1000.0 {
-                    want_bgm = Some(("BGM_InternetOverdose".into(), false));
-                    mv_music_started = true;
+                    #[cfg(target_os = "android")]
+                    if let Some(rx) = movie_music.take() {
+                        match rx.try_recv() {
+                            Ok(samples) => {
+                                let sound = quad_snd::Sound::from_samples(audio.ensure_ctx(), samples);
+                                audio.loaded.insert("BGM_InternetOverdose".into(), sound);
+                            }
+                            Err(std::sync::mpsc::TryRecvError::Empty) => movie_music = Some(rx),
+                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+                        }
+                    }
+                    #[cfg(target_os = "android")]
+                    let ready = movie_music.is_none();
+                    #[cfg(not(target_os = "android"))]
+                    let ready = true;
+                    if ready {
+                        want_bgm = Some(("BGM_InternetOverdose".into(), false));
+                        mv_music_started = true;
+                    } else {
+                        let origin = get_time() - f64::from(needy::audio::MV_BGM_DELAY_MS) / 1000.0;
+                        mv_started = Some(origin);
+                        if let Some(v) = &mut video { v.started = origin; }
+                    }
                 }
                 if elapsed >= f64::from(needy::audio::MV_BGM_DELAY_MS + needy::audio::MV_DURATION_MS) / 1000.0 {
                     video = None;
@@ -1620,8 +1664,14 @@ async fn main() {
                 }
             }
         }
+        #[cfg(target_os = "android")]
+        if video_inside && video.as_mut().is_some_and(|v| v.stalled(get_time())) {
+            video = None;
+            mv_started = None;
+            want_bgm = Some(("BGM_InternetOverdose8bit".into(), true));
+        }
         let mv_shown = video_inside && video.is_some();
-        if mv_shown && is_key_pressed(KeyCode::Escape) {
+        if mv_shown && (is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Back)) {
             video = None;
             fx_queue.retain(|(_, f)| !matches!(f, needy::actionfx::Fx::Video(_) | needy::actionfx::Fx::Bgm(_)));
             want_bgm = Some(("BGM_InternetOverdose8bit".into(), true));
@@ -3928,6 +3978,8 @@ async fn main() {
                     if !name.is_empty() {
                         let file = if name == "Psyche" { format!("psyche{}", macroquad::rand::gen_range(1, 33)) } else { name };
                         video = needy::video::Video::open(&format!("assets/videos/{file}.m4v"), 960, get_time()).map(|v| { video_tex = Texture2D::from_rgba8(v.w as u16, v.h as u16, &vec![0u8; v.w * v.h * 4]); v });
+                        #[cfg(target_os = "android")]
+                        if video_inside && video.is_some() { movie_music = audio.prepare_movie_music(); }
                     }
                 }
                 needy::actionfx::Fx::Shader { op, kind, weight, dur, ease, cond, .. } if needy::actionfx::shader_cond_ok(cond.as_deref(), g.flags.alpha.as_deref()) => match op.as_str() {
@@ -5202,8 +5254,9 @@ async fn main() {
 
 
         if let Some(v) = video.as_mut() {
+            let (width, height) = (v.w as u32, v.h as u32);
             if let Some(f) = v.frame(get_time()) {
-                video_tex.update(&Image { bytes: f.to_vec(), width: v.w as u16, height: v.h as u16 });
+                video_tex.update_from_bytes(width, height, f);
                 if video_inside && mv_started.is_none() {
                     let now = get_time();
                     mv_started = Some(now);
@@ -5214,6 +5267,9 @@ async fn main() {
             let sc = if video_inside { (cw / v.w as f32).min(ch / v.h as f32) } else { cw / v.w as f32 };
             draw_texture_ex(&video_tex, (cw - v.w as f32 * sc) / 2.0, (ch - v.h as f32 * sc) / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(v.w as f32 * sc, v.h as f32 * sc)), ..Default::default() });
         }
+        if video.is_none() && video_tex.width() > 1.0 { video_tex = Texture2D::empty(); }
+        #[cfg(target_os = "android")]
+        if !video_inside || video.is_none() { movie_music = None; }
         if let Some(tw) = shader_tween {
             let (v, done) = tw.sample(get_time());
             shader_w = v;

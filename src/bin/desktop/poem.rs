@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use super::get_time;
 use needy::scene::{self, Kind, Rect as SRect, CANVAS_H, CANVAS_W};
 use super::{render::draw_items, textures::TexCache};
 

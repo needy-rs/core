@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use super::get_time;
 use needy::scene;
 use std::collections::{HashMap, HashSet};
 use super::{audio::{Audio, sound_pcm_bytes}, fonts::{EMOJI_TEX, FONTS}};

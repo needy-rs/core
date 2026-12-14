@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use super::get_time;
 use needy::{cursor, scene};
 use std::collections::HashMap;
 use super::textures::USED_TEX;

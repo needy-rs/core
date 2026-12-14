@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use super::get_time;
 use std::collections::HashMap;
 use super::viewport::{camera_for_rt, reset_scissor, Viewport};
 

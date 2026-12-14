@@ -8,6 +8,9 @@ root = Path(sys.argv[1]) / 'miniquad'
 activity = root / 'java/MainActivity.java'
 source = activity.read_text()
 replacements = [
+    ('private QuadSurface view;', 'private QuadSurface view;\n    private static native void gamePaused(boolean paused);\n' + Path(__file__).with_name('android_movie.java.inc').read_text()),
+    ('QuadNative.activityOnPause();', 'gamePaused(true);\n        QuadNative.activityOnPause();'),
+    ('QuadNative.activityOnResume();', 'QuadNative.activityOnResume();\n        gamePaused(false);'),
     ('character = characters.charAt(0);', '''for (int i = 0; i < characters.length();) {
                         int codePoint = characters.codePointAt(i);
                         QuadNative.surfaceOnCharacter(codePoint);

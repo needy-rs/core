@@ -1,4 +1,4 @@
-use macroquad::prelude::get_time;
+use super::get_time;
 use needy::game::Game;
 
 pub(super) fn restore_history(

@@ -1,5 +1,7 @@
 #[cfg(any(test, target_os = "android"))]
 mod packed;
+#[cfg(any(test, target_os = "android"))]
+mod movie;
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(target_os = "android")]

@@ -1,4 +1,5 @@
 use super::packed::Index;
+use super::movie::{self, Movie};
 use macroquad::miniquad::native::android::{attach_jni_env, ndk_sys::*, ACTIVITY};
 use std::ffi::CString;
 use std::io::{self, Read};
@@ -154,57 +155,90 @@ fn decode(jpeg: &[u8], w: usize, h: usize, rgba: &mut [u8]) -> Option<()> {
 }
 
 pub fn probe(path: &str) -> Option<(usize, usize, f32)> {
+    if path == "assets/videos/INTERNETOVERDOSE.m4v" { return Some((movie::WIDTH, movie::HEIGHT, 30.0)); }
     let (_, index) = Asset::open(path)?;
     Some((index.w, index.h, index.fps))
 }
 
-pub struct Video {
+struct Slides {
     asset: Asset,
     index: Index,
     jpeg: Vec<u8>,
+}
+
+enum Decoder { Slides(Slides), Movie(Movie) }
+
+pub struct Video {
+    decoder: Decoder,
     rgba: Vec<u8>,
     pub w: usize,
     pub h: usize,
     pub fps: f32,
     pub started: f64,
     pub shown: i64,
+    last_frame_at: f64,
 }
 
 impl Video {
     pub fn open(path: &str, max_w: usize, now: f64) -> Option<Self> {
+        if path == "assets/videos/INTERNETOVERDOSE.m4v" {
+            let (w, h, fps) = probe(path)?;
+            if w > max_w { return None; }
+            let session = Movie::start();
+            local_frame(|env| unsafe {
+                let jni = &**env;
+                let activity = ACTIVITY;
+                if activity.is_null() { return None; }
+                let class = jni.GetObjectClass.unwrap()(env, activity);
+                if class.is_null() { return None; }
+                let method = jni.GetMethodID.unwrap()(env, class, c"startMovie".as_ptr(), c"(I)V".as_ptr());
+                if method.is_null() { return None; }
+                jni.CallVoidMethod.unwrap()(env, activity, method, session.id());
+                Some(())
+            })?;
+            return Some(Self { decoder: Decoder::Movie(session), rgba: vec![], w, h, fps, started: now, shown: -1, last_frame_at: now });
+        }
         let (asset, index) = Asset::open(path)?;
         let (w, h, fps) = (index.w, index.h, index.fps);
         if w > max_w {
             return None;
         }
         let mut video = Self {
-            asset,
-            index,
-            jpeg: Vec::new(),
+            decoder: Decoder::Slides(Slides { asset, index, jpeg: Vec::new() }),
             rgba: vec![0; w * h * 4],
             w,
             h,
             fps,
             started: now,
             shown: -1,
+            last_frame_at: now,
         };
         video.load(0)?;
         Some(video)
     }
 
     fn load(&mut self, frame: usize) -> Option<()> {
-        let start = self.index.offsets[frame];
-        let end = self.index.offsets[frame + 1];
-        if unsafe { AAsset_seek64(self.asset.0, start, 0) } != start {
+        let Decoder::Slides(s) = &mut self.decoder else { return None };
+        let start = s.index.offsets[frame];
+        let end = s.index.offsets[frame + 1];
+        if unsafe { AAsset_seek64(s.asset.0, start, 0) } != start {
             return None;
         }
-        self.jpeg.resize((end - start) as usize, 0);
-        self.asset.read_exact(&mut self.jpeg).ok()?;
-        decode(&self.jpeg, self.w, self.h, &mut self.rgba)
+        s.jpeg.resize((end - start) as usize, 0);
+        s.asset.read_exact(&mut s.jpeg).ok()?;
+        decode(&s.jpeg, self.w, self.h, &mut self.rgba)
     }
 
     pub fn frame(&mut self, now: f64) -> Option<&[u8]> {
-        let target = self.index.target(self.shown, now - self.started)?;
+        let target = match &self.decoder {
+            Decoder::Slides(s) => s.index.target(self.shown, now - self.started)?,
+            Decoder::Movie(m) => {
+                if !m.take(now - self.started, &mut self.rgba) { return None; }
+                self.shown += 1;
+                self.last_frame_at = now;
+                return Some(&self.rgba);
+            }
+        };
         if target != 0 {
             self.load(target as usize)?;
         }
@@ -212,7 +246,35 @@ impl Video {
         Some(&self.rgba)
     }
 
-    pub fn finished(&mut self) -> bool {
-        self.shown == self.index.offsets.len() as i64 - 2
+    pub fn stalled(&mut self, now: f64) -> bool {
+        now - self.last_frame_at > 6.0 || self.shown < 0 && self.finished()
     }
+
+    pub fn finished(&mut self) -> bool {
+        match &self.decoder {
+            Decoder::Slides(s) => self.shown == s.index.offsets.len() as i64 - 2,
+            Decoder::Movie(m) => m.finished(),
+        }
+    }
+}
+
+#[no_mangle]
+extern "system" fn Java_com_needy_desktop_MainActivity_movieEnded(_: *mut JNIEnv, _: jclass, session: jint) {
+    movie::end(session);
+}
+
+#[no_mangle]
+unsafe extern "system" fn Java_com_needy_desktop_MainActivity_movieFrame(
+    env: *mut JNIEnv, _: jclass, session: jint, pts: jlong,
+    y: jobject, ys: jint, u: jobject, us: jint, up: jint, v: jobject, vs: jint, vp: jint,
+) -> jboolean {
+    let jni = &**env;
+    let plane = |buf, row: jint, step: jint| {
+        let ptr = jni.GetDirectBufferAddress.unwrap()(env, buf);
+        let len = jni.GetDirectBufferCapacity.unwrap()(env, buf);
+        if ptr.is_null() || !(1..=16_777_216).contains(&len) { return None; }
+        Some((std::slice::from_raw_parts(ptr.cast::<u8>(), len as usize), row as usize, step as usize))
+    };
+    let (Some(y), Some(u), Some(v)) = (plane(y, ys, 1), plane(u, us, up), plane(v, vs, vp)) else { return 0 };
+    movie::submit(session, pts, [y,u,v]) as jboolean
 }

@@ -694,6 +694,7 @@ impl Windows {
     fn min_size(app: &str) -> (f32, f32) {
         match app {
             "TaskManager" => (400.0, 357.0),
+            "Webcam" => (716.0, 508.0),
             "Jine" => (620.0, 680.0),
             _ => (MIN_W, MIN_H),
         }
@@ -704,6 +705,12 @@ impl Windows {
         if !is2d && !self.list[i].movable {
             return false;
         }
+        let (mw, mh) = Self::min_size(app);
+        let (tdx, tdy) = if app == "Webcam" {
+            let dx = if edge.left { tdx.min(orig.2 - mw) } else { tdx.max(mw - orig.2) };
+            let dy = if edge.bottom { tdy.min(orig.3 - mh) } else { tdy.max(mh - orig.3) };
+            (dx, dy)
+        } else { (tdx, tdy) };
         let win = &mut self.list[i];
         let (x, y, w, h) = if is2d {
             let (mut x, mut y, mut w, mut h) = edge.apply(orig, tdx, tdy, true);
@@ -716,7 +723,6 @@ impl Windows {
             let (x, y, w, h) = edge.apply(orig, tdx, tdy, false);
             Self::fit_resize(orig, edge, x, y, w, h)
         };
-        let (mw, mh) = Self::min_size(app);
         if w + 0.01 < mw || h + 0.01 < mh {
             return false;
         }
@@ -1158,6 +1164,24 @@ mod tests {
         assert!(!w.resize_window("Asobu", o, edge(false, true, false, false), 5.0, 0.0, false), "UnMovable: обычное окно не растягивается");
         assert!(w.resize_window("Asobu", o, edge(false, true, false, false), 5.0, 0.0, true), "2D-окно растягивается всегда");
         assert!(!w.resize_window("Nope", o, edge(false, true, false, false), 5.0, 0.0, false));
+    }
+
+    #[test]
+    fn webcam_resize_stops_at_default_size() {
+        let mut windows = Windows::new();
+        let w = windows.new_window("Webcam", false).unwrap();
+        let orig = (w.x, w.y, w.w, w.h);
+        let corner = edge(false, true, false, true);
+        windows.resize_window("Webcam", orig, corner, 100.0, -100.0, false);
+        let w = windows.get("Webcam").unwrap();
+        assert_eq!((w.w, w.h), (816.0, 608.0));
+        let enlarged = (w.x, w.y, w.w, w.h);
+        windows.resize_window("Webcam", enlarged, corner, -5000.0, 5000.0, false);
+        let w = windows.get("Webcam").unwrap();
+        assert_eq!((w.x, w.y, w.w, w.h), orig);
+        windows.resize_window("Webcam", enlarged, edge(true, false, true, false), 5000.0, -5000.0, false);
+        let w = windows.get("Webcam").unwrap();
+        assert_eq!((w.x, w.y, w.w, w.h), (orig.0 + 100.0, orig.1 - 100.0, orig.2, orig.3));
     }
 
     #[test]

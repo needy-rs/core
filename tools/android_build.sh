@@ -36,15 +36,16 @@ mkdir -p "$VENDOR" "$CARGO_HOME_DIR" dist
 cargo vendor "$VENDOR" >/dev/null
 python3 tools/android_ime.py "$VENDOR"
 printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/root/src/target/android-vendor"\n' > "$CARGO_HOME_DIR/config.toml"
-sed -i 's/^version = 4$/version = 3/' Cargo.lock
+BUILD_MANIFEST=$(mktemp "$PWD/target/android-manifest.XXXXXXXX")
+trap 'rm -f "$BUILD_MANIFEST"' EXIT
 
 set_targets() {
-    python3 - "$1" <<'PY'
+    python3 - "$1" "$BUILD_MANIFEST" <<'PY'
 import re, sys
 path = "Cargo.toml"
 text = open(path).read()
 text = re.sub(r"^build_targets = \[.*\]$", 'build_targets = ["%s"]' % sys.argv[1], text, count=1, flags=re.M)
-open(path, "w").write(text)
+open(sys.argv[2], "w").write(text)
 PY
 }
 
@@ -53,6 +54,7 @@ build_one() {
     set_targets "$triple"
     docker run --rm \
         -v "$PWD:/root/src" \
+        -v "$BUILD_MANIFEST:/root/src/Cargo.toml:ro" \
         -v "$HOME/.rustup:/opt/rustup" \
         -v "$HOME/.cargo/bin:/opt/cargobin:ro" \
         -w /root/src \
@@ -74,5 +76,3 @@ fi
 if [ "$ABI" = armv7 ] || [ "$ABI" = both ]; then
     build_one armv7-linux-androideabi armv7
 fi
-
-set_targets aarch64-linux-android

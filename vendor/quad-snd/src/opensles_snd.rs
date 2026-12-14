@@ -417,6 +417,13 @@ impl AudioContext {
         AudioContext { mixer_ctrl, tx1 }
     }
 
+    pub fn pause_control(&self) -> impl Fn(bool) + Send + 'static {
+        let tx = self.tx1.clone();
+        move |paused| {
+            let _ = tx.send(if paused { ControlMessage::Pause } else { ControlMessage::Resume });
+        }
+    }
+
     pub fn pause(&mut self) {
         self.tx1.send(ControlMessage::Pause).unwrap()
     }

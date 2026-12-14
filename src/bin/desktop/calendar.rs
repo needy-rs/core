@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use super::get_time;
 use needy::{game::Game, scene::{self, CANVAS_W}, status::StatusType};
 use super::{fonts::{FONT, measure_advance, text}, textures::TexCache};
 #[cfg(target_os = "android")]
