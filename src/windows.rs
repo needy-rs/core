@@ -66,7 +66,7 @@ pub const MIN_H: f32 = 60.0;
 
 
 
-const BORDER_W: f32 = 1436.0;
+const BORDER_W: f32 = CANVAS.0 - 2.0 * crate::scene::SIDE_BAR_W;
 const BORDER_BOTTOM: f32 = 60.0;
 const BORDER_H: f32 = 1080.0;
 
@@ -372,7 +372,8 @@ impl Windows {
         }
         
         self.stored.remove(app);
-        self.list.push(Window { id: self.events, app: app.into(), state: State::Opened, order: MAX_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x: d.x, y: d.y, w: d.w, h: d.h, tag: None });
+        let x = if d.is2d { d.x } else { d.x.clamp(0.0, (BORDER_W - d.w).max(0.0)) };
+        self.list.push(Window { id: self.events, app: app.into(), state: State::Opened, order: MAX_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x, y: d.y, w: d.w, h: d.h, tag: None });
         if app == "ManualHaishin" {
             let w = self.list.last_mut().unwrap();
             w.movable = false;
@@ -583,7 +584,7 @@ impl Windows {
             if is2d {
                 (win.x, win.y, win.w, win.h) = (0.0, 0.0, 1440.0, 1030.0);
             } else {
-                (win.x, win.y, win.w, win.h) = (0.0, CANVAS.1, 1440.0, 1030.0);
+                (win.x, win.y, win.w, win.h) = (0.0, CANVAS.1, BORDER_W, CANVAS.1 - BORDER_BOTTOM);
             }
         }
         true
@@ -626,12 +627,12 @@ impl Windows {
             let hh = ((PARENT2D.1 - h) / 2.0).max(0.0);
             (x.clamp(-hw, hw).round(), y.clamp(-hh, hh).round())
         } else {
-            let x_max = (CANVAS.0 - w).max(0.0);
+            let x_max = (BORDER_W - w).max(0.0);
             
             
             
             let y_min = (h + BORDER_BOTTOM).min(CANVAS.1);
-            (x.clamp(0.0, x_max).round(), y.clamp(y_min, CANVAS.1).round())
+            (x.round().clamp(0.0, x_max), y.round().clamp(y_min, CANVAS.1))
         }
     }
 
@@ -646,13 +647,13 @@ impl Windows {
             let x = x.clamp(0.0, (right - MIN_W).max(0.0));
             (x, right - x)
         } else if edge.right {
-            let x = ox.clamp(0.0, CANVAS.0);
+            let x = ox.clamp(0.0, BORDER_W - MIN_W);
             (x, w)
         } else {
-            let x = x.clamp(0.0, (CANVAS.0 - w).max(0.0));
+            let x = x.clamp(0.0, (BORDER_W - w).max(0.0));
             (x, w)
         };
-        let w = w.min((CANVAS.0 - x).max(MIN_W));
+        let w = w.min(BORDER_W - x);
 
         
         
@@ -678,10 +679,7 @@ impl Windows {
         }
         let is2d = self.data.get(app).is_some_and(|d| d.is2d);
         let (w, h) = (self.list[i].w, self.list[i].h);
-        let (mut x, y) = Self::clamp_position(is2d, w, h, self.list[i].x + dx, self.list[i].y + dy);
-        if app == "Webcam" && !is2d {
-            x = x.min((CANVAS.0 - 242.0 - w).max(0.0).floor());
-        }
+        let (x, y) = Self::clamp_position(is2d, w, h, self.list[i].x + dx, self.list[i].y + dy);
         self.list[i].x = x;
         self.list[i].y = y;
         true
@@ -736,6 +734,7 @@ impl Windows {
     
     
     pub fn close_button(&mut self, app: &str) {
+        if !self.get(app).is_some_and(|w| w.closeable) { return; }
         if app == "Webcam" {
             self.minify_app(app);
         } else {
@@ -844,9 +843,7 @@ impl Windows {
 
     
     pub fn random_position(w: f32, h: f32, roll: &mut dyn FnMut(u32) -> u32) -> (f32, f32) {
-        let x = roll(((CANVAS.0 - w).max(1.0)) as u32) as f32;
-        let y = h + roll(((CANVAS.1 - h).max(1.0)) as u32) as f32;
-        (x, y)
+        Self::random_window_position(w, h, roll)
     }
 
     
@@ -961,7 +958,7 @@ mod tests {
         let before = { let a = w.get("Asobu").unwrap(); (a.x, a.y, a.w, a.h) };
         assert!(w.toggle_maximize("Asobu"));
         let a = w.get("Asobu").unwrap();
-        assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, 1440.0, 1030.0));
+        assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, BORDER_W, CANVAS.1 - BORDER_BOTTOM));
         assert!(w.toggle_maximize("Asobu"));
         let a = w.get("Asobu").unwrap();
         assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, before.2, before.3), "размер возвращается, позиция остаётся");
@@ -981,7 +978,7 @@ mod tests {
             let window = windows.get(app).unwrap();
             assert_eq!((window.x, window.y, window.w, window.h), (d.x, d.y, d.w, d.h));
             windows.toggle_maximize(app);
-            assert_eq!(windows.get(app).unwrap().w, 1440.0);
+            assert_eq!(windows.get(app).unwrap().w, if app == "Poketter" { 1440.0 } else { BORDER_W });
             windows.close(app);
         }
         windows.new_window("CrashNakami", false);
@@ -1008,7 +1005,7 @@ mod tests {
         windows.minimize("Asobu");
         windows.new_window("Asobu", false);
         windows.toggle_maximize("Asobu");
-        assert_eq!(windows.get("Asobu").unwrap().w, 1440.0);
+        assert_eq!(windows.get("Asobu").unwrap().w, BORDER_W);
         assert_eq!(windows.maximized.len(), 1);
     }
 
@@ -1169,7 +1166,7 @@ mod tests {
         windows.new_window("Webcam", false).unwrap();
         windows.move_window("Webcam", 5000.0, 0.0);
         let webcam = windows.get("Webcam").unwrap();
-        assert!(242.0 + webcam.x + webcam.w <= CANVAS.0, "{webcam:?}");
+        assert_eq!(webcam.x + webcam.w, BORDER_W);
     }
 
     #[test]
@@ -1180,8 +1177,8 @@ mod tests {
         let (aw, ah) = { let a = w.get("Asobu").unwrap(); (a.w, a.h) };
         assert!(w.move_window("Asobu", 5000.0, 5000.0));
         let a = w.get("Asobu").unwrap();
-        assert_eq!((a.x, a.y), ((CANVAS.0 - aw).round(), CANVAS.1), "правый/верхний предел: верх окна у верха экрана");
-        assert!(a.x + a.w <= CANVAS.0 + 0.01 && a.y <= CANVAS.1 + 0.01, "окно не уезжает за холст");
+        assert_eq!((a.x, a.y), (BORDER_W - aw, CANVAS.1), "правый/верхний предел: верх окна у верха экрана");
+        assert!(a.x + a.w <= BORDER_W + 0.01 && a.y <= CANVAS.1 + 0.01, "окно не уезжает за холст");
         assert!(w.move_window("Asobu", -5000.0, -5000.0));
         let a = w.get("Asobu").unwrap();
         assert_eq!((a.x, a.y), (0.0, ah + BORDER_BOTTOM), "левый/нижний предел: низ над панелью задач");
@@ -1202,7 +1199,7 @@ mod tests {
         for _ in 0..100 {
             w.move_window("Asobu", 50.0, 0.0);
         }
-        assert_eq!(w.get("Asobu").unwrap().x, (CANVAS.0 - aw).round());
+        assert_eq!(w.get("Asobu").unwrap().x, BORDER_W - aw);
     }
 
     #[test]
@@ -1296,11 +1293,11 @@ mod tests {
         assert!(w.resize_window("Asobu", o, edge(true, false, false, false), -5000.0, 0.0, false));
         let a = w.get("Asobu").unwrap();
         assert_eq!(a.x, 0.0);
-        assert!(a.x + a.w <= CANVAS.0 + 0.01, "{a:?}");
+        assert!(a.x + a.w <= BORDER_W + 0.01, "{a:?}");
         
         assert!(w.resize_window("Asobu", o, edge(false, true, false, false), 5000.0, 0.0, false));
         let a = w.get("Asobu").unwrap();
-        assert!((a.x + a.w - CANVAS.0).abs() < 0.01, "{a:?}");
+        assert!((a.x + a.w - BORDER_W).abs() < 0.01, "{a:?}");
         
         assert!(w.resize_window("Asobu", o, edge(false, false, false, true), 0.0, -5000.0, false));
         let a = w.get("Asobu").unwrap();
@@ -1363,6 +1360,19 @@ mod tests {
     }
 
     #[test]
+    fn locked_stream_ignores_close_button_until_script_closes_it() {
+        for app in ["Broadcast", "LiveDark"] {
+            let mut windows = Windows::new();
+            windows.new_window(app, false).unwrap();
+            windows.uncloseable(app);
+            windows.close_button(app);
+            assert!(windows.is_app_open(app));
+            windows.close(app);
+            assert!(windows.get(app).is_none());
+        }
+    }
+
+    #[test]
     fn webcam_close_button_minimizes_and_keeps_window() {
         let mut w = Windows::new();
         w.new_window("Webcam", false);
@@ -1421,7 +1431,7 @@ mod tests {
         let (x, y) = Windows::random_position(512.0, 325.0, &mut |_| 0);
         assert_eq!((x, y), (0.0, 325.0));
         let (x, y) = Windows::random_position(512.0, 325.0, &mut |n| n - 1);
-        assert_eq!((x, y), (CANVAS.0 - 512.0 - 1.0, CANVAS.1 - 1.0));
+        assert_eq!((x, y), (BORDER_W - 512.0 - 1.0, CANVAS.1 - 1.0));
         let mut w = Windows::new();
         let mut seq = 7u32;
         let n = w.crash_burst(30, &mut |m| {
@@ -1431,7 +1441,7 @@ mod tests {
         assert_eq!(n, 30);
         assert_eq!(w.list().iter().filter(|x| x.app == "CrashNakami").count(), 30, "CrashNakami — не одиночное окно");
         for c in w.list() {
-            assert!(c.x >= 0.0 && c.x + c.w <= CANVAS.0 && c.y >= c.h && c.y <= CANVAS.1, "{c:?}");
+            assert!(c.x >= 0.0 && c.x + c.w <= BORDER_W && c.y >= c.h && c.y <= CANVAS.1, "{c:?}");
         }
         let distinct: std::collections::HashSet<(i32, i32)> = w.list().iter().map(|c| (c.x as i32, c.y as i32)).collect();
         assert!(distinct.len() > 20, "позиции случайны");
@@ -1544,6 +1554,7 @@ mod tests {
     fn task_manager_cannot_be_resized_below_prefab_size() {
         let mut w = Windows::new();
         w.new_window("TaskManager", false);
+        w.move_window("TaskManager", -40.0, 0.0);
         let o = { let t = w.get("TaskManager").unwrap(); (t.x, t.y, t.w, t.h) };
         assert!(!w.resize_window("TaskManager", o, edge(false, true, false, true), -500.0, -500.0, false), "не даём сжать ниже контента");
         let t = w.get("TaskManager").unwrap();

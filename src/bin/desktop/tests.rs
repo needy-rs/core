@@ -112,6 +112,21 @@ mod manual_tests {
     }
 
     #[test]
+    fn dragged_windows_stay_between_sidebars() {
+        let titles = needy::windows::app_data();
+        let mut windows = needy::windows::Windows::new();
+        for app in titles.keys() {
+            windows.new_window(app, false).unwrap();
+            for dx in [5000.0, -5000.0] {
+                if !windows.move_window(app, dx, 0.0) { continue; }
+                let w = windows.get(app).unwrap();
+                let r = window_screen_rect(&titles, app, w.x, w.y, w.w, w.h);
+                assert!(r.x >= scene::SIDE_BAR_W && r.x + r.w <= CANVAS_W - scene::SIDE_BAR_W, "{app}: {r:?}");
+            }
+        }
+    }
+
+    #[test]
     fn kakusinikuru_does_not_snap_webcam_while_it_covers_secret() {
         let icon = scene::shortcuts(&scene::main_scene())
             .into_iter()
