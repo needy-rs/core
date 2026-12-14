@@ -82,15 +82,17 @@ SDK/NDK and Java 8), rustup with the 1.87.0 toolchain, and `adb` for installing.
 adb install -r dist/needy-arm64.apk
 ```
 
-`tools/android_assets.sh` hardlinks `assets/` into `android_assets/` (without
-videos) and the APK is packed from that directory. The package is
-`com.needy.desktop`; settings and saves live in
-`/data/data/com.needy.desktop/files`. Video playback is disabled on Android
-because the port uses an external `ffmpeg`; the rest runs on OpenGL ES.
+`tools/android_assets.sh` stages assets in `android_assets/` and uses `ffmpeg`
+and `ffprobe` on the build machine to convert the MV and 32 Psyche clips to
+indexed MJPEG. Allow about 653 MiB for the converted clips before packaging.
+The Android player reads individual frames from the APK. The package is
+`com.needy.desktop` and stores settings and saves in
+`/data/data/com.needy.desktop/files`.
 
-Known limitations: the soft keyboard is wired to Login, ManualHaishin and JINE
-text prompts but miniquad's IME support is limited on Android, and touch scrolling
-inside lists is not implemented.
+Swipe vertically to scroll lists. If you dismiss the keyboard, tap the Login
+field, a ManualHaishin text row or a JINE text prompt to reopen it.
+`tools/android_build.sh` runs `tools/android_ime.py` after `cargo vendor` to
+enable multi-character input in the Android build copy of miniquad.
 
 ## Development
 

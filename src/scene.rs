@@ -3205,6 +3205,7 @@ fn input_panel_items(panel: Rect, t: &str, out: &mut Vec<Item>, hits: &mut Vec<A
     out.push(Item { path: "jine/inputcount".into(), rect: Rect { x: box_r.x + box_r.w - 210.0, y: box_r.y + 10.0, w: 196.0, h: 20.0 }, alpha: 1.0, kind: Kind::Text { text: format!("{} / 100  Enter", t.chars().count()), size: 16.0, color: [0.45, 0.45, 0.45, 1.0], align: 2 } });
     let send = Rect { x: box_r.x + box_r.w - 106.0, y: panel.y + 8.0, w: 40.0, h: (panel.h - 16.0).max(20.0) };
     out.push(Item { path: "jine/send".into(), rect: send, alpha: 1.0, kind: Kind::Text { text: "▲".into(), size: 16.0, color: [0.3019608, 0.13725491, 0.8117647, 1.0], align: 4 } });
+    hits.push(ActionHit { action: "input:focus".into(), rect: box_r });
     hits.push(ActionHit { action: "jine:send".into(), rect: send });
 }
 
@@ -4322,6 +4323,7 @@ fn login_overrides(root: &Node, v: &LoginView, o: &mut Over) {
     for hidden in ["Pass", "Placeholder"] {
         if let Some(id) = child(image, hidden) { o.off.insert(id); }
     }
+    if let Some(id) = child(image, "InputField (TMP)") { o.hit.insert(id, "input:focus".into()); }
     if let Some(area) = image.children.iter().find(|c| c.name == "InputField (TMP)").and_then(|f| f.children.iter().find(|c| c.name == "Text Area")) {
         if let Some(id) = child(area, "Placeholder") {
             if !v.text.is_empty() { o.off.insert(id); }
@@ -8126,6 +8128,7 @@ mod login_tests {
         assert!(!t.iter().any(|x| x.contains("angelkawaii2")), "Pass скрыт: {t:?}");
         assert!(!items.iter().any(|i| i.path.ends_with("/badge")), "badge скрыт");
         assert!(!hits.iter().any(|h| h.action == "login:go"), "кнопка неактивна");
+        assert!(hits.iter().any(|h| h.action == "input:focus" && h.rect.w > 0.0 && h.rect.h > 0.0));
     }
 
     #[test]
@@ -8290,7 +8293,13 @@ mod jine_scroll_tests {
         let (items, hits) = window_layout_dyn(&p, "Jine", "J", Rect { x: 0.0, y: 0.0, w: 574.0, h: 630.0 }, &|_| None, &Dyn { jine: Some(&v), ..Default::default() });
         assert!(items.iter().any(|i| i.path == "jine/input"), "белая плашка `InputField (TMP)`");
         assert!(has(&items, "abc_") && has(&items, "3 / 100  Enter"));
-        assert!(hits.iter().any(|h| h.action == "jine:send"), "кнопка отправки `▲`");
+        let field = hits.iter().find(|h| h.action == "input:focus").unwrap();
+        let send = hits.iter().find(|h| h.action == "jine:send").unwrap();
+        for hit in [field, send] {
+            let r = hit.rect;
+            let point = (r.x + r.w * 0.5, r.y + r.h * 0.5);
+            assert_eq!(hits.iter().rfind(|h| h.rect.contains(point)).unwrap().action, hit.action);
+        }
     }
 
     #[test]

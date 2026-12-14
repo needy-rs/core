@@ -1009,7 +1009,7 @@ async fn main() {
                     if let Some(app) = h.action.strip_prefix("win:close:") { boot_win.close_app(app); if app == "ManualHaishin" { audio.bgm("BGM_OP_PV", false).await; } }
                     else if let Some(app) = h.action.strip_prefix("win:min:") { boot_win.minify_app(app); }
                     else if let Some(app) = h.action.strip_prefix("win:max:") { boot_win.toggle_maximize(app); }
-                    else if h.action.starts_with("mh:") { mh.act(&h.action, anim_tick); }
+                    else if h.action.starts_with("mh:") { mh.act(&h.action, anim_tick); input::focus_field(&h.action); }
                     else if h.action.starts_with("pic:") {
                         if let Some(f) = pic_action(&h.action, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(f); }
                     }
@@ -1913,7 +1913,7 @@ async fn main() {
 
         if g.windows.is_app_open("ManualHaishin") && !g.windows.is_app_open("Login") { input::manual_keys(&mut mh, anim_tick); }
         if g.windows.is_app_open("Login") {
-            while let Some(c) = get_char_pressed() { if !c.is_control() { login_text.push(c); } }
+            input::read_text(&mut login_text);
             if is_key_pressed(KeyCode::Backspace) { login_text.pop(); }
         } else if !login_text.is_empty() {
             login_text.clear();
@@ -2955,6 +2955,10 @@ async fn main() {
                     }
                     do_action = Some("InternetDeai".into());
                 }
+            } else if act == "input:focus" || act.starts_with("mh:") {
+                do_action = None;
+                if act.starts_with("mh:") { mh.act(&act, anim_tick); }
+                input::focus_field(&act);
             } else if act == "login:go" {
 
                 do_action = None;
@@ -4451,7 +4455,7 @@ async fn main() {
                     }
                     Some(needy::dialogue::Step::Choice(opts)) => {
                         if d.awaiting_freeform() {
-                            while let Some(c) = get_char_pressed() { if !c.is_control() { pinojien_input.push(c); } }
+                            input::read_text(&mut pinojien_input);
                             if is_key_pressed(KeyCode::Backspace) { pinojien_input.pop(); }
                             input_now = Some(pinojien_input.clone());
                         } else {
@@ -4586,7 +4590,7 @@ async fn main() {
                     }
                 }
                 Some(Prompt::Text) => {
-                    while let Some(c) = get_char_pressed() { if !c.is_control() { needy_input.push(c); } }
+                    input::read_text(&mut needy_input);
                     if is_key_pressed(KeyCode::Backspace) { needy_input.pop(); }
                     if let Some(t) = &needy_text_env { needy_input = t.clone(); }
 

@@ -136,8 +136,24 @@ impl EventHandler for PointerInput {
     }
 }
 
+pub(super) fn focus_field(action: &str) {
+    if action == "input:focus" || action.starts_with("mh:sel:") {
+        #[cfg(target_os = "android")]
+        macroquad::miniquad::window::show_keyboard(true);
+    }
+}
+
+fn edit(text: &mut String, c: char) {
+    if c == '\u{8}' { text.pop(); }
+    else if !c.is_control() { text.push(c); }
+}
+
+pub(super) fn read_text(text: &mut String) {
+    while let Some(c) = get_char_pressed() { edit(text, c); }
+}
+
 pub(super) fn manual_keys(mh: &mut Manual, tick: u64) {
-    while let Some(c) = get_char_pressed() { if !c.is_control() { mh.text_mut().push(c); } }
+    read_text(mh.text_mut());
     if is_key_pressed(KeyCode::Backspace) && mh.text_mut().pop().is_none() { mh.delete_item(); }
     if is_key_pressed(KeyCode::Delete) { mh.delete_item(); }
     if is_key_pressed(KeyCode::Up) { mh.act("mh:up", tick); }
@@ -148,6 +164,13 @@ pub(super) fn manual_keys(mh: &mut Manual, tick: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ime_batch_preserves_unicode_and_delete_order() {
+        let mut text = String::new();
+        for c in "Привет🌸あ\u{8}\u{8}!\n".chars() { edit(&mut text, c); }
+        assert_eq!(text, "Привет!");
+    }
 
     impl PointerInput {
         fn take_press(&mut self) -> Option<Point> { self.consume(|p| p).press }

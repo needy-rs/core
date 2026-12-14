@@ -34,6 +34,7 @@ VENDOR=target/android-vendor
 CARGO_HOME_DIR=target/android-cargo-home
 mkdir -p "$VENDOR" "$CARGO_HOME_DIR" dist
 cargo vendor "$VENDOR" >/dev/null
+python3 tools/android_ime.py "$VENDOR"
 printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/root/src/target/android-vendor"\n' > "$CARGO_HOME_DIR/config.toml"
 sed -i 's/^version = 4$/version = 3/' Cargo.lock
 
