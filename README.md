@@ -5,7 +5,20 @@
 </p>
 
 <p align="center">
-  <a href="#platform-support">Platforms</a> ·
+  <a href="https://github.com/needy-rs/core"><img src="https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub"></a>
+  <a href="https://t.me/needy_rs"><img src="https://img.shields.io/badge/Telegram-0088CC?style=flat-square&logo=telegram&logoColor=white" alt="Telegram"></a>
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="docs/README.ru.md">Русский</a> · <a href="docs/README.zh-CN.md">简体中文</a> · <a href="docs/README.ja.md">日本語</a> · <a href="docs/README.es.md">Español</a>
+</p>
+
+> **Official repositories**
+>
+> Only [github.com/needy-rs/core](https://github.com/needy-rs/core) and [git.kangel.xyz/needy-rs/core](https://git.kangel.xyz/needy-rs/core) always carry the latest source code.
+
+<p align="center">
+  <a href="#local-comparison">Platforms and performance</a> ·
   <a href="#build-from-your-copy">Build from your copy</a> ·
   <a href="#android">Android</a> ·
   <a href="#development">Development</a> ·
@@ -19,11 +32,11 @@
 
 ## Local comparison
 
-| Metric | Original Steam installation | Needy.rs|
+| Metric | Needy Girl Overdose | Needy.rs |
 | :--- | ---: | ---: |
 | Uncompressed files | 1.352 GB | 1.343 GB |
 | Resident memory (RSS) after launch | ~1,161 MiB at 22 s | ~260 MiB at 3 s |
-| Platforms | Windows , MacOS| Windows , MacOS(?) , Linux , Android |
+| Platforms | Windows, macOS | Windows, Linux, Android, macOS (unverified) |
 
 
 Disk sizes are apparent file sizes (1 GB = 1 billion bytes). The port figure includes `assets/` and the release executable; the build embeds its generated data. The memory figures are single-process RSS snapshots on Linux: `Windose.exe` launched through Steam and `desktop` sampled during boot. The samples were taken at different times and exclude helper processes.
