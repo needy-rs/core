@@ -5,6 +5,13 @@ port and its tooling. Game assets, decompiled code and almost all `data/*.json`
 are generated from a **local copy of the game** (see `README.md`). Never download,
 redistribute or commit game content.
 
+## Source file size
+
+Keep each project-owned source file, including tests and scripts, at or below
+5,000 lines. Before an edit crosses the limit, move a cohesive feature or test
+suite into a separate module. Prefer ordinary Rust modules. Do not compress code
+to meet the limit. Generated data, local game exports and vendored code are exempt.
+
 ## Comments
 
 Do not write comments in code at all: no `//`, `/* */`, `///` or `//!`, including
@@ -71,7 +78,7 @@ and copies hand-written tables from `tools/data_src/*.json` into `data/`.
 ```bash
 cargo test                                  # lib + all bin tests
 cargo test --lib <substr>                   # one lib test, e.g. cargo test --lib branches_json
-cargo test --bin desktop <substr>           # one of the ~70 tests in src/bin/desktop.rs
+cargo test --bin desktop <substr>           # desktop tests in src/bin/desktop/tests.rs
 cargo run --release --bin autoplay -- 40000 # logic-only run to an ending; SEED=<n>
 ```
 
@@ -118,7 +125,7 @@ Check the corresponding JSON/PNG before changing code.
 
 ## Debugging desktop
 
-The main loop is driven by `NEEDY_*` env vars (`grep env::var src/bin/desktop.rs`).
+The main loop is driven by `NEEDY_*` env vars (`rg env::var src/bin/desktop.rs src/bin/desktop`).
 Useful ones for reproducing a state:
 
 ```bash
@@ -133,9 +140,11 @@ NEEDY_FONT_SKIP=en NEEDY_TEX_LOG=1
 ## Where things live
 
 - `src/game.rs` — game state; `src/runner.rs` — event runner; `src/scene.rs` —
-  scene rendering/layout from JSON; `src/bin/desktop.rs` — main loop, input, asset
-  loading. `scene.rs` and `desktop.rs` are ~8.8k and ~8.2k lines: grep them, do not
-  read them whole.
+  scene rendering/layout from JSON. `src/scene/apps.rs` holds app views and layout
+  overrides. Scene tests live in `src/scene/tests.rs` and `src/scene/*_tests.rs`.
+- `src/bin/desktop.rs` — main loop. `src/bin/desktop/` holds input, rendering and
+  asset loading. `boot_frame.rs`, `gallery_frame.rs` and `ending_frame.rs` are
+  included inside the loop to share its state and frame control flow.
 - `src/bin/cli.rs` and `src/bin/autoplay.rs` — windowless logic runs. `launcher.rs`
   (`launcher_win.rs` on Windows) unpacks the one-file `NEEDY_PKG_V1` bundle; keep it
   in sync with `tools/bundle*.sh` if you touch the format.
