@@ -836,7 +836,9 @@ async fn main() {
 
 
 
-        let want_shortcuts_alpha = if g.shortcuts_enabled { 1.0f32 } else { 0.2f32 };
+        let yami_ending = g.flags.now_ending_name.as_deref() == Some("Yami");
+        let want_shortcuts_alpha = if yami_ending && g.windows.is_app_open("Keijiban") { 0.0 }
+            else if g.shortcuts_enabled || yami_ending { 1.0f32 } else { 0.2f32 };
         if (shortcuts_alpha - want_shortcuts_alpha).abs() > 0.001 {
             shortcuts_alpha = want_shortcuts_alpha;
             scene::set_alpha(&mut roots, "ShortCutParent", shortcuts_alpha);
@@ -929,7 +931,7 @@ async fn main() {
         let grand = g.flags.now_ending_name.as_deref() == Some("Grand");
         let dark_cast = horror_cast || ((ginga || grand) && g.windows.is_app_open("LiveDark"));
         let taskbar_locked = (live_s.is_some() && g.windows.is_app_open("Broadcast")) || wrist_red_since.is_some()
-            || ginga || grand || g.flags.now_ending_name.as_deref() == Some("KowaiInternet")
+            || ginga || grand || yami_ending || matches!(g.flags.now_ending_name.as_deref(), Some("KowaiInternet" | "DarkAngel"))
             || runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day");
         if taskbar_locked {
             g.windows.close_app("LoadData");
@@ -3036,7 +3038,7 @@ async fn main() {
             if let Some(end) = &live_end {
                 match end {
                     LiveEnd::Card { .. } if horror_playing => stream_finish = live::horror_dialog_due(horror_caption_ms, now_ms),
-                    LiveEnd::Card { since } if now - since >= live::MIDDLE as f32 / 1000.0 => {
+                    LiveEnd::Card { since } if now - since >= (live::MIDDLE + if sess.name == "Netatip_Yamihaishin_Level5" { 2400 } else { 0 }) as f32 / 1000.0 => {
                         if sess.name == "Haishin_Day0" {
                             live_end = Some(LiveEnd::Tutorial);
                             live_tutorial_tip = scene::tutorial_by_id("tutorial_afterHaishin")

@@ -508,6 +508,11 @@ impl Playback {
         }
         let ev = apply(g, &cue, roll);
         match (&*self.class, &cue) {
+            ("Ending_Yami", Cue::NowEnding(_)) => g.shortcuts_enabled = false,
+            ("Ending_Yami_AfterHaishin", Cue::Window(app)) if app == "Keijiban" => {
+                g.windows.maximize(app);
+                g.windows.uncloseable(app);
+            }
             ("Ending_Healthy" | "Ending_Ntr_AfterHaishin", Cue::Window(app)) if app == "Poketter" => {
                 g.windows.maximize(app);
                 g.windows.uncloseable(app);
@@ -922,6 +927,21 @@ mod tests {
         assert!(p.finished());
         assert_eq!(g.flags.now_ending_name.as_deref(), Some("Kyouso"));
         assert_eq!(p.take_events(), vec!["Action_HaishinStart".to_string()]);
+    }
+
+    #[test]
+    fn yami_followup_locks_the_forum_after_years_pass() {
+        let mut game = Game::new();
+        let mut p = Playback::start("Ending_Yami").unwrap();
+        run_all(&mut p, &mut game);
+        assert!(!game.shortcuts_enabled);
+        let mut after = Playback::start(crate::live::scenario_next("Netatip_Yamihaishin_Level5").unwrap()).unwrap();
+        let cues = run_all(&mut after, &mut game);
+        assert!(cues.contains(&Cue::YearsPass { back: false }));
+        let forum = game.windows.get("Keijiban").unwrap();
+        assert!(!forum.closeable);
+        assert_eq!(forum.w, crate::windows::CANVAS.0 - 2.0 * crate::scene::SIDE_BAR_W);
+        assert_eq!(game.achievements, ["Ending_Yami"]);
     }
 
     #[test]
