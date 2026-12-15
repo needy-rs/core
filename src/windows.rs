@@ -818,6 +818,22 @@ impl Windows {
         self.activate_first();
     }
 
+    pub fn cycle_task(&mut self, backwards: bool) {
+        let mut tasks: Vec<_> = self.list.iter().enumerate()
+            .filter(|(_, w)| w.task_button && w.state != State::Closed).collect();
+        tasks.sort_unstable_by_key(|(_, w)| w.id);
+        let count = tasks.len();
+        if count == 0 { return; }
+        let next = match tasks.iter().position(|(_, w)| w.active) {
+            Some(i) if backwards => (i + count - 1) % count,
+            Some(i) => (i + 1) % count,
+            None if backwards => count - 1,
+            None => 0,
+        };
+        let (index, window) = tasks[next];
+        if !window.active { self.touch_at(index); }
+    }
+
     pub fn toggle_task_button(&mut self, id: u64) {
         let Some(i) = self.list.iter().position(|w| w.id == id && w.task_button) else { return };
         if self.is_app_open("EndingDialog") && self.list[i].app != "EndingDialog" {
@@ -1417,6 +1433,22 @@ mod tests {
         w.closeable("Jine");
         w.unmovable("Jine");
         assert!(w.get("Jine").unwrap().closeable && !w.get("Jine").unwrap().movable);
+    }
+
+    #[test]
+    fn cycle_tasks_uses_button_order_and_respects_modal_focus() {
+        let mut w = Windows::new();
+        w.cycle_task(true);
+        for app in ["Webcam", "Jine", "TaskManager"] { w.new_window(app, false).unwrap(); }
+        w.minimize("Jine");
+        w.new_window_compact("Asobu", false, false).unwrap();
+        for (backwards, app) in [(false, "Webcam"), (true, "TaskManager"), (true, "Jine"), (false, "TaskManager"), (false, "Webcam")] {
+            w.cycle_task(backwards);
+            assert!(w.is_app_active(app), "{app}");
+        }
+        w.new_window("EndingDialog", false).unwrap();
+        w.cycle_task(false);
+        assert!(w.is_app_active("EndingDialog"));
     }
 
     #[test]

@@ -88,6 +88,10 @@ Ejecuta el EXE desde la raíz o coloca `assets` a su lado. No publiques los paqu
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + un único archivo EXE
 ```
 
+### Atajos de teclado
+
+Usa `Tab` y `Shift+Tab` para recorrer las ventanas de la barra de tareas, incluidas las minimizadas. Pulsa `F8` para abrir la primera notificación.
+
 ## Android (Linux + Docker)
 
 Se genera un APK para `arm64-v8a` y otro para `armeabi-v7a`. Ambos contienen recursos de tu copia del juego y son para uso personal. No los publiques.

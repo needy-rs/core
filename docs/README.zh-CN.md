@@ -88,6 +88,10 @@ dist\needy.exe
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + 单文件 EXE
 ```
 
+### 键盘快捷键
+
+按 `Tab` 或 `Shift+Tab` 按任务栏顺序切换窗口，包括已最小化的窗口。按 `F8` 打开第一条通知。
+
 ## Android (Linux + Docker)
 
 构建脚本为 `arm64-v8a` 和 `armeabi-v7a` 分别生成 APK。APK 包含从你的游戏副本提取的资源，仅供个人使用，请勿公开发布。

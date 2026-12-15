@@ -2728,6 +2728,16 @@ async fn main() {
         let mut click = if horror_cast && !g.windows.is_app_open("EndingDialog") { None } else { pointer_press };
         let mut forced_action: Option<String> = None;
         let mut forced_note: Option<usize> = None;
+        if !taskbar_locked && !start_open && viewer.is_none() && meta.is_none()
+            && daypass.is_none() && yearspass.is_none() && drag.is_none() && resize.is_none()
+            && !g.windows.is_app_open("EndingDialog") && !g.windows.is_app_open("TimePassDialog")
+            && !g.windows.is_app_open("LoadDialog") && !g.windows.is_app_open("Login") {
+            if task_buttons_enabled && !task_hits.is_empty() && is_key_pressed(KeyCode::Tab) {
+                g.windows.cycle_task(is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift));
+            } else if is_key_pressed(KeyCode::F8) {
+                forced_note = Some(0);
+            }
+        }
         let mut forced_adv = false;
         let mut forced_pick: Option<usize> = None;
         let mut forced_point: Option<(f32, f32)> = None;

@@ -88,6 +88,10 @@ dist\needy.exe
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + 単一の EXE ファイル
 ```
 
+### キーボードショートカット
+
+`Tab` と `Shift+Tab` で、最小化したウィンドウを含めてタスクバーの順に切り替えます。`F8` で先頭の通知を開きます。
+
 ## Android (Linux + Docker)
 
 `arm64-v8a` と `armeabi-v7a` 用の APK を個別に生成します。APK にはお手持ちのゲームの素材が含まれます。個人利用に限り、公開しないでください。

@@ -98,6 +98,10 @@ Run the EXE from the root or place `assets` beside it. Keep bundled files privat
 ./tools/bundle-win.sh   # Windows: dist/needy-win64 + one-file exe
 ```
 
+### Keyboard shortcuts
+
+Use `Tab` and `Shift+Tab` to cycle through taskbar windows, including minimized ones. Press `F8` to open the first notification.
+
 ## Android (Linux + Docker)
 
 The port builds separate APKs for `arm64-v8a` and `armeabi-v7a`. It is a personal
