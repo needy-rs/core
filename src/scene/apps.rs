@@ -1,0 +1,614 @@
+use super::*;
+
+#[derive(Clone, Default)]
+pub struct LoadView {
+    pub slots: [(Vec<u32>, bool); 3],
+}
+
+pub(super) fn load_overrides(root: &Node, v: &LoadView, o: &mut Over) {
+    let st = |id: &str| crate::master::system_text_cached().find(id).map(|r| crate::stream::body(r, crate::settings::current_lang()).to_string()).unwrap_or_default();
+    let mut comps: Vec<&Node> = vec![];
+    fn collect<'a>(n: &'a Node, out: &mut Vec<&'a Node>) {
+        if n.name.starts_with("DataComponent") { out.push(n); }
+        for c in &n.children { collect(c, out); }
+    }
+    collect(root, &mut comps);
+    for (i, c) in comps.iter().take(3).enumerate() {
+        if let Some(t) = c.children.iter().find(|x| x.name == "Text (TMP)") { o.text.insert(t.id.clone(), format!("Data{}", i + 1)); }
+        if let Some(b) = c.children.iter().find(|x| x.name == "ActionButton") {
+            o.hit.insert(b.id.clone(), format!("ld:new:{}", i + 1));
+            if let Some(t) = b.children.iter().find(|x| x.name == "ButtonText") { o.text.insert(t.id.clone(), st(if v.slots[i].1 { "Start_Menu_Newgame01" } else { "Start_Menu_Newgame00" })); }
+        }
+        if let Some(sv) = c.children.iter().find(|x| x.name == "Scroll View") { o.load_slot.insert(sv.id.clone(), i); }
+    }
+}
+
+
+pub(super) fn load_day_items(slot: usize, days: &[u32], area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    let (w, h, gap) = (170.0f32, 36.0f32, 8.0f32);
+    for (k, d) in days.iter().enumerate() {
+        let x = area.x + 4.0 + k as f32 * (w + gap);
+        if x + w > area.x + area.w { break; }
+        let rect = Rect { x, y: area.y + area.h - h - 10.0, w, h };
+        let sprite = SpriteRef { png: "BaseButton_0.png".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
+        out.push(Item { path: format!("load/day{slot}_{d}"), rect, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: true } });
+        out.push(Item { path: "load/label".into(), rect: Rect { x: rect.x, y: rect.y + 6.0, w, h: h - 8.0 }, alpha: 1.0, kind: Kind::Text { text: format!("Data{}_Day{d}", slot + 1), size: 18.0, color: [0.3, 0.14, 0.8, 1.0], align: 4 } });
+        hits.push(ActionHit { action: format!("ld:load:{}:{d}", slot + 1), rect });
+    }
+}
+
+
+pub fn login_password_ok(text: &str) -> bool {
+    text == "angelkawaii2" || text == "angelikawaii2"
+}
+
+
+#[derive(Clone, Default)]
+pub struct LoginView {
+    pub text: String,
+    pub caret: bool,
+}
+
+
+
+pub(super) fn login_overrides(root: &Node, v: &LoginView, o: &mut Over) {
+    let Some(image) = find_by_name(root, "Image") else { return };
+    let child = |n: &'_ Node, name: &str| -> Option<String> { n.children.iter().find(|c| c.name == name).map(|c| c.id.clone()) };
+    for hidden in ["Pass", "Placeholder"] {
+        if let Some(id) = child(image, hidden) { o.off.insert(id); }
+    }
+    if let Some(id) = child(image, "InputField (TMP)") { o.hit.insert(id, "input:focus".into()); }
+    if let Some(area) = image.children.iter().find(|c| c.name == "InputField (TMP)").and_then(|f| f.children.iter().find(|c| c.name == "Text Area")) {
+        if let Some(id) = child(area, "Placeholder") {
+            if !v.text.is_empty() { o.off.insert(id); }
+        }
+        if let Some(id) = child(area, "Text") {
+            o.text.insert(id, format!("{}{}", v.text, if v.caret { "|" } else { "" }));
+        }
+    }
+    if let Some(b) = image.children.iter().find(|c| c.name == "ActionButton") {
+        if login_password_ok(&v.text) {
+            o.hit.insert(b.id.clone(), "login:go".into());
+        } else if let Some(id) = child(b, "badge") {
+            o.off.insert(id);
+        }
+    }
+}
+
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum ManualPane {
+    #[default]
+    Choten,
+    Categories,
+    Keys,
+}
+
+
+#[derive(Clone, Default)]
+pub struct ManualView {
+
+    pub fields: Vec<(String, String)>,
+    pub selected: usize,
+    pub subtitle: String,
+    pub speed: i32,
+    pub gb: bool,
+    pub ended: bool,
+
+    pub pane: ManualPane,
+
+    pub categories: Vec<(String, String)>,
+
+    pub keys: Vec<String>,
+
+    pub anim_frame: Option<String>,
+}
+
+pub(super) fn solid(png: &str) -> SpriteRef {
+    SpriteRef { png: png.into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 }
+}
+
+pub(super) fn manual_overrides(root: &Node, v: &ManualView, o: &mut Over) {
+    let st = |id: &str| crate::master::system_text_cached().find(id).map(|r| crate::stream::body(r, crate::settings::current_lang()).to_string()).unwrap_or_default();
+
+    let speed = st(["ManualHaishin_SpeedUpNormal", "ManualHaishin_SpeedUpFaster", "ManualHaishin_SpeedUpMoment"][v.speed.clamp(0, 2) as usize]);
+    for (name, action, text) in [
+        ("Button", "mh:speed", speed),
+        ("next", "mh:next", format!("▶\n\n{}", st("ManualHaishin_Next"))),
+        ("replay", "mh:replay", format!("◀◀\n\n{}", st("ManualHaishin_Replay"))),
+        ("reset", "mh:reset", format!("■\n\n{}", st("ManualHaishin_Reset"))),
+        ("GB", "mh:gb", format!("GB {}", st("ManualHaishin_GB"))),
+    ] {
+        if let Some(b) = find_by_name(root, name) {
+
+            if v.pane == ManualPane::Choten { o.hit.insert(b.id.clone(), action.into()); }
+            if let Some(t) = b.children.iter().find(|c| c.name.starts_with("Text")) { o.text.insert(t.id.clone(), text); }
+        }
+    }
+
+    if let Some(t) = find_by_name(root, "editTitle").and_then(|n| n.children.iter().find(|c| c.name.starts_with("Text"))) {
+        o.text.insert(t.id.clone(), st("TitleEdit"));
+    }
+    if let Some(n) = find_by_name(root, "HaisinDetail") {
+        o.text.insert(n.id.clone(), format!("N {}", st("Haisin_Watching_Number")));
+    }
+    if let Some(t) = find_by_name(root, "HaishinTitleInputField (TMP)").and_then(|n| find_by_name(n, "Text")) {
+        o.text.insert(t.id.clone(), st("LiveTitle"));
+    }
+
+    if let Some(t) = find_by_name(root, "HaisinTitle") {
+        o.text.insert(t.id.clone(), st("LiveTitle"));
+    }
+    if let Some(j) = find_by_name(root, "jimaku").and_then(|j| j.children.first()) { o.text.insert(j.id.clone(), v.subtitle.clone()); }
+
+    let cat = find_by_name(root, "AnimationCategoryScrollView");
+    let key = find_by_name(root, "AnimationKeyScrollView");
+    let show = |n: &Option<&Node>, on: bool, o: &mut Over| {
+        if let Some(n) = n {
+            if on { o.on.insert(n.id.clone()); } else { o.off.insert(n.id.clone()); }
+        }
+    };
+    show(&cat, v.pane == ManualPane::Categories, o);
+    show(&key, v.pane == ManualPane::Keys, o);
+    if let Some(c) = find_by_name(root, "Close") {
+        o.hit.insert(c.id.clone(), "mh:close".into());
+    }
+
+
+    if let (Some(area), Some(f)) = (find_by_name(root, "tenArea"), &v.anim_frame) {
+        if !v.ended {
+            o.img.insert(area.id.clone(), format!("../tex/{f}"));
+        }
+    }
+    if v.gb {
+        if let Some(g) = find_by_name(root, "greenback") {
+            o.on.insert(g.id.clone());
+
+            o.solid.insert(g.id.clone());
+        }
+    }
+    if v.ended {
+
+        if let Some(g) = find_by_name(root, "EndCard") { o.on.insert(g.id.clone()); }
+        if let Some(a) = find_by_name(root, "tenArea") { o.off.insert(a.id.clone()); }
+    }
+}
+
+
+pub(super) fn manual_lines(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    let h = 40.0;
+    let keep = ((area.h / h) as usize).max(1);
+    let first = v.selected.saturating_sub(keep.saturating_sub(1));
+    let placeholder = sys_text("live_gen_text_limt").unwrap_or_default();
+    for i in first..(first + keep).min(v.fields.len()) {
+        let (text, anim) = &v.fields[i];
+        let selected = i == v.selected;
+        let row = Rect { x: area.x + 4.0, y: area.y + area.h - 4.0 - (i - first + 1) as f32 * h, w: area.w - 32.0, h: h - 4.0 };
+        let bg = if selected { [1.0, 0.82, 0.93, 1.0] } else { [0.97, 0.94, 1.0, 1.0] };
+        out.push(Item { path: format!("manual/field/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bg, sliced: false } });
+
+        let btn = Rect { x: row.x + row.w - 96.0, y: row.y + 4.0, w: 92.0, h: row.h - 8.0 };
+        let bc = if anim.is_empty() { [0.9, 0.87, 0.95, 1.0] } else { [1.0, 0.62, 0.82, 1.0] };
+        out.push(Item { path: format!("manual/keybtn/{i}"), rect: btn, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bc, sliced: false } });
+        let label = if anim.is_empty() { "♪".to_string() } else { anim.chars().take(12).collect() };
+        out.push(Item { path: format!("manual/keytext/{i}"), rect: Rect { x: btn.x, y: btn.y + btn.h - 16.0, w: btn.w, h: 16.0 }, alpha: 1.0, kind: Kind::Text { text: label, size: 13.0, color: [0.25, 0.1, 0.4, 1.0], align: 4 } });
+        let body = if text.is_empty() {
+            if selected { "_".to_string() } else { format!("{}. {}", i + 1, placeholder) }
+        } else if selected {
+            format!("{}. {}_", i + 1, text)
+        } else {
+            format!("{}. {}", i + 1, text)
+        };
+        let color = if text.is_empty() && !selected { [0.55, 0.5, 0.6, 1.0] } else { [0.3, 0.14, 0.8, 1.0] };
+        out.push(Item { path: format!("manual/text/{i}"), rect: Rect { x: row.x + 6.0, y: row.y + row.h - 20.0, w: row.w - 108.0, h: 20.0 }, alpha: 1.0, kind: Kind::Text { text: body, size: 16.0, color, align: 0 } });
+        hits.push(ActionHit { action: format!("mh:sel:{i}"), rect: row });
+        hits.push(ActionHit { action: format!("mh:cat:{i}"), rect: btn });
+    }
+}
+
+
+pub(super) fn manual_categories(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    let h = 34.0;
+    let keep = ((area.h / h) as usize).max(1);
+    let mut rows: Vec<(String, Option<String>, String)> = v.categories.iter().map(|(label, icon)| (label.clone(), Some(icon.clone()), String::new())).collect();
+    rows.push((sys_text("live_gen_history").unwrap_or_default(), None, "mh:hist".into()));
+    rows.push((sys_text("live_gen_unlock").unwrap_or_default(), None, "mh:ret".into()));
+    for (i, (label, icon, action)) in rows.into_iter().enumerate().take(keep) {
+        let row = Rect { x: area.x + 6.0, y: area.y + area.h - 4.0 - (i + 1) as f32 * h, w: area.w - 32.0, h: h - 4.0 };
+        out.push(Item { path: format!("manual/cat/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: [0.97, 0.94, 1.0, 1.0], sliced: false } });
+        if let Some(icon) = icon {
+            out.push(Item { path: format!("manual/caticon/{i}"), rect: Rect { x: row.x + 4.0, y: row.y + 4.0, w: row.h - 8.0, h: row.h - 8.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(solid(&icon)), color: [1.0; 4], sliced: false } });
+        }
+        out.push(Item { path: format!("manual/cattext/{i}"), rect: Rect { x: row.x + 34.0, y: row.y + row.h - 20.0, w: row.w - 38.0, h: 20.0 }, alpha: 1.0, kind: Kind::Text { text: label, size: 17.0, color: [0.3, 0.14, 0.8, 1.0], align: 0 } });
+        hits.push(ActionHit { action: if action.is_empty() { format!("mh:catid:{i}") } else { action }, rect: row });
+    }
+}
+
+
+pub(super) fn manual_keys(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    let h = 26.0;
+    let keep = ((area.h / h) as usize).max(1);
+    for (i, key) in v.keys.iter().enumerate().take(keep) {
+        let row = Rect { x: area.x + 6.0, y: area.y + area.h - 4.0 - (i + 1) as f32 * h, w: area.w - 32.0, h: h - 2.0 };
+        let bg = if i % 2 == 0 { [0.97, 0.94, 1.0, 1.0] } else { [1.0, 0.98, 1.0, 1.0] };
+        out.push(Item { path: format!("manual/keyrow/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bg, sliced: false } });
+        out.push(Item { path: format!("manual/keyname/{i}"), rect: Rect { x: row.x + 4.0, y: row.y + row.h - 17.0, w: row.w - 8.0, h: 18.0 }, alpha: 1.0, kind: Kind::Text { text: key.clone(), size: 15.0, color: [0.3, 0.14, 0.8, 1.0], align: 0 } });
+        hits.push(ActionHit { action: format!("mh:key:{i}"), rect: row });
+    }
+}
+
+
+#[derive(Clone, Default)]
+pub struct PicView {
+
+    pub folders: Vec<(String, bool)>,
+
+    pub open: Option<(String, Vec<(String, String, bool)>)>,
+
+    pub scroll: f32,
+}
+
+const PICTURES_JSON: &str = include_str!("../../data/pictures.json");
+pub const ZIP_COUNT: usize = 30;
+const PER_FOLDER: usize = 11;
+
+
+pub fn picture_list() -> Vec<(String, String)> {
+    let v: Vec<serde_json::Value> = serde_json::from_str(PICTURES_JSON).unwrap_or_default();
+    v.iter().filter_map(|o| Some((o.get("id")?.as_str()?.to_string(), o.get("file")?.as_str()?.to_string()))).collect()
+}
+
+
+pub fn picture_folders(unlocked_zip: &[i32]) -> Vec<(String, bool)> {
+    let all = picture_list();
+    let scen = all.iter().filter(|(i, _)| !i.starts_with('@')).count();
+    let base = crate::master::system_text_cached().find("PictureFolder").map(|r| crate::stream::body(r, crate::settings::current_lang()).to_string()).unwrap_or_default();
+    let mut out = vec![];
+    for i in 1..=scen.div_ceil(PER_FOLDER) {
+        out.push((if i == 1 { base.clone() } else { format!("{base} {}", i - 1) }, false));
+    }
+    for z in 1..=ZIP_COUNT {
+        out.push((z.to_string(), !unlocked_zip.contains(&(z as i32))));
+    }
+    out
+}
+
+
+pub fn picture_folder_cells(n: usize, seen: &dyn Fn(&str, &str) -> bool) -> Vec<(String, String, bool)> {
+    let all = picture_list();
+    let scen: Vec<&(String, String)> = all.iter().filter(|(i, _)| !i.starts_with('@')).collect();
+    let fan: Vec<&(String, String)> = all.iter().filter(|(i, _)| i.starts_with('@')).collect();
+    let folders = scen.len().div_ceil(PER_FOLDER);
+    if n < folders {
+        scen.iter().skip(n * PER_FOLDER).take(PER_FOLDER).map(|(i, f)| (i.clone(), f.clone(), seen(i, f))).collect()
+    } else {
+        fan.iter().skip(n - folders).step_by(ZIP_COUNT).map(|(i, f)| (i.clone(), f.clone(), true)).collect()
+    }
+}
+
+
+
+pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    let (cw, ch, gap) = (284.0f32, 240.0f32, 8.0f32);
+    let cols = (((area.w - 20.0) / (cw + gap)).floor() as usize).max(1);
+    let icon = |name: &str| SpriteRef { png: name.into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
+    let place = |i: usize| {
+        let (col, row) = (i % cols, i / cols);
+        Rect { x: area.x + 10.0 + col as f32 * (cw + gap), y: area.y + area.h - 10.0 - ch - row as f32 * (ch + gap) + v.scroll, w: cw, h: ch }
+    };
+
+    let visible = |r: &Rect| r.y >= area.y && r.y + r.h <= area.y + area.h;
+    let purple = [0.302, 0.137, 0.812, 1.0];
+    let label = |r: Rect, t: &str, out: &mut Vec<Item>| out.push(Item { path: "pic/title".into(), rect: Rect { x: r.x, y: r.y, w: r.w, h: 24.0 }, alpha: 1.0, kind: Kind::Text { text: t.to_string(), size: 18.0, color: [0.3, 0.14, 0.8, 1.0], align: 1 } });
+
+    let pic_label = |r: Rect, t: &str, out: &mut Vec<Item>| out.push(Item { path: "pic/title".into(), rect: r, alpha: 1.0, kind: Kind::Text { text: t.to_string(), size: 20.0, color: purple, align: 4 } });
+    let folder_icon = |r: Rect, name: &str, out: &mut Vec<Item>| out.push(Item { path: "pic/icon".into(), rect: Rect { x: r.x + (r.w - 64.0) / 2.0, y: r.y + (r.h - 64.0) / 2.0 + 10.0, w: 64.0, h: 64.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(icon(name)), color: [1.0; 4], sliced: false } });
+    match &v.open {
+        None => {
+            for (i, (name, locked)) in v.folders.iter().enumerate() {
+                let r = place(i);
+                if !visible(&r) { continue; }
+                folder_icon(r, if *locked { "icon_desktop_folder_zip_0.png" } else { "icon_desktop_folder_open1_0.png" }, out);
+                label(r, name, out);
+                if !locked { hits.push(ActionHit { action: format!("pic:folder:{i}"), rect: r }); }
+            }
+        }
+        Some((name, cells)) => {
+            let r = place(0);
+            folder_icon(r, "icon_desktop_folder_open2_0.png", out);
+            label(r, name, out);
+            hits.push(ActionHit { action: "pic:back".into(), rect: r });
+            for (i, (id, file, seen)) in cells.iter().enumerate() {
+                let rect = place(i + 1);
+                if !visible(&rect) { continue; }
+
+                let (img, title) = picture_cell(rect);
+                if *seen {
+                    out.push(Item { path: format!("pic/{i}"), rect: img, alpha: 1.0, kind: Kind::ImageFit { sprite: Some(icon(&format!("pics/{file}.png"))), color: [1.0; 4] } });
+                    pic_label(title, id, out);
+                    hits.push(ActionHit { action: format!("pic:{id}"), rect });
+                } else {
+                    out.push(Item { path: format!("pic/{i}"), rect: img, alpha: 1.0, kind: Kind::Image { sprite: Some(icon("__solid")), color: [0.78, 0.74, 0.9, 1.0], sliced: false } });
+                    pic_label(title, "?", out);
+                }
+            }
+        }
+    }
+}
+
+
+pub struct PanelView {
+    pub bgm: i32,
+    pub se: i32,
+    pub lang: usize,
+
+    pub res: usize,
+}
+
+const LANG_NODES: [&str; 11] = ["Japanese", "English", "Chinese", "Korean", "Taiwan", "Viet", "French", "Italian", "Germany", "Spanish", "Russia"];
+
+pub(super) fn panel_overrides(root: &Node, v: &PanelView, o: &mut Over) {
+
+    for (id, node) in [("Config_BGM", "BGMText"), ("Config_SE", "SEText"), ("Config_Language", "LanguageText")] {
+        if let (Some(t), Some(txt)) = (find_by_name(root, node), sys_text(id)) { o.text.insert(t.id.clone(), txt); }
+    }
+    for (node, id) in [("ConfirmButton", "Dialog_OK"), ("CloseButton", "Dialog_Cancell")] {
+        if let (Some(t), Some(txt)) = (find_by_name(root, node).and_then(|b| find_by_name(b, "Text (TMP)")), sys_text(id)) {
+            o.text.insert(t.id.clone(), txt);
+        }
+    }
+
+    o.sliders = Some((v.bgm, v.se));
+    for (slider, value, val) in [("BGMSlider", "BGMValue", v.bgm), ("SESlider", "SEValue", v.se)] {
+        if let Some(t) = find_by_name(root, value) { o.text.insert(t.id.clone(), val.to_string()); }
+        if let Some(sl) = find_by_name(root, slider) {
+            o.hit.insert(sl.id.clone(), format!("cp:{}", if slider == "BGMSlider" { "bgm" } else { "se" }));
+        }
+    }
+    for (i, n) in LANG_NODES.iter().enumerate() {
+        if let Some(t) = find_by_name(root, n) {
+            o.hit.insert(t.id.clone(), format!("cp:lang:{i}"));
+            if i != v.lang {
+                if let Some(c) = find_by_name(t, "Checkmark") { o.off.insert(c.id.clone()); }
+            }
+        }
+    }
+
+
+    for (i, name) in ["max", "equal", "window"].into_iter().enumerate() {
+        if let Some(n) = find_by_name(root, name) {
+            o.hit.insert(n.id.clone(), format!("cp:res:{i}"));
+            if let Some(c) = find_by_name(n, "Checkmark") {
+                if i != v.res { o.off.insert(c.id.clone()); } else { o.on.insert(c.id.clone()); }
+            }
+        }
+    }
+    if let Some(v) = find_by_name(root, "Vibration") { o.off.insert(v.id.clone()); }
+    if let Some(b) = find_by_name(root, "ConfirmButton") { o.hit.insert(b.id.clone(), "cp:ok".into()); }
+    if let Some(b) = find_by_name(root, "CloseButton") { o.hit.insert(b.id.clone(), "cp:cancel".into()); }
+}
+
+
+pub struct PillView {
+    pub headers: [String; 5],
+    pub values: [String; 5],
+}
+
+
+
+
+
+pub(super) fn badge_overrides(n: &Node, hinted: &[String], o: &mut Over) {
+    if let Some(ab) = &n.action_button {
+        let on = hinted.contains(&ab.action);
+        for c in &n.children {
+            if c.name == "Badge" || c.name == "badge" || c.name == "_Hint" || c.name == "Hint" {
+                if on { o.on.insert(c.id.clone()); } else { o.off.insert(c.id.clone()); }
+            }
+        }
+    }
+    for c in &n.children {
+        badge_overrides(c, hinted, o);
+    }
+}
+
+
+
+pub(super) fn localize_action_labels(n: &Node, o: &mut Over) {
+    if let Some(ab) = &n.action_button {
+        let target = n.children.iter().find(|c| c.name == "ButtonText" && c.sys.is_none())
+            .or_else(|| n.children.iter().find(|c| (c.tmp.is_some() || c.text.is_some()) && c.sys.is_none()));
+        if let (Some(t), Some(label)) = (target, act_title(&ab.action)) {
+            o.text.insert(t.id.clone(), label);
+        }
+    }
+    for c in &n.children {
+        localize_action_labels(c, o);
+    }
+}
+
+fn label_action_buttons(n: &Node, o: &mut Over) {
+    if let Some(ab) = &n.action_button {
+        if let Some(t) = n.children.iter().find(|c| c.name == "ButtonText") {
+            if let Some(label) = act_title(&ab.action) {
+                o.text.insert(t.id.clone(), label);
+            }
+        }
+    }
+    for c in &n.children {
+        label_action_buttons(c, o);
+    }
+}
+
+
+pub(super) fn label_special_buttons(n: &Node, o: &mut Over) {
+    if n.scripts.iter().any(|s| s == "ActionButtonInran" || s == "ActionButtonNeedy") {
+        if let (Some(t), Some(tmp)) = (act_title("PlayMakeLove"), n.children.iter().find(|c| c.tmp.is_some())) {
+            o.text.insert(tmp.id.clone(), t);
+        }
+    }
+    for c in &n.children {
+        label_special_buttons(c, o);
+    }
+}
+
+pub(super) fn pill_overrides(root: &Node, v: &PillView, o: &mut Over) {
+
+
+    let Some(unit) = find_by_name(root, "yakjoo") else { return };
+    let texts: Vec<&Node> = unit.children.iter().filter(|c| c.tmp.is_some() || c.text.is_some()).collect();
+    for (i, n) in texts.iter().enumerate().take(10) {
+        let text = if i % 2 == 0 { v.headers[i / 2].clone() } else { v.values[i / 2].clone() };
+        o.text.insert(n.id.clone(), text);
+    }
+
+    if let Some(b) = find_by_name(root, "ModerateButton_Dummy") { o.off.insert(b.id.clone()); }
+    label_action_buttons(root, o);
+}
+
+
+pub struct KeijibanView {
+    pub title: String,
+    pub replies: Vec<(i64, String, String)>,
+
+    pub read_only: bool,
+}
+
+pub(super) fn keijiban_overrides(root: &Node, v: &KeijibanView, o: &mut Over) {
+
+
+    for name in ["TextSuretaiLegacy", "ResNakami"] {
+        if let Some(n) = find_by_name(root, name) { o.off.insert(n.id.clone()); }
+    }
+    if v.read_only {
+        if let Some(b) = find_by_name(root, "ButtonRoot") { o.off.insert(b.id.clone()); }
+
+
+        if let (Some(sv), Some(b)) = (find_by_name(root, "Scroll View"), o.bounds) {
+            o.size.insert(sv.id.clone(), [(b.w - 20.0).max(1.0), b.h.max(1.0)]);
+        }
+    }
+    o.kthread = Some(KThreadData { title: v.title.clone(), replies: v.replies.clone(), ..Default::default() });
+
+    if let Some(l) = find_by_name(root, "Image (1)") { o.solid.insert(l.id.clone()); }
+
+    label_action_buttons(root, o);
+}
+
+
+pub struct DinderView {
+    pub front: String,
+    pub chosen: bool,
+}
+
+pub(super) fn dinder_overrides(root: &Node, v: &DinderView, o: &mut Over) {
+    if let Some(n) = find_by_name(root, "otoko1") {
+        o.img.insert(n.id.clone(), format!("../tinder/{}", v.front));
+    }
+    if let Some(n) = find_by_name(root, "otoko2") {
+        o.off.insert(n.id.clone());
+    }
+    if let Some(n) = find_by_name(root, "Matching") {
+        if v.chosen { o.on.insert(n.id.clone()); } else { o.off.insert(n.id.clone()); }
+    }
+    if !v.chosen {
+        if let Some(n) = find_by_name(root, "Nope") { o.hit.insert(n.id.clone(), "dinder:nope".into()); }
+        if let Some(b) = find_by_name(root, "ButtonRoot").and_then(|r| find_by_name(r, "ActionButton")) { o.hit.insert(b.id.clone(), "dinder:like".into()); }
+    }
+
+    for (node, id) in [("Nope", "Dinder_Nope"), ("ActionButton", "Dinder_Like")] {
+        if let (Some(t), Some(txt)) = (find_by_name(root, node).and_then(|n| n.children.iter().find(|c| c.name == "ButtonText")), sys_text(id)) {
+            o.text.insert(t.id.clone(), txt);
+        }
+    }
+}
+
+
+pub struct WristView {
+
+    pub bar_y: f32,
+
+    pub scars: Vec<f32>,
+
+    pub label: String,
+}
+
+pub(super) fn wrist_overrides(root: &Node, v: &WristView, o: &mut Over) {
+
+    for name in ["BackGround", "Wrist", "WristcutBar"] {
+        if let Some(n) = find_by_name(root, name) { o.solid.insert(n.id.clone()); }
+    }
+
+    if let Some(b) = find_by_name(root, "WristcutBar") { o.shift.insert(b.id.clone(), (0.0, v.bar_y + 100.0)); }
+
+    if let Some(b) = find_by_name(root, "GoButton") {
+        o.hit.insert(b.id.clone(), "wrist:go".into());
+        if let Some(t) = find_by_name(b, "ButtonText") { o.text.insert(t.id.clone(), v.label.clone()); }
+    }
+}
+
+
+pub struct PillSheetView<'a> {
+    pub app: &'a str,
+
+    pub dose: i32,
+
+    pub tekiryou: i32,
+
+    pub shake: f32,
+}
+
+fn pill_tablets<'a>(n: &'a Node, out: &mut Vec<&'a Node>) {
+    if n.scripts.iter().any(|s| s == "TabletView") {
+        out.push(n);
+        return;
+    }
+    for c in &n.children { pill_tablets(c, out); }
+}
+
+
+
+
+fn hide_sheet_badges(n: &Node, in_action: bool, o: &mut Over) {
+    let in_action = in_action || n.action_button.is_some();
+    if !in_action && (n.name == "Badge" || n.name == "badge") { o.off.insert(n.id.clone()); }
+    for c in &n.children { hide_sheet_badges(c, in_action, o); }
+}
+
+pub(super) fn pill_sheet_overrides(root: &Node, v: &PillSheetView, o: &mut Over) {
+    let Some(sheet) = ["BronLayout", "DaypassSheet_Layout", "HiporonSheet_Layout"].iter().find_map(|n| find_by_name(root, n)) else { return };
+
+    hide_sheet_badges(root, false, o);
+
+    o.hit.insert(sheet.id.clone(), format!("pill:dose:{}", v.app));
+    if v.shake != 0.0 { o.shift.insert(sheet.id.clone(), (0.0, v.shake)); }
+    let mut tabs = vec![];
+    pill_tablets(sheet, &mut tabs);
+    if tabs.is_empty() {
+
+        fn images<'a>(n: &'a Node, out: &mut Vec<&'a Node>) {
+            if n.name == "Tablet" && n.image.is_some() { out.push(n); }
+            for c in &n.children { images(c, out); }
+        }
+        images(sheet, &mut tabs);
+
+        tabs.sort_by(|a, b| b.xf.pos.map_or(0.0, |p| p[1]).partial_cmp(&a.xf.pos.map_or(0.0, |p| p[1])).unwrap_or(std::cmp::Ordering::Equal));
+    }
+
+    tabs.sort_by(|a, b| a.name.cmp(&b.name));
+    for t in tabs.iter().take(v.dose.max(0) as usize) { o.off.insert(t.id.clone()); }
+
+    for (n, show) in [(find_by_name(root, "ActionButton"), v.dose == v.tekiryou), (find_by_name(root, "ActionButton (1)"), v.dose > v.tekiryou)] {
+        if let Some(n) = n {
+            if show { o.on.insert(n.id.clone()); } else { o.off.insert(n.id.clone()); }
+        }
+    }
+
+    if let Some(unit) = find_by_name(root, "yakjoo") {
+        fn reset(n: &Node, o: &mut Over) {
+            if n.tmp.is_some() || n.text.is_some() { o.shift.insert(n.id.clone(), (0.0, 0.0)); }
+            for c in &n.children { reset(c, o); }
+        }
+        reset(unit, o);
+    }
+}

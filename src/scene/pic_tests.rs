@@ -1,0 +1,40 @@
+use super::*;
+
+fn layout(v: &PicView) -> (Vec<Item>, Vec<ActionHit>) {
+    let p = prefabs();
+    window_layout_dyn(&p, "MyPicture", "t", Rect { x: 0.0, y: 0.0, w: 1000.0, h: 560.0 }, &|_| None, &Dyn { pics: Some(v), ..Default::default() })
+}
+
+#[test]
+fn folder_list_then_open_folder_with_back_cell() {
+    let folders = picture_folders(&[3]);
+    assert_eq!(folders.len(), picture_list().iter().filter(|(i, _)| !i.starts_with('@')).count().div_ceil(11) + 30);
+    let (items, hits) = layout(&PicView { folders: folders.clone(), ..Default::default() });
+    assert!(hits.iter().any(|h| h.action == "pic:folder:0"), "первая папка открыта");
+    assert!(items.iter().any(|i| i.path == "pic/icon"));
+    let zip_locked = folders.iter().position(|f| f.0 == "1").unwrap();
+    assert!(!hits.iter().any(|h| h.action == format!("pic:folder:{zip_locked}")), "закрытый zip не кликается");
+
+    let cells = picture_folder_cells(0, &|id, _| id == picture_list()[1].0);
+    assert!(cells.len() <= 11 && cells.iter().filter(|c| c.2).count() <= 2);
+    let (items, hits) = layout(&PicView { folders, open: Some(("F".into(), cells)), scroll: 0.0 });
+    let acts: Vec<&str> = hits.iter().map(|h| h.action.as_str()).collect();
+    assert!(acts.contains(&"pic:back"), "{acts:?}");
+    assert!(!acts.iter().any(|a| a.starts_with("pic:folder")), "список папок скрыт");
+    assert!(items.iter().filter(|i| i.path.starts_with("pic/") && i.path.as_bytes()[4].is_ascii_digit()).count() >= 2);
+}
+
+
+
+#[test]
+fn open_folder_pictures_fit_without_stretching() {
+    let cells = picture_folder_cells(0, &|id, _| id == picture_list()[1].0);
+    let (items, _) = layout(&PicView { folders: picture_folders(&[]), open: Some(("F".into(), cells.clone())), scroll: 0.0 });
+    let imgs: Vec<&Item> = items.iter().filter(|i| matches!(i.kind, Kind::ImageFit { .. })).collect();
+    assert_eq!(imgs.len(), cells.iter().filter(|c| c.2).count(), "увиденные картинки вписаны");
+    assert!(imgs.iter().all(|i| i.rect.w <= 280.01 && i.rect.h <= 155.01), "{:?}", imgs.iter().map(|i| i.rect).collect::<Vec<_>>());
+    let overlap = |a: Rect, b: Rect| a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    for t in items.iter().filter(|i| i.path == "pic/title") {
+        assert!(!imgs.iter().any(|i| overlap(i.rect, t.rect)), "подпись {:?} на картинке", t.rect);
+    }
+}
