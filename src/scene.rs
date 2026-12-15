@@ -215,6 +215,13 @@ pub fn bios_scene() -> Vec<Node> {
 }
 
 
+pub fn sync_diaries(nodes: &mut [Node], psyche: i32, love: i32) {
+    for i in 1..=4 {
+        set_active(nodes, &format!("taikenki{i}"), psyche >= i);
+        set_active(nodes, &format!("nikki{i}"), love == 5 - i);
+    }
+}
+
 pub fn set_active(nodes: &mut [Node], name: &str, on: bool) {
     for n in nodes {
         if n.name == name {
@@ -3460,7 +3467,7 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits:
         y += ch + JINE_SPACING;
     }
     
-    if scroll > 0.5 {
+    if j.msgs.len() > 20 && scroll > limit * 0.15 {
         let rect = Rect { x: bounds.x + bounds.w - 50.0, y: bounds.y + 255.0, w: 30.0, h: 30.0 };
         let pill = SpriteRef { png: "JINE_date.png".into(), rect: None, border: [7.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
         out.push(Item { path: "jine/latest".into(), rect, alpha: 1.0, kind: Kind::Image { sprite: Some(pill), color: JINE_SEPARATOR, sliced: true } });
@@ -5382,6 +5389,19 @@ mod tests {
         assert!(!list.iter().any(|i| i.path.contains("liveend")));
         
         assert!(!list.iter().any(|i| i.path.contains("DebugEventView")));
+    }
+
+    #[test]
+    fn diary_shortcuts_follow_progress_and_reset_on_older_save() {
+        let mut roots = main_scene();
+        for (psyche, love) in [(4, 1), (2, 4), (0, 0)] {
+            sync_diaries(&mut roots, psyche, love);
+            let hits = shortcuts(&roots);
+            for i in 1..=4 {
+                assert_eq!(hits.iter().any(|h| h.app == format!("Psyche{i}")), psyche >= i);
+                assert_eq!(hits.iter().any(|h| h.app == format!("Event_Diary00{i}")), love == 5 - i);
+            }
+        }
     }
 
     #[test]

@@ -378,6 +378,9 @@ impl Game {
         
         self.status.apply_cmd(c, self.has_angel5);
         self.status.delta_to_status();
+        if c.id == "OkusuriPsyche" {
+            self.flags.psyche_count += 1;
+        }
         
         if crate::commands::sets_gangimari(&c.id) {
             self.status.is_today_gangimari = true;
@@ -1070,6 +1073,18 @@ mod tests {
         
         g.status.set(StatusType::MadeLoveCounter, 6);
         assert!(g.love_tweet(&t, "PlayKimeLove", &mut |_| 0).is_none());
+    }
+
+    #[test]
+    fn psyche_survives_reload_and_opens_meta_on_fifth_use() {
+        let mut g = Game::new();
+        for day in 2..=6 {
+            g.status.set(StatusType::DayIndex, day);
+            assert!(g.execute_event_command("OkusuriPsyche"));
+            g = crate::save::SaveData::capture(&g).restore().unwrap();
+            assert_eq!(g.flags.psyche_count, day - 1);
+            assert_eq!(g.enter_night(&mut |_| 0).iter().any(|e| e == "Ending_Meta"), day == 6);
+        }
     }
 
     #[test]

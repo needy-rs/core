@@ -101,6 +101,7 @@ pub enum Cue {
     PoemClean,
     
     JineRaw { id: String, count: u32 },
+    Maximize(String),
     End,
 }
 
@@ -249,6 +250,7 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
         Cue::Window(app) => {
             g.windows.new_window(app, true);
         }
+        Cue::Maximize(app) => g.windows.maximize(app),
         Cue::Close(app) => g.windows.close_app(app),
         Cue::CloseAll => g.windows.clean_all(),
         Cue::TimePassing(n) => events.extend(g.time_passing(*n, roll)),
@@ -281,6 +283,7 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
 
 
 pub struct Playback {
+    ideon_start: Option<f64>,
     scripts: EndingScripts,
     class: String,
     queue: VecDeque<Cue>,
@@ -295,6 +298,19 @@ pub struct Playback {
 }
 
 impl Playback {
+    pub fn start_ideon_flash(&mut self, now: f64) {
+        self.ideon_start = Some(now);
+    }
+
+    pub fn ideon_flash(&self, g: &mut Game, now: f64, roll: &mut dyn FnMut(u32) -> u32) -> Option<f32> {
+        let elapsed = now - self.ideon_start?;
+        if !(0.0..9.0).contains(&elapsed) { return None; }
+        for (ty, range) in [(StatusType::Follower, 9_999_998), (StatusType::Stress, 99), (StatusType::Love, 99), (StatusType::Yami, 99)] {
+            g.status.set(ty, 1 + roll(range) as i32);
+        }
+        Some(((elapsed - 2.0).max(0.0) * 10.0) as f32)
+    }
+
     pub fn class(&self) -> &str {
         &self.class
     }
@@ -352,8 +368,24 @@ impl Playback {
             Kind::Meta => &["startCast"],
             Kind::Simple => &[],
         };
-        let queue = scripts.flatten(class, "startEvent", stops).into();
-        Some(Self { scripts, class: class.to_string(), queue, kind, awaiting: None, waiting_night: false, ctx, emitted: vec![], seen_achievements: Default::default() })
+        let mut queue = VecDeque::new();
+        for cue in scripts.flatten(class, "startEvent", stops) {
+            if class == "Ending_Megaten" && matches!(cue, Cue::Wait(_)) && matches!(queue.back(), Some(Cue::Wait(_))) {
+                queue.push_back(Cue::Maximize("Webcam".into()));
+            }
+            if class == "Ending_Megaten" {
+                if let Cue::JineRaw { id, count } = &cue {
+                    for _ in 1..*count {
+                        queue.push_back(Cue::JineRaw { id: id.clone(), count: 1 });
+                        queue.push_back(Cue::Wait(30));
+                    }
+                    queue.push_back(Cue::JineRaw { id: id.clone(), count: 1 });
+                    continue;
+                }
+            }
+            queue.push_back(cue);
+        }
+        Some(Self { ideon_start: None, scripts, class: class.to_string(), queue, kind, awaiting: None, waiting_night: false, ctx, emitted: vec![], seen_achievements: Default::default() })
     }
 
     pub fn finished(&self) -> bool {
@@ -1134,6 +1166,36 @@ mod tests {
         assert_eq!(g.status.get(StatusType::DayPart), 4);
         assert_eq!(p.take_events(), vec!["Event_jinsei0".to_string()]);
         assert!(g.pending_day_notifier);
+    }
+
+    #[test]
+    fn megaten_spaces_messages_before_achievement() {
+        let mut p = Playback::start("Ending_Megaten").unwrap();
+        let mut g = Game::new();
+        let mut count = 0;
+        let mut elapsed = 0;
+        while let Some(cue) = p.next(&mut g, &mut |_| 0) {
+            match cue {
+                Cue::JineRaw { count: 1, .. } => { assert_eq!(elapsed, count * 30); count += 1; }
+                Cue::Wait(ms) if count > 0 => elapsed += ms,
+                Cue::Achievement(_) => assert_eq!((count, elapsed), (30, 900)),
+                _ => {}
+            }
+        }
+        assert_eq!(count, 30);
+    }
+
+    #[test]
+    fn ideon_flash_changes_values_and_ramps_after_two_seconds() {
+        let mut p = Playback::start("Ending_Ideon").unwrap();
+        let mut g = Game::new();
+        p.start_ideon_flash(10.0);
+        assert_eq!(p.ideon_flash(&mut g, 11.0, &mut |_| 0), Some(0.0));
+        assert_eq!(g.status.get(StatusType::Follower), 1);
+        assert_eq!(p.ideon_flash(&mut g, 15.5, &mut |n| n - 1), Some(35.0));
+        assert_eq!(g.status.get(StatusType::Follower), 9_999_998);
+        assert_eq!(g.status.get(StatusType::Yami), 99);
+        assert_eq!(p.ideon_flash(&mut g, 19.0, &mut |_| 0), None);
     }
 
     #[test]

@@ -2316,7 +2316,7 @@ async fn main() {
 
 
                     let from_player = jine_msgs.last().is_some_and(|(ame, _)| !*ame);
-                    if from_player || jine_msgs.len() <= 20 || jine_scroll <= limit * 0.15 {
+                    if g.flags.ending_completed || from_player || jine_msgs.len() <= 20 || jine_scroll <= limit * 0.15 {
                         jine_scroll = 0.0;
                     } else {
 
@@ -3614,6 +3614,7 @@ async fn main() {
             if let Some((at, _)) = &live_anti_at {
                 if now >= *at {
                     sess.anti = live_anti_at.take().and_then(|(_, anti)| anti);
+                    if sess.anti.is_some() { want_se.push("SE_tweet_kusorep".into()); }
                 }
             }
             if live_tutorial_tip.as_ref().is_some_and(|(_, until, shown)| now >= *until || (any_click && now > *shown)) {
@@ -4287,6 +4288,9 @@ async fn main() {
                 if !just_loaded && std::env::var("NEEDY_NODAYPASS").is_err() && daypass.is_none() { daypass = Some((if last_day < 0 { day - 1 } else { last_day }, day, 0, get_time() as f32, false)); want_se.push(needy::daypass::SE_START.into()); }
                 last_day = day;
 
+                scene::sync_diaries(&mut roots, g.flags.psyche_count, g.flags.love_diary);
+                list = scene::draw_list_ex(&roots, Some(&only), start_open);
+                hits = scene::shortcuts_ex(&roots, start_open);
                 jine_msgs.push((true, format!("\u{1}day:{day}")));
                 jine_births.push(get_time());
                 jine_part = None;
@@ -4643,7 +4647,7 @@ async fn main() {
                 runner.apply_meta_flags(&mut g, &id);
             }
             img_new.extend(ending_images(&id).iter().map(|s| s.to_string()));
-            if id != "Ending_Normal" {
+            if !matches!(id.as_str(), "Ending_Normal" | "Ending_Ideon" | "Ending_Megaten") {
                 for (ms, fx) in needy::actionfx::shader_ops(&id) { fx_queue.push((now_ms + u64::from(ms), fx)); }
             }
 
@@ -4741,11 +4745,14 @@ async fn main() {
         let mut started_meta = false;
         if let Some(pb) = playback.as_mut() {
             if forced_adv { pb_wait = 0.0; }
+            if let Some(intensity) = pb.ideon_flash(&mut g, get_time(), &mut roll) {
+                shader_w = 0.2 * intensity / 400.0;
+            }
             if pb.awaiting_choice().is_none() && get_time() >= pb_wait {
                 let cue = pb.next(&mut g, &mut roll);
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { if let Some(c) = &cue { eprintln!("CUE frame {frame}: {c:?}"); } }
                 match cue {
-                    Some(needy::ending_script::Cue::Shader(kind)) if pb.class() == "Ending_Normal" => {
+                    Some(needy::ending_script::Cue::Shader(kind)) if matches!(pb.class(), "Ending_Normal" | "Ending_Ideon" | "Ending_Megaten") => {
                         if kind == "None" {
                             shader_active.clear();
                             shader_w = 0.0;
@@ -4756,6 +4763,12 @@ async fn main() {
                             shader_w = needy::postfx::default_weight(&kind);
                             shader_tween = (kind == "Noisy").then(|| needy::postfx::Tween::new(0.0, 1.0, 1.0, needy::postfx::Ease::InExpo, get_time()));
                             shader_fade_out = false;
+                            if pb.class() == "Ending_Ideon" && kind == "BloomLight" {
+                                let start = get_time();
+                                pb.start_ideon_flash(start);
+                                pb_wait = start + 9.0;
+                                shader_w = 0.0;
+                            }
                         }
                     }
                     Some(needy::ending_script::Cue::Jine(j)) => {
@@ -4775,6 +4788,10 @@ async fn main() {
                     }
                     Some(needy::ending_script::Cue::Tweet { id, kuso }) => { timeline.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, &id, &kuso, true, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll); }
                     Some(needy::ending_script::Cue::Wait(ms)) => pb_wait = get_time() + f64::from(ms) / 1000.0,
+                    Some(needy::ending_script::Cue::Window(w)) if pb.class() == "Ending_Ideon" && w == "TaskManager" => {
+                        g.windows.maximize(&w);
+                        g.windows.uncloseable(&w);
+                    }
                     Some(needy::ending_script::Cue::Window(w)) => { g.windows.new_window(&w, false); }
                     Some(needy::ending_script::Cue::Close(w)) => g.windows.close_app(&w),
                     Some(needy::ending_script::Cue::CloseAll) => g.windows.clean_all(),

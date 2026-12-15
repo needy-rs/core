@@ -611,6 +611,12 @@ impl Windows {
     }
 
     
+    pub fn maximize(&mut self, app: &str) {
+        if self.get(app).is_some_and(|w| !self.maximized.contains(&w.id)) {
+            self.toggle_maximize(app);
+        }
+    }
+
     pub fn toggle_maximize(&mut self, app: &str) -> bool {
         let Some(i) = self.idx(app) else { return false };
         let id = self.list[i].id;

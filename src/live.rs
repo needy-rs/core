@@ -759,7 +759,7 @@ impl Session {
         for c in &self.read_list {
             list.push(Item::Jimaku { text: vec![], literal: vec![format!("{open}{}{close}", c.text)], anim: vec![], anti: vec![], add: c.add_tension });
             for (j, h) in c.henji.iter().enumerate() {
-                let anim = c.henji_anim.get(j).cloned().unwrap_or_default();
+                let anim = c.henji_anim.get(j).or_else(|| c.henji_anim.last()).cloned().unwrap_or_default();
                 list.push(Item::Jimaku { text: vec![], literal: vec![h.clone()], anim: vec![anim], anti: vec![], add: 0 });
             }
         }
@@ -793,7 +793,7 @@ impl Session {
 
     
     pub fn pick_comment(&mut self, id: u32) -> bool {
-        if !self.active_reaction() {
+        if !self.active_reaction() || self.queue.is_empty() {
             return false;
         }
         let Some(c) = self.comments.iter_mut().find(|c| c.id == id) else { return false };
@@ -1595,7 +1595,7 @@ mod tests {
     fn read_panel_keeps_last_two_picked() {
         
         let mut all = HashMap::new();
-        let items: Vec<Item> = (0..3).map(|i| Item::Comment {
+        let items: Vec<Item> = (0..4).map(|i| Item::Comment {
             text: vec![],
             literal: vec![format!("c{i}")],
             bad: false,
@@ -1619,6 +1619,9 @@ mod tests {
             assert!(s.pick_comment(c.id));
         }
         assert_eq!(s.read_list.len(), 2, "панель «よむコメント» — максимум 2");
+        assert_eq!(s.read_list.iter().map(|c| c.id).collect::<Vec<_>>(), vec![2, 3]);
+        s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+        assert!(!s.pick_comment(4));
         assert_eq!(s.read_list.iter().map(|c| c.id).collect::<Vec<_>>(), vec![2, 3]);
     }
 
