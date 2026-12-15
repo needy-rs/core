@@ -249,8 +249,8 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
         }
         Cue::Window(app) => {
             g.windows.new_window(app, true);
-            if app == "EndingDialog" || app == "App_Ending_Netshut" { g.windows.uncloseable(app); }
-            if app == "App_Ending_Netshut" { g.windows.unmovable(app); }
+            if matches!(app.as_str(), "EndingDialog" | "App_Ending_Netshut" | "App_Ending_Grand" | "LiveDark") { g.windows.uncloseable(app); }
+            if matches!(app.as_str(), "App_Ending_Netshut" | "App_Ending_Grand") { g.windows.unmovable(app); }
         }
         Cue::Maximize(app) => g.windows.maximize(app),
         Cue::Close(app) => g.windows.close_app(app),
@@ -1115,6 +1115,64 @@ mod tests {
             assert!(n < 2000);
         }
         out
+    }
+
+    #[test]
+    fn angel_routes_play_the_final_broadcast_after_day_change() {
+        use crate::live::{self, Session, StreamCtx};
+        use crate::status::StatusType::*;
+        let all = live::scenarios();
+        let ten = crate::master::ten_comment();
+        let comments = crate::master::kuso_comment();
+        let mobs = crate::master::mob_comment();
+        for (level, ending) in [(5, "Grand"), (6, "DarkAngel")] {
+            let mut g = Game::new();
+            g.status.set(DayIndex, 29);
+            g.status.set(DayPart, 2);
+            g.status.set(Follower, 1_000_000);
+            g.status.set(Love, 80);
+            g.status.set(Yami, 80);
+            g.start_haishin("Angel", level).unwrap();
+            g.day_passing();
+            let class = match g.day_event() {
+                crate::events::DayEvent::ChooseEnding => endings::class_id(g.choose_ending_queue().0).to_string(),
+                crate::events::DayEvent::Event(name) => name,
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(class, format!("Ending_{ending}"));
+            let mut p = Playback::start(&class).unwrap();
+            if level == 5 {
+                run_to_night(&mut p, &mut g);
+                assert!(!g.windows.is_app_open("LiveDark"));
+                click_maturo(&mut g);
+            }
+            let cues = run_all(&mut p, &mut g);
+            if level == 5 {
+                assert!(cues.windows(2).any(|w| w == [Cue::Wait(106000), Cue::Window("LiveDark".into())]));
+                assert!(live::dark_cast_active(g.flags.now_ending_name.as_deref(), &g.windows));
+                assert!(!g.windows.get("LiveDark").unwrap().closeable);
+            } else {
+                assert_eq!(p.take_events(), ["Action_HaishinStart"]);
+            }
+            let ctx = StreamCtx { day: g.status.get(DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: false, is_horror: false, alpha: "Angel", level };
+            let name = live::choose_scenario(&ctx, &all).unwrap();
+            assert_eq!(name, format!("{class}_haishin"));
+            let mut stream = Session::new_lang(&name, &all, &ten, "Angel", level, crate::stream::Lang::Ru).unwrap();
+            stream.ending = Some(ending.into());
+            let mut captions = 0;
+            for _ in 0..1000 {
+                if stream.finished() { break; }
+                let step = stream.play_one(1_000_000, &ten, &comments, &mobs, &mut |_| 0).unwrap();
+                captions += step.outs.iter().filter(|o| matches!(o, live::Out::Jimaku { text, .. } if !text.is_empty())).count();
+            }
+            assert!(stream.finished() && captions > 1, "{name}: {captions}");
+            if level == 5 {
+                live::finish_dark_cast(&mut g);
+                assert!(g.windows.is_app_open("EndingDialog"));
+                assert_eq!(g.achievements, [class]);
+            }
+            println!("Angel {level}: {ending}, {captions} captions, queue drained");
+        }
     }
 
     #[test]

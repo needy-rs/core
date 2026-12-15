@@ -1599,9 +1599,10 @@ async fn main() {
         ensure_item_tex(&list, &mut tex).await;
         let horror_cast = g.flags.now_ending_name.as_deref() == Some("KowaiInternet") && g.windows.is_app_open("LiveDark");
         let ginga = g.flags.now_ending_name.as_deref() == Some("Ginga");
-        let dark_cast = horror_cast || (ginga && g.windows.is_app_open("LiveDark"));
+        let grand = g.flags.now_ending_name.as_deref() == Some("Grand");
+        let dark_cast = horror_cast || ((ginga || grand) && g.windows.is_app_open("LiveDark"));
         let taskbar_locked = (live_s.is_some() && g.windows.is_app_open("Broadcast")) || wrist_red_since.is_some()
-            || ginga || g.flags.now_ending_name.as_deref() == Some("KowaiInternet")
+            || ginga || grand || g.flags.now_ending_name.as_deref() == Some("KowaiInternet")
             || runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day");
         if taskbar_locked {
             g.windows.close_app("LoadData");
@@ -3642,7 +3643,13 @@ async fn main() {
             let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
             if let Some((name, mut sess)) = live::choose_scenario(&sctx, &live_all).and_then(|n| live::Session::new_lang(&n, &live_all, &ten_t, &al, g.flags.alpha_level, needy::settings::current_lang()).map(|s| (n, s))) {
                 sess.ending = g.flags.now_ending_name.clone();
-                if horror_playing { settings.haishin_speed = 0; }
+                if horror_playing || grand { settings.haishin_speed = 0; }
+                if grand {
+                    want_bgm = Some(("BGM_event_emo".into(), true));
+                    needy::postfx::switch_enable(&mut shader_active, "BloomLight");
+                    shader_tween = None;
+                    shader_w = 0.17;
+                }
                 sess.set_speed(settings.haishin_speed);
                 sess.init_watcher(g.status.get(StatusType::Follower));
                 sess.update_detail(&mut roll);
@@ -3795,7 +3802,7 @@ async fn main() {
 
 
                     let ending = g.flags.now_ending_name.as_deref();
-                    if matches!(ending, Some("Grand") | Some("Ideon") | Some("Ginga")) {
+                    if matches!(ending, Some("Grand") | Some("Ideon") | Some("Ginga") | Some("DarkAngel")) {
                         stream_finish = true;
                     } else {
                         if horror_playing { horror_caption_ms = now_ms; }
@@ -3811,11 +3818,7 @@ async fn main() {
         if stream_finish && dark_playing {
             shader_active.clear();
             shader_tween = None;
-            g.windows.new_window("EndingDialog", true);
-            g.windows.uncloseable("EndingDialog");
-            if ginga { g.windows.close_app("LiveDark"); }
-            let achievement = if ginga { "Ending_Ginga" } else { "Ending_KowaiInternet" };
-            if !g.achievements.iter().any(|id| id == achievement) { g.achievements.push(achievement.into()); }
+            live::finish_dark_cast(&mut g);
             live_s = None;
             live_end = None;
         } else if stream_finish {
@@ -3847,7 +3850,9 @@ async fn main() {
                 die_texts.clear();
             }
             g.windows.close("Broadcast");
-            if let Some(ev) = scenario_followup {
+            if ended_scenario.as_deref() == Some("Ending_DarkAngel_haishin") {
+                if !g.achievements.iter().any(|id| id == "Ending_DarkAngel") { g.achievements.push("Ending_DarkAngel".into()); }
+            } else if let Some(ev) = scenario_followup {
 
 
 
@@ -4544,7 +4549,10 @@ async fn main() {
         if ending_screen.is_none() && playback.is_none() && meta.is_none() && needy.is_none() && runner.current.is_none() && runner.queued().is_empty() && ending_q.is_empty() {
             if let Some(name) = g.flags.now_ending_name.clone() {
                 let waiting_needy = name == "Needy" && (g.windows.get("AsobuNeedy").is_some() || g.windows.get("EndingDialog").is_some());
-                if name != "None" && !name.starts_with("Completed") && !waiting_needy {
+                let waiting_cast = name == "DarkAngel" && (live_s.is_some() || bank_ad || broadcast_after_bank
+                    || g.windows.is_app_open("Bank") || g.windows.is_app_open("Broadcast")
+                    || fx_queue.iter().any(|(_, f)| matches!(f, needy::actionfx::Fx::Window(w) if w == "Bank" || w == "Broadcast")));
+                if name != "None" && !name.starts_with("Completed") && !waiting_needy && !waiting_cast {
                     if ending_is_direct(&name) {
                         g.windows.clean_all();
                         let full = ending_full_id(&name);
@@ -4559,7 +4567,7 @@ async fn main() {
 
                         let stream_pending = live_s.is_some()
                             || name == "Ginga" && (pending_goout.is_some() || g.windows.is_app_open("LiveDark"))
-                            || name == "KowaiInternet"
+                            || matches!(name.as_str(), "KowaiInternet" | "Grand")
                             || bank_ad
                             || broadcast_after_bank
                             || g.windows.is_app_open("Bank")

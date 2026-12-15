@@ -397,7 +397,22 @@ pub fn scenario_bgm_looped(name: &str) -> bool {
 
 
 pub fn dark_cast_active(ending: Option<&str>, windows: &crate::windows::Windows) -> bool {
-    matches!(ending, Some("Ginga" | "KowaiInternet")) && windows.is_app_open("LiveDark") && !windows.is_app_open("EndingDialog")
+    matches!(ending, Some("Grand" | "Ginga" | "KowaiInternet")) && windows.is_app_open("LiveDark") && !windows.is_app_open("EndingDialog")
+}
+
+pub fn finish_dark_cast(game: &mut crate::game::Game) {
+    let id = match game.flags.now_ending_name.as_deref() {
+        Some("Grand") => "Ending_Grand",
+        Some("Ginga") => {
+            game.windows.close_app("LiveDark");
+            "Ending_Ginga"
+        }
+        Some("KowaiInternet") => "Ending_KowaiInternet",
+        _ => return,
+    };
+    game.windows.new_window("EndingDialog", true);
+    game.windows.uncloseable("EndingDialog");
+    if !game.achievements.iter().any(|a| a == id) { game.achievements.push(id.into()); }
 }
 
 pub fn scenario_tick_ready(broadcast_open: bool, bank_ad: bool) -> bool {
