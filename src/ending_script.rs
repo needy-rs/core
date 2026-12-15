@@ -378,6 +378,10 @@ impl Playback {
     }
 
     pub fn start_with(class: &str, ctx: PlayCtx) -> Option<Self> {
+        Self::start_localized(class, ctx, crate::settings::current_lang())
+    }
+
+    fn start_localized(class: &str, ctx: PlayCtx, lang: crate::stream::Lang) -> Option<Self> {
         let scripts = EndingScripts::new();
         if scripts.method(class, "startEvent").is_empty() {
             return None;
@@ -397,6 +401,19 @@ impl Playback {
         };
         let mut queue = VecDeque::new();
         for cue in scripts.flatten(class, "startEvent", stops) {
+            if class == "Ending_Av" {
+                if let Cue::Tweet { id, .. } = &cue {
+                    use crate::stream::Lang::*;
+                    let suffix = match lang {
+                        Jp => "", En => "_en", Ru => "_ru", Cn => "_cn", Tw => "_tch", Ko => "_ko",
+                        Vn => "_vn", Fr => "_fr", It => "_it", Ge => "_ge", Sp => "_sp",
+                    };
+                    if id.strip_prefix("Ending_AV_Tweet001") != Some(suffix) { continue; }
+                }
+            }
+            if matches!(class, "Ending_Healthy" | "Ending_Ntr_AfterHaishin" | "Ending_Av" | "Ending_Jikka") && matches!(cue, Cue::End) {
+                queue.push_back(Cue::Window("EndingDialog".into()));
+            }
             if class == "Ending_NetShut" && matches!(&cue, Cue::Achievement(id) if id == class) {
                 queue.push_back(cue);
                 queue.push_back(Cue::Window("EndingDialog".into()));
@@ -490,6 +507,16 @@ impl Playback {
             _ => {}
         }
         let ev = apply(g, &cue, roll);
+        match (&*self.class, &cue) {
+            ("Ending_Healthy" | "Ending_Ntr_AfterHaishin", Cue::Window(app)) if app == "Poketter" => {
+                g.windows.maximize(app);
+                g.windows.uncloseable(app);
+            }
+            ("Ending_Av", Cue::Window(app)) if app == "Result" => g.windows.uncloseable(app),
+            ("Ending_Av", Cue::Se(sound)) if sound == "SE_wow" => g.status.update(StatusType::Follower, 50_000),
+            ("Ending_Av" | "Ending_Jikka" | "Ending_Healthy" | "Ending_Ntr", Cue::NowEnding(_)) => g.shortcuts_enabled = false,
+            _ => {}
+        }
         self.emitted.extend(ev);
         Some(cue)
     }
@@ -1115,6 +1142,65 @@ mod tests {
             assert!(n < 2000);
         }
         out
+    }
+
+    #[test]
+    fn route_checks_healthy_ntr_av_jikka() {
+        use crate::status::StatusType::*;
+        use crate::stream::Lang;
+        for ending in ["Healthy", "Ntr", "Av", "Jikka"] {
+            let mut g = Game::new();
+            g.status.set(DayIndex, 10);
+            g.status.set(Follower, 9999);
+            let events = match ending {
+                "Av" => { g.status.set(DayPart, 2); g.start_haishin("Hnahaisin", 5).unwrap() }
+                "Jikka" => g.next_morning(&mut |_| 99),
+                _ => {
+                    g.status.set(if ending == "Healthy" { Yami } else { Love }, 0);
+                    g.enter_night(&mut |_| 0)
+                }
+            };
+            assert_eq!(events, [format!("Ending_{ending}")]);
+            let mut p = Playback::start_localized(&events[0], PlayCtx::default(), Lang::Ru).unwrap();
+            let mut cues = run_all(&mut p, &mut g);
+            if ending == "Ntr" {
+                assert_eq!(p.take_events(), ["Action_HaishinStart"]);
+                let all = crate::live::scenarios();
+                let ctx = crate::live::StreamCtx { day: 10, loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: false, is_horror: false, alpha: "", level: 0 };
+                let name = crate::live::choose_scenario(&ctx, &all).unwrap();
+                let ten = crate::master::ten_comment();
+                let kuso = crate::master::kuso_comment();
+                let mobs = crate::master::mob_comment();
+                let mut stream = crate::live::Session::new_lang(&name, &all, &ten, "", 0, Lang::Ru).unwrap();
+                stream.ending = Some(ending.into());
+                assert!(stream.remaining() > 0);
+                for _ in 0..1000 {
+                    if stream.finished() { break; }
+                    stream.play_one(9999, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+                }
+                assert!(stream.finished());
+                p = Playback::start(crate::live::scenario_next(&name).unwrap()).unwrap();
+                cues.extend(run_all(&mut p, &mut g));
+            }
+            let posts: Vec<_> = cues.iter().filter_map(|c| if let Cue::Tweet { id, .. } = c { Some(id.as_str()) } else { None }).collect();
+            match ending {
+                "Av" => {
+                    assert_eq!(posts, ["Ending_AV_Tweet001_ru"]);
+                    assert_eq!(g.status.get(Follower), 59_999);
+                    assert!(!g.windows.get("Result").unwrap().closeable);
+                }
+                "Jikka" => assert!(cues.contains(&Cue::Anim("stream_ame_out_a".into()))),
+                _ => {
+                    assert_eq!(posts.len(), if ending == "Healthy" { 3 } else { 1 });
+                    assert!(!g.windows.get("Poketter").unwrap().closeable);
+                }
+            }
+            let award = if ending == "Jikka" { "Ending_Common" } else { &events[0] };
+            assert!(g.achievements.iter().any(|id| id == award));
+            assert!(p.finished() && g.windows.is_app_active("EndingDialog"));
+            assert!(!g.windows.get("EndingDialog").unwrap().closeable);
+            println!("{ending}: {} posts, {award}, locked EndingDialog", posts.len());
+        }
     }
 
     #[test]
