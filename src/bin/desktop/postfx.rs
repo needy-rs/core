@@ -3,7 +3,7 @@ use super::get_time;
 use std::collections::HashMap;
 use super::viewport::{camera_for_rt, reset_scissor, Viewport};
 
-pub(super) const FX_VERT: &str = "#version 100\nattribute vec3 position; attribute vec2 texcoord; attribute vec4 color0; varying lowp vec2 uv; uniform mat4 Model; uniform mat4 Projection; void main() { gl_Position = Projection * Model * vec4(position, 1.0); uv = texcoord; }";
+use needy::postfx::FX_VERT;
 
 pub(super) const RT_PLAIN_FLIP: bool = false;
 
@@ -58,7 +58,7 @@ impl PostFx {
         let mat = load_material(ShaderSource::Glsl { vertex: FX_VERT, fragment: &frag }, MaterialParams {
             uniforms: vec![UniformDesc::new("weight", UniformType::Float1), UniformDesc::new("time", UniformType::Float1)],
             ..Default::default()
-        }).ok()?;
+        }).map_err(|error| eprintln!("PostFX {effect}: {error:?}")).ok()?;
         Some(Self { mat })
     }
 

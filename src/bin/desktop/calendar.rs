@@ -47,7 +47,8 @@ pub(super) fn draw_calendar(
         }
         for i in 1..=30 {
             let cx = (960.0 + (f.scroll + 252.0 + 188.0 * (i as f32 - 1.0)) * needy::daypass::COVER_SCALE) * k;
-            if cx < -200.0 || cx > screen_width() + 200.0 { continue; }
+            let screen_x = cx - super::cover_left();
+            if screen_x < -200.0 * k || screen_x > screen_width() + 200.0 * k { continue; }
             let n = if g.flags.is_horror {
                 horror_bakes.as_ref().and_then(|b| b.get((i - 1) as usize)).cloned().unwrap_or_else(|| i.to_string())
             } else {

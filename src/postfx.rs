@@ -467,13 +467,31 @@ fn component(name: &str, p: &Value) -> String {
 
 
 
-const NETSHUT_FRAG: &str = "#version 100\n\
-precision mediump float;\n\
-varying vec2 uv;\n\
+pub const FX_VERT: &str = "#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+varying highp vec2 uv;
+#else
+varying mediump vec2 uv;
+#endif
+uniform mat4 Model;
+uniform mat4 Projection;
+void main() { gl_Position = Projection * Model * vec4(position, 1.0); uv = texcoord; }";
+
+const FRAG_HEADER: &str = "#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 uv;
 uniform sampler2D Texture;\n\
 uniform float weight;\n\
-uniform float time;\n\
-void main() {\n\
+uniform float time;\n";
+
+const NETSHUT_FRAG: &str = "void main() {\n\
 vec3 base = texture2D(Texture, uv).rgb;\n\
 float t = time;\n\
 float side = smoothstep(0.30, 0.335, abs(uv.x - 0.5));\n\
@@ -497,7 +515,7 @@ gl_FragColor = vec4(mix(base, col, clamp(weight, 0.0, 1.0)), 1.0);\n\
 
 pub fn fragment_source(effect: &str) -> Option<String> {
     if effect == "NetShut" {
-        return Some(NETSHUT_FRAG.to_string());
+        return Some(format!("{FRAG_HEADER}{NETSHUT_FRAG}"));
     }
     let data = profiles();
     let e = data.get(effect)?;
@@ -522,8 +540,7 @@ pub fn fragment_source(effect: &str) -> Option<String> {
     }
 
     let src = format!(
-        "#version 100\nprecision mediump float;\n\
-varying vec2 uv;\nuniform sampler2D Texture;\nuniform float weight;\nuniform float time;\n\
+        "{FRAG_HEADER}\
 float h1(float n) {{ return fract(sin(n) * 43758.5453); }}\n\
 float h2(vec2 p) {{ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }}\n\
 vec3 rgb2hsv(vec3 c) {{ float mx = max(c.r, max(c.g, c.b)); float mn = min(c.r, min(c.g, c.b)); float d = mx - mn; float h = 0.0; if (d > 0.0001) {{ if (mx == c.r) h = mod((c.g - c.b) / d, 6.0); else if (mx == c.g) h = (c.b - c.r) / d + 2.0; else h = (c.r - c.g) / d + 4.0; }} float s = mx <= 0.0001 ? 0.0 : d / mx; return vec3(h / 6.0, s, mx); }}\n\
