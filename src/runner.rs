@@ -210,6 +210,22 @@ impl Runner {
         g.events_history.push(name.to_string());
     }
 
+    pub fn start_ending_bank(&mut self, g: &mut Game) -> bool {
+        if self.current.is_some() || !g.flags.now_ending || self.queue.front().map(String::as_str) != Some("Action_HaishinStart") {
+            return false;
+        }
+        g.events_history.push(self.queue.pop_front().unwrap());
+        g.shortcuts_enabled = false;
+        g.commands_enabled = false;
+        g.moved = true;
+        g.status.set(crate::status::StatusType::Tension, 20);
+        g.windows.clean_on_command(false, false);
+        for app in ["Webcam", "NetaChoose"] { g.windows.close_app(app); }
+        for app in ["Jine", "Poketter"] { g.windows.minify_app(app); }
+        g.windows.new_window("Bank", false);
+        true
+    }
+
     pub fn start_next(&mut self, g: &mut Game) -> Option<&Active> {
         let name = self.queue.pop_front()?;
         let love_action = matches!(name.as_str(), "Action_PlayMakeLove" | "Action_PlayKimeLove");
@@ -267,9 +283,15 @@ impl Runner {
             .or_else(|| event_tooltip(&name))
             .and_then(|id| self.tooltips.find(id))
             .map(|r| r.str(if self.en { "BodyEn" } else { "BodyJp" }).split_whitespace().collect::<Vec<_>>().join(" "));
-        let next: Vec<String> = meta.next.iter().chain(meta.love_ending_next.iter().filter(|_| love_action && love_ending)).filter(|n| *n != "DayPassing" && (!love_action || love_ending || *n != "Ending_Lust")).cloned().collect();
+        let cast = name == "Action_HaishinStart";
+        let yami_final = g.flags.alpha.as_deref() == Some("Yamihaishin") && g.flags.alpha_level == 5 && !g.flags.now_ending;
+        let next: Vec<String> = meta.next.iter()
+            .chain(meta.love_ending_next.iter().filter(|_| love_action && love_ending))
+            .filter(|n| *n != "DayPassing" && (!love_action || love_ending || *n != "Ending_Lust"))
+            .filter(|n| !cast || *n != "Ending_Yami" || yami_final)
+            .cloned().collect();
         self.current = Some(Active {
-            dialogue: Dialogue::for_event(&name, &self.lines, self.en),
+            dialogue: if cast { None } else { Dialogue::for_event(&name, &self.lines, self.en) },
             event: name,
             tooltip,
             bgm: meta.bgm,

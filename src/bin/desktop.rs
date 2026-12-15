@@ -1270,7 +1270,7 @@ async fn main() {
             g.windows.minify_app("Jine");
             g.windows.minify_app("Poketter");
             g.windows.close_app("NetaChoose");
-            g.stream_started();
+            if live_s.is_some() { g.stream_started(); }
             want_se.push("SE_piporo".into());
 
 
@@ -1278,10 +1278,7 @@ async fn main() {
             if let Some(b) = live::start_cast_bgm_after_bank(live_s.as_ref().is_some_and(|s| s.bgm_started), g.status.get(StatusType::DayIndex), g.status.get(StatusType::Follower)) {
                 want_bgm = Some((b.to_string(), true));
             }
-            g.windows.new_window("Broadcast", false);
-
-            g.windows.uncloseable("Broadcast");
-            g.windows.unmovable("Broadcast");
+            open_broadcast(&mut g);
 
 
 
@@ -3760,7 +3757,13 @@ async fn main() {
         }
         just_loaded = false;
         while let Some(e) = runner.take_scripted_ending() { ending_q.push(e); }
-        if runner.current.is_none() && !runner.queued().is_empty() {
+        if runner.start_ending_bank(&mut g) {
+            bank_ad = true;
+            bank_t0 = None;
+            bank_bgm = false;
+            bank_short = false;
+            broadcast_after_bank = true;
+        } else if runner.current.is_none() && !runner.queued().is_empty() {
             if let Some(a) = runner.start_next(&mut g) {
                 let ev = a.event.clone();
                 if ev == "Status_Stress1_Day" {

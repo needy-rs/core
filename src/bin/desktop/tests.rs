@@ -1,6 +1,40 @@
 use super::*;
 
 #[test]
+fn dark_angel_second_cast_does_not_redirect_to_yami() {
+    let mut g = Game::new();
+    g.status.set(StatusType::DayIndex, 29);
+    g.status.set(StatusType::DayPart, 2);
+    g.status.set(StatusType::Follower, 1_000_000);
+    g.start_haishin("Angel", 6).unwrap();
+    g.stream_started();
+    g.end_haishin(&needy::master::tweet(), &mut |_| 0).unwrap();
+    g.day_passing();
+    let needy::events::DayEvent::Event(class) = g.day_event() else { panic!() };
+    assert_eq!(class, "Ending_DarkAngel");
+    let mut pb = needy::ending_script::Playback::start(&class).unwrap();
+    let mut runner = Runner::new();
+    let mut endings = vec![];
+    while pb.next(&mut g, &mut |_| 0).is_some() {
+        for event in pb.take_events() { enq(&mut runner, &mut endings, &event); }
+    }
+    assert!(runner.start_ending_bank(&mut g));
+    assert!(runner.current.is_none() && runner.queued().is_empty() && endings.is_empty());
+    assert!(g.windows.is_app_open("Bank"));
+    g.windows.close_app("Bank");
+    open_broadcast(&mut g);
+    assert!(live::scenario_tick_ready(g.windows.is_app_open("Broadcast"), false));
+    let ctx = live::StreamCtx {
+        day: g.status.get(StatusType::DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(),
+        is_gedatsu: false, is_horror: false, alpha: g.flags.alpha.as_deref().unwrap(), level: g.flags.alpha_level,
+    };
+    assert_eq!(live::choose_scenario(&ctx, &live::scenarios()).as_deref(), Some("Ending_DarkAngel_haishin"));
+    assert!(ending_is_direct(ctx.now_ending.unwrap()));
+    let mut other = Game::new();
+    assert_eq!(other.start_haishin("Yamihaishin", 5).unwrap(), ["Ending_Yami"]);
+}
+
+#[test]
 fn keyboard_tracks_selected_row_in_screen_pixels() {
     let view = viewport_for(1200.0, 540.0);
     let field = |action: &str, y| scene::ActionHit {

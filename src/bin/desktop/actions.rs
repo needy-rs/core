@@ -1,5 +1,12 @@
 use needy::runner::Runner;
 
+pub(super) fn open_broadcast(g: &mut needy::game::Game) {
+    g.windows.close_app("Login");
+    g.windows.new_window("Broadcast", false);
+    g.windows.uncloseable("Broadcast");
+    g.windows.unmovable("Broadcast");
+}
+
 pub(super) fn enq(r: &mut Runner, q: &mut Vec<String>, n: &str) {
     if n == "Ending_Needy" || (n.starts_with("Ending_") && needy::ending_script::Playback::start(n).is_some()) {
         q.push(n.to_string());
