@@ -2,7 +2,6 @@
 /assets_export
 /decomp
 /data/*.json
-!/data/compat_map.json
 /saves/
 /settings.json
 /dist/
