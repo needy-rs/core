@@ -14,5 +14,6 @@ cp -al assets/. android_assets/assets/ 2>/dev/null || cp -a assets/. android_ass
 rm -rf android_assets/assets/videos
 python3 tools/python/android_videos.py assets/videos android_assets/assets/videos
 find android_assets/assets -type f \( -name 'Pien.png' -o -name 'Pien_0.png' \) -delete
+python3 tools/python/android_textures.py android_assets/assets
 
 echo "android_assets ready: $(du -sh android_assets | cut -f1)"

@@ -253,7 +253,7 @@ async fn main() {
     for it in &list {
         if let Kind::Image { sprite: Some(s), .. } = &it.kind {
             if !tex.contains_key(&s.png) {
-                let t = load_texture(&format!("assets/scene/{}", s.png)).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
+                let t = load_texture(&scene_asset_path(&s.png)).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
                 tex.put(s.png.clone(), t);
             }
         }

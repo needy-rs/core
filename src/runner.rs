@@ -334,6 +334,7 @@ impl Runner {
                 let t = branch_elapsed(ops, None);
                 a.branch_fx.push((t, Fx::Tweet(format!("Event_Dialog_Tweet_{result}"))));
                 a.branch_fx.push((t, Fx::Window("Poketter".into())));
+                a.branch_fx.push((t, Fx::ShootTweets));
                 a.branch_fx.push((t + 2 * wait_ms("Constants.SLOW"), Fx::Drain(actionfx::DrainKind::Tweets)));
                 a.branch_duration_ms = t + 3 * wait_ms("Constants.SLOW");
             }
@@ -714,6 +715,39 @@ mod tests {
                 assert_eq!(r.queued().contains(&"Ending_Lust"), count >= 6);
             }
         }
+    }
+
+    #[test]
+    fn day_15_dialog_publishes_before_waiting_and_reaches_day_16() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 15);
+        let mut r = Runner::new();
+        for event in g.next_morning(&mut |_| 99) { r.enqueue(&event); }
+        r.start_next(&mut g).unwrap();
+        let tweets = crate::master::tweet();
+        while let Some(step) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
+            if matches!(step, Step::Say(_)) {
+                assert!(r.advance());
+                continue;
+            }
+            r.choose(&mut g, 0).unwrap();
+            for (_, fx) in r.take_branch_fx() {
+                match fx {
+                    Fx::Tweet(id) => g.add_tweet(&tweets, &id),
+                    Fx::ShootTweets => { g.shoot_all_tweets(); }
+                    Fx::Drain(kind) => {
+                        r.begin_drain(kind);
+                        assert!(r.poll_drain(g.notifications.is_empty(), g.tweet_queue.is_empty()));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(r.finish(&mut g).as_deref(), Some("Event_Dialog"));
+        assert!(g.tweet_history.iter().any(|id| id == "Event_Dialog_Tweet_Good"));
+        r.start_next(&mut g).unwrap();
+        assert_eq!(r.finish(&mut g).as_deref(), Some("DayPassing"));
+        assert_eq!(g.status.get(StatusType::DayIndex), 16);
     }
 
     #[test]

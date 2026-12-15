@@ -97,6 +97,8 @@ impl TexCache {
 }
 
 pub(super) fn scene_asset_path(png: &str) -> String {
+    #[cfg(target_os = "android")]
+    let png = png.strip_prefix("../tex/").unwrap_or(png);
     match png.strip_prefix("../") {
         Some(rest) => format!("assets/{rest}"),
         None => format!("assets/scene/{png}"),

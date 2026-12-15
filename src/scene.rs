@@ -2105,7 +2105,7 @@ fn graph_overrides(n: &Node, stat: &dyn Fn(i32) -> Option<(i32, i32, String)>, h
             if let Some(id) = &g.max { out.text.insert(id.clone(), format!("/{}", gv.max)); }
             
             if let Some(ic) = icon {
-                if gv.delta != 0 { out.off.insert(ic.id.clone()); } else { out.on.insert(ic.id.clone()); }
+                out.on.insert(ic.id.clone());
             }
             
             
@@ -5812,6 +5812,7 @@ mod tests {
     #[test]
     fn graph_balloon_shows_delta_then_topic() {
         let p = prefabs();
+        let has_icon = |items: &[Item]| items.iter().any(|i| i.path.ends_with("/Stress/Moji/Image") && i.sprite().is_some_and(|s| s.png == "icon_status_stress.png"));
         let mut h = GraphHistory::new();
         let mut g = GraphValue::new(80, 100, "L".into());
         g.delta = 5;
@@ -5819,11 +5820,13 @@ mod tests {
         h.insert(3, g);
         let (items, _) = window_layout_dyn(&p, "TaskManager", "TM", Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 }, &|_| None, &Dyn { graph: Some(&h), ..Default::default() });
         assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "+5")), "NewValue: diffText");
+        assert!(has_icon(&items));
         assert!(items.iter().any(|i| i.path.contains("/Stress/balloon") && matches!(&i.kind, Kind::Image { .. })));
         
         h.get_mut(&3).unwrap().since = 2.0;
         let (items, _) = window_layout_dyn(&p, "TaskManager", "TM", Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 }, &|_| None, &Dyn { graph: Some(&h), ..Default::default() });
         let topic = sys_text("Status_Stress80").unwrap();
+        assert!(has_icon(&items));
         assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text.as_str() == topic)), "TopicStress(80)");
         assert!(!items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "+5")));
     }
