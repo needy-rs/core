@@ -1111,6 +1111,8 @@ pub fn omake_items(p: &Prefabs, open: Option<usize>, revealed: usize, show_conti
 
 
 
+pub mod gothic;
+
 pub fn chance_effect(roots: &mut [Node], name: &str, clip: Option<(&crate::anim::Clip, f32)>) -> bool {
     fn find_mut<'a>(nodes: &'a mut [Node], name: &str) -> Option<&'a mut Node> {
         for n in nodes {

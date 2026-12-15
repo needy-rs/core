@@ -1905,28 +1905,34 @@ async fn main() {
             draw_items(&mc, &tex, k);
         }
 
-        if g.flags.now_ending_name.as_deref() != Some("Meta") {
-            let png = scene::side_bar_sprite(g.status.get(StatusType::DayPart));
-            ensure_tex(&mut tex, png).await;
-            if let Some(Some(t)) = tex.get(png) {
-                let margin = if ADAPTIVE { view.ox } else { 0.0 };
-                let width = (scene::SIDE_BAR_W - shell_extra) * k + margin;
-                for x in [-margin, CANVAS_W * k + margin - width] {
-                    draw_texture_ex(t, x, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(width, CANVAS_H * k)), ..Default::default() });
-                }
-            }
-        }
-
+        let (margin, width) = sidebar_bounds(view, shell_extra, ADAPTIVE);
+        let mut drew_effect = false;
         if let Some((id, clip_name, t0)) = effect.clone() {
             let mut rr = roots.clone();
             let t = now_s - t0;
             let clip = clips.get(&clip_name);
-            if scene::chance_effect(&mut rr, &id, clip.map(|c| (c, t))) {
-                let el = scene::draw_list(&rr, Some(&format!("ChanceEffect_{id}Layout")));
+            let visible = if id == "Gothic" {
+                scene::gothic::apply(&mut rr, &clip_name, t)
+            } else {
+                scene::chance_effect(&mut rr, &id, clip.map(|c| (c, t)))
+            };
+            if visible {
+                let mut el = scene::draw_list(&rr, Some(&format!("ChanceEffect_{id}Layout")));
+                if ADAPTIVE { fit_effect_panels(&mut el, margin, width); }
+                drew_effect = !el.is_empty();
                 for it in &el { if let Kind::Image { sprite: Some(sp), .. } = &it.kind { ensure_tex(&mut tex, &sp.png).await; } }
                 draw_items(&el, &tex, k);
             }
-            if clip_name == "out" && clip.is_some_and(|c| t > c.stop) { effect = None; }
+            if !visible || id != "Gothic" && clip_name == "out" && clip.is_some_and(|c| t > c.stop) { effect = None; }
+        }
+        if !drew_effect && g.flags.now_ending_name.as_deref() != Some("Meta") {
+            let png = scene::side_bar_sprite(g.status.get(StatusType::DayPart));
+            ensure_tex(&mut tex, png).await;
+            if let Some(Some(t)) = tex.get(png) {
+                for x in [-margin, CANVAS_W + margin - width] {
+                    draw_texture_ex(t, x * k, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(width * k, CANVAS_H * k)), ..Default::default() });
+                }
+            }
         }
 
 
@@ -3140,12 +3146,14 @@ async fn main() {
             }
         }
         if stream_finish && dark_playing {
+            effect = None;
             shader_active.clear();
             shader_tween = None;
             live::finish_dark_cast(&mut g);
             live_s = None;
             live_end = None;
         } else if stream_finish {
+            effect = None;
 
 
             let scenario_followup = live_s.as_ref().and_then(|s| live::scenario_next(&s.name)).map(|e| e.to_string());

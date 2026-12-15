@@ -1,6 +1,27 @@
 use super::*;
 
 #[test]
+fn gothic_replaces_phone_sidebars_at_both_screen_edges() {
+    for (sw, sh) in [(2400., 1080.), (980., 442.), (1920., 1080.), (2160., 1080.)] {
+        let view = viewport_for(sw, sh);
+        let extra = desktop_extension(view);
+        let mut roots = scene::main_scene();
+        adapt_shell(&mut roots, extra);
+        assert!(scene::gothic::apply(&mut roots, "win", 0.5));
+        let mut items = scene::draw_list(&roots, Some("ChanceEffect_GothicLayout"));
+        let (margin, width) = sidebar_bounds(view, extra, true);
+        fit_effect_panels(&mut items, margin, width);
+        for (group, edge) in [("LeftGroup", 0.), ("RightGroup", sw - width * view.k)] {
+            let r = items.iter().find(|i| i.path.ends_with(group)).unwrap().rect;
+            let x = r.x.min(r.x + r.w) * view.k + view.ox;
+            println!("{sw}x{sh} {group}: {x}..{}", x + r.w.abs() * view.k);
+            assert!((x - edge).abs() < 0.1);
+            assert!((r.w.abs() - width).abs() < 0.1);
+        }
+    }
+}
+
+#[test]
 fn dark_angel_second_cast_does_not_redirect_to_yami() {
     let mut g = Game::new();
     g.status.set(StatusType::DayIndex, 29);

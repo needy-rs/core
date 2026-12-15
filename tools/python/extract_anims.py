@@ -12,9 +12,32 @@ for m in glob.glob(A + "/Sprite/*.asset.meta"):
     if tx and tx.group(1) in guid2png:
         sprite2png[sg] = guid2png[tx.group(1)]
 clips = {}
+controller = open(A + '/AnimatorController/ChanceEffect_Gothic.controller', encoding='utf-8').read()
+states = {guid: state for state, guid in re.findall(r'^  m_Name: (\w+)\n(?:(?!^---).)*?m_Motion: \{fileID: 7400000, guid: (\w+)', controller, re.M | re.S)}
+gothic = {}
+
+def panel_clip(text):
+    tracks = []
+    for section, end, sep in [('m_ScaleCurves', 'm_FloatCurves', '  - curve:'), ('m_FloatCurves', 'm_PPtrCurves', '  - serializedVersion: 2')]:
+        curves = text.split(section + ':', 1)[1].split(end + ':', 1)[0]
+        for curve in curves.split('\n' + sep)[1:]:
+            path = re.search(r'^    path: (.*)', curve, re.M).group(1)
+            attr = re.search(r'^    attribute: (.*)', curve, re.M)
+            keys = re.findall(r'time: (\S+)\s+value: (.+)', curve)
+            if attr:
+                tracks.append([path, attr.group(1), [[float(t), float(v)] for t, v in keys]])
+            else:
+                for axis in 'xy':
+                    tracks.append([path, axis, [[float(t), float(re.search(axis + r': ([^,}]+)', v).group(1))] for t, v in keys]])
+    return {'stop': float(re.search(r'm_StopTime: (\S+)', text).group(1)), 'tracks': tracks}
+
 need = set()
 for p in glob.glob(A + "/**/*.anim", recursive=True):
     t = open(p, encoding="utf-8").read()
+    if os.path.basename(p).split('.')[0].rstrip('_0123456789') in states.values():
+        guid = re.search(r'guid: (\w+)', open(p + '.meta', encoding='utf-8').read()).group(1)
+        if guid in states:
+            gothic[states[guid]] = panel_clip(t)
     if "m_PPtrCurves:" not in t or "fileID: 21300000" not in t.split("m_PPtrCurves:")[1].split("m_SampleRate")[0]:
         continue
     name = re.search(r"m_Name: (.+)", t).group(1).strip()
@@ -34,6 +57,8 @@ for p in glob.glob(A + "/**/*.anim", recursive=True):
     stop = float(re.search(r"m_StopTime: ([\d.eE+-]+)", t).group(1))
     loop = re.search(r"m_LoopTime: (\d)", t).group(1) == "1"
     clips.setdefault(name, {"stop": stop, "loop": loop, "tracks": tracks})
+assert {'in', 'idle', 'out', 'win', 'win_stop'} <= gothic.keys()
+json.dump(gothic, open('data/gothic.json', 'w'))
 json.dump(clips, open("data/anims.json", "w"))
 print(len(clips), "clips;", len(need), "distinct frames;", sum(len(t["frames"]) for c in clips.values() for t in c["tracks"]), "keyframes")
 size = sum(os.path.getsize(A + "/Texture2D/" + f) for f in need)

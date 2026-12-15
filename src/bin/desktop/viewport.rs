@@ -5,6 +5,23 @@ use std::collections::HashMap;
 pub(super) const ADAPTIVE: bool = cfg!(target_os = "android");
 const PHONE_BORDER: f32 = 96.0;
 
+pub(super) fn sidebar_bounds(view: Viewport, extra: f32, adaptive: bool) -> (f32, f32) {
+    let margin = if adaptive { view.ox / view.k } else { 0.0 };
+    (margin, needy::scene::SIDE_BAR_W - extra + margin)
+}
+
+pub(super) fn fit_effect_panels(items: &mut [needy::scene::Item], margin: f32, width: f32) {
+    for (group, target, fallback) in [("LeftGroup", -margin, 0.0), ("RightGroup", CANVAS_W + margin - width, CANVAS_W - 240.0)] {
+        let (origin, span) = items.iter().find(|i| i.path.ends_with(group) && i.rect.w.abs() > 0.0)
+            .map(|i| (i.rect.x.min(i.rect.x + i.rect.w), i.rect.w.abs())).unwrap_or((fallback, 240.0));
+        let scale = width / span;
+        for item in items.iter_mut().filter(|i| i.path.split('/').any(|s| s == group)) {
+            item.rect.x = target + (item.rect.x - origin) * scale;
+            item.rect.w *= scale;
+        }
+    }
+}
+
 pub(super) fn desktop_extension(view: Viewport) -> f32 {
     (needy::scene::SIDE_BAR_W - PHONE_BORDER).max(view.ox / view.k)
 }
