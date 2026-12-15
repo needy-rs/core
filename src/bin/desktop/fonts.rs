@@ -240,7 +240,7 @@ pub(super) fn draw_emoji(sprite: needy::emoji::Sprite, x: f32, baseline: f32, si
         let Some(source) = emoji_source_rect(sprite, tex.width(), tex.height()) else { return false };
         let scale = size / EMOJI_CELL;
         let (dw, dh) = (sprite.w * scale, sprite.h * scale);
-        draw_texture_ex(tex, x, baseline - dh, c, DrawTextureParams {
+        draw_texture_ex(tex, x, baseline - dh, Color::new(1.0, 1.0, 1.0, c.a), DrawTextureParams {
             dest_size: Some(vec2(dw, dh)),
             source: Some(source),
             ..Default::default()
