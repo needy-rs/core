@@ -1,4 +1,4 @@
-Needy.rs - beta 3 (14.12.2026)
+Needy.rs - beta 3 (14.12.2026 commit from 489b312feb25c215f68c22ad1c4e1e1cd0e89ab0)
 
 - Reworked the Android layout for wide screens, enlarged touch targets, and added swipe scrolling.
 - Added hardware-accelerated playback for Ame’s music video and support for all 32 Psyche clips on Android.

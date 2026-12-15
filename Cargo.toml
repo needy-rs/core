@@ -1,6 +1,6 @@
 [package]
 name = "needy"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 
 [dependencies]
@@ -17,6 +17,7 @@ quad-snd = { path = "vendor/quad-snd" }
 
 [package.metadata.android]
 package_name = "com.needy.desktop"
+version_code = 2
 label = "Needy.rs"
 android_version = 31
 target_sdk_version = 31
