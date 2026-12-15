@@ -396,6 +396,10 @@ pub fn scenario_bgm_looped(name: &str) -> bool {
 
 
 
+pub fn dark_cast_active(ending: Option<&str>, windows: &crate::windows::Windows) -> bool {
+    matches!(ending, Some("Ginga" | "KowaiInternet")) && windows.is_app_open("LiveDark") && !windows.is_app_open("EndingDialog")
+}
+
 pub fn scenario_tick_ready(broadcast_open: bool, bank_ad: bool) -> bool {
     broadcast_open && !bank_ad
 }
@@ -1177,6 +1181,37 @@ mod tests {
         let pickable = s.comments.iter().find(|c| c.kind() == CommentKind::Pickable).cloned().expect("Kuso016 с ответом");
         assert!(!s.delete_comment(pickable.id, &mut st));
         assert_eq!(st.get(StatusType::Stress), 19);
+    }
+
+    #[test]
+    fn ginga_train_opens_dark_cast_and_plays_to_completion() {
+        let mut game = crate::game::Game::new();
+        let mut c = ctx();
+        c.now_ending = Some("Ginga");
+        assert!(!dark_cast_active(c.now_ending, &game.windows));
+        for (ms, fx) in crate::actionfx::effects("OdekakeGinga", &game.status, false, &mut |_| 0) {
+            match fx {
+                crate::actionfx::Fx::Window(app) => { game.windows.new_window(&app, false); }
+                crate::actionfx::Fx::Close(app) => game.windows.close_app(&app),
+                _ => {}
+            }
+            if ms < 15000 { assert!(!dark_cast_active(c.now_ending, &game.windows)); }
+        }
+        assert!(dark_cast_active(c.now_ending, &game.windows));
+        let all = scenarios();
+        let name = choose_scenario(&c, &all).unwrap();
+        let (_, ten, kuso, mobs) = session();
+        let mut stream = Session::new_lang(&name, &all, &ten, "", 0, Lang::Ru).unwrap();
+        stream.ending = Some("Ginga".into());
+        let mut captions = 0;
+        for _ in 0..1000 {
+            if stream.finished() { break; }
+            let step = stream.play_one(10000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+            captions += step.outs.iter().filter(|o| matches!(o, Out::Jimaku { text, .. } if !text.is_empty())).count();
+        }
+        assert!(stream.finished() && captions > 1);
+        game.windows.new_window("EndingDialog", false);
+        assert!(!dark_cast_active(c.now_ending, &game.windows));
     }
 
     #[test]

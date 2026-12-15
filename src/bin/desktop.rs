@@ -389,6 +389,8 @@ async fn main() {
     let mut needy: Option<needy::needy_end::NeedyEnding> = None;
 
     let mut needy_night_started = false;
+    let mut needy_due = 0u64;
+    let mut needy_answer: Option<String> = None;
     let mut needy_prompt: Option<needy::needy_end::Prompt> = None;
     let mut needy_input = String::new();
     let needy_text_env = std::env::var("NEEDY_TEXT").ok();
@@ -1596,8 +1598,10 @@ async fn main() {
 
         ensure_item_tex(&list, &mut tex).await;
         let horror_cast = g.flags.now_ending_name.as_deref() == Some("KowaiInternet") && g.windows.is_app_open("LiveDark");
+        let ginga = g.flags.now_ending_name.as_deref() == Some("Ginga");
+        let dark_cast = horror_cast || (ginga && g.windows.is_app_open("LiveDark"));
         let taskbar_locked = (live_s.is_some() && g.windows.is_app_open("Broadcast")) || wrist_red_since.is_some()
-            || g.flags.now_ending_name.as_deref() == Some("KowaiInternet")
+            || ginga || g.flags.now_ending_name.as_deref() == Some("KowaiInternet")
             || runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day");
         if taskbar_locked {
             g.windows.close_app("LoadData");
@@ -2136,7 +2140,7 @@ async fn main() {
                 }
             }
             let stat = |t: i32| StatusType::from_index(t).map(|ty| (g.status.get(ty), g.status.get_max(ty), sys_text.find(&format!("{ty:?}")).map_or(String::new(), |r| r.str("BodyJp").to_string())));
-            let sv = (app == "Broadcast" || horror_cast && app == "LiveDark").then(|| {
+            let sv = (app == "Broadcast" || dark_cast && app == "LiveDark").then(|| {
                 let watcher = live_s.as_ref().map_or((g.status.get(StatusType::Follower) / 5).max(192), |s| s.watcher);
 
                 let (jimaku, jimaku_plate) = if live_s.is_some() && !live_jimaku.is_empty() {
@@ -2487,7 +2491,7 @@ async fn main() {
             pointer_input.window(app, rect, &hits_w, (*win_kind == needy::windows::WinKind::Normal).then(|| titles.get(app).is_some_and(|a| a.is2d)));
             win_rects.push((app.clone(), rect, *win_kind));
             win_hits.push((rect, hits_w));
-            if app == "Broadcast" || horror_cast && app == "LiveDark" || std::env::var("NEEDY_DUMP_ALL").is_ok() {
+            if app == "Broadcast" || dark_cast && app == "LiveDark" || std::env::var("NEEDY_DUMP_ALL").is_ok() {
 
                 live_comment_rects = win_hits.last().map(|(_, hs)| hs.iter().filter_map(|h| h.action.strip_prefix("comment:").and_then(|i| i.parse().ok()).map(|id| (id, h.rect))).collect()).unwrap_or_default();
 
@@ -2725,7 +2729,7 @@ async fn main() {
             draw_items(&items, &tex, k);
         }
 
-        let mut click = if horror_cast && !g.windows.is_app_open("EndingDialog") { None } else { pointer_press };
+        let mut click = if dark_cast && !g.windows.is_app_open("EndingDialog") { None } else { pointer_press };
         let mut forced_action: Option<String> = None;
         let mut forced_note: Option<usize> = None;
         if !taskbar_locked && !start_open && viewer.is_none() && meta.is_none()
@@ -3047,7 +3051,14 @@ async fn main() {
             } else if act == "ending:Needy" {
 
                 do_action = None;
-                enq(&mut runner, &mut ending_q, "Ending_Needy");
+                if g.windows.is_app_open("AsobuNeedy") && playback.is_none() {
+                    g.windows.close_app("AsobuNeedy");
+                    playback = Some(needy::ending_script::Playback::needy_finale(true));
+                    pb_wait = 0.0;
+                    for (ms, fx) in needy::actionfx::effects("Needy", &g.status, false, &mut roll).into_iter().chain(needy::actionfx::shader_ops("Action_Needy")) {
+                        fx_queue.push((now_ms + u64::from(ms), fx));
+                    }
+                }
             } else if act == "ideon:start" {
 
                 do_action = None;
@@ -3625,7 +3636,8 @@ async fn main() {
 
 
         let horror_playing = horror_cast && !g.windows.is_app_open("EndingDialog");
-        if live_s.is_none() && !bank_ad && !broadcast_after_bank && !tutorial_after_bank && (horror_playing || g.windows.is_app_open("Broadcast")) {
+        let dark_playing = live::dark_cast_active(g.flags.now_ending_name.as_deref(), &g.windows);
+        if live_s.is_none() && !bank_ad && !broadcast_after_bank && !tutorial_after_bank && (dark_playing || g.windows.is_app_open("Broadcast")) {
             let al = g.flags.alpha.clone().unwrap_or_default();
             let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
             if let Some((name, mut sess)) = live::choose_scenario(&sctx, &live_all).and_then(|n| live::Session::new_lang(&n, &live_all, &ten_t, &al, g.flags.alpha_level, needy::settings::current_lang()).map(|s| (n, s))) {
@@ -3646,14 +3658,14 @@ async fn main() {
                 live_end_card = false;
                 live_next_at = now;
 
-                if !horror_playing {
+                if !dark_playing {
                     g.windows.uncloseable("Broadcast");
                     g.windows.unmovable("Broadcast");
                 }
 
                 ten_clip = needy::webcam::haishin_first_animation(g.status.get(StatusType::DayIndex), g.flags.now_ending_name.as_deref(), g.flags.is_horror, &al, g.flags.alpha_level).into();
                 ten_t0 = now;
-                if !horror_playing { g.stream_started(); }
+                if !dark_playing { g.stream_started(); }
                 tutorial_stream = name == "Haishin_Day0";
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("TEN CLIP {ten_clip} (event haishin {name})"); }
                 live_s = Some(sess);
@@ -3663,7 +3675,7 @@ async fn main() {
 
 
 
-        let scenario_ready = live::scenario_tick_ready(horror_playing || g.windows.is_app_open("Broadcast"), bank_ad);
+        let scenario_ready = live::scenario_tick_ready(dark_playing || g.windows.is_app_open("Broadcast"), bank_ad);
         if !scenario_ready || live_s.is_none() {
             live_tutorial_tip = None;
             live_speed_flash = None;
@@ -3783,7 +3795,7 @@ async fn main() {
 
 
                     let ending = g.flags.now_ending_name.as_deref();
-                    if matches!(ending, Some("Grand") | Some("Ideon")) {
+                    if matches!(ending, Some("Grand") | Some("Ideon") | Some("Ginga")) {
                         stream_finish = true;
                     } else {
                         if horror_playing { horror_caption_ms = now_ms; }
@@ -3796,12 +3808,14 @@ async fn main() {
                 }
             }
         }
-        if stream_finish && horror_playing {
+        if stream_finish && dark_playing {
             shader_active.clear();
             shader_tween = None;
             g.windows.new_window("EndingDialog", true);
             g.windows.uncloseable("EndingDialog");
-            if !g.achievements.iter().any(|id| id == "Ending_KowaiInternet") { g.achievements.push("Ending_KowaiInternet".into()); }
+            if ginga { g.windows.close_app("LiveDark"); }
+            let achievement = if ginga { "Ending_Ginga" } else { "Ending_KowaiInternet" };
+            if !g.achievements.iter().any(|id| id == achievement) { g.achievements.push(achievement.into()); }
             live_s = None;
             live_end = None;
         } else if stream_finish {
@@ -4529,7 +4543,8 @@ async fn main() {
 
         if ending_screen.is_none() && playback.is_none() && meta.is_none() && needy.is_none() && runner.current.is_none() && runner.queued().is_empty() && ending_q.is_empty() {
             if let Some(name) = g.flags.now_ending_name.clone() {
-                if name != "None" && !name.starts_with("Completed") {
+                let waiting_needy = name == "Needy" && (g.windows.get("AsobuNeedy").is_some() || g.windows.get("EndingDialog").is_some());
+                if name != "None" && !name.starts_with("Completed") && !waiting_needy {
                     if ending_is_direct(&name) {
                         g.windows.clean_all();
                         let full = ending_full_id(&name);
@@ -4543,6 +4558,7 @@ async fn main() {
 
 
                         let stream_pending = live_s.is_some()
+                            || name == "Ginga" && (pending_goout.is_some() || g.windows.is_app_open("LiveDark"))
                             || name == "KowaiInternet"
                             || bank_ad
                             || broadcast_after_bank
@@ -4672,9 +4688,8 @@ async fn main() {
             }
         }
 
-        let happy_online = if ending_q.first().is_some_and(|id| id == "Ending_Happy")
-            && playback.is_none() && needy.is_none() && runner.current.is_none()
-            && settings.has_seen("Ending_Happy") && std::env::var("NEEDY_NO_INTERNET").is_err()
+        let happy_online = if playback.as_ref().is_some_and(|p| p.needs_happy_probe(&g))
+            && std::env::var("NEEDY_NO_INTERNET").is_err()
         {
             let (result, deadline) = happy_probe.get_or_insert_with(|| {
                 let (send, receive) = std::sync::mpsc::channel();
@@ -4706,6 +4721,8 @@ async fn main() {
                 for i in &st.lines { push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, jine_token(&line_t, i, "")); }
                 if !g.windows.is_app_open("Jine") && !g.windows.is_app_open("Broadcast") { g.windows.new_window("Jine", false); }
                 needy_night_started = false;
+                needy_answer = None;
+                needy_due = 0;
                 needy = Some(e);
             } else {
 
@@ -4719,8 +4736,8 @@ async fn main() {
 
                 runner.apply_meta_flags(&mut g, &id);
             }
-            img_new.extend(ending_images(&id).iter().map(|s| s.to_string()));
-            if !matches!(id.as_str(), "Ending_Normal" | "Ending_Ideon" | "Ending_Megaten") {
+            if id != "Ending_NetShut" { img_new.extend(ending_images(&id).iter().map(|s| s.to_string())); }
+            if !matches!(id.as_str(), "Ending_Normal" | "Ending_Ideon" | "Ending_Megaten" | "Ending_Needy") {
                 for (ms, fx) in needy::actionfx::shader_ops(&id) { fx_queue.push((now_ms + u64::from(ms), fx)); }
             }
 
@@ -4741,10 +4758,24 @@ async fn main() {
 
             if e.phase == Phase::WaitNight && g.status.get(StatusType::DayPart) == 3 && !needy_night_started {
                 needy_night_started = true;
+                needy_due = now_ms + 2200;
+                g.windows.close_app("Webcam");
+                g.windows.new_window("Jine", false);
+                g.windows.uncloseable("Jine");
+                needy::postfx::switch_enable(&mut shader_active, "Kyouizon");
+                shader_tween = None;
+                shader_w = 0.0;
                 want_stop = true;
                 want_bgm = Some(("BGM_event_kincho".into(), true));
             }
-            if e.phase == Phase::WaitNight { step = e.on_day_part(&g); }
+            if needy_night_started && e.phase != Phase::Finished {
+                shader_w += 0.001;
+                if shader_w > 1.0 { shader_w -= 0.2; }
+            }
+            if now_ms >= needy_due {
+                if e.phase == Phase::WaitNight { step = e.on_day_part(&g); }
+                if let Some(msg) = needy_answer.take() { step = e.text(&g, &msg); }
+            }
             let lt = |id: &str| if id.starts_with("Jine_") || id.starts_with("Ending_") { needy::needy_end::line_text(&line_t, id, needy::settings::current_lang()) } else { id.to_string() };
             match needy_prompt.clone() {
                 Some(Prompt::Options(o)) => {
@@ -4778,8 +4809,10 @@ async fn main() {
                         if !needy_input.is_empty() {
                             push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, false, needy_input.clone());
                             want_se.push("SE_jine_send_stamp".into());
-                            step = e.text(&g, &needy_input);
-                            needy_input.clear();
+                            needy_answer = Some(std::mem::take(&mut needy_input));
+                            needy_prompt = None;
+                            input_now = None;
+                            needy_due = now_ms + 3500;
                         }
                     }
                 }
@@ -4789,14 +4822,14 @@ async fn main() {
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("NEEDY step: {} lines, prompt {:?}, outcome {:?}", st.lines.len(), st.prompt.as_ref().map(|p| format!("{p:?}").chars().take(40).collect::<String>()), st.outcome); }
                 for i in &st.lines { push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, jine_token(&line_t, i, &lt(i))); if let Some(im) = line_image(&line_t, i) { img_new.push(im); } }
                 needy_prompt = st.prompt.clone();
+                if matches!(needy_prompt, Some(Prompt::Text)) { want_se.push("SE_heartbeat".into()); }
                 match st.outcome {
                     Some(Outcome::Alive) => {
                         status_line = "Needy: Alive route".into();
                         shader_fade_out = true;
                         shader_tween = Some(needy::postfx::Tween::new(shader_w, 0.0, 16.0, needy::postfx::Ease::Linear, get_time()));
                         g.windows.new_window("Webcam", false);
-                        g.windows.new_window("AsobuNeedy", false);
-                        g.windows.uncloseable("AsobuNeedy");
+                        needy_due = now_ms + 2200;
                     }
                     Some(Outcome::Dead { .. }) => { needy_dead = true; }
                     None => {}
@@ -4807,11 +4840,14 @@ async fn main() {
         if jine_send { jine_send = false; }
         if needy_dead {
 
-            want_stop_all = true;
+            playback = Some(needy::ending_script::Playback::needy_finale(false));
+            pb_wait = 0.0;
             needy = None;
             needy_night_started = false;
             status_line = "Needy: смерть".into();
-        } else if needy.as_ref().is_some_and(|e| e.phase == needy::needy_end::Phase::Finished) {
+        } else if now_ms >= needy_due && needy.as_ref().is_some_and(|e| e.phase == needy::needy_end::Phase::Finished) {
+            g.windows.new_window("AsobuNeedy", false);
+            g.windows.uncloseable("AsobuNeedy");
             needy = None;
         }
         let mut pb_pick: Option<usize> = None;
@@ -4821,11 +4857,12 @@ async fn main() {
             if let Some(intensity) = pb.ideon_flash(&mut g, get_time(), &mut roll) {
                 shader_w = 0.2 * intensity / 400.0;
             }
-            if pb.awaiting_choice().is_none() && get_time() >= pb_wait {
+            if pb.awaiting_choice().is_none() && get_time() >= pb_wait && happy_online.is_some() {
+                if pb.needs_happy_probe(&g) { pb.set_online(happy_online.unwrap_or(false)); }
                 let cue = pb.next(&mut g, &mut roll);
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { if let Some(c) = &cue { eprintln!("CUE frame {frame}: {c:?}"); } }
                 match cue {
-                    Some(needy::ending_script::Cue::Shader(kind)) if matches!(pb.class(), "Ending_Normal" | "Ending_Ideon" | "Ending_Megaten") => {
+                    Some(needy::ending_script::Cue::Shader(kind)) if matches!(pb.class(), "Ending_Normal" | "Ending_Ideon" | "Ending_Megaten" | "Ending_Needy") => {
                         if kind == "None" {
                             shader_active.clear();
                             shader_w = 0.0;
@@ -4859,13 +4896,19 @@ async fn main() {
                         if !g.windows.is_app_open("Jine") && !g.windows.is_app_open("Broadcast") { g.windows.new_window("Jine", false); }
                         pb_wait = get_time() + 40.0 / 60.0;
                     }
-                    Some(needy::ending_script::Cue::Tweet { id, kuso }) => { timeline.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, &id, &kuso, true, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll); }
+                    Some(needy::ending_script::Cue::Tweet { id, kuso }) => {
+                        for public in needy::tweetfetch::valid_variants(&tweets_t, &id) {
+                            timeline.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, &id, &kuso, public, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
+                        }
+                    }
                     Some(needy::ending_script::Cue::Wait(ms)) => pb_wait = get_time() + f64::from(ms) / 1000.0,
                     Some(needy::ending_script::Cue::Window(w)) if pb.class() == "Ending_Ideon" && w == "TaskManager" => {
                         g.windows.maximize(&w);
                         g.windows.uncloseable(&w);
                     }
-                    Some(needy::ending_script::Cue::Window(w)) => { g.windows.new_window(&w, false); }
+                    Some(needy::ending_script::Cue::Achievement(id)) if id == "Ending_NetShut" => {
+                        img_new.extend(ending_images(&id).iter().map(|s| s.to_string()));
+                    }
                     Some(needy::ending_script::Cue::Close(w)) => g.windows.close_app(&w),
                     Some(needy::ending_script::Cue::CloseAll) => g.windows.clean_all(),
                     Some(needy::ending_script::Cue::YearsPass { back }) => {

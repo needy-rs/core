@@ -192,10 +192,7 @@ pub fn effects(cmd_id: &str, st: &StatusManager, horror: bool, roll: &mut dyn Fn
                         }
                     }
                 }
-                for k in 0..8u32 {
-                    out.push((t + k * 400, Fx::Anim("stream_ame_h_heart".into())));
-                    out.push((t + 200 + k * 400, Fx::Se("SE_piyo".into())));
-                }
+                heart_beats(&mut out, t);
                 t += 3200;
             }
             "webcam" => {
@@ -228,13 +225,19 @@ pub fn effects(cmd_id: &str, st: &StatusManager, horror: bool, roll: &mut dyn Fn
             _ => {}
         }
     }
+    if cmd_id == "Needy" { heart_beats(&mut out, 6000); }
     out
 }
 
-
-
+fn heart_beats(out: &mut Vec<(u32, Fx)>, t: u32) {
+    for k in 0..8u32 {
+        out.push((t + k * 400, Fx::Anim("stream_ame_h_heart".into())));
+        out.push((t + 200 + k * 400, Fx::Se("SE_piyo".into())));
+    }
+}
 
 pub fn duration_ms(class: &str, _st: &StatusManager, _horror: bool) -> u32 {
+    if class == "Needy" { return 16000; }
     if class.starts_with("Odekake") {
         return 15000;
     }

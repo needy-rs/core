@@ -249,6 +249,8 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
         }
         Cue::Window(app) => {
             g.windows.new_window(app, true);
+            if app == "EndingDialog" || app == "App_Ending_Netshut" { g.windows.uncloseable(app); }
+            if app == "App_Ending_Netshut" { g.windows.unmovable(app); }
         }
         Cue::Maximize(app) => g.windows.maximize(app),
         Cue::Close(app) => g.windows.close_app(app),
@@ -298,6 +300,31 @@ pub struct Playback {
 }
 
 impl Playback {
+    pub fn needs_happy_probe(&self, g: &Game) -> bool {
+        self.kind == Kind::Happy && self.ctx.happy_seen && self.waiting_night
+            && g.status.get(StatusType::DayPart) == 3
+    }
+
+    pub fn set_online(&mut self, online: bool) {
+        self.ctx.internet_ok = online;
+    }
+
+    pub fn needy_finale(alive: bool) -> Self {
+        let mut p = Self::start("Ending_Needy").expect("Needy script");
+        p.queue = if alive {
+            VecDeque::from([
+                Cue::Wait(12600), Cue::Close("Webcam".into()),
+                Cue::Tweet { id: "Ending_Kyouizon_ChoutenTweet001".into(), kuso: vec![] },
+                Cue::Tweet { id: "Ending_Kyouizon_AmechanTweet001".into(), kuso: vec![] },
+                Cue::Window("Poketter".into()), Cue::Maximize("Poketter".into()), Cue::Wait(3400),
+                Cue::Achievement("Ending_Needy".into()), Cue::Window("EndingDialog".into()),
+            ])
+        } else {
+            p.scripts.method("Ending_Needy", "DieByNeedyEvent").into()
+        };
+        p
+    }
+
     pub fn start_ideon_flash(&mut self, now: f64) {
         self.ideon_start = Some(now);
     }
@@ -370,6 +397,11 @@ impl Playback {
         };
         let mut queue = VecDeque::new();
         for cue in scripts.flatten(class, "startEvent", stops) {
+            if class == "Ending_NetShut" && matches!(&cue, Cue::Achievement(id) if id == class) {
+                queue.push_back(cue);
+                queue.push_back(Cue::Window("EndingDialog".into()));
+                continue;
+            }
             if class == "Ending_Megaten" && matches!(cue, Cue::Wait(_)) && matches!(queue.back(), Some(Cue::Wait(_))) {
                 queue.push_back(Cue::Maximize("Webcam".into()));
             }
@@ -1086,6 +1118,45 @@ mod tests {
     }
 
     #[test]
+    fn netshut_dialog_opens_at_120_seconds_not_245() {
+        let mut g = Game::new();
+        let mut p = Playback::start("Ending_NetShut").unwrap();
+        let mut elapsed = 0;
+        while let Some(cue) = p.next(&mut g, &mut |_| 0) {
+            if let Cue::Wait(ms) = cue { elapsed += ms; }
+            if g.windows.is_app_open("EndingDialog") { break; }
+        }
+        assert_eq!(elapsed, 120000);
+        let app = g.windows.get("App_Ending_Netshut").unwrap();
+        assert!(!app.closeable && !app.movable);
+        assert!(!g.windows.get("EndingDialog").unwrap().closeable);
+        assert!(g.achievements.iter().any(|id| id == "Ending_NetShut"));
+    }
+
+    #[test]
+    fn needy_finales_reach_achievement_without_restarting_questions() {
+        for alive in [true, false] {
+            let mut g = Game::new();
+            let mut p = Playback::needy_finale(alive);
+            let cues = run_all(&mut p, &mut g);
+            assert!(p.finished());
+            assert!(!cues.iter().any(|c| matches!(c, Cue::Maturo | Cue::WaitNight | Cue::Prompt(_))));
+            assert!(g.achievements.iter().any(|id| id == "Ending_Needy"));
+            assert_eq!(g.windows.is_app_open("EndingDialog"), alive);
+            if alive {
+                let tweets = crate::master::tweet();
+                let mut variants = vec![];
+                for cue in cues {
+                    if let Cue::Tweet { id, .. } = cue { variants.extend(crate::tweetfetch::valid_variants(&tweets, &id)); }
+                }
+                assert_eq!(variants, [true, false]);
+            } else {
+                assert!(cues.contains(&Cue::Shader("Bleeding".into())));
+            }
+        }
+    }
+
+    #[test]
     fn happy_first_time_goes_straight_to_the_last_stream() {
         let mut g = Game::new();
         let mut p = Playback::start_with("Ending_Happy", PlayCtx { happy_seen: false, internet_ok: false }).unwrap();
@@ -1108,8 +1179,12 @@ mod tests {
             let mut g = Game::new();
             let mut p = Playback::start_with("Ending_Happy", PlayCtx { happy_seen: true, internet_ok: online }).unwrap();
             run_to_night(&mut p, &mut g);
+            assert!(!p.needs_happy_probe(&g));
             click_maturo(&mut g);
+            assert!(p.needs_happy_probe(&g));
+            p.set_online(online);
             run_all(&mut p, &mut g);
+            assert!(!p.needs_happy_probe(&g));
             assert_eq!(g.flags.now_ending_name.as_deref(), ending, "online={online}");
             assert_eq!(p.take_events(), events);
         }
