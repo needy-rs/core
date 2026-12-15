@@ -1064,7 +1064,7 @@ mod tests {
         assert_eq!(g.status.get(StatusType::Love), 46);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
         assert!(g.notifications.list().iter().any(|n| matches!(n.kind, crate::notifications::Kind::TimePassing(2))));
-        assert!(g.tweet_queue.iter().any(|(id, _)| id == "Event_Sea_Tweet001"));
+        assert!(g.tweet_queue.iter().any(|(id, _, _)| id == "Event_Sea_Tweet001"));
         assert!(g.windows.is_app_open("Webcam"));
         assert_eq!(g.events_history, vec!["Event_Sea".to_string()]);
     }

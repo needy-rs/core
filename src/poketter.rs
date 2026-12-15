@@ -155,10 +155,14 @@ pub struct Timeline {
     pub new_images: Vec<String>,
 }
 
+pub fn publication_day(id: &str, day: i32) -> i32 {
+    if id == "Day0_Poketter_001" { 1 } else { day }
+}
+
 impl Timeline {
     pub fn restore_posts(&mut self, day: i32, krep: &Table, roll: &mut dyn FnMut(u32) -> u32) {
         for tweet in &mut self.tweets {
-            tweet.day.get_or_insert(day);
+            tweet.day = Some(publication_day(&tweet.id, tweet.day.unwrap_or(day)));
             for reply in &mut tweet.replies {
                 let row = krep.find(&reply.id);
                 if reply.icon.is_empty() || reply.icon == "N/A" {
@@ -182,7 +186,7 @@ impl Timeline {
     pub fn post_on(&mut self, day: i32, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, roll: &mut dyn FnMut(u32) -> u32) -> bool {
         if !self.post(tweets, krep, tweet_id, replies, omote, lang, followers, roll)
             && !self.post(tweets, krep, tweet_id, replies, omote, Lang::En, followers, roll) { return false; }
-        self.tweets[0].day = Some(day);
+        self.tweets[0].day = Some(publication_day(tweet_id, day));
         true
     }
     
@@ -276,6 +280,19 @@ mod tests {
         }
         for id in ["AfterTweet_Angel6", "AfterTweet_Angel10", "Tweet009"] {
             assert!(p.for_tweet(id, 100, true, &mut roll).is_empty());
+        }
+    }
+
+    #[test]
+    fn tutorial_selfie_keeps_day_one_on_late_display_and_legacy_load() {
+        let mut tl = Timeline::default();
+        let kr = master::krep();
+        assert!(tl.post_on(6, &master::tweet(), &kr, "Day0_Poketter_001", &[], true, Lang::Ru, 8000, &mut |_| 0));
+        assert_eq!(tl.tweets[0].day, Some(1));
+        for saved in [None, Some(6)] {
+            tl.tweets[0].day = saved;
+            tl.restore_posts(12, &kr, &mut |_| 0);
+            assert_eq!(tl.tweets[0].day, Some(1));
         }
     }
 

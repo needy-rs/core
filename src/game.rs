@@ -86,7 +86,7 @@ pub struct Game {
     
     pub this_turn_midoku: bool,
     
-    pub tweet_queue: Vec<(String, bool)>,
+    pub tweet_queue: Vec<(String, bool, i32)>,
     pub desktop_history: crate::save::DesktopHistory,
     
     
@@ -423,7 +423,8 @@ impl Game {
     
     pub fn add_tweet(&mut self, tweets: &crate::master::Table, id: &str) {
         for omote in crate::tweetfetch::valid_variants(tweets, id) {
-            self.tweet_queue.push((id.to_string(), omote));
+            let day = crate::poketter::publication_day(id, self.status.get(StatusType::DayIndex));
+            self.tweet_queue.push((id.to_string(), omote, day));
             let len = self.tweet_queue.len();
             let mut notes = std::mem::take(&mut self.notifications);
             let lang = notes.lang.unwrap_or(crate::stream::Lang::Jp);
@@ -433,9 +434,9 @@ impl Game {
     }
 
     
-    pub fn shoot_all_tweets(&mut self) -> Vec<(String, bool)> {
+    pub fn shoot_all_tweets(&mut self) -> Vec<(String, bool, i32)> {
         let q = std::mem::take(&mut self.tweet_queue);
-        for (id, _) in &q {
+        for (id, _, _) in &q {
             if !self.tweet_history.contains(id) {
                 self.tweet_history.push(id.clone());
             }
@@ -1486,8 +1487,8 @@ mod tests {
         g.stream_started();
         g.end_haishin(&crate::master::tweet(), &mut |_| 0).unwrap();
         
-        assert_eq!(g.tweet_queue.iter().filter(|(id, _)| id == "AfterTweet_Zatudan2_1").count(), 1);
-        assert_eq!(g.tweet_queue.iter().filter(|(id, _)| id == "AfterTweet_Zatudan2_2").count(), 2);
+        assert_eq!(g.tweet_queue.iter().filter(|(id, _, _)| id == "AfterTweet_Zatudan2_1").count(), 1);
+        assert_eq!(g.tweet_queue.iter().filter(|(id, _, _)| id == "AfterTweet_Zatudan2_2").count(), 2);
         assert_eq!(g.tweet_queue.len(), 3);
         assert_eq!(g.notifications.len(), 1);
         assert!(!g.shortcuts_enabled);
@@ -1504,7 +1505,7 @@ mod tests {
         assert!(g.executing_action.is_none(), "`executingAction = CmdType.None`");
         assert_eq!(g.status.get(StatusType::Follower), 1001);
         assert_eq!(g.status.get(StatusType::Stress), 15);
-        assert_eq!(g.tweet_queue.first().map(|(id, _)| id.as_str()), Some("Day0_Poketter_001"));
+        assert_eq!(g.tweet_queue.first().map(|(id, _, _)| id.as_str()), Some("Day0_Poketter_001"));
     }
 
     #[test]
@@ -1532,7 +1533,7 @@ mod tests {
         assert!(q.is_empty());
         
         assert_eq!(
-            g.tweet_queue.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
+            g.tweet_queue.iter().map(|(id, _, _)| id.as_str()).collect::<Vec<_>>(),
             vec!["AfterTweet_Zatudan1", "AfterTweet_Zatudan1"]
         );
         
@@ -1603,7 +1604,7 @@ mod tests {
         
         assert_eq!(g.status.get(StatusType::Stress), 10 + 20 + 20 + 4 - 0);
         assert_eq!(g.status.get(StatusType::Love), 35);
-        assert_eq!(g.tweet_queue, vec![("Tweet_Midokumushi001".to_string(), false)]);
+        assert_eq!(g.tweet_queue, vec![("Tweet_Midokumushi001".to_string(), false, g.status.get(StatusType::DayIndex))]);
         assert!(g.windows.is_app_open("Result"));
         assert!(g.awaiting_notification(), "время всё ещё идёт через уведомление");
         assert!(!g.flags.now_ending);

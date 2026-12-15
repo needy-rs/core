@@ -68,6 +68,8 @@ pub struct SaveData {
     #[serde(default)]
     tweet_queue: Vec<(String, bool)>,
     #[serde(default)]
+    tweet_days: Vec<i32>,
+    #[serde(default)]
     desktop_history: DesktopHistory,
 }
 
@@ -114,7 +116,8 @@ impl SaveData {
             kitune_jien: g.kitune_jien.clone(),
             achievements: g.achievements.clone(),
             midokumushi: g.midokumushi,
-            tweet_queue: g.tweet_queue.clone(),
+            tweet_queue: g.tweet_queue.iter().map(|(id, public, _)| (id.clone(), *public)).collect(),
+            tweet_days: g.tweet_queue.iter().map(|q| q.2).collect(),
             desktop_history: g.desktop_history.clone(),
         }
     }
@@ -158,7 +161,11 @@ impl SaveData {
         g.kitune_jien = self.kitune_jien.clone();
         g.achievements = self.achievements.clone();
         g.midokumushi = self.midokumushi;
-        g.tweet_queue = self.tweet_queue.clone();
+        let day = g.status.get(StatusType::DayIndex);
+        g.tweet_queue = self.tweet_queue.iter().enumerate().map(|(i, (id, public))| {
+            let posted = self.tweet_days.get(i).copied().unwrap_or(day);
+            (id.clone(), *public, crate::poketter::publication_day(id, posted))
+        }).collect();
         g.desktop_history = self.desktop_history.clone();
         if g.wrist_event_pending() {
             g.shortcuts_enabled = false;

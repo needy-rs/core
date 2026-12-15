@@ -121,6 +121,18 @@ pub fn action_clip(a: Action, yami: i32, love: i32, horror: bool) -> String {
 
 
 
+pub fn heart_background_y(elapsed_ms: u64) -> f32 {
+    if elapsed_ms >= 400 { return 0.0; }
+    let remaining = 1.0 - (elapsed_ms % 200) as f32 / 200.0;
+    let y = if elapsed_ms < 200 { remaining * remaining - 1.0 } else { -remaining * remaining };
+    (10.0 * y).round_ties_even()
+}
+
+#[test]
+fn heart_background_returns_after_each_beat() {
+    assert_eq!([0, 100, 200, 300, 400, 800].map(heart_background_y), [0.0, -8.0, -10.0, -2.0, 0.0, 0.0]);
+}
+
 pub fn after_clip_ends(clip: &str) -> Option<&'static str> {
     (clip == "stream_ame_handspinner1").then_some("stream_ame_handspinner2")
 }

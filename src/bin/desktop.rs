@@ -332,6 +332,7 @@ async fn main() {
 
     let mut ame_base = String::from("stream_ame_idle_normal_a");
     let mut ame_t0 = 0f32;
+    let mut heart_beat_at = None;
     let mut webcam_angry = None;
     let mut webcam_angry_reset = None;
 
@@ -1731,9 +1732,9 @@ async fn main() {
                 if !result_view.iter().any(|(id, om)| id == &q.0 && *om == q.1) {
 
 
-                    result_view.insert(0, q.clone());
+                    result_view.insert(0, (q.0.clone(), q.1));
                     let reps = kpools.for_tweet(&q.0, g.status.get(StatusType::Follower), q.1, &mut roll);
-                    result_posts.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, &q.0, &reps, q.1, shell_lang, g.status.get(StatusType::Follower), &mut roll);
+                    result_posts.post_on(q.2, &tweets_t, &krep_t, &q.0, &reps, q.1, shell_lang, g.status.get(StatusType::Follower), &mut roll);
                 }
             }
         }
@@ -2412,6 +2413,14 @@ async fn main() {
             let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
             localize_dialog(app, &mut items);
             lastend_buttons(app, &mut items, &mut hits_w);
+            if app == "Webcam" && ame_clip == "stream_ame_h_heart" {
+                if let Some(start) = heart_beat_at {
+                    let dy = needy::webcam::heart_background_y(now_ms.saturating_sub(start));
+                    if let Some(bg) = items.iter_mut().find(|it| it.path.ends_with("/App_Webcam/BG")) {
+                        bg.rect.y += dy;
+                    }
+                }
+            }
             if ADAPTIVE { adapt_header(rect, &mut items, &mut hits_w); }
             if scene::TEXT_PAGES.contains(&app.as_str()) {
                 if let Some(e) = text_scroll.get_mut(app.as_str()) {
@@ -3927,6 +3936,8 @@ async fn main() {
                                 ..Default::default()
                             };
                             if is_love_action(&id) {
+                                g.windows.new_window("Webcam", false);
+                                g.windows.uncloseable("Webcam");
                                 let counter = g.status.get(StatusType::MadeLoveCounter);
                                 if counter >= 6 {
 
@@ -3983,12 +3994,12 @@ async fn main() {
                     if !runner.poll_drain(g.notifications.list().is_empty(), g.tweet_queue.is_empty()) { fx_drain_gate = Some(at); }
                 }
                 needy::actionfx::Fx::ShootTweets => {
-                    for (tid, omote) in g.shoot_all_tweets() {
+                    for (tid, omote, posted) in g.shoot_all_tweets() {
                         if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
                             timeline.publish(post.clone());
                         } else {
                             let reps = kpools.for_tweet(&tid, g.status.get(StatusType::Follower), omote, &mut roll);
-                            timeline.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
+                            timeline.post_on(posted, &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
                         }
                     }
                 }
@@ -3997,7 +4008,13 @@ async fn main() {
                 }
                 needy::actionfx::Fx::Se(id) => want_se.push(id),
                 needy::actionfx::Fx::Bgm(id) => want_bgm = Some((id, true)),
-                needy::actionfx::Fx::Anim(c) => { if clips.contains_key(&c) { ame_clip = c; ame_t0 = now_s; } }
+                needy::actionfx::Fx::Anim(c) => {
+                    if clips.contains_key(&c) {
+                        heart_beat_at = (c == "stream_ame_h_heart").then_some(at);
+                        ame_t0 = if heart_beat_at.is_some() { at as f32 / 1000.0 } else { now_s };
+                        ame_clip = c;
+                    }
+                }
 
                 needy::actionfx::Fx::AnimBase(c) => { if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; } }
 
@@ -4162,7 +4179,7 @@ async fn main() {
                 g.time_pass();
             }
             if p.love_step {
-
+                g.windows.closeable("Webcam");
                 g.status.update(StatusType::MadeLoveCounter, 1);
             }
             if std::env::var("NEEDY_CUE_LOG").is_ok() {
@@ -4210,12 +4227,12 @@ async fn main() {
 
                     if c.stop_bgm { want_stop = true; }
                     if c.shoot_tweets {
-                        for (tid, omote) in g.shoot_all_tweets() {
+                        for (tid, omote, posted) in g.shoot_all_tweets() {
                             if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
                                 timeline.publish(post.clone());
                             } else {
                                 let reps = kpools.for_tweet(&tid, g.status.get(StatusType::Follower), omote, &mut roll);
-                                timeline.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
+                                timeline.post_on(posted, &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
                             }
 
 

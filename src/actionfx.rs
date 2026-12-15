@@ -180,8 +180,15 @@ pub fn effects(cmd_id: &str, st: &StatusManager, horror: bool, roll: &mut dyn Fn
             
             
             "yusayusa" => {
-                out.push((t, Fx::Anim("stream_ame_h_heart".into())));
+                if cmd_id == "PlayKimeLove" {
+                    for (at, fx) in shader_ops("Action_PlayKimeLove") {
+                        if let Fx::Shader { op, dur, .. } = fx {
+                            if op == "tween" { t = t.max(at + (dur * 1000.0) as u32); }
+                        }
+                    }
+                }
                 for k in 0..8u32 {
+                    out.push((t + k * 400, Fx::Anim("stream_ame_h_heart".into())));
                     out.push((t + 200 + k * 400, Fx::Se("SE_piyo".into())));
                 }
                 t += 3200;
@@ -569,13 +576,17 @@ mod tests {
         let mut roll = |_| 0;
         let f = effects("PlayMakeLove", &st, false, &mut roll);
         assert_eq!(f[0], (0, Fx::Anim("stream_ame_out_e".into())));
+        let beats: Vec<_> = f.iter().filter_map(|(t, x)| matches!(x, Fx::Anim(id) if id == "stream_ame_h_heart").then_some(*t)).collect();
+        assert_eq!(beats, (3400..6600).step_by(400).collect::<Vec<_>>());
         assert!(f.iter().any(|(t, x)| *t == 3400 && *x == Fx::Anim("stream_ame_h_heart".into())), "{f:?}");
         let piyo: Vec<u32> = f.iter().filter_map(|(t, x)| (*x == Fx::Se("SE_piyo".into())).then_some(*t)).collect();
         assert_eq!(piyo, vec![3600, 4000, 4400, 4800, 5200, 5600, 6000, 6400]);
         assert_eq!(duration_ms("PlayMakeLove", &st, false), 7700);
         
         let f = effects("PlayKimeLove", &st, false, &mut roll);
-        assert_eq!(f.iter().filter(|(_, x)| *x == Fx::Anim("stream_ame_h_heart".into())).count(), 2);
+        let starts: Vec<_> = f.iter().filter_map(|(t, x)| matches!(x, Fx::Anim(id) if id == "stream_ame_h_heart").then_some(*t)).collect();
+        assert_eq!(starts, (4600..11000).step_by(400).collect::<Vec<_>>());
+        assert_eq!(f.last(), Some(&(10800, Fx::Se("SE_piyo".into()))));
         assert_eq!(duration_ms("PlayKimeLove", &st, false), 12100);
     }
 
