@@ -1,6 +1,10 @@
 use crate::master::Table;
 use crate::stream::{body, Lang};
 
+pub fn search_offset(ms: u64) -> Option<(f32, f32)> {
+    [(4.0, -4.0), (-4.0, 4.0), (4.0, 4.0), (-4.0, -4.0), (0.0, 0.0)].get((ms / 120) as usize).copied()
+}
+
 
 pub fn random_line(t: &Table, lang: Lang, ty: &str, jouken: &str, roll: &mut dyn FnMut(u32) -> u32) -> String {
     let pool: Vec<_> = t.0.iter().filter(|r| r.str("Type") == ty && r.str("Jouken") == jouken).collect();

@@ -176,7 +176,12 @@ pub fn effects(cmd_id: &str, st: &StatusManager, horror: bool, roll: &mut dyn Fn
             "stop" => out.push((t, Fx::Stop(s("id").into()))),
             "stopall" => out.push((t, Fx::StopAll)),
             "bgm" => out.push((t, Fx::Bgm(s("id").into()))),
-            "wait" => t += wait_ms(s("arg")),
+            "wait" => {
+                t += wait_ms(s("arg"));
+                if cmd_id == "InternetPoketterF0Y3" && s("arg") == "Constants.MIDDLE" {
+                    out.push((t, Fx::Window("EgosaResult".into())));
+                }
+            }
             
             
             "yusayusa" => {

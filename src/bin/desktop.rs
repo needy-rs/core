@@ -280,6 +280,10 @@ async fn main() {
     let mut kmini: HashMap<i32, needy::keijiban::Thread> = HashMap::new();
     let kitune_t = needy::master::kitune();
     let mut egosa_page: Vec<String> = vec![];
+    let mut egosa_start: Option<u64> = None;
+    let mut egosa_ready = false;
+    let mut egosa_pr5 = false;
+    let mut thread_start: Option<u64> = None;
     let tweets_t = needy::master::tweet();
     let krep_t = needy::master::krep();
     let kpools = needy::poketter::pools();
@@ -1757,6 +1761,18 @@ async fn main() {
             second < 8 && second % 2 == 0
         });
         if ADAPTIVE { g.windows.extend_desktop(shell_extra); }
+        if g.windows.get("Keijiban").is_none() {
+            kthread = None;
+            thread_start = None;
+            text_scroll.remove("Keijiban");
+        }
+        if g.windows.get("KeijibanMini").is_none() { kmini.clear(); }
+        if g.windows.get("EgosaResult").is_none() {
+            egosa_start = None;
+            egosa_ready = false;
+            egosa_page.clear();
+            text_scroll.remove("EgosaResult");
+        }
         let wl: Vec<(String, f32, f32, f32, f32, Option<String>, needy::windows::WinKind)> = g.windows.list().iter().filter(|w| w.state != State::Minimized && !(webcam_hidden && w.app == "Webcam")).map(|w| (w.app.clone(), w.x, w.y, w.w, w.h, w.tag.clone(), w.kind)).collect();
 
         let mut win_hits: Vec<(SRect, Vec<scene::ActionHit>)> = vec![];
@@ -2178,11 +2194,19 @@ async fn main() {
                     end_card: live_end_card,
                 }
             });
-            if app == "EgosaResult" && egosa_page.is_empty() {
-
+            let egosa_ms = (app == "EgosaResult").then(|| {
+                let start = egosa_start.get_or_insert_with(|| {
+                    want_se.push("SE_yokan".into());
+                    now_ms
+                });
+                now_ms.saturating_sub(*start)
+            });
+            if egosa_ms.is_some_and(|ms| ms >= 600) && !egosa_ready {
                 let last = g.day_action_history.iter().rev().find(|s| s.contains('_')).map(String::as_str);
-                let ectx = needy::egosa::EgosaCtx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, last_haishin_cmd: last, hint_pr5: false };
+                let ectx = needy::egosa::EgosaCtx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, last_haishin_cmd: last, hint_pr5: std::mem::take(&mut egosa_pr5) };
                 egosa_page = needy::egosa::page(&egosa_t, needy::settings::current_lang(), &ectx, &mut roll);
+                egosa_ready = true;
+                want_se.push("SE_tweet_kusorep".into());
             }
             let el: Option<&[String]> = (app == "EgosaResult").then_some(egosa_page.as_slice());
             let mut result_shot = None;
@@ -2396,23 +2420,35 @@ async fn main() {
                 e.0
             } else if app == "EgosaResult" {
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
-                let max = (scene::egosa_content_height(&egosa_page) - (rect.h - 80.0).max(40.0)).max(0.0);
+                let max = e.1;
                 e.0 -= scroll_delta(app, rect);
                 e.0 = e.0.clamp(0.0, max);
                 e.0
             } else if app == "Keijiban" {
 
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
-                e.0 = (e.0 - scroll_delta(app, rect)).max(0.0);
+                e.0 = (e.0 - scroll_delta(app, rect)).clamp(0.0, e.1);
                 e.0.max(0.0)
             } else { 0.0 };
 
             let end_id = g.flags.now_ending_name.as_ref().map(|n| if n.starts_with("Ending_") { n.clone() } else { format!("Ending_{n}") });
+            let thread_progress = if app == "Keijiban" { thread_start.map(|start| now_ms.saturating_sub(start) as f32 / 4000.0) } else { None };
 
             let train_pose = train_t0.get(app).and_then(|t0| needy::goout::odekake_pose(app, (real_now - t0) as f32));
-            let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
+            let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { egosa_ms, thread_progress, scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
             localize_dialog(app, &mut items);
             lastend_buttons(app, &mut items, &mut hits_w);
+            if app == "Keijiban" {
+                if let Some(limit) = items.iter().find(|i| i.path == "thread/limit") {
+                    let e = text_scroll.entry(app.clone()).or_default();
+                    e.1 = limit.rect.h;
+                    if thread_progress.is_some_and(|p| p >= 1.0) { e.0 = e.1; thread_start = None; }
+                }
+            } else if app == "EgosaResult" {
+                if let Some(area) = items.iter().find(|i| i.path == "list") {
+                    text_scroll.entry(app.clone()).or_default().1 = (scene::egosa_content_height(&egosa_page) - area.rect.h).max(0.0);
+                }
+            }
             if app == "Webcam" && ame_clip == "stream_ame_h_heart" {
                 if let Some(start) = heart_beat_at {
                     let dy = needy::webcam::heart_background_y(now_ms.saturating_sub(start));
@@ -3903,10 +3939,16 @@ async fn main() {
                             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("JINE badtrip for {id} stress={stress_before}"); }
                         }
                     }
-                    if r == Some(ActionResult::Done) && g.cmds.iter().any(|c| c.id == id && c.parent_act == "InternetPoketterEgosa") {
-                        let ectx = needy::egosa::EgosaCtx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, last_haishin_cmd: None, hint_pr5: false };
-                        egosa_page = needy::egosa::page(&egosa_t, needy::settings::current_lang(), &ectx, &mut roll);
-                        g.windows.new_window("EgosaResult", true);
+                    if r == Some(ActionResult::Done) && id == "InternetPoketterF0Y3" {
+                        egosa_pr5 = needy::neta::next_hints(&g.neta, g.status.get(StatusType::Follower)).into_iter()
+                            .find(|(action, _, _)| action == "InternetPoketterEgosa").is_some_and(|(_, a, l)| a == "PR" && l == 5);
+                    }
+                    if r == Some(ActionResult::Done) && id.starts_with("Internet2ch") {
+                        if let Some(thread) = kthread.as_mut().filter(|thread| !thread.read_only) {
+                            thread.replies.push(needy::keijiban::jien(sys_text, &kitune_t, shell_lang, &mut roll));
+                            want_se.push("SE_status_up".into());
+                            thread_start = Some(now_ms);
+                        }
                     }
                     if r == Some(ActionResult::Done) {
                         if id == "OdekakeGinga" {

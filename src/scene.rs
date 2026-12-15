@@ -1773,7 +1773,7 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
     if let Some(j) = &over.jimaku {
         if n.name == "jimaku" {
             
-            let cy = parent.y + parent.h - j.y;
+            let cy = parent.y + j.y.max(j.h / 2.0);
             rect = Rect { x: parent.x + ((parent.w - j.w) / 2.0).max(0.0), y: cy - j.h / 2.0, w: j.w, h: j.h };
         } else if n.tmp.is_some() && path.ends_with("/eizo/jimaku") {
             
@@ -2343,6 +2343,7 @@ pub struct Over {
 
 #[derive(Clone, Default)]
 pub struct KThreadData {
+    pub progress: Option<f32>,
     pub title: String,
     
     pub replies: Vec<(i64, String, String)>,
@@ -2513,7 +2514,7 @@ fn egosa_row_height(text: &str) -> f32 {
 
 fn egosa_items(lines: &[String], area: Rect, scroll: f32, out: &mut Vec<Item>) {
     out.push(Item { path: "list".into(), rect: area, alpha: 0.0, kind: Kind::Image { sprite: None, color: [0.0; 4], sliced: false } });
-    let mut top = area.y + area.h - EGOSA_TOP - scroll;
+    let mut top = area.y + area.h - EGOSA_TOP + scroll;
     for l in lines {
         let h = egosa_row_height(l);
         
@@ -3108,7 +3109,10 @@ fn keijiban_items(k: &KThreadData, area: Rect, path: &str, out: &mut Vec<Item>) 
     }
     content_h += PAD - RES_GAP;
     
-    let scroll = k.scroll.clamp(0.0, (content_h - area.h).max(0.0));
+    let limit = (content_h - area.h).max(0.0);
+    let start = k.scroll.clamp(0.0, limit);
+    let scroll = start + (limit - start) * k.progress.unwrap_or(0.0).clamp(0.0, 1.0).powi(2);
+    out.push(Item { path: "thread/limit".into(), rect: Rect { x: area.x, y: area.y, w: 0.0, h: limit }, alpha: 0.0, kind: Kind::Image { sprite: None, color: [0.0; 4], sliced: false } });
     
     let title_top = area.y + area.h - PAD + scroll;
     let max_title = (TITLE_H / LINE_H).floor().max(1.0) as usize;
@@ -4252,6 +4256,8 @@ pub struct Dyn<'a> {
     pub poke: Option<&'a PokeView>,
     pub poke_measure: Option<fn(&str, f32) -> f32>,
     pub lines: Option<&'a [String]>,
+    pub egosa_ms: Option<u64>,
+    pub thread_progress: Option<f32>,
     pub dinder: Option<&'a DinderView>,
     pub keijiban: Option<&'a KeijibanView>,
     pub pill: Option<&'a PillView>,
@@ -4804,7 +4810,7 @@ fn keijiban_overrides(root: &Node, v: &KeijibanView, o: &mut Over) {
             o.size.insert(sv.id.clone(), [(b.w - 20.0).max(1.0), b.h.max(1.0)]);
         }
     }
-    o.kthread = Some(KThreadData { title: v.title.clone(), replies: v.replies.clone(), scroll: 0.0 });
+    o.kthread = Some(KThreadData { title: v.title.clone(), replies: v.replies.clone(), ..Default::default() });
     
     if let Some(l) = find_by_name(root, "Image (1)") { o.solid.insert(l.id.clone()); }
     
@@ -5214,7 +5220,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
         if let Some(v) = d.dinder { dinder_overrides(n, v, &mut over); }
         if let Some(v) = d.keijiban {
             keijiban_overrides(n, v, &mut over);
-            if let Some(k) = over.kthread.as_mut() { k.scroll = d.scroll; }
+            if let Some(k) = over.kthread.as_mut() { k.scroll = d.scroll; k.progress = d.thread_progress; }
         }
         if let Some(v) = d.pill { pill_overrides(n, v, &mut over); }
         if let Some(v) = d.pill_sheet { pill_sheet_overrides(n, v, &mut over); }
@@ -5260,7 +5266,12 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
                 over.text.insert(w.id.clone(), sys_text("Search_egosa").unwrap_or_default());
             }
             if let Some(m) = find_by_name(n, "musimegane2D") {
-                over.off.insert(m.id.clone());
+                if let Some(offset) = d.egosa_ms.and_then(crate::egosa::search_offset) {
+                    over.on.insert(m.id.clone());
+                    over.shift.insert(m.id.clone(), offset);
+                } else {
+                    over.off.insert(m.id.clone());
+                }
             }
         }
         if let Some(v) = d.pics {
@@ -5286,7 +5297,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
         if d.scroll != 0.0 && TEXT_PAGES.contains(&app) {
             if let Some(c) = find_by_name(n, "Scroll View").and_then(|s| find_by_name(s, "Content")) { over.shift.insert(c.id.clone(), (0.0, d.scroll)); }
         }
-        if lines.is_some() { over.lines = lines.map(<[String]>::to_vec); }
+        if !d.egosa_ms.is_some_and(|ms| ms < 600) { over.lines = lines.map(<[String]>::to_vec); }
         if let (Some(v), Some(c)) = (poke, p.extra.get("TweetPrefab2D").and_then(|t| t.first())) {
             over.poke = Some(PokeData { tweets: v.tweets.clone(), day: v.day, cell: c.clone(), scroll: v.scroll, extra: v.extra, clip_bottom: v.clip_bottom, anims: v.anims.clone(), loading: v.loading.clone(), measure: d.poke_measure });
         }
@@ -5305,6 +5316,18 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
     frame_over.win_kind = over.win_kind;
     for base in base_for_kind(p, app, over.win_kind) {
         collect_window(base, rect, Some(rect), content, title, 1.0, "", &mut out, &mut hits, &frame_over, &over);
+    }
+    if let Some(ms) = d.egosa_ms.filter(|&ms| ms >= 600 && ms < 2200) {
+        if let Some(area) = out.iter().find(|it| it.path == "list").map(|it| it.rect) {
+            let top = area.y + area.h - EGOSA_TOP;
+            let scale = 1.0 - (1.0 - ((ms - 600) as f32 / 600.0).min(1.0)).powi(2);
+            let fade = ms.saturating_sub(1200) as f32 / 1000.0;
+            for item in out.iter_mut().filter(|it| it.path.starts_with("list/")) {
+                item.rect.y = top - (top - item.rect.y) * scale;
+                item.rect.h *= scale;
+                item.alpha *= fade;
+            }
+        }
     }
     if app == "ManualHaishin" {
         out.retain(|i| !i.path.split('/').any(|p| matches!(p, "Button_Minimize" | "Button_Maximize")));
@@ -6707,13 +6730,13 @@ mod tests {
         let text = items.iter().find(|i| i.path.ends_with("/eizo/jimaku/Text (TMP)")).expect("текст").rect;
         let eizo = items.iter().find(|i| i.path.ends_with("/eizo/tenBg")).expect("eizo").rect;
         
-        let eizo_bottom = eizo.y + eizo.h - 1.5258789;
+        let eizo_bottom = eizo.y - 1.5258789;
         let widest = crate::ui::text_width("строка подлиннее", 24.0).max(crate::ui::text_width("короткая", 24.0));
         assert!((plate.w - (widest + 20.0)).abs() < 0.5, "ширина = max(строки)+20: {plate:?} widest={widest}");
         assert!((plate.h - (2.0 * 30.0 + 20.0)).abs() < 0.5, "высота = строки*30+20: {plate:?}");
         
-        assert!((plate.y + plate.h / 2.0 - (eizo_bottom - 55.0)).abs() < 0.5, "≤3 строк: центр на 55 от низа eizo: {plate:?} {eizo:?}");
-        assert!(plate.y >= eizo.y - 0.01 && plate.y + plate.h <= eizo_bottom + 0.01, "плашка внутри кадра: {plate:?} {eizo:?}");
+        assert!((plate.y + plate.h / 2.0 - (eizo_bottom + 55.0)).abs() < 0.5, "≤3 строк: центр на 55 от низа eizo: {plate:?} {eizo:?}");
+        assert!(plate.y >= eizo_bottom && plate.y + plate.h <= eizo_bottom + eizo.h / 2.0, "плашка в нижней половине кадра: {plate:?} {eizo:?}");
         assert!((plate.x + plate.w / 2.0 - (eizo.x + eizo.w / 2.0)).abs() < 0.5, "плашка по центру eizo");
         assert!(text.x >= plate.x + 10.0 - 0.01 && text.x + text.w <= plate.x + plate.w - 10.0 + 0.01, "текст внутри по X: {text:?} {plate:?}");
         assert!(text.y >= plate.y + 10.0 - 0.01 && text.y + text.h <= plate.y + plate.h - 10.0 + 0.01, "текст внутри по Y: {text:?} {plate:?}");
@@ -6723,7 +6746,7 @@ mod tests {
         assert!(jim_i > fill_i, "субтитр рисуется поверх слайдера");
         let fill = items[fill_i].rect;
         assert!(fill.y >= eizo.y && fill.y + fill.h <= eizo.y + eizo.h * 0.25, "слайдер в нижней части eizo: {fill:?} {eizo:?}");
-        assert!(fill.y + fill.h <= plate.y, "слайдер не залезает на плашку: {fill:?} {plate:?}");
+        assert!(plate.y < fill.y && fill.y < plate.y + plate.h, "плашка перекрывает дорожку снизу: {fill:?} {plate:?}");
     }
 
     #[test]
@@ -6759,19 +6782,17 @@ mod tests {
         let p = prefabs();
         let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };
         
-        for (lines, y) in [(4usize, 75.0f32), (5, 95.0), (6, 115.0), (7, 55.0)] {
+        for (lines, y) in [(1usize, 55.0f32), (3, 55.0), (4, 75.0), (5, 95.0), (6, 115.0), (7, 115.0)] {
             let text = (0..lines).map(|i| format!("строка {i}")).collect::<Vec<_>>().join("\n");
             let mut v = stream_view();
             set_jimaku(&mut v, &text, 9999);
             let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
             let plate = items.iter().find(|i| i.path.ends_with("/eizo/jimaku")).unwrap().rect;
             let eizo = items.iter().find(|i| i.path.ends_with("/eizo/tenBg")).unwrap().rect;
-            let eizo_bottom = eizo.y + eizo.h - 1.5258789;
-            assert!((plate.y + plate.h / 2.0 - (eizo_bottom - y)).abs() < 0.5, "{lines} строк: {plate:?} {eizo:?}");
+            let eizo_bottom = eizo.y - 1.5258789;
+            assert!((plate.y + plate.h / 2.0 - (eizo_bottom + y)).abs() < 0.5, "{lines} строк: {plate:?} {eizo:?}");
             assert!((plate.h - (lines as f32 * 30.0 + 20.0)).abs() < 0.5, "{lines} строк: {plate:?}");
-            if lines <= 6 {
-                assert!(plate.y >= eizo.y - 0.01 && plate.y + plate.h <= eizo_bottom + 0.01, "{lines} строк выходит за кадр: {plate:?} {eizo:?}");
-            }
+            assert!(plate.y >= eizo_bottom - 0.01 && plate.y + plate.h <= eizo_bottom + eizo.h, "{lines} строк выходит за кадр: {plate:?} {eizo:?}");
         }
         let lines = wrap_measure("одна\nдве\nтри", JIMAKU_TEXT_W, 24.0, &m);
         let pl = jimaku_plate_from(&lines, &m);
@@ -7332,6 +7353,20 @@ mod tests {
     }
 
     #[test]
+    fn egosa_search_then_fade_then_scroll() {
+        let p = prefabs();
+        let r = Rect { x: 0.0, y: 0.0, w: 700.0, h: 400.0 };
+        let lines = vec!["результат".to_owned(); 10];
+        let layout = |ms, scroll| window_layout_dyn(&p, "EgosaResult", "E", r, &|_| None, &Dyn { lines: Some(&lines), egosa_ms: Some(ms), scroll, ..Default::default() }).0;
+        let search = layout(120, 0.0);
+        assert!(search.iter().any(|i| i.path.ends_with("/musimegane2D")));
+        assert!(!search.iter().any(|i| i.path == "list/text"));
+        let first = |ms, scroll| layout(ms, scroll).into_iter().find(|i| i.path == "list/text").unwrap();
+        assert_eq!(first(1700, 0.0).alpha, 0.5);
+        assert_eq!(first(2200, 30.0).rect.y - first(2200, 0.0).rect.y, 30.0);
+    }
+
+    #[test]
     fn egosa_window_lists_search_results() {
         let p = prefabs();
         let r = Rect { x: 0.0, y: 0.0, w: 700.0, h: 400.0 };
@@ -7500,6 +7535,8 @@ mod tests {
         assert!((y1 - y0 - 100.0).abs() < 0.01, "{y0} → {y1}");
         
         let end = layout(1e6);
+        let half = window_layout_dyn(&p, "Keijiban", "K", r, &|_| None, &Dyn { keijiban: Some(&v), thread_progress: Some(0.5), ..Default::default() }).0;
+        assert!((title_y(&half) - y0 - (title_y(&end) - y0) * 0.25).abs() < 0.01);
         assert!(end.iter().any(|i| i.path.contains("/res12/")), "последний ответ после прокрутки");
     }
 
