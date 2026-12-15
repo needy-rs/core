@@ -65,13 +65,17 @@ pub(super) fn label_font_key(path: &str) -> Option<&'static str> {
     Some(match name {
         "Korean" => "ko",
         "Chinese" | "Taiwan" => "zh",
+        "Russia" => font_key(needy::stream::Lang::Ru),
         "Viet" => "latin",
         _ => "jp",
     })
 }
 
-pub(super) fn apply_font(l: needy::stream::Lang) {
+pub(super) async fn apply_font(l: needy::stream::Lang) {
     let key = font_key(l);
+    if !std::env::var("NEEDY_FONT_SKIP").is_ok_and(|v| v.split(',').any(|k| k == key)) {
+        ensure_font(key).await;
+    }
     let (f, used) = FONTS.with(|m| {
         let m = m.borrow();
         match m.get(key).cloned() {

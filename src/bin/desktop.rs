@@ -212,15 +212,7 @@ async fn main() {
 
 
 
-    {
-        let lang = needy::settings::current_lang();
-        let key = font_key(lang);
-        let skip = std::env::var("NEEDY_FONT_SKIP").is_ok_and(|v| v.split(',').any(|k| k == key));
-        if !skip {
-            ensure_font(key).await;
-        }
-    }
-    apply_font(needy::settings::current_lang());
+    apply_font(needy::settings::current_lang()).await;
     ensure_fallback_font().await;
     ensure_emoji_tex().await;
     let mut roots = scene::main_scene();
@@ -581,7 +573,7 @@ async fn main() {
     let mut settings = needy::settings::Settings::load(&settings_path).unwrap_or_default();
     audio.set_volumes(needy::audio::channel_gain(settings.bgm_volume), needy::audio::channel_gain(settings.se_volume));
     needy::settings::select_lang(settings.lang());
-    apply_font(settings.lang());
+    apply_font(settings.lang()).await;
 
 
     let mut shell_lang = needy::settings::current_lang();
@@ -1029,7 +1021,7 @@ async fn main() {
             if let (Some(st), Some(c)) = (pressed.as_deref().filter(|p| p.starts_with("cp:")), cp.as_mut()) {
                 let (act, v) = st.split_once('@').map_or((st, 0.0), |(a, v)| (a, v.parse().unwrap_or(0.0)));
                 match cp_action(act, SRect { x: 0.0, y: 0.0, w: 100.0, h: 1.0 }, v, c) {
-                    Some(true) => { settings.bgm_volume = c.bgm; settings.se_volume = c.se; settings.set_lang(CP_LANGS[c.lang]); settings.resolution = res_name(c.res).into(); apply_resolution(&settings.resolution); needy::settings::select_lang(CP_LANGS[c.lang]); apply_font(CP_LANGS[c.lang]); let _ = settings.save(&settings_path); audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se)); boot_win.close_app("ControlPanel"); cp = None; }
+                    Some(true) => { settings.bgm_volume = c.bgm; settings.se_volume = c.se; settings.set_lang(CP_LANGS[c.lang]); settings.resolution = res_name(c.res).into(); apply_resolution(&settings.resolution); needy::settings::select_lang(CP_LANGS[c.lang]); apply_font(CP_LANGS[c.lang]).await; let _ = settings.save(&settings_path); audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se)); boot_win.close_app("ControlPanel"); cp = None; }
                     Some(false) => { audio.set_volumes(needy::audio::channel_gain(settings.bgm_volume), needy::audio::channel_gain(settings.se_volume)); boot_win.close_app("ControlPanel"); cp = None; }
                     None => {
                         if act == "cp:bgm" || act == "cp:se" {
@@ -1055,7 +1047,7 @@ async fn main() {
                     else if h.action.starts_with("cp:") {
                         if let Some(c) = cp.as_mut() {
                             match cp_action(&h.action, h.rect, cx, c) {
-                                Some(true) => { settings.bgm_volume = c.bgm; settings.se_volume = c.se; settings.set_lang(CP_LANGS[c.lang]); settings.resolution = res_name(c.res).into(); apply_resolution(&settings.resolution); needy::settings::select_lang(CP_LANGS[c.lang]); apply_font(CP_LANGS[c.lang]); let _ = settings.save(&settings_path); audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se)); boot_win.close_app("ControlPanel"); cp = None; }
+                                Some(true) => { settings.bgm_volume = c.bgm; settings.se_volume = c.se; settings.set_lang(CP_LANGS[c.lang]); settings.resolution = res_name(c.res).into(); apply_resolution(&settings.resolution); needy::settings::select_lang(CP_LANGS[c.lang]); apply_font(CP_LANGS[c.lang]).await; let _ = settings.save(&settings_path); audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se)); boot_win.close_app("ControlPanel"); cp = None; }
                                 Some(false) => { audio.set_volumes(needy::audio::channel_gain(settings.bgm_volume), needy::audio::channel_gain(settings.se_volume)); boot_win.close_app("ControlPanel"); cp = None; }
                                 None => {
                                     if h.action == "cp:bgm" || h.action == "cp:se" {
@@ -3212,7 +3204,7 @@ async fn main() {
                     let (r, cx) = do_rect.unwrap_or((SRect { x: 0.0, y: 0.0, w: 100.0, h: 1.0 }, 0.0));
                     match cp_action(&act, r, cx, c) {
                         Some(true) => {
-                            settings.bgm_volume = c.bgm; settings.se_volume = c.se; settings.set_lang(CP_LANGS[c.lang]); settings.resolution = res_name(c.res).into(); apply_resolution(&settings.resolution); needy::settings::select_lang(CP_LANGS[c.lang]); apply_font(CP_LANGS[c.lang]); let _ = settings.save(&settings_path); audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se));
+                            settings.bgm_volume = c.bgm; settings.se_volume = c.se; settings.set_lang(CP_LANGS[c.lang]); settings.resolution = res_name(c.res).into(); apply_resolution(&settings.resolution); needy::settings::select_lang(CP_LANGS[c.lang]); apply_font(CP_LANGS[c.lang]).await; let _ = settings.save(&settings_path); audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se));
 
 
                             list = scene::draw_list_ex(&roots, Some(&only), start_open);
