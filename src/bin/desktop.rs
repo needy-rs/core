@@ -1459,6 +1459,7 @@ async fn main() {
             g.windows.extend_desktop(extra);
         }
         if !post_rt.as_ref().is_some_and(|r| r.texture.width() == sw && r.texture.height() == sh) {
+            scene::clear_poke_wraps();
             post_rt = Some(render_target(sw.max(1.0) as u32, sh.max(1.0) as u32));
             post_rt2 = Some(render_target(sw.max(1.0) as u32, sh.max(1.0) as u32));
             for r in [post_rt.as_ref(), post_rt2.as_ref()].into_iter().flatten() { r.texture.set_filter(FilterMode::Nearest); }
@@ -2287,13 +2288,16 @@ async fn main() {
                 let mut max = (scene::poke_content_height_measured(&tweets, e.1, view.w, Some(measure_scene_text)) + if loading.is_some() { 58.0 } else { 0.0 } - view.h).max(0.0);
                 e.0 = (e.0 - scroll_delta(app, rect)).clamp(0.0, max);
 
+                let old_page = e.1;
                 if e.0 >= max - 0.5 && scene::poke_visible(&tweets, e.1) < tweets.len() {
                     e.1 += 1;
                 } else if e.0 <= 0.5 && e.1 > 0 {
                     e.1 -= 1;
                 }
-                max = (scene::poke_content_height_measured(&tweets, e.1, view.w, Some(measure_scene_text)) + if loading.is_some() { 58.0 } else { 0.0 } - view.h).max(0.0);
-                e.0 = e.0.clamp(0.0, max);
+                if old_page != e.1 {
+                    max = (scene::poke_content_height_measured(&tweets, e.1, view.w, Some(measure_scene_text)) + if loading.is_some() { 58.0 } else { 0.0 } - view.h).max(0.0);
+                    e.0 = e.0.clamp(0.0, max);
+                }
                 scene::PokeView { tweets, day: g.status.get(StatusType::DayIndex), scroll: e.0, extra: e.1, clip_bottom: 0.0, anims, loading }
             });
             if let Some((tid, omote)) = result_shot {

@@ -72,6 +72,7 @@ pub(super) fn label_font_key(path: &str) -> Option<&'static str> {
 }
 
 pub(super) async fn apply_font(l: needy::stream::Lang) {
+    needy::scene::clear_poke_wraps();
     let key = font_key(l);
     if !std::env::var("NEEDY_FONT_SKIP").is_ok_and(|v| v.split(',').any(|k| k == key)) {
         ensure_font(key).await;

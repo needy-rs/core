@@ -2722,8 +2722,19 @@ impl<T: PartialEq> PokeQueue<T> {
     }
 }
 
+type WrapKey = (String, u32, u32, usize);
+thread_local! {
+    static WRAPS: std::cell::RefCell<std::collections::HashMap<WrapKey, Vec<String>>> = Default::default();
+}
+
+pub fn clear_poke_wraps() {
+    WRAPS.with(|m| m.borrow_mut().clear());
+}
+
 fn poke_wrap(text: &str, width: f32, size: f32, measure: Option<fn(&str, f32) -> f32>) -> Vec<String> {
     let Some(measure) = measure else { return crate::ui::wrap_px(text, width, size) };
+    let key = (text.to_owned(), width.to_bits(), size.to_bits(), measure as usize);
+    if let Some(lines) = WRAPS.with(|m| m.borrow().get(&key).cloned()) { return lines; }
     let mut out = Vec::new();
     for para in text.lines() {
         let mut line = String::new();
@@ -2754,6 +2765,11 @@ fn poke_wrap(text: &str, width: f32, size: f32, measure: Option<fn(&str, f32) ->
         }
         out.push(line);
     }
+    WRAPS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= 512 { m.clear(); }
+        m.insert(key, out.clone());
+    });
     out
 }
 
@@ -3355,16 +3371,43 @@ fn jine_cell<'a>(from_ame: bool, raw: &'a str, content_w: f32) -> JineCell<'a> {
 }
 
 
-pub fn jine_content_height(msgs: &[(bool, String)], area_w: f32) -> f32 {
-    let content_w = (area_w - 2.0 * JINE_CONTENT_INSET).max(80.0);
-    let mut total = JINE_MARGIN_TOP + JINE_MARGIN_BOTTOM;
-    for (i, (ame, raw)) in msgs.iter().enumerate() {
-        if i > 0 {
-            total += JINE_SPACING;
+struct JineHeights {
+    lang: crate::stream::Lang,
+    width: f32,
+    rows: Vec<((bool, String), f32)>,
+}
+
+impl JineHeights {
+    fn update(&mut self, msgs: &[(bool, String)]) -> f32 {
+        let shared = self.rows.iter().zip(msgs).take_while(|((old, _), msg)| old == *msg).count();
+        self.rows.truncate(shared);
+        let mut total = self.rows.last().map_or(JINE_MARGIN_TOP + JINE_MARGIN_BOTTOM, |r| r.1);
+        for msg in &msgs[shared..] {
+            if !self.rows.is_empty() { total += JINE_SPACING; }
+            total += jine_cell(msg.0, &msg.1, self.width).cell_h;
+            self.rows.push((msg.clone(), total));
         }
-        total += jine_cell(*ame, raw, content_w).cell_h;
+        total
     }
-    total
+}
+
+pub fn jine_content_height(msgs: &[(bool, String)], area_w: f32) -> f32 {
+    thread_local! {
+        static HEIGHTS: std::cell::RefCell<Vec<JineHeights>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let width = (area_w - 2.0 * JINE_CONTENT_INSET).clamp(80.0, 450.0);
+    let lang = crate::settings::current_lang();
+    HEIGHTS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(layout) = cache.iter_mut().find(|c| c.width == width && c.lang == lang) {
+            return layout.update(msgs);
+        }
+        if cache.len() == 2 { cache.remove(0); }
+        let mut layout = JineHeights { lang, width, rows: Vec::new() };
+        let height = layout.update(msgs);
+        cache.push(layout);
+        height
+    })
 }
 
 
@@ -6798,6 +6841,19 @@ mod tests {
             assert!(i.rect.y + i.rect.h <= top - 30.0 && i.rect.y >= r.y, "{} {:?} вне окна {:?}", i.path, i.rect, r);
         }
         assert!(items.iter().any(|i| i.path == "jine/balloon"));
+    }
+
+    #[test]
+    fn jine_height_after_replacing_history_and_resizing() {
+        let mut msgs = vec![(true, "а".into()); 40];
+        let original = jine_content_height(&msgs, 550.0);
+        msgs[4].1 = "Аме 💙 ".repeat(60);
+        let changed = jine_content_height(&msgs, 550.0);
+        assert!(changed > original);
+        assert!(jine_content_height(&msgs, 240.0) > changed);
+        msgs.truncate(4);
+        msgs.resize(40, (true, "а".into()));
+        assert_eq!(jine_content_height(&msgs, 550.0), original);
     }
 
     #[test]

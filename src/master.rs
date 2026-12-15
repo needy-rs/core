@@ -16,15 +16,20 @@ impl Row {
     }
 }
 
-pub struct Table(pub Vec<Row>);
+pub struct Table(pub Vec<Row>, std::collections::HashMap<String, usize>);
 
 impl Table {
     fn parse(json: &str) -> Self {
         let v: Vec<Map<String, Value>> = serde_json::from_str(json).expect("bad master json");
-        Table(v.into_iter().map(Row).collect())
+        let rows: Vec<_> = v.into_iter().map(Row).collect();
+        let mut ids = std::collections::HashMap::with_capacity(rows.len());
+        for (index, row) in rows.iter().enumerate() {
+            ids.entry(row.id().to_owned()).or_insert(index);
+        }
+        Table(rows, ids)
     }
     pub fn find(&self, id: &str) -> Option<&Row> {
-        self.0.iter().find(|r| r.id() == id)
+        self.1.get(id).map(|&index| &self.0[index])
     }
     pub fn len(&self) -> usize {
         self.0.len()
