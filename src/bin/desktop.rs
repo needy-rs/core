@@ -475,6 +475,7 @@ async fn main() {
 
     let mut login_text = String::new();
     let mut jine_scroll = 0.0f32;
+    let mut chat_history = ChatHistory::default();
 
     let mut jine_stamp_lock = 0u64;
 
@@ -1092,6 +1093,11 @@ async fn main() {
             }
         }
 
+        if !g.windows.is_app_open("Jine") {
+            chat_history = ChatHistory::default();
+            jine_scroll = 0.0;
+            jine_content_h = 0.0;
+        }
         if !g.windows.is_app_open("Poketter") { poke_state.remove("Poketter"); }
 
 
@@ -1681,18 +1687,23 @@ async fn main() {
                     }
                 }
             }
+            let mut first_message = 0;
             if app == "Jine" {
-
+                if jine_len == 0 || jine_msgs.len() < jine_len { chat_history = ChatHistory::default(); }
                 let area_w = (rect.w - 8.0).max(0.0);
                 let area_h = (rect.h - 248.0).max(0.0);
-                let content_h = scene::jine_content_height(&jine_msgs, area_w);
+                let delta = scroll_delta(app, rect);
+                let old_limit = (jine_content_h - area_h).max(0.0);
+                let older = delta > 0.0 && jine_scroll + delta >= old_limit * 0.99;
+                first_message = chat_history.visible_start(jine_msgs.len(), older);
+                let content_h = scene::jine_content_height(&jine_msgs[first_message..], area_w);
                 let limit = (content_h - area_h).max(0.0);
                 if jine_msgs.len() != jine_len {
 
 
                     let from_player = jine_msgs.last().is_some_and(|(ame, _)| !*ame);
-                    if g.flags.ending_completed || from_player || jine_msgs.len() <= 20 || jine_scroll <= limit * 0.15 {
-                        jine_scroll = 0.0;
+                    if g.flags.ending_completed || from_player || jine_msgs.len() <= 20 || jine_scroll <= old_limit * 0.15 {
+                        chat_history.to_latest(now_ms, jine_scroll);
                     } else {
 
                         jine_scroll += (content_h - jine_content_h).max(0.0);
@@ -1702,10 +1713,14 @@ async fn main() {
                     jine_last_from_player = from_player;
                 }
                 jine_content_h = content_h;
-                jine_scroll += scroll_delta(app, rect);
-                jine_scroll = jine_scroll.clamp(0.0, limit);
+                jine_scroll = chat_history.update(now_ms, jine_scroll, delta).clamp(0.0, limit);
             }
-            let jv = (app == "Jine").then(|| scene::JineView { stamps_hidden: pinojien_reply.is_some() || (runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && now_ms < event_hold_until), msgs: jine_msgs.clone(), births: jine_births.clone(), now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll, read_last: !jine_last_from_player || now_ms.saturating_sub(jine_last_ms) >= 800 });
+            let jv = (app == "Jine").then(|| scene::JineView {
+                stamps_hidden: pinojien_reply.is_some() || (runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && now_ms < event_hold_until),
+                msgs: jine_msgs[first_message..].to_vec(), births: jine_births[first_message..].to_vec(),
+                now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll,
+                read_last: !jine_last_from_player || now_ms.saturating_sub(jine_last_ms) >= 800,
+            });
             let nv = (app == "NetaChoose").then(|| neta::view(&g.neta, neta_page, neta_chosen));
             if app == "Dinder" && deck.is_none() { deck = needy::dinder::Deck::new(needy::dinder::card_files(), &mut roll); }
             let kc = needy::keijiban::Ctx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, ending: g.flags.now_ending_name.as_deref(), jien: &g.kitune_jien };
@@ -2637,7 +2652,7 @@ async fn main() {
                 }
             } else if act == "jine:bottom" {
                 do_action = None;
-                jine_scroll = 0.0;
+                chat_history.to_latest(now_ms, jine_scroll);
             } else if act == "jine:send" {
                 do_action = None;
                 jine_send = true;

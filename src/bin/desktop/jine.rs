@@ -1,6 +1,55 @@
 use super::get_time;
 use needy::game::Game;
 
+#[derive(Default)]
+pub(super) struct ChatHistory {
+    first: Option<usize>,
+    bottom: Option<(u64, f32)>,
+}
+
+impl ChatHistory {
+    pub(super) fn visible_start(&mut self, len: usize, older: bool) -> usize {
+        let first = self.first.get_or_insert_with(|| len.saturating_sub(25));
+        *first = (*first).min(len.saturating_sub(25));
+        if older { *first = first.saturating_sub(25); }
+        *first
+    }
+
+    pub(super) fn to_latest(&mut self, now: u64, scroll: f32) {
+        self.bottom = (scroll > 0.0).then_some((now, scroll));
+    }
+
+    pub(super) fn update(&mut self, now: u64, scroll: f32, delta: f32) -> f32 {
+        if delta != 0.0 {
+            self.bottom = None;
+            return scroll + delta;
+        }
+        let Some((start, from)) = self.bottom else { return scroll };
+        let elapsed = now.saturating_sub(start);
+        if elapsed >= 150 {
+            self.bottom = None;
+            return 0.0;
+        }
+        let t = elapsed as f32 / 150.0;
+        from * (1.0 - t * t)
+    }
+}
+
+#[test]
+fn chat_history_pages_back_and_allows_interrupting_scroll() {
+    let mut chat = ChatHistory::default();
+    assert_eq!(chat.visible_start(67, false), 42);
+    assert_eq!(chat.visible_start(68, false), 42);
+    assert_eq!(chat.visible_start(68, true), 17);
+    assert_eq!(chat.visible_start(68, true), 0);
+    chat.to_latest(50, 400.0);
+    assert_eq!(chat.update(125, 400.0, 0.0), 300.0);
+    assert_eq!(chat.update(130, 300.0, 20.0), 320.0);
+    assert_eq!(chat.update(250, 320.0, 0.0), 320.0);
+    chat.to_latest(250, 320.0);
+    assert_eq!(chat.update(400, 320.0, 0.0), 0.0);
+}
+
 pub(super) fn restore_history(
     game: &mut Game,
     messages: &mut Vec<(bool, String)>,
@@ -10,6 +59,7 @@ pub(super) fn restore_history(
 ) {
     let history = std::mem::take(&mut game.desktop_history);
     *messages = history.jine;
+    births.clear();
     births.resize(messages.len(), get_time() - 10.0);
     *part = messages.iter().rev().find_map(|(_, text)| {
         text.strip_prefix('\u{1}')?.split_once(':').and_then(|(kind, value)| {
