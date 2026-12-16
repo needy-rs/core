@@ -1,5 +1,49 @@
 use needy::scene::{self, Rect as SRect};
 
+#[derive(Default)]
+pub(super) enum JineFinale {
+    #[default]
+    Idle,
+    Publish(u64),
+    Drain,
+    Departure(u64),
+    Dialog(u64),
+    Done,
+}
+
+impl JineFinale {
+    pub(super) fn tick(&mut self, now: u64, game: &mut needy::game::Game, runner: &mut needy::runner::Runner, fx: &mut Vec<(u64, needy::actionfx::Fx)>) {
+        use needy::actionfx::Fx;
+        if game.flags.now_ending_name.as_deref() != Some("Jine") {
+            *self = Self::Idle;
+            return;
+        }
+        match *self {
+            Self::Idle => {
+                runner.clear();
+                game.notifications.clear_event_queue = false;
+                *self = Self::Publish(now + 2200);
+            }
+            Self::Publish(at) if now >= at => {
+                if !game.tweet_queue.is_empty() { fx.push((now, Fx::ShootTweets)); }
+                *self = Self::Drain;
+            }
+            Self::Drain if game.tweet_queue.is_empty() => *self = Self::Departure(now + 4400),
+            Self::Departure(at) if now >= at => {
+                use needy::status::StatusType::{Love, Yami};
+                game.windows.new_window("Webcam", true);
+                let clip = needy::webcam::action_clip(needy::webcam::Action::GoOut, game.status.get(Yami), game.status.get(Love), game.flags.is_horror);
+                fx.push((now, Fx::Anim(clip)));
+                *self = Self::Dialog(now + 2200);
+            }
+            Self::Dialog(at) if now >= at => {
+                if game.finish_jine_ending() { *self = Self::Done; }
+            }
+            _ => {}
+        }
+    }
+}
+
 pub(super) fn ending_shortcut_alpha(name: Option<&str>, forum_open: bool) -> Option<f32> {
     Some(match name? {
         "Yami" if !forum_open => 1.0,

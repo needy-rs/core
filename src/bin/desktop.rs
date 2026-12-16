@@ -701,6 +701,7 @@ async fn main() {
     let mut pic_open: Option<usize> = std::env::var("NEEDY_PICS_OPEN").ok().and_then(|v| v.parse().ok());
     let mut viewer: Option<String> = None;
     let mut kyouso_picture_since: Option<u64> = None;
+    let mut jine_finale = JineFinale::default();
     let mut cp: Option<Cp> = None;
 
     let mut cp_se_preview = 0u64;
@@ -3655,7 +3656,10 @@ async fn main() {
             }
         }
 
-        g.day_notifier_tick(runner.current.is_none() && runner.queued().is_empty(), true);
+        jine_finale.tick(now_ms, &mut g, &mut runner, &mut fx_queue);
+        if g.flags.now_ending_name.as_deref() != Some("Jine") {
+            g.day_notifier_tick(runner.current.is_none() && runner.queued().is_empty(), g.tweet_queue.is_empty());
+        }
 
 
         let open_apps: Vec<String> = g.windows.list().iter().filter(|w| g.windows.is_app_open(&w.app)).map(|w| w.app.clone()).collect();
@@ -3969,7 +3973,7 @@ async fn main() {
                             || fx_queue.iter().any(|(_, f)| matches!(f, needy::actionfx::Fx::Window(w) if w == "Bank" || w == "Broadcast"));
 
 
-                        if name != "Lust" && !stream_pending && g.notifications.is_empty() && !g.windows.is_app_open("EndingDialog") && !g.windows.is_app_open("Uratter") {
+                        if !matches!(name.as_str(), "Lust" | "Jine") && !stream_pending && g.notifications.is_empty() && !g.windows.is_app_open("EndingDialog") && !g.windows.is_app_open("Uratter") {
                             g.windows.new_window("EndingDialog", true);
                             g.windows.uncloseable("EndingDialog");
                             status_line = format!("концовка: {name} (окно)");
