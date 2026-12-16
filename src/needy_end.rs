@@ -226,8 +226,8 @@ impl NeedyEnding {
     
     
     
-    pub fn focus_lost(&mut self) -> Option<Step> {
-        None
+    pub fn focus_returned(&mut self, question_pending: bool) -> Option<Step> {
+        (question_pending && self.phase == Phase::LongMessage).then(|| self.die(Step::default(), true))
     }
 
     fn date_place(&mut self, g: &Game, roll: &mut dyn FnMut(u32) -> u32) -> Step {
@@ -435,7 +435,8 @@ mod tests {
         assert_eq!(e.phase, Phase::LongMessage);
         assert!(e.clone_phase_dead_on_short(&g));
         let mut e2 = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
-        assert!(e2.focus_lost().is_none(), "сторож фокуса снят сразу после JINE006");
+        assert!(e2.focus_returned(false).is_none());
+        assert_eq!(e2.focus_returned(true).unwrap().outcome, Some(Outcome::Dead { focused: true }));
         let mut e3 = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
         assert!(e3.text(&g, &"x".repeat(200)).unwrap().outcome == Some(Outcome::Dead { focused: false }), "нет упоминания Аме");
         let mut e4 = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };

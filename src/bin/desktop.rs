@@ -2,6 +2,8 @@ use macroquad::prelude::*;
 #[cfg(any(test, target_os = "android"))]
 #[path = "desktop/lifecycle.rs"]
 mod lifecycle;
+#[path = "desktop/needy_timing.rs"]
+mod needy_timing;
 #[cfg(target_os = "android")]
 use lifecycle::get_time;
 use needy::scene::{self, Kind, Rect as SRect, CANVAS_H, CANVAS_W};
@@ -390,6 +392,9 @@ async fn main() {
 
     let mut needy_night_started = false;
     let mut needy_due = 0u64;
+    let mut failure_messages = needy_timing::Messages::default();
+    let mut question_until = None;
+    let mut question_interrupted = false;
     let mut needy_answer: Option<String> = None;
     let mut needy_prompt: Option<needy::needy_end::Prompt> = None;
     let mut needy_input = String::new();
@@ -725,6 +730,7 @@ async fn main() {
         {
             let (paused, epoch) = lifecycle::status();
             if generation != epoch {
+                question_interrupted = question_until.is_some();
                 generation = epoch;
                 SOFT_KB.store(false, std::sync::atomic::Ordering::Relaxed);
                 pointer_input = input::PointerInput::default();
@@ -4071,6 +4077,9 @@ async fn main() {
                 list = scene::draw_list_ex(&roots, Some(&only), start_open);
             }
             if id == "Ending_Needy" {
+                failure_messages = Default::default();
+                question_until = None;
+                question_interrupted = false;
                 let (e, st) = needy::needy_end::NeedyEnding::start(&mut g);
                 for i in &st.lines { push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, jine_token(&line_t, i, "")); }
                 if !g.windows.is_app_open("Jine") && !g.windows.is_app_open("Broadcast") { g.windows.new_window("Jine", false); }
@@ -4109,6 +4118,17 @@ async fn main() {
         if let Some(e) = needy.as_mut() {
             use needy::needy_end::{Outcome, Phase, Prompt};
             let mut step: Option<needy::needy_end::Step> = None;
+            if let Some(until) = question_until {
+                if question_interrupted {
+                    step = e.focus_returned(true);
+                    question_interrupted = false;
+                    question_until = None;
+                } else if now_ms >= until {
+                    question_until = None;
+                    needy_prompt = Some(Prompt::Text);
+                    want_se.push("SE_heartbeat".into());
+                }
+            }
 
             if e.phase == Phase::WaitNight && g.status.get(StatusType::DayPart) == 3 && !needy_night_started {
                 needy_night_started = true;
@@ -4172,11 +4192,18 @@ async fn main() {
                 }
                 None => {}
             }
-            if let Some(st) = step {
+            if let Some(mut st) = step {
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("NEEDY step: {} lines, prompt {:?}, outcome {:?}", st.lines.len(), st.prompt.as_ref().map(|p| format!("{p:?}").chars().take(40).collect::<String>()), st.outcome); }
+                let hold = |id: &str| u64::from(jine_hold_ms(&lt(id), needy::settings::current_lang()));
+                if matches!(st.outcome, Some(Outcome::Dead { .. })) {
+                    failure_messages.schedule(std::mem::take(&mut st.lines), now_ms, hold);
+                }
                 for i in &st.lines { push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, jine_token(&line_t, i, &lt(i))); if let Some(im) = line_image(&line_t, i) { img_new.push(im); } }
                 needy_prompt = st.prompt.clone();
-                if matches!(needy_prompt, Some(Prompt::Text)) { want_se.push("SE_heartbeat".into()); }
+                if matches!(needy_prompt, Some(Prompt::Text)) {
+                    needy_prompt = None;
+                    question_until = Some(now_ms + hold("Ending_Kyouizon_JINE006"));
+                }
                 match st.outcome {
                     Some(Outcome::Alive) => {
                         status_line = "Needy: Alive route".into();
@@ -4185,9 +4212,12 @@ async fn main() {
                         g.windows.new_window("Webcam", false);
                         needy_due = now_ms + 2200;
                     }
-                    Some(Outcome::Dead { .. }) => { needy_dead = true; }
-                    None => {}
+                    _ => {}
                 }
+            }
+            if let Some(id) = failure_messages.next(now_ms) {
+                push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, jine_token(&line_t, &id, &lt(&id)));
+                needy_dead = !failure_messages.pending();
             }
             if e.phase == Phase::Finished || needy_dead { needy_prompt = None; }
         }
@@ -4199,7 +4229,7 @@ async fn main() {
             needy = None;
             needy_night_started = false;
             status_line = "Needy: смерть".into();
-        } else if now_ms >= needy_due && needy.as_ref().is_some_and(|e| e.phase == needy::needy_end::Phase::Finished) {
+        } else if !failure_messages.pending() && now_ms >= needy_due && needy.as_ref().is_some_and(|e| e.phase == needy::needy_end::Phase::Finished) {
             g.windows.new_window("AsobuNeedy", false);
             g.windows.uncloseable("AsobuNeedy");
             needy = None;
