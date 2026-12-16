@@ -5,6 +5,13 @@ port and its tooling. Game assets, decompiled code and almost all `data/*.json`
 are generated from a **local copy of the game** (see `README.md`). Never download,
 redistribute or commit game content.
 
+## Porting progress
+
+Read `ROADMAP.md` before starting a porting task. Keep it in English. Update the relevant status,
+evidence and next checkpoint after each verified block, and commit each block
+separately. For parallel work, assign endings to one agent only; the integrator
+maintains the roadmap. Keep prepared-state tests distinct from full playthroughs.
+
 ## Source file size
 
 Keep each project-owned source file, including tests and scripts, at or below
@@ -86,14 +93,8 @@ Tests need `decomp/` and generated `assets/`, not just the Rust code: some check
 files on disk (`anim`, `audio`, `cursor`, `stream`, `scene`), `uzagarami` reads
 `decomp/ngov3/`. `video` skips itself when `ffprobe`/`ffmpeg` or the `.m4v` is missing.
 
-Current `cargo test --lib`: 570 tests, 3 fail because generated `data/`/`assets/`
-are out of sync with `src`, which is not necessarily caused by your edit:
-
-- `runner::tests::branches_json_covers_reference_events`
-- `scene::tests::compact_and_nointeractive_frames_drop_extra_buttons`
-- `stream::tests::idle_sprites_exist_on_disk`
-
-Check the corresponding JSON/PNG before changing code.
+See `ROADMAP.md` for the latest verified test baseline. If a data-dependent test
+fails, check the corresponding generated JSON/PNG before changing code.
 
 ## Android
 
