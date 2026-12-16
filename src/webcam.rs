@@ -301,6 +301,27 @@ mod tests {
     }
 
     #[test]
+    fn idle_and_watch_sp_at_status_boundaries() {
+        use StatusType::*;
+        let mut st = StatusManager::new();
+        for (yami, love, suffix) in [
+            (60, 59, "b"), (80, 79, "c"), (60, 60, "e"), (79, 80, "f"), (80, 80, "g"),
+        ] {
+            st.set(Yami, yami);
+            st.set(Love, love);
+            for (stress, faces) in [(59, ["normal", "happy"]), (60, ["iraira", "anxiety"])] {
+                st.set(Stress, stress);
+                assert_eq!(status_face(&st, false), faces.map(|face| format!("stream_ame_idle_{face}_{suffix}")));
+            }
+            assert_eq!(action_clip(Action::WatchSp, yami, love, false), format!("stream_ame_talk_{suffix}"));
+            assert_eq!(action_clip(Action::WatchSp, yami, love, true), "stream_ame_talk_c");
+            for action in [Action::Happy, Action::Movie, Action::Gaming, Action::GoOut] {
+                assert_eq!(action_clip(action, yami, love, true), action_clip(action, yami, love, false));
+            }
+        }
+    }
+
+    #[test]
     fn status_face_pools() {
         let mut st = StatusManager::new();
         assert_eq!(status_face(&st, false).len(), 9);
