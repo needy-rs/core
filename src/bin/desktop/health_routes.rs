@@ -89,18 +89,75 @@ fn through_gallery(g: &mut Game, events: Vec<String>, name: &str, award: &str) -
     if matches!(name, "Healthy" | "Ntr" | "Stressful") {
         assert!(!g.windows.get("Poketter").unwrap().closeable);
     }
+    check_gallery(g, &mut settings, id, award);
+    cues
+}
+
+fn check_gallery(g: &mut Game, settings: &mut needy::settings::Settings, id: String, award: &str) {
     assert!(g.windows.is_app_active("EndingDialog"));
     assert!(!g.windows.get("EndingDialog").unwrap().closeable);
     assert!(g.achievements.iter().any(|a| a == award));
     assert!(!can_start_event(g, false, false));
-    assert_eq!(submit_ending(g, &mut settings), Some(id.clone()));
-    assert!(submit_ending(g, &mut settings).is_none());
+    assert_eq!(submit_ending(g, settings), Some(id.clone()));
+    assert!(submit_ending(g, settings).is_none());
     assert_eq!(settings.mita_end, [id.clone()]);
     let (items, blocks) = scene::ending_screen_items(&scene::prefabs(), &id, &settings.mita_end);
     assert!(blocks.iter().any(|b| b.id == id));
     let title = needy::endings::title(&needy::master::ending(), &id, needy::settings::current_lang()).unwrap();
     assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == &title)));
-    cues
+}
+
+#[test]
+fn sukisuki_precedes_megaten_to_gallery() {
+    let mut g = Game::new();
+    g.status.set(DayIndex, 24);
+    g.status.set(DayPart, 2);
+    g.status.set(Love, g.status.get_max(Love));
+    g.status.set(Yami, g.status.get_max(Yami));
+    let events = g.enter_night_with_history(16, &mut |n| if n == 20 { 6 } else { 66 });
+    let cues = through_gallery(&mut g, events, "Sukisuki", "Ending_Sukisuki");
+    let mut expected = vec![Cue::Jine("JINE_Ending_Sukisuki001".into())];
+    let repeat = Cue::Jine("JINE_Ending_Sukisuki002".into());
+    expected.extend(vec![repeat.clone(); 3]);
+    expected.push(Cue::LoveOut);
+    expected.extend(vec![repeat; 6]);
+    expected.extend([Cue::Achievement("Ending_Sukisuki".into()), Cue::Osimai]);
+    assert!(cues.ends_with(&expected), "{cues:?}");
+}
+
+#[test]
+fn fifth_unread_jine_waits_for_last_tweet_to_gallery() {
+    let mut g = Game::new();
+    let mut settings = needy::settings::Settings::default();
+    g.status.set(DayIndex, 4);
+    g.midokumushi = 3;
+    for count in 4..=5 {
+        let mut notes = std::mem::take(&mut g.notifications);
+        notes.on_jine_message(&mut g, false, "непрочитанное");
+        g.notifications = notes;
+        assert!(g.execute_action("Zatudan_1").is_some());
+        assert_eq!(g.midokumushi, count);
+        assert!(std::mem::take(&mut g.notifications.clear_event_queue));
+        assert_eq!(g.awaiting_notification(), count == 4);
+        if count == 4 {
+            g.notifications.clean();
+            g.moved = false;
+        }
+    }
+    assert_eq!(g.flags.now_ending_name.as_deref(), Some("Jine"));
+    assert!(g.windows.is_app_open("Result"));
+    assert_eq!(g.tweet_queue.len(), 2);
+    assert_eq!(g.tweet_queue.remove(0).0, "Tweet_Midokumushi004");
+    g.notifications.on_tweet_queue_removed();
+    g.day_notifier_tick(true, true);
+    assert!(g.achievements.is_empty());
+    assert!(submit_ending(&mut g, &mut settings).is_none());
+    assert_eq!(g.shoot_all_tweets()[0].0, "Tweet_Midokumushi005");
+    g.day_notifier_tick(true, true);
+    assert!(g.windows.is_app_open("Webcam"));
+    check_gallery(&mut g, &mut settings, "Ending_Jine".into(), "Ending_Jine");
+    g.day_notifier_tick(true, true);
+    assert!(!g.windows.is_app_open("EndingDialog"));
 }
 
 fn night(name: &str, yami: i32, stress: i32, posts: &[&str]) -> Vec<Cue> {

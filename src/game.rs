@@ -473,9 +473,7 @@ impl Game {
             return false; 
         }
         self.windows.new_window("Webcam", true);
-        if !self.achievements.iter().any(|a| a == "Ending_Jine") {
-            self.achievements.push("Ending_Jine".into());
-        }
+        self.achievements.push("Ending_Jine".into());
         self.windows.new_window("EndingDialog", true);
         self.windows.uncloseable("EndingDialog");
         true
@@ -527,6 +525,9 @@ impl Game {
 
     
     pub fn day_notifier_tick(&mut self, queue_empty: bool, tweets_empty: bool) {
+        if tweets_empty && self.flags.now_ending_name.as_deref() == Some("Jine") {
+            self.finish_jine_ending();
+        }
         if self.pending_day_notifier && queue_empty && tweets_empty {
             self.pending_day_notifier = false;
             if !self.flags.now_ending && !self.in_night_bonus {
