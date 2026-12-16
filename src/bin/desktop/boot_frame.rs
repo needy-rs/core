@@ -295,6 +295,7 @@ if boot_stage < 3 {
             else if h.action == "lastend:ok" {
 
                 boot_win.clean_all();
+                include!("reset_slot.rs");
                 g = completed_game();
                 reset_wrist!(g);
                 boot_slot = 0;
@@ -396,6 +397,7 @@ if boot_stage < 3 {
             welcome = None;
             match a {
                 Action::NewGame { slot } => {
+                    include!("reset_slot.rs");
                     boot_slot = slot;
                     load_entry = false;
 
@@ -407,6 +409,7 @@ if boot_stage < 3 {
                     boot_slot = slot;
                     match boot_slots.load_file(&file) {
                         Ok(loaded) => {
+                            include!("reset_slot.rs");
                             g = loaded;
                             reset_wrist!(g);
                             runner = Runner::new();

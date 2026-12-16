@@ -18,7 +18,7 @@ The last full `cargo test --locked` run passed **782 tests**: 667 library, 114 d
 - [ ] **Happy / NetShut:** test first visit, online replay, offline replay and timeout. Verify probe timing, post-stream events, Uratter, gallery registration and reload. Inject network outcomes so tests do not depend on a live website.
 - [ ] **Other eight partial endings:** follow the matrix below. Exercise actual event dispatch rather than manually starting a missing follow-up.
 - [ ] **Ordinary days:** start a fresh slot. Check the tutorial, rent, days 8–10, 14–15, 17, 22, 24, 27, 29 and 30. At each transition check day, time slot, available commands, notifications, queue order and duplicate events. Start in `src/events.rs`, `src/scenario.rs` and `src/runner.rs`.
-- [ ] **Save continuity:** compare uninterrupted play with save/reload on the same route. Check stream history, unlocked topics, flags, counters, chat, posts and seen endings. Switch slots and check for stale timers or windows.
+- [ ] **Save continuity (partial):** `3096a67` and `c6c3206` preserve both daily flags and compare a prepared route through day 3 across two slots, including commands, stream streak, topics, counters, chat and posts. `src/bin/desktop/reset_slot.rs` cancels deferred actions, travel, queued effects, chat timers and viewer state on slot changes. Still verify live UI switches, RNG, pending events, notifications and seen endings across reloads.
 
 ## P1 — Known gaps
 

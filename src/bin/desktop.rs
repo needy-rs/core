@@ -2579,7 +2579,8 @@ async fn main() {
                     ["load", n, d] => if let (Ok(n), Ok(d)) = (n.parse::<u32>(), d.parse::<u32>()) {
                         match boot_slots.load_file(&needy::boot::Slots::file_name(n, d)) {
                             Ok(loaded) => {
-                                g = loaded; boot_slot = n; runner = Runner::new(); fx_drain_gate = None; horror_water = false;
+                                include!("desktop/reset_slot.rs");
+                                g = loaded; boot_slot = n; runner = Runner::new(); horror_water = false;
                                 reset_wrist!(g);
                                 last_saved_day = g.status.get(StatusType::DayIndex);
 
@@ -2588,9 +2589,8 @@ async fn main() {
                                 jine_shown = None; jine_since = now_ms; jine_len = 0;
                                 restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
                                 timeline.restore_posts(g.status.get(StatusType::DayIndex), &krep_t, &mut roll);
-                                poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
                                 live_s = None; live_comments.clear();
-                                fx_queue.clear(); daypass = None; yearspass = None;
+                                daypass = None; yearspass = None;
                                 shader_active.clear(); shader_tween = None; shader_w = 0.0; shader_fade_out = false;
                                 last_day = -1; last_part = -1;
 
@@ -2612,7 +2612,8 @@ async fn main() {
                         }
                     },
                     ["new", n] => if let Ok(n) = n.parse::<u32>() {
-                        g = Game::new(); boot_slot = n; runner = Runner::new(); fx_drain_gate = None; horror_water = false;
+                        include!("desktop/reset_slot.rs");
+                        g = Game::new(); boot_slot = n; runner = Runner::new(); horror_water = false;
                         reset_wrist!(g);
                         last_saved_day = -1;
                         jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
@@ -4511,7 +4512,8 @@ async fn main() {
         if is_key_pressed(KeyCode::F9) {
             status_line = match needy::save::load_from(std::path::Path::new("save.json")) {
                 Ok(n) => {
-                    g = n; runner = Runner::new(); fx_drain_gate = None; horror_water = false;
+                    include!("desktop/reset_slot.rs");
+                    g = n; runner = Runner::new(); horror_water = false;
                     reset_wrist!(g);
                     last_saved_day = g.status.get(StatusType::DayIndex);
                     jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
@@ -4568,33 +4570,24 @@ async fn main() {
                     let was_open = start_open;
                     start_open = app == "@start" && !start_open;
                     if app == "@newgame" {
-                        fx_drain_gate = None;
                         horror_water = false;
                         horror_water_at = None;
 
                         audio.stop();
                         audio.se("SE_command_execute").await;
+                        include!("desktop/reset_slot.rs");
                         g = Game::new();
                         runner = Runner::new();
                         reset_wrist!(g);
-                        ending_q.clear();
-                        playback = None;
-                        needy = None;
-                        needy_prompt = None;
                         live_s = None;
                         timeline = needy::poketter::Timeline::default();
                         jine_msgs.clear(); jine_births.clear();
                         jine_opts.clear();
                         tekitou = needy::jine::Tekitouhenji::new();
-                        poke_state.clear();
-                        poke_feeds.clear();
-                        poke_fresh.clear();
                         daypass = None;
                         last_day = -1;
                         last_part = -1;
                         last_saved_day = -1;
-                        result_view.clear();
-                        result_posts = Default::default();
                         shader_active.clear();
                         shader_tween = None;
                         shader_w = 0.0;
