@@ -106,7 +106,7 @@ impl SaveData {
             used_alpha: sorted(&g.neta.used_alpha),
             in_night_bonus: g.in_night_bonus,
             is_gedatsu: g.is_gedatsu,
-            has_angel5: g.has_angel5,
+            has_angel5: g.neta.used_alpha.contains(&("Angel", 5)),
             moved: g.moved,
             day_action_history: g.day_action_history.clone(),
             events_history: g.events_history.clone(),
@@ -149,7 +149,7 @@ impl SaveData {
         g.neta.used_alpha = alpha_from(&self.used_alpha);
         g.in_night_bonus = self.in_night_bonus;
         g.is_gedatsu = self.is_gedatsu;
-        g.has_angel5 = self.has_angel5 || g.neta.used_alpha.contains(&("Angel", 5));
+        g.has_angel5 = g.neta.used_alpha.contains(&("Angel", 5));
         
         
         g.moved = self.moved;
@@ -199,6 +199,24 @@ mod tests {
     use crate::status::StatusType::*;
 
     #[test]
+    fn angel5_history_overrides_stale_save_flag() {
+        let mut g = Game::new();
+        g.status.set(Follower, 1_000_000);
+        g.status.set(Love, 80);
+        g.status.set(Yami, 80);
+        let mut save = SaveData::capture(&g);
+        save.has_angel5 = true;
+        let restored = save.restore().unwrap();
+        assert!(!restored.has_angel5);
+        assert_eq!(restored.choose_ending(), crate::game::Ending::Happy);
+        save.has_angel5 = false;
+        save.used_alpha.push(("Angel".into(), 5));
+        let restored = save.restore().unwrap();
+        assert!(restored.has_angel5);
+        assert_eq!(restored.choose_ending(), crate::game::Ending::Grand);
+    }
+
+    #[test]
     fn save_roundtrip_keeps_everything() {
         let mut g = Game::new();
         g.execute_action("Zatudan_1");
@@ -208,6 +226,7 @@ mod tests {
         g.flags.wishlist = 2;
         g.neta.got_alpha.insert(("Angel", 1));
         g.neta.used_alpha.insert(("PR", 1));
+        g.neta.used_alpha.insert(("Angel", 5));
         g.has_angel5 = true;
         g.day_action_history.push("X_1".into());
         g.events_history.push("Event_Sea".into());

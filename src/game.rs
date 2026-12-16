@@ -779,7 +779,7 @@ impl Game {
         let love = self.status.get(StatusType::Love);
         let yami = self.status.get(StatusType::Yami);
         
-        let angel5 = self.has_angel5 || self.neta.used_alpha.contains(&("Angel", 5));
+        let angel5 = self.neta.used_alpha.contains(&("Angel", 5));
         if self.is_gedatsu {
             Ending::Kyouso
         } else if followers >= 1_000_000 && yami >= 80 && love >= 80 && angel5 {
@@ -1002,6 +1002,8 @@ mod tests {
         let mut g = game_with(1_000_000, 80, 80);
         assert_eq!(g.choose_ending(), Ending::Happy);
         g.has_angel5 = true;
+        assert_eq!(g.choose_ending(), Ending::Happy);
+        g.neta.used_alpha.insert(("Angel", 5));
         assert_eq!(g.choose_ending(), Ending::Grand);
         g.is_gedatsu = true;
         assert_eq!(g.choose_ending(), Ending::Kyouso);
@@ -1703,6 +1705,9 @@ mod tests {
         
         g.status.set_max(StatusType::Stress, 100);
         g.flags.is_hakkyo = true;
+        assert_eq!(g.enter_night(&mut |_| 99), vec!["Status_Stress2_Night"]);
+        assert_eq!(g.status.get_max(StatusType::Stress), 120);
+        g.status.set(StatusType::DayIndex, 11);
         let q = g.enter_night(&mut |_| 99);
         assert_eq!(q, vec!["Ending_Stressful".to_string()]);
         assert!(crate::uzagarami::is_playable(&q[0]), "концовка не выброшена очередью");

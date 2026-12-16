@@ -208,7 +208,7 @@ pub fn fetch_night_event(f: &mut EventFlags, st: &mut StatusManager, ctx: &mut N
     
     
     
-    if f.is_hakkyo && st.get_max(Stress) == 100 && st.get(Stress) < 120 {
+    if f.is_hakkyo && st.get_max(Stress) == 100 {
         st.set_max(Stress, 120);
         return one("Status_Stress2_Night");
     }
@@ -346,7 +346,7 @@ mod tests {
     }
 
     #[test]
-    fn stress_120_beats_pending_hakkyo_max_raise() {
+    fn pending_hakkyo_max_raise_precedes_stress_120() {
         
         
         let mut never = |_n: u32| 99u32;
@@ -355,8 +355,9 @@ mod tests {
         let mut s = at(10);
         s.set(StatusType::Stress, 120);
         assert_eq!(s.get_max(StatusType::Stress), 100);
+        assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Status_Stress2_Night"]);
+        assert_eq!(s.get_max(StatusType::Stress), 120);
         assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Ending_Stressful"]);
-        assert_eq!(s.get_max(StatusType::Stress), 100, "ветка поднятия максимума не сработала");
 
         
         

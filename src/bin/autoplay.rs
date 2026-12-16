@@ -15,6 +15,30 @@ fn enq(r: &mut Runner, q: &mut Vec<String>, n: &str) {
     }
 }
 
+fn load_history(path: &std::path::Path) -> usize {
+    needy::settings::Settings::load(path).map_or(0, |settings| settings.distinct_seen())
+}
+
+#[test]
+fn saved_history_unlocks_megaten_before_ntr() {
+    let path = std::env::temp_dir().join(format!("needy-autoplay-{}.json", std::process::id()));
+    let mut settings = needy::settings::Settings::default();
+    for id in &needy::boot::ENDING_TYPES[..15] {
+        settings.add_mita_end(id);
+    }
+    for (index, expected) in [(0, "Ending_Ntr"), (15, "Ending_Megaten")] {
+        settings.add_mita_end(needy::boot::ENDING_TYPES[index]);
+        settings.save(&path).unwrap();
+        let mut g = Game::new();
+        g.status.set(DayIndex, 10);
+        g.status.set(Yami, g.status.get_max(Yami));
+        g.status.set(Love, 0);
+        let events = g.enter_night_with_history(load_history(&path), &mut |n| if n == 20 { 6 } else { 0 });
+        assert_eq!(events, vec![expected]);
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
 fn main() {
     let max: u64 = std::env::args().nth(1).and_then(|v| v.parse().ok()).unwrap_or(40_000);
     let mut seed: u32 = std::env::var("SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(12345);
@@ -23,6 +47,7 @@ fn main() {
         (seed >> 8) % n.max(1)
     };
     let tweets = needy::master::tweet();
+    let distinct_seen = load_history(std::path::Path::new("settings.json"));
     let mut g = Game::new();
     let mut runner = Runner::new();
     let mut ending_q: Vec<String> = vec![];
@@ -62,7 +87,11 @@ fn main() {
         }
         if part != last_part {
             last_part = part;
-            if part == 2 { for n in g.enter_night(&mut roll) { enq(&mut runner, &mut ending_q, &n); } }
+            if part == 2 {
+                for n in g.enter_night_with_history(distinct_seen, &mut roll) {
+                    enq(&mut runner, &mut ending_q, &n);
+                }
+            }
         }
         while let Some(e) = runner.take_scripted_ending() { ending_q.push(e); }
         
