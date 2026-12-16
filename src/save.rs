@@ -54,6 +54,16 @@ pub struct SaveData {
     #[serde(default)]
     moved: bool,
     #[serde(default)]
+    rng: Option<u64>,
+    #[serde(default)]
+    this_turn_midoku: bool,
+    #[serde(default)]
+    pending_day_notifier: bool,
+    #[serde(default)]
+    executing_action: Option<String>,
+    #[serde(default)]
+    notifications: crate::notifications::SavedNotifications,
+    #[serde(default)]
     day_action_history: Vec<String>,
     #[serde(default)]
     events_history: Vec<String>,
@@ -114,6 +124,11 @@ impl SaveData {
             is_gedatsu: g.is_gedatsu,
             has_angel5: g.neta.used_alpha.contains(&("Angel", 5)),
             moved: g.moved,
+            rng: Some(g.rng),
+            this_turn_midoku: g.this_turn_midoku,
+            pending_day_notifier: g.pending_day_notifier,
+            executing_action: g.executing_action.clone(),
+            notifications: g.notifications.capture(),
             day_action_history: g.day_action_history.clone(),
             events_history: g.events_history.clone(),
             tweet_history: g.tweet_history.clone(),
@@ -161,6 +176,11 @@ impl SaveData {
         
         
         g.moved = self.moved;
+        g.rng = self.rng.unwrap_or(g.rng);
+        g.this_turn_midoku = self.this_turn_midoku;
+        g.pending_day_notifier = self.pending_day_notifier;
+        g.executing_action = self.executing_action.clone();
+        g.notifications = self.notifications.restore();
         g.day_action_history = self.day_action_history.clone();
         g.events_history = self.events_history.clone();
         g.tweet_history = self.tweet_history.clone();
@@ -205,6 +225,69 @@ pub fn load_from(path: &Path) -> Result<Game, String> {
 mod tests {
     use super::*;
     use crate::status::StatusType::*;
+
+    fn reload(g: &Game) -> Game {
+        let json = serde_json::to_string(&SaveData::capture(g)).unwrap();
+        serde_json::from_str::<SaveData>(&json).unwrap().restore().unwrap()
+    }
+
+    fn click_once(g: &mut Game, id: u32, event: &str) {
+        let mut notes = std::mem::take(&mut g.notifications);
+        assert_eq!(notes.click(id, g).unwrap().events, [event]);
+        assert!(notes.click(id, g).is_none());
+        g.notifications = notes;
+    }
+
+    #[test]
+    fn reload_time_click_continues_same_turn_and_rng_once() {
+        let mut game = Game::new();
+        game.status.set(DayIndex, 4);
+        game.status.set(DayPart, 0);
+        game.roll(100);
+        game.try_action("EntameGame").unwrap();
+        game.notifications.add_uraura("second");
+        let id = game.notifications.list()[0].id;
+        let mut loaded = reload(&game);
+        assert!(loaded.moved && loaded.awaiting_notification());
+        assert!(loaded.executing_action.is_some());
+        assert_eq!(loaded.executing_action, game.executing_action);
+        assert_eq!(loaded.notifications.len(), 2);
+        assert_eq!(loaded.notifications.list()[1].text, "second");
+        assert!(loaded.notifications.list()[0].icon.is_some());
+        assert!(loaded.notifications.take_sounds().is_empty());
+        click_once(&mut game, id, "TimePassing1");
+        click_once(&mut loaded, id, "TimePassing1");
+        assert_eq!(loaded.run_time_passing_event(1), game.run_time_passing_event(1));
+        assert_eq!(loaded.roll(u32::MAX), game.roll(u32::MAX));
+        let resumed = reload(&loaded);
+        assert_eq!(resumed.status.get(DayPart), 1);
+        assert!(!resumed.moved && resumed.executing_action.is_none());
+        assert!(resumed.notifications.is_empty());
+    }
+
+    #[test]
+    fn reload_before_and_after_day_notifier_does_not_duplicate_it() {
+        let mut g = Game::new();
+        g.this_turn_midoku = true;
+        g.pending_day_notifier = true;
+        g.notifications.add_uraura("old");
+        let old_id = g.notifications.list()[0].id;
+        g.notifications.clean();
+        let mut g = reload(&g);
+        assert!(g.this_turn_midoku);
+        g.day_notifier_tick(false, true);
+        assert!(g.notifications.is_empty());
+        g.day_notifier_tick(true, true);
+        let id = g.notifications.list()[0].id;
+        assert!(id > old_id);
+        let mut g = reload(&g);
+        g.day_notifier_tick(true, true);
+        assert_eq!(g.notifications.len(), 1);
+        click_once(&mut g, id, "DayPassing");
+        let mut g = reload(&g);
+        g.day_notifier_tick(true, true);
+        assert!(g.notifications.is_empty());
+    }
 
     #[test]
     fn mid_day_reload_preserves_command_variant_and_stream_streak_until_morning() {
@@ -329,7 +412,8 @@ mod tests {
         let obj = v.as_object_mut().unwrap();
         obj.remove("is_today_gangimari");
         obj.remove("is_today_haishined");
-        for k in ["in_night_bonus", "is_gedatsu", "has_angel5", "moved", "tweet_queue", "achievements", "midokumushi", "day_action_history", "events_history", "tweet_history", "first_date", "trauma"] {
+        for k in ["in_night_bonus", "is_gedatsu", "has_angel5", "moved", "tweet_queue", "achievements", "midokumushi", "day_action_history", "events_history", "tweet_history", "first_date", "trauma",
+            "rng", "this_turn_midoku", "pending_day_notifier", "executing_action", "notifications"] {
             obj.remove(k);
         }
         let flags = obj.get_mut("flags").unwrap().as_object_mut().unwrap();

@@ -2,7 +2,7 @@ use crate::game::Game;
 use crate::master::Table;
 use crate::scene::{layout_slots, Layout, Rect, SpriteRef};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     
     Maturo,
@@ -115,7 +115,54 @@ pub fn slot_rects(count: usize) -> Vec<Rect> {
     layout_slots(&layout, parent, &vec![[320.0, 52.0]; count])
 }
 
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct SavedNotification {
+    id: u32,
+    kind: Kind,
+    app: String,
+    text: String,
+}
+
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+pub(crate) struct SavedNotifications {
+    list: Vec<SavedNotification>,
+    next_id: u32,
+    clear_event_queue: bool,
+}
+
+impl SavedNotifications {
+    pub(crate) fn restore(&self) -> Notifications {
+        let born = std::time::Instant::now();
+        Notifications {
+            list: self.list.iter().map(|n| Notification {
+                id: n.id,
+                kind: n.kind.clone(),
+                app: n.app.clone(),
+                icon: app_icon(&n.app),
+                text: n.text.clone(),
+                born,
+            }).collect(),
+            next_id: self.next_id,
+            clear_event_queue: self.clear_event_queue,
+            ..Notifications::default()
+        }
+    }
+}
+
 impl Notifications {
+    pub(crate) fn capture(&self) -> SavedNotifications {
+        SavedNotifications {
+            list: self.list.iter().map(|n| SavedNotification {
+                id: n.id,
+                kind: n.kind.clone(),
+                app: n.app.clone(),
+                text: n.text.clone(),
+            }).collect(),
+            next_id: self.next_id,
+            clear_event_queue: self.clear_event_queue,
+        }
+    }
+
     pub fn new() -> Self {
         Self::default()
     }

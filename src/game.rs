@@ -92,7 +92,7 @@ pub struct Game {
     
     pub shortcuts_enabled: bool,
     pub commands_enabled: bool,
-    rng: u64,
+    pub(crate) rng: u64,
 }
 
 impl Default for Game {
