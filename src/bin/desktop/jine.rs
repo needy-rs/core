@@ -73,13 +73,13 @@ pub(super) fn jine_hold_ms(text: &str, lang: needy::stream::Lang) -> u32 {
 
 
 
-pub(super) fn jine_hold_text(raw: &str) -> String {
+pub(super) fn jine_delay_ms(raw: &str, lang: needy::stream::Lang) -> u32 {
     use needy::stream::Lang::*;
     if let Some(id) = raw.strip_prefix("\u{1}line:") {
-        let lang = match needy::settings::current_lang() { Jp => Jp, Cn => Cn, Ko => Ko, Tw => Tw, _ => En };
-        needy::scene::jine_line_text_lang(id, lang)
+        let source = match lang { Jp => Jp, Cn | Ko | Tw => Cn, _ => En };
+        jine_hold_ms(&needy::scene::jine_line_text_lang(id, source), lang)
     } else {
-        raw.to_string()
+        jine_hold_ms(raw, lang)
     }
 }
 

@@ -1264,7 +1264,7 @@ async fn main() {
                 } else {
                     let id = format!("Event_Missingwig_JINE{line:03}");
                     let token = jine_token(&line_t, &id, "");
-                    let hold = f64::from(jine_hold_ms(&jine_hold_text(&token), needy::settings::current_lang())) / 1000.0;
+                    let hold = f64::from(jine_delay_ms(&token, needy::settings::current_lang())) / 1000.0;
                     let part = g.status.get(StatusType::DayPart);
                     g.windows.new_window("Jine", false);
                     push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, token);
@@ -4010,7 +4010,7 @@ async fn main() {
                                 want_se.push("SE_jine_send_stamp".into());
 
                                 if from_ame {
-                                    jine_hold = jine_hold_ms(&jine_hold_text(&tok), needy::settings::current_lang()).max(1);
+                                    jine_hold = jine_delay_ms(&tok, needy::settings::current_lang()).max(1);
                                 }
                                 push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, from_ame, tok);
                             }
@@ -4219,7 +4219,7 @@ async fn main() {
             }
             if let Some(mut st) = step {
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("NEEDY step: {} lines, prompt {:?}, outcome {:?}", st.lines.len(), st.prompt.as_ref().map(|p| format!("{p:?}").chars().take(40).collect::<String>()), st.outcome); }
-                let hold = |id: &str| u64::from(jine_hold_ms(&lt(id), needy::settings::current_lang()));
+                let hold = |id: &str| u64::from(jine_delay_ms(&jine_token(&line_t, id, &lt(id)), needy::settings::current_lang()));
                 if matches!(st.outcome, Some(Outcome::Dead { .. })) {
                     failure_messages.schedule(std::mem::take(&mut st.lines), now_ms, hold);
                 }

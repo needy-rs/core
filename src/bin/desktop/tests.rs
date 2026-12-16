@@ -811,9 +811,14 @@ mod manual_tests {
         assert_eq!(jine_hold_ms("", Lang::Ru), 0);
 
         use needy::stream::Lang::*;
-        let delay_lang = match needy::settings::current_lang() { Jp => Jp, Cn => Cn, Ko => Ko, Tw => Tw, _ => En };
-        assert_eq!(jine_hold_text("\u{1}line:Day0_JINE002"), needy::scene::jine_line_text_lang("Day0_JINE002", delay_lang));
-        assert_eq!(jine_hold_text("простой текст"), "простой текст");
+        let token = "\u{1}line:Day0_JINE002";
+        let cn = needy::scene::jine_line_text_lang("Day0_JINE002", Cn);
+        assert!(!cn.is_empty());
+        for lang in [Cn, Ko, Tw] {
+            assert_eq!(jine_delay_ms(token, lang), cn.encode_utf16().count() as u32 * 200);
+        }
+        assert_eq!(jine_delay_ms(token, Ru), jine_delay_ms(token, En));
+        assert_eq!(jine_delay_ms("💫", Ru), 240);
 
         assert!(jine_click_skips(true, false));
         assert!(!jine_click_skips(true, true));
