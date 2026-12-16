@@ -286,6 +286,64 @@ mod tests {
     }
     use crate::master;
 
+    #[test]
+    fn ordinary_stream_route_matches_after_switching_slots_and_resuming() {
+        use crate::status::StatusType::*;
+
+        let dir = tmp("stream_route");
+        let slots = Slots::new(&dir);
+        let tweets = master::tweet();
+        let mut game = Game::new();
+        slots.save_day(&game, 1, 1).unwrap();
+        game.after_tutorial_stream(&tweets);
+        let mut timeline = crate::poketter::Timeline::default();
+        for (id, public, day) in game.shoot_all_tweets() {
+            assert!(timeline.post_on(day, &tweets, &master::krep(), &id, &[], public, Lang::En, game.status.get(Follower), &mut |_| 0));
+        }
+        assert!(!timeline.tweets.is_empty());
+        game.desktop_history.tweets = timeline.tweets;
+        game.desktop_history.jine = vec![(true, "hello".into()), (false, "ok".into())];
+        game.events_history.push("Scenario_loop1_day1_day".into());
+        game.status.set(DayPart, 2);
+        game.start_haishin("Zatudan", 1).unwrap();
+        game.stream_started();
+        game.end_haishin(&tweets, &mut |_| 0).unwrap();
+        assert!(!game.tweet_queue.is_empty());
+        game.run_time_passing_event(1);
+        game.day_passing();
+        assert!(!game.get_hinted_chip("Internet2ch").is_empty());
+        game.flags.wishlist = 2;
+        game.flags.psyche_count = 1;
+        game.flags.kyuusi_count = 1;
+        game.midokumushi = 2;
+        slots.save_day(&game, 1, 2).unwrap();
+
+        let mut other = Game::new();
+        other.day_passing();
+        slots.save_day(&other, 2, 2).unwrap();
+        let snapshot = |g: &Game| serde_json::to_value(save::SaveData::capture(g)).unwrap();
+        let load = |slot| slots.load_file(&Slots::file_name(slot, 2)).unwrap();
+        assert_eq!(snapshot(&load(2)), snapshot(&other));
+        let mut resumed = load(1);
+        assert_eq!(snapshot(&resumed), snapshot(&game));
+        assert!(resumed.neta.used_alpha.contains(&("Zatudan", 1)));
+        assert!(resumed.neta.got_alpha.contains(&("Zatudan", 2)));
+        assert_eq!(resumed.shoot_all_tweets(), game.shoot_all_tweets());
+        assert_eq!(resumed.day_event(), game.day_event());
+        for g in [&mut game, &mut resumed] {
+            assert_eq!(g.status.get(DayIndex), 2);
+            assert_eq!(g.status.get(RenzokuHaishinCount), 1);
+            assert!(g.run_time_passing_event(3).iter().any(|e| e == "Event_hukkatu"));
+            g.day_notifier_tick(true, true);
+            g.day_passing();
+            assert_eq!(g.day_event(), crate::events::DayEvent::Event("Scenario_Yachin".into()));
+            assert_eq!(g.status.get(RenzokuHaishinCount), 0);
+        }
+        assert_eq!(snapshot(&resumed), snapshot(&game));
+        assert_eq!(snapshot(&load(2)), snapshot(&other));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("needy_boot_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
