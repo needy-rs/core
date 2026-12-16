@@ -309,6 +309,31 @@ impl Playback {
         self.ctx.internet_ok = online;
     }
 
+    pub fn lust_step(g: &Game) -> Option<Self> {
+        if g.flags.now_ending_name.as_deref() != Some("Lust") || !g.windows.is_app_open("AsobuLust") || g.windows.is_app_open("EndingDialog") {
+            return None;
+        }
+        let count = g.status.get(StatusType::MadeLoveCounter);
+        let mut p = Self::start("Ending_Lust")?;
+        p.queue.clear();
+        if count > 8 {
+            p.queue.push_back(Cue::Achievement("Ending_Lust".into()));
+            p.queue.push_back(Cue::Window("EndingDialog".into()));
+        } else {
+            if count == 7 {
+                p.queue.push_back(Cue::Anim("stream_ame_out_e".into()));
+                p.queue.push_back(Cue::Wait(4000));
+            }
+            p.queue.push_back(Cue::Anim("stream_ame_h_heart".into()));
+            for _ in 0..8 {
+                p.queue.extend([Cue::Wait(200), Cue::Se("SE_piyo".into()), Cue::Wait(200)]);
+            }
+            p.queue.push_back(Cue::Wait(3400));
+            p.queue.push_back(Cue::SetStat { stat: "MadeLoveCounter".into(), range: None, value: Some(count + 1) });
+        }
+        Some(p)
+    }
+
     pub fn needy_finale(alive: bool) -> Self {
         let mut p = Self::start("Ending_Needy").expect("Needy script");
         p.queue = if alive {
@@ -508,6 +533,11 @@ impl Playback {
         }
         let ev = apply(g, &cue, roll);
         match (&*self.class, &cue) {
+            ("Ending_Lust", Cue::NowEnding(_)) => {
+                g.commands_enabled = false;
+                g.shortcuts_enabled = false;
+            }
+            ("Ending_Lust", Cue::Window(app)) if app == "AsobuLust" => g.windows.uncloseable(app),
             ("Ending_Yami", Cue::NowEnding(_)) => g.shortcuts_enabled = false,
             ("Ending_Yami_AfterHaishin", Cue::Window(app)) if app == "Keijiban" => {
                 g.windows.maximize(app);
@@ -1162,6 +1192,27 @@ mod tests {
             assert!(n < 2000);
         }
         out
+    }
+
+    #[test]
+    fn lust_waits_for_the_third_action_before_awarding() {
+        use crate::status::StatusType::MadeLoveCounter;
+        let mut g = Game::new();
+        g.status.set(MadeLoveCounter, 7);
+        let mut p = Playback::start("Ending_Lust").unwrap();
+        run_all(&mut p, &mut g);
+        assert!(!g.windows.get("AsobuLust").unwrap().closeable);
+        for expected in [8, 9] {
+            let mut action = Playback::lust_step(&g).unwrap();
+            run_all(&mut action, &mut g);
+            assert_eq!(g.status.get(MadeLoveCounter), expected);
+            assert!(g.achievements.is_empty() && !g.windows.is_app_open("EndingDialog"));
+        }
+        let mut action = Playback::lust_step(&g).unwrap();
+        run_all(&mut action, &mut g);
+        assert_eq!(g.achievements, ["Ending_Lust"]);
+        assert!(g.windows.is_app_active("EndingDialog"));
+        assert!(Playback::lust_step(&g).is_none());
     }
 
     #[test]

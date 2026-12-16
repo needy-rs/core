@@ -931,7 +931,7 @@ async fn main() {
         let grand = g.flags.now_ending_name.as_deref() == Some("Grand");
         let dark_cast = horror_cast || ((ginga || grand) && g.windows.is_app_open("LiveDark"));
         let taskbar_locked = (live_s.is_some() && g.windows.is_app_open("Broadcast")) || wrist_red_since.is_some()
-            || ginga || grand || yami_ending || matches!(g.flags.now_ending_name.as_deref(), Some("KowaiInternet" | "DarkAngel"))
+            || ginga || grand || yami_ending || matches!(g.flags.now_ending_name.as_deref(), Some("KowaiInternet" | "DarkAngel" | "Lust"))
             || runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day");
         if taskbar_locked {
             g.windows.close_app("LoadData");
@@ -2380,6 +2380,12 @@ async fn main() {
                             }
                         }
                     }
+                }
+            } else if act == "ending:Lust" {
+                do_action = None;
+                if playback.is_none() {
+                    playback = needy::ending_script::Playback::lust_step(&g);
+                    pb_wait = 0.0;
                 }
             } else if act == "ending:Needy" {
 
@@ -3915,7 +3921,7 @@ async fn main() {
                             || fx_queue.iter().any(|(_, f)| matches!(f, needy::actionfx::Fx::Window(w) if w == "Bank" || w == "Broadcast"));
 
 
-                        if !stream_pending && g.notifications.is_empty() && !g.windows.is_app_open("EndingDialog") && !g.windows.is_app_open("Uratter") {
+                        if name != "Lust" && !stream_pending && g.notifications.is_empty() && !g.windows.is_app_open("EndingDialog") && !g.windows.is_app_open("Uratter") {
                             g.windows.new_window("EndingDialog", true);
                             g.windows.uncloseable("EndingDialog");
                             status_line = format!("концовка: {name} (окно)");
@@ -4219,7 +4225,7 @@ async fn main() {
                         ame_clip = needy::webcam::action_clip(needy::webcam::Action::GoOut, g.status.get(StatusType::Yami), g.status.get(StatusType::Love), g.flags.is_horror);
                         ame_t0 = now_s;
                     }
-                    Some(needy::ending_script::Cue::Shader(kind)) if matches!(pb.class(), "Ending_Normal" | "Ending_Ideon" | "Ending_Megaten" | "Ending_Needy") => {
+                    Some(needy::ending_script::Cue::Shader(kind)) if matches!(pb.class(), "Ending_Normal" | "Ending_Ideon" | "Ending_Megaten" | "Ending_Needy" | "Ending_Lust") => {
                         if kind == "None" {
                             shader_active.clear();
                             shader_w = 0.0;

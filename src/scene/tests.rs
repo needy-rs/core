@@ -2153,7 +2153,7 @@ fn inran_and_needy_action_buttons_are_wired() {
     let label = act_title("PlayMakeLove").unwrap();
 
     let (items, hits) = window_layout(&p, "AsobuLust", "A", r, &|_| None);
-    assert_eq!(hits.iter().filter(|h| h.action == "PlayMakeLove").count(), 3);
+    assert_eq!(hits.iter().filter(|h| h.action == "ending:Lust").count(), 3);
     assert_eq!(items.iter().filter(|i| matches!(&i.kind, Kind::Text { text, .. } if *text == label)).count(), 3, "подпись `CommandTitle(PlayMakeLove)`");
 
     let (items, hits) = window_layout(&p, "AsobuNeedy", "A", r, &|_| None);

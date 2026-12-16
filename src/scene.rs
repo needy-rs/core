@@ -1790,7 +1790,7 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
     
     
     if n.scripts.iter().any(|s| s == "ActionButtonInran") {
-        hits.push(ActionHit { action: "PlayMakeLove".into(), rect });
+        hits.push(ActionHit { action: "ending:Lust".into(), rect });
     }
     if n.scripts.iter().any(|s| s == "ActionButtonNeedy") {
         hits.push(ActionHit { action: "ending:Needy".into(), rect });
