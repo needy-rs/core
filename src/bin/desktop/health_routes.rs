@@ -2,6 +2,9 @@ use super::*;
 use needy::ending_script::{Cue, Playback};
 use StatusType::*;
 
+#[path = "health_routes/special.rs"]
+mod special;
+
 fn click_note(g: &mut Game, kind: needy::notifications::Kind) {
     let mut notes = std::mem::take(&mut g.notifications);
     let id = notes.list().iter().find(|n| n.kind == kind).unwrap().id;

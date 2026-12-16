@@ -1,0 +1,341 @@
+use super::*;
+use needy::settings::Settings;
+use needy::events::DayEvent;
+
+#[derive(Default)]
+struct Dispatch {
+    runner: Runner,
+    queue: Vec<String>,
+}
+
+impl Dispatch {
+    fn push(&mut self, event: &str) {
+        enq(&mut self.runner, &mut self.queue, event);
+    }
+
+    fn script(&mut self, g: &mut Game, expected: &str) -> Vec<Cue> {
+        assert_eq!(self.queue, [expected]);
+        let id = self.queue.remove(0);
+        self.runner.apply_meta_flags(g, &id);
+        self.drain(g, Playback::start(&id).unwrap())
+    }
+
+    fn drain(&mut self, g: &mut Game, mut pb: Playback) -> Vec<Cue> {
+        let mut cues = vec![];
+        while !pb.finished() {
+            assert!(cues.len() < 500, "{}", pb.class());
+            cues.push(pb.next(g, &mut |_| 0).unwrap());
+            for event in pb.take_events() { self.push(&event); }
+        }
+        cues
+    }
+
+    fn day(&mut self, g: &mut Game) {
+        let DayEvent::Event(id) = g.day_event() else { panic!() };
+        self.push(&id);
+    }
+
+    fn cast(&mut self, g: &mut Game, expected: &str) {
+        let dark = live::dark_cast_active(g.flags.now_ending_name.as_deref(), &g.windows);
+        assert!(dark || g.windows.is_app_open("Broadcast"));
+        let all = live::scenarios();
+        let ctx = live::StreamCtx {
+            day: g.status.get(DayIndex), loop_count: 1,
+            now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu,
+            is_horror: g.flags.is_horror, alpha: g.flags.alpha.as_deref().unwrap_or_default(), level: g.flags.alpha_level,
+        };
+        let name = live::choose_scenario(&ctx, &all).unwrap();
+        assert_eq!(name, expected);
+        let ten = needy::master::ten_comment();
+        let comments = needy::master::kuso_comment();
+        let mobs = needy::master::mob_comment();
+        let mut cast = live::Session::new_lang(&name, &all, &ten, ctx.alpha, ctx.level, needy::stream::Lang::Ru).unwrap();
+        live::bind_cast_ending(g, &mut cast);
+        assert!(!cast.finished());
+        for _ in 0..2000 {
+            if cast.finished() { break; }
+            cast.play_one(g.status.get(Follower), &ten, &comments, &mobs, &mut |_| 0).unwrap();
+        }
+        assert!(cast.finished());
+        assert!(!g.windows.is_app_open("EndingDialog"));
+        if dark {
+            live::finish_dark_cast(g);
+        } else {
+            assert!(matches!(finish_broadcast(g, Some(&name)), CastExit::Continue));
+            self.push(live::scenario_next(&name).unwrap());
+        }
+    }
+}
+
+#[test]
+fn yami_command_to_gallery() {
+    let mut g = Game::new();
+    g.status.set(DayIndex, 12);
+    let mut d = Dispatch::default();
+    for event in g.start_haishin("Yamihaishin", 5).unwrap() { d.push(&event); }
+    let cues = d.script(&mut g, "Ending_Yami");
+    assert_eq!(cues.iter().filter(|c| matches!(c, Cue::Tweet { .. })).count(), 6);
+    g.stream_started();
+    d.cast(&mut g, "Netatip_Yamihaishin_Level5");
+    let cues = d.script(&mut g, "Ending_Yami_AfterHaishin");
+    assert!(cues.contains(&Cue::YearsPass { back: false }));
+    let forum = g.windows.get("Keijiban").unwrap();
+    assert!(!forum.closeable);
+    assert_eq!(forum.w, needy::windows::CANVAS.0 - 2.0 * scene::SIDE_BAR_W);
+    check_gallery(&mut g, &mut Settings::default(), "Ending_Yami".into(), "Ending_Yami");
+}
+
+#[test]
+fn ginga_train_to_gallery() {
+    use needy::actionfx::Fx;
+    let mut g = Game::new();
+    g.status.set(DayIndex, 20);
+    g.status.is_today_gangimari = true;
+    g.neta.used_alpha.insert(("Kaidan", 5));
+    assert!(needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))));
+    assert!(g.execute_event_command("OdekakeGinga"));
+    g.flags.now_ending = true;
+    g.flags.now_ending_name = Some("Ginga".into());
+    let mut train = false;
+    for (_, fx) in needy::actionfx::effects("OdekakeGinga", &g.status, false, &mut |_| 0) {
+        match fx {
+            Fx::Window(app) => {
+                g.windows.new_window(&app, false);
+                train |= app == "Train_Ginga";
+                if app == "LiveDark" { assert!(train); }
+            }
+            Fx::Close(app) => g.windows.close_app(&app),
+            _ => {}
+        }
+    }
+    Dispatch::default().cast(&mut g, "Ending_Ginga_haishin");
+    assert!(!g.windows.is_app_open("LiveDark"));
+    check_gallery(&mut g, &mut Settings::default(), "Ending_Ginga".into(), "Ending_Ginga");
+}
+
+#[test]
+fn horror_prepared_mornings_and_day29_to_gallery() {
+    let mut g = Game::new();
+    g.flags.is_hakkyo = true;
+    g.flags.is_wrist_cut = true;
+    g.status.set(Stress, 90);
+    let mut d = Dispatch::default();
+    for day in 25..=29 {
+        g.status.set(DayIndex, day);
+        g.status.set(DayPart, 0);
+        d.day(&mut g);
+        let event = &d.runner.start_next(&mut g).unwrap().event;
+        assert_eq!(event, &format!("Scenario_horror_day{}_day", day - 24));
+        if day < 29 { d.runner.clear(); }
+    }
+    let r = &mut d.runner;
+    while let Some(needy::dialogue::Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current().cloned() {
+        if line.id == "Ending_KowaiInternet_Day5_LINE026" {
+            assert!(r.horror_finale(&mut g));
+        } else if line.id != "Ending_KowaiInternet_Day5_LINE023_pi" {
+            r.fire_line_branch(&mut g, &line.id);
+        }
+        r.advance();
+    }
+    for (_, fx) in r.take_branch_fx() {
+        if let needy::actionfx::Fx::BranchState(op) = fx { r.apply_scheduled_state(&mut g, &op); }
+    }
+    r.finish(&mut g).unwrap();
+    assert_eq!(r.start_next(&mut g).unwrap().event, "Action_HaishinDark");
+    assert!(!g.windows.get("LiveDark").unwrap().closeable);
+    d.cast(&mut g, "haishin_horror_day5");
+    check_gallery(&mut g, &mut Settings::default(), "Ending_KowaiInternet".into(), "Ending_KowaiInternet");
+}
+
+fn direct(g: &mut Game, expected: &str, award: &str) {
+    let name = g.flags.now_ending_name.as_deref().unwrap();
+    assert!(ending_is_direct(name));
+    assert!(!g.windows.is_app_open("EndingDialog"));
+    assert!(g.achievements.iter().any(|a| a == award));
+    let mut settings = Settings::default();
+    let id = record_ending(g, &mut settings, ending_full_id(name));
+    assert_eq!(id, expected);
+    assert!(needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang())
+        .iter().any(|entry| entry.id == id && entry.achieved));
+    assert!(!can_start_event(g, false, true));
+    assert!(can_start_event(g, false, false));
+}
+
+#[test]
+fn jisatu_third_reply_to_gallery() {
+    let mut g = Game::new();
+    let mut r = Runner::new();
+    r.enqueue("Event_Jisatumisui");
+    r.start_next(&mut g).unwrap();
+    for _ in 0..50 {
+        let a = r.current.as_ref().unwrap();
+        if a.finished() { break; }
+        if matches!(a.dialogue.as_ref().unwrap().current(), Some(needy::dialogue::Step::Choice(_))) {
+            assert_eq!(r.choose(&mut g, 2).unwrap().id, "Event_Jisatumisui002_Option003");
+        } else { assert!(r.advance()); }
+    }
+    assert!(r.current.as_ref().unwrap().finished());
+    assert!(g.achievements.is_empty());
+    r.finish(&mut g).unwrap();
+    assert_eq!(r.take_last_ending().as_deref(), Some("Jisatu"));
+    direct(&mut g, "Ending_Jisatu", "Ending_Jisatuhoujo");
+    r.enqueue("Event_Rentan_Comeback");
+    r.start_next(&mut g).unwrap();
+    for _ in 0..30 {
+        if r.current.as_ref().unwrap().finished() { break; }
+        assert!(r.advance());
+    }
+    assert!(r.current.as_ref().unwrap().finished());
+    r.finish(&mut g).unwrap();
+    assert!(!g.flags.now_ending);
+    assert!(r.take_last_ending().is_none());
+}
+
+#[test]
+fn meta_fifth_psyche_to_gallery() {
+    let mut g = Game::new();
+    let mut d = Dispatch::default();
+    for day in 2..=6 {
+        g.status.set(DayIndex, day);
+        assert!(g.execute_event_command("OkusuriPsyche"));
+        for event in g.enter_night(&mut |_| 0) { d.push(&event); }
+        if day < 6 {
+            assert!(d.queue.is_empty());
+            d.runner.clear();
+            g = needy::save::SaveData::capture(&g).restore().unwrap();
+        }
+    }
+    let cues = d.script(&mut g, "Ending_Meta");
+    assert_eq!(cues.last(), Some(&Cue::Call("startCast".into())));
+    assert!(g.windows.is_app_open("Bank") && g.achievements.is_empty());
+    g.windows.close_app("Bank");
+    let mut m = needy::ending_script::MetaScene::new();
+    let mut clicks = 0;
+    for _ in 0..100_000 {
+        m.tick(0.05);
+        if m.waiting_click { assert!(m.click(1)); clicks += 1; }
+        if m.finished { break; }
+    }
+    assert!(m.finished && m.ending && m.hand);
+    assert_eq!(clicks, 3);
+    g.achievements.push("Ending_Meta".into());
+    direct(&mut g, "Ending_Meta", "Ending_Meta");
+}
+
+#[test]
+fn needy_questions_to_gallery() {
+    use needy::needy_end::{NeedyEnding, Outcome, Prompt, odekake_label};
+    for route in ["alive", "wrong", "focus", "short"] {
+        let mut g = Game::new();
+        let mut d = Dispatch::default();
+        for (stat, value) in [(DayIndex, 29), (Follower, 100000), (Love, 70), (Yami, 70), (MadeLoveCounter, 4)] {
+            g.status.set(stat, value);
+        }
+        g.trauma = Some(3);
+        g.first_date = Some("OdekakeShibuya".into());
+        g.day_passing();
+        assert!(matches!(g.day_event(), DayEvent::ChooseEnding));
+        let (ending, before) = g.choose_ending_queue();
+        for event in before { d.push(&event); }
+        d.push(needy::endings::class_id(ending));
+        assert_eq!(d.runner.start_next(&mut g).unwrap().event, "EndingSeparator");
+        while !d.runner.current.as_ref().unwrap().finished() { assert!(d.runner.advance()); }
+        d.runner.finish(&mut g).unwrap();
+        assert_eq!(d.queue.remove(0), "Ending_Needy");
+        let (mut e, _) = NeedyEnding::start(&mut g);
+        click_note(&mut g, needy::notifications::Kind::Maturo);
+        e.on_day_part(&g).unwrap();
+        let Some(Prompt::Options(places)) = e.choose(&g, 1, &mut |_| 0).unwrap().prompt else { panic!() };
+        let place = odekake_label("OdekakeShibuya", needy::settings::current_lang());
+        let idx = places.iter().position(|p| (*p == place) != (route == "wrong")).unwrap();
+        let answer = e.choose(&g, idx, &mut |_| 0).unwrap();
+        let result = if route == "wrong" { answer } else {
+            e.choose(&g, 3, &mut |_| 0).unwrap();
+            assert_eq!(e.choose(&g, 2, &mut |_| 0).unwrap().prompt, Some(Prompt::Text));
+            match route {
+                "focus" => e.focus_returned(true).unwrap(),
+                "short" => e.text(&g, "Ame").unwrap(),
+                _ => e.text(&g, &format!("Ame {}", "x".repeat(100))).unwrap(),
+            }
+        };
+        let alive = result.outcome.unwrap() == Outcome::Alive;
+        assert_eq!(alive, route == "alive");
+        d.drain(&mut g, Playback::needy_finale(alive));
+        if alive {
+            check_gallery(&mut g, &mut Settings::default(), "Ending_Needy".into(), "Ending_Needy");
+        } else {
+            direct(&mut g, "Ending_Needy", "Ending_Needy");
+        }
+    }
+}
+
+#[test]
+fn ideon_milestone_and_prepared_broadcast_to_gallery() {
+    let mut g = Game::new();
+    g.status.set(DayIndex, 12);
+    g.status.set(Follower, 9_999_999);
+    g.flags.is_150mil = true;
+    g.flags.is_300mil = true;
+    g.flags.is_500mil = true;
+    let mut d = Dispatch::default();
+    for event in needy::scenario::fetch_scenario_event(&mut g.flags, &g.status, &g.neta, &mut |_| 0).1 { d.push(&event); }
+    d.script(&mut g, "Ending_Ideon");
+    let mut settings = Settings::default();
+    for image in ending_images("Ending_Ideon") { settings.add_image(image); }
+    for app in ["Ideon_taiki", "KeijibanMini", "Ideon_hutaba", "Ideon_nico", "Ideon_news", "Ideon_Insta", "Ideon_wiki"] {
+        assert!(g.windows.list().iter().any(|w| w.app == app && w.x < 1500.0));
+    }
+    g.windows.close_app("Ideon_taiki");
+    d.push("HaishinStart_Ideon");
+    assert_eq!(d.runner.start_next(&mut g).unwrap().event, "HaishinStart_Ideon");
+    d.runner.finish(&mut g).unwrap();
+    open_broadcast(&mut g);
+    d.cast(&mut g, "Ending_Ideon_haishin");
+    d.script(&mut g, "Ending_Ideon_afterHaishin");
+    assert!(g.windows.is_app_open("Ideon_webcam"));
+    check_gallery(&mut g, &mut settings, "Ending_Ideon".into(), "Ending_Ideon");
+    for image in ["wikipedia", "seinarukana", "news", "futaba2", "futaba", "insta"] { assert!(settings.has_image(image)); }
+}
+
+#[test]
+fn completed_data0_to_secret_file() {
+    let mut settings = Settings::default();
+    for id in needy::boot::ENDING_TYPES {
+        if !matches!(id, "Ending_Completed" | "Ending_NetShut") { settings.add_mita_end(id); }
+    }
+    let path = std::env::temp_dir().join(format!("completed-route-{}", std::process::id()));
+    std::fs::create_dir(&path).unwrap();
+    assert!(needy::boot::start(&settings, &path).1.data0_visible);
+    let mut g = completed_game();
+    let mut d = Dispatch::default();
+    d.push("Ending_Completed");
+    d.script(&mut g, "Ending_Completed");
+    for day in 2..=22 {
+        assert_eq!(d.runner.queued(), ["DayPassing"], "day {day}");
+        d.runner.start_next(&mut g).unwrap();
+        d.runner.finish(&mut g).unwrap();
+        assert_eq!(g.status.get(DayIndex), day);
+        d.day(&mut g);
+        d.script(&mut g, &format!("Ending_Completed_Day{day}"));
+    }
+    assert_eq!(g.status.get(DayIndex), 30);
+    assert!(d.runner.queued().is_empty());
+    d.day(&mut g);
+    d.script(&mut g, "Ending_Completed_Day30");
+    assert!(g.achievements.iter().any(|a| a == "Ending_Completed"));
+    let slots = needy::boot::Slots::new(&path);
+    slots.save_day(&g, 0, 30).unwrap();
+    settings.adieu = true;
+    let Some(needy::boot::Action::Resume { slot: 0, file }) = needy::boot::start(&settings, &path).1.auto_resume else { panic!() };
+    let resumed = slots.load_file(&file).unwrap();
+    assert_eq!(resumed.status.get(DayIndex), 30);
+    std::fs::remove_dir_all(&path).unwrap();
+    d.script(&mut g, "Ending_Completed_Day30_afterOut");
+    assert!(!g.windows.is_app_open("EndingDialog"));
+    let hits = scene::shortcuts(&scene::main_scene());
+    let secret = hits.iter().find(|h| h.name == "himitu").unwrap();
+    assert!(scene::shortcut_openable(&secret.app, g.flags.ending_completed));
+    g.windows.new_window(&secret.app, true);
+    assert!(g.windows.is_app_active("TextEditor"));
+    assert!(!needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang()).iter().any(|e| e.id == "Ending_Completed"));
+}
