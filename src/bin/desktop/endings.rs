@@ -95,6 +95,18 @@ pub(super) struct EndingScreenState {
     pub(super) clicked: Option<f64>,
 }
 
+pub(super) fn submit_ending(game: &mut needy::game::Game, settings: &mut needy::settings::Settings) -> Option<String> {
+    if !game.windows.is_app_open("EndingDialog") { return None; }
+    let id = ending_full_id(game.flags.now_ending_name.as_deref()?);
+    game.windows.clean_all();
+    settings.add_mita_end(&id);
+    Some(id)
+}
+
+pub(super) fn can_start_event(game: &needy::game::Game, playback_active: bool, screen_active: bool) -> bool {
+    !playback_active && !screen_active && !game.windows.is_app_open("EndingDialog")
+}
+
 pub(super) fn ending_is_direct(name: &str) -> bool {
     matches!(name, "Meta" | "Needy" | "DarkAngel" | "Jisatu")
 }

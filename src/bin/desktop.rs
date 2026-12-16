@@ -2736,16 +2736,13 @@ async fn main() {
             } else if act == "ending:submit" {
 
                 do_action = None;
-                if let Some(name) = g.flags.now_ending_name.clone() {
-                    let full = ending_full_id(&name);
-                    g.windows.clean_all();
-                    settings.add_mita_end(&full);
+                if let Some(full) = submit_ending(&mut g, &mut settings) {
                     let _ = settings.save(&settings_path);
 
 
                     audio.enter_ending_screen().await;
+                    status_line = format!("экран концовки: {full}");
                     ending_screen = Some(EndingScreenState { id: full, jisatu: false, t0: get_time(), clicked: None });
-                    status_line = format!("экран концовки: {name}");
                 }
             } else if act == "reboot:cancel" {
                 do_action = None;
@@ -3809,13 +3806,14 @@ async fn main() {
         }
         just_loaded = false;
         while let Some(e) = runner.take_scripted_ending() { ending_q.push(e); }
-        if runner.start_ending_bank(&mut g) {
+        let dispatch = can_start_event(&g, playback.is_some(), ending_screen.is_some());
+        if dispatch && runner.start_ending_bank(&mut g) {
             bank_ad = true;
             bank_t0 = None;
             bank_bgm = false;
             bank_short = false;
             broadcast_after_bank = true;
-        } else if runner.current.is_none() && !runner.queued().is_empty() {
+        } else if dispatch && runner.current.is_none() && !runner.queued().is_empty() {
             if let Some(a) = runner.start_next(&mut g) {
                 let ev = a.event.clone();
                 if ev == "Status_Stress1_Day" {

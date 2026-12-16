@@ -1,6 +1,85 @@
 use super::*;
 
 #[test]
+fn day30_queue_to_gallery() {
+    use needy::ending_script::{Cue, Playback};
+    use StatusType::*;
+    let prefabs = scene::prefabs();
+    for (name, followers, love, responses) in [
+        ("Bad", 499999, 59, &[][..]), ("Work", 499999, 60, &[0, 1, 0, 2]),
+        ("Normal", 500000, 80, &[1]), ("Normal", 500000, 80, &[0]),
+        ("Yarisute", 500000, 79, &[0, 0]),
+    ] {
+        let mut g = Game::new();
+        let mut runner = Runner::new();
+        let mut queue = vec![];
+        let mut settings = needy::settings::Settings::default();
+        for (stat, value) in [(DayIndex, 29), (Follower, followers), (Love, love), (Yami, 59)] {
+            g.status.set(stat, value);
+        }
+        g.trauma = Some(2);
+        g.day_passing();
+        assert!(matches!(g.day_event(), needy::events::DayEvent::ChooseEnding));
+        let (ending, before) = g.choose_ending_queue();
+        for event in before { enq(&mut runner, &mut queue, &event); }
+        enq(&mut runner, &mut queue, needy::endings::class_id(ending));
+        assert_eq!(runner.start_next(&mut g).unwrap().event, "EndingSeparator");
+        for _ in 0..5 {
+            if runner.current.as_ref().unwrap().finished() { break; }
+            runner.advance();
+        }
+        assert!(runner.current.as_ref().unwrap().finished());
+        runner.finish(&mut g);
+        assert!(runner.queued().is_empty());
+        let expected = format!("Ending_{name}");
+        assert_eq!(queue, [expected.clone()]);
+        let mut pb = Playback::start(&queue.remove(0)).unwrap();
+        let mut picks = responses.iter();
+        let mut elapsed = 0;
+        for _ in 0..200 {
+            if g.windows.is_app_open("EndingDialog") { break; }
+            match pb.next(&mut g, &mut |_| 0).expect(name) {
+                Cue::Wait(ms) => elapsed += ms,
+                Cue::WaitNight => {
+                    let mut notes = std::mem::take(&mut g.notifications);
+                    let id = notes.list().iter().find(|n| n.kind == needy::notifications::Kind::Maturo).unwrap().id;
+                    notes.click(id, &mut g);
+                    g.notifications = notes;
+                }
+                Cue::Prompt(_) => assert!(pb.choose(&g, *picks.next().unwrap())),
+                _ => {}
+            }
+            for event in pb.take_events() {
+                enq(&mut runner, &mut queue, &event);
+            }
+            if !runner.queued().is_empty() {
+                assert!(!can_start_event(&g, !pb.finished(), false));
+            }
+        }
+        if name == "Yarisute" {
+            assert_eq!(runner.queued(), ["Event_jinsei0"]);
+            assert!(!can_start_event(&g, false, false));
+        }
+        assert!(picks.next().is_none());
+        assert!(g.achievements.contains(&expected));
+        let dialog = g.windows.get("EndingDialog").expect(name);
+        let rect = SRect { x: 0., y: 0., w: dialog.w, h: dialog.h };
+        let (_, hits) = scene::window_layout_dyn(&prefabs, "EndingDialog", "", rect, &|_| None, &scene::Dyn { ending: Some(&expected), ..Default::default() });
+        assert!(hits.iter().any(|h| h.action == "ending:submit" && h.rect.w > 0. && h.rect.h > 0.));
+        let id = submit_ending(&mut g, &mut settings).unwrap();
+        assert!(!can_start_event(&g, false, true));
+        assert_eq!(id, expected);
+        assert!(submit_ending(&mut g, &mut settings).is_none());
+        assert_eq!(settings.mita_end, [expected]);
+        let (items, blocks) = scene::ending_screen_items(&prefabs, &id, &settings.mita_end);
+        assert!(blocks.iter().any(|b| b.id == id));
+        let title = needy::endings::title(&needy::master::ending(), &id, needy::settings::current_lang()).unwrap();
+        assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == &title)));
+        println!("{id} {responses:?}: {elapsed} ms scripted waits, dialog -> gallery");
+    }
+}
+
+#[test]
 fn gothic_replaces_phone_sidebars_at_both_screen_edges() {
     for (sw, sh) in [(2400., 1080.), (980., 442.), (1920., 1080.), (2160., 1080.)] {
         let view = viewport_for(sw, sh);
