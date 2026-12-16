@@ -693,6 +693,7 @@ async fn main() {
 
     let mut pic_open: Option<usize> = std::env::var("NEEDY_PICS_OPEN").ok().and_then(|v| v.parse().ok());
     let mut viewer: Option<String> = None;
+    let mut kyouso_picture_since: Option<u64> = None;
     let mut cp: Option<Cp> = None;
 
     let mut cp_se_preview = 0u64;
@@ -2126,12 +2127,26 @@ async fn main() {
             }
         }
 
-        if viewer.is_some() && click.is_some() { viewer = None; click = None; }
+        if let Some(since) = kyouso_picture_since {
+            if kyouso_picture_done(now_ms.saturating_sub(since), click.take().is_some()) {
+                viewer = None;
+                kyouso_picture_since = None;
+                finish_cast_dialog(&mut g, "Ending_Kyouso");
+            }
+        } else if viewer.is_some() && click.is_some() { viewer = None; click = None; }
         if let Some(target) = forced_click.take() {
             if let Some(h) = hits.iter().find(|h| h.app == target) { click = Some((h.rect.x + h.rect.w / 2.0, h.rect.y + h.rect.h / 2.0)); }
         }
 
         if let Some(p) = forced_point.take() { click = Some(p); }
+
+        if g.flags.now_ending_name.as_deref() == Some("Sucide") && playback.is_none()
+            && click.is_some_and(|p| !win_rects.iter().any(|(_, r, _)| r.contains(p)) && start_sucide_cast(&mut runner, &hits, p)) {
+            click = None;
+            scene::set_active(&mut roots, "liveend", false);
+            hits = scene::shortcuts_ex(&roots, start_open);
+            list = scene::draw_list_ex(&roots, Some(&only), start_open);
+        }
 
 
         let any_click = click.is_some();
@@ -2850,7 +2865,7 @@ async fn main() {
 
                             let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
                             if let Some((name, mut sess)) = live::choose_scenario(&sctx, &live_all).and_then(|n| live::Session::new_lang(&n, &live_all, &ten_t, &al, g.flags.alpha_level, needy::settings::current_lang()).map(|s| (n, s))) {
-                                sess.ending = g.flags.now_ending_name.clone();
+                                live::bind_cast_ending(&mut g, &mut sess);
                                 sess.set_speed(settings.haishin_speed);
                                 sess.init_watcher(g.status.get(StatusType::Follower));
                                 sess.update_detail(&mut roll);
@@ -2986,7 +3001,7 @@ async fn main() {
             let al = g.flags.alpha.clone().unwrap_or_default();
             let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
             if let Some((name, mut sess)) = live::choose_scenario(&sctx, &live_all).and_then(|n| live::Session::new_lang(&n, &live_all, &ten_t, &al, g.flags.alpha_level, needy::settings::current_lang()).map(|s| (n, s))) {
-                sess.ending = g.flags.now_ending_name.clone();
+                live::bind_cast_ending(&mut g, &mut sess);
                 if horror_playing || grand { settings.haishin_speed = 0; }
                 if grand {
                     want_bgm = Some(("BGM_event_emo".into(), true));
@@ -3196,7 +3211,15 @@ async fn main() {
                 die_texts.clear();
             }
             g.windows.close("Broadcast");
-            if ended_scenario.as_deref() == Some("Ending_DarkAngel_haishin") {
+            if ended_scenario.as_deref() == Some("Ending_Sucide_haishin") {
+                finish_cast_dialog(&mut g, "Ending_Sucide");
+            } else if ended_scenario.as_deref() == Some("Ending_kyouso_haishin") {
+                let file = ending_images("Ending_Kyouso")[0];
+                ensure_tex(&mut tex, &format!("pics/{file}.png")).await;
+                img_new.push(file.into());
+                viewer = Some(file.into());
+                kyouso_picture_since = Some((get_time() * 1000.0) as u64);
+            } else if ended_scenario.as_deref() == Some("Ending_DarkAngel_haishin") {
                 if !g.achievements.iter().any(|id| id == "Ending_DarkAngel") { g.achievements.push("Ending_DarkAngel".into()); }
             } else if let Some(ev) = scenario_followup {
 
@@ -3919,7 +3942,7 @@ async fn main() {
 
                         let stream_pending = live_s.is_some()
                             || name == "Ginga" && (pending_goout.is_some() || g.windows.is_app_open("LiveDark"))
-                            || matches!(name.as_str(), "KowaiInternet" | "Grand")
+                            || matches!(name.as_str(), "KowaiInternet" | "Grand" | "Sucide" | "Kyouso")
                             || bank_ad
                             || broadcast_after_bank
                             || g.windows.is_app_open("Bank")
@@ -4099,7 +4122,7 @@ async fn main() {
 
                 runner.apply_meta_flags(&mut g, &id);
             }
-            if id != "Ending_NetShut" { img_new.extend(ending_images(&id).iter().map(|s| s.to_string())); }
+            if !matches!(id.as_str(), "Ending_NetShut" | "Ending_Kyouso") { img_new.extend(ending_images(&id).iter().map(|s| s.to_string())); }
             if !matches!(id.as_str(), "Ending_Normal" | "Ending_Ideon" | "Ending_Megaten" | "Ending_Needy") {
                 for (ms, fx) in needy::actionfx::shader_ops(&id) { fx_queue.push((now_ms + u64::from(ms), fx)); }
             }

@@ -415,6 +415,14 @@ pub fn finish_dark_cast(game: &mut crate::game::Game) {
     if !game.achievements.iter().any(|a| a == id) { game.achievements.push(id.into()); }
 }
 
+pub fn bind_cast_ending(game: &mut crate::game::Game, session: &mut Session) {
+    if session.name == "Ending_kyouso_haishin" {
+        game.flags.now_ending = true;
+        game.flags.now_ending_name = Some("Kyouso".into());
+    }
+    session.ending = game.flags.now_ending_name.clone();
+}
+
 pub fn scenario_tick_ready(broadcast_open: bool, bank_ad: bool) -> bool {
     broadcast_open && !bank_ad
 }
@@ -1150,6 +1158,20 @@ mod tests {
         assert!(!yomi_reaction_exists("ASMR", 3));
         assert!(!yomi_reaction_exists("Angel", 1));
         assert!(!yomi_reaction_exists("Imbouron", 5));
+    }
+
+    #[test]
+    fn gedatsu_cast_sets_ending_before_playback() {
+        let all = scenarios();
+        let mut game = crate::game::Game::new();
+        let mut c = ctx();
+        c.is_gedatsu = true;
+        let name = choose_scenario(&c, &all).unwrap();
+        let mut s = Session::new(&name, &all, &master::ten_comment(), c.alpha, c.level, true).unwrap();
+        bind_cast_ending(&mut game, &mut s);
+        assert!(game.flags.now_ending);
+        assert_eq!(s.ending.as_deref(), Some("Kyouso"));
+        assert_eq!(game.flags.now_ending_name, s.ending);
     }
 
     fn session() -> (Session, Table, Table, Table) {

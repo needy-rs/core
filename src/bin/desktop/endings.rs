@@ -16,12 +16,65 @@ pub(super) fn line_image(t: &needy::master::Table, id: &str) -> Option<String> {
 pub(super) fn ending_images(id: &str) -> &'static [&'static str] {
     match id {
         "Ending_Ideon" => &["wikipedia", "seinarukana", "news", "futaba2", "futaba", "insta"],
-        "Ending_kyouso" => &["kyouso_ending"],
+        "Ending_Kyouso" => &["kyouso_ending"],
         "Ending_NetShut" => &["tweet_selfie_cho_net_disconnection"],
         _ => &[],
     }
 }
 
+
+pub(super) fn start_sucide_cast(runner: &mut needy::runner::Runner, hits: &[scene::Hit], point: (f32, f32)) -> bool {
+    if !hits.iter().any(|h| h.name == "liveend" && h.rect.contains(point)) { return false; }
+    runner.enqueue("Action_HaishinStart");
+    true
+}
+
+pub(super) fn kyouso_picture_done(elapsed_ms: u64, clicked: bool) -> bool {
+    let slow = u64::from(needy::live::SLOW);
+    elapsed_ms >= slow * 6 || clicked && elapsed_ms >= slow
+}
+
+pub(super) fn finish_cast_dialog(game: &mut needy::game::Game, id: &str) {
+    if !game.achievements.iter().any(|a| a == id) {
+        game.achievements.push(id.into());
+    }
+    game.windows.new_window("EndingDialog", true);
+    game.windows.uncloseable("EndingDialog");
+}
+
+#[cfg(test)]
+mod cast_tests {
+    use super::*;
+
+    #[test]
+    fn sucide_night_shortcut_starts_only_when_visible() {
+        let mut roots = scene::main_scene();
+        scene::set_alpha(&mut roots, "ShortCutParent", 0.0);
+        scene::set_active(&mut roots, "liveend", true);
+        let hits = scene::shortcuts_ex(&roots, false);
+        let r = hits.iter().find(|h| h.name == "liveend").unwrap().rect;
+        let point = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        let mut runner = needy::runner::Runner::new();
+        let mut game = needy::game::Game::new();
+        game.flags.now_ending = true;
+        game.flags.now_ending_name = Some("Sucide".into());
+        assert!(start_sucide_cast(&mut runner, &hits, point));
+        assert!(runner.start_ending_bank(&mut game));
+        assert!(game.windows.is_app_open("Bank"));
+        scene::set_active(&mut roots, "liveend", false);
+        assert!(!start_sucide_cast(&mut runner, &scene::shortcuts_ex(&roots, false), point));
+    }
+
+    #[test]
+    fn kyouso_picture_has_unskippable_intro_and_timeout() {
+        let slow = u64::from(needy::live::SLOW);
+        assert!(!kyouso_picture_done(slow - 1, true));
+        assert!(kyouso_picture_done(slow, true));
+        assert!(!kyouso_picture_done(6 * slow - 1, false));
+        assert!(kyouso_picture_done(6 * slow, false));
+        assert!(scene::picture_list().iter().any(|(_, file)| *file == ending_images("Ending_Kyouso")[0]));
+    }
+}
 
 pub(super) struct EndingScreenState {
     pub(super) id: String,
