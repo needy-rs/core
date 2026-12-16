@@ -4266,6 +4266,7 @@ pub struct Dyn<'a> {
     
     pub webcam: Option<&'a str>,
     pub blocked_poketter: bool,
+    pub deleted_poketter: bool,
     pub panel: Option<&'a PanelView>,
     pub pics: Option<&'a PicView>,
     pub manual: Option<&'a ManualView>,
@@ -4689,11 +4690,16 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             if let Some(c) = find_by_name(n, "Scroll View").and_then(|s| find_by_name(s, "Content")) { over.shift.insert(c.id.clone(), (0.0, d.scroll)); }
         }
         if !d.egosa_ms.is_some_and(|ms| ms < 600) { over.lines = lines.map(<[String]>::to_vec); }
-        if app == "Poketter" && d.blocked_poketter {
+        if app == "Poketter" && (d.blocked_poketter || d.deleted_poketter) {
             for name in ["2DScroll View", "Scrollbar Vertical"] {
                 if let Some(node) = find_by_name(n, name) { over.off.insert(node.id.clone()); }
             }
-            for (name, key) in [("header", "Poketter_Blocked_Header"), ("Descrition", "Poketter_Blocked_Description")] {
+            let keys = if d.deleted_poketter {
+                ["Poketter_Deleted_Header", "Poketter_Deleteded_Description"]
+            } else {
+                ["Poketter_Blocked_Header", "Poketter_Blocked_Description"]
+            };
+            for (name, key) in ["header", "Descrition"].into_iter().zip(keys) {
                 if let Some(node) = find_by_name(n, name) {
                     over.on.insert(node.id.clone());
                     over.text.insert(node.id.clone(), sys_text(key).unwrap_or_default());

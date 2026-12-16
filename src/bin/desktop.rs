@@ -93,6 +93,9 @@ mod fx_timing;
 #[cfg(test)]
 #[path = "desktop/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "desktop/health_routes.rs"]
+mod health_routes;
 
 #[cfg(target_os = "android")]
 static SOFT_KB: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -430,6 +433,7 @@ async fn main() {
 
     let mut love_start: Option<f64> = None;
     let mut blocked_poketter = false;
+    let mut deleted_poketter = false;
     let mut hide_ending_girl = false;
     let mut love_next = 0.0f64;
     let mut love_drawn: usize = 0;
@@ -1777,7 +1781,7 @@ async fn main() {
             let thread_progress = if app == "Keijiban" { thread_start.map(|start| now_ms.saturating_sub(start) as f32 / 4000.0) } else { None };
 
             let train_pose = train_t0.get(app).and_then(|t0| needy::goout::odekake_pose(app, (real_now - t0) as f32));
-            let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { egosa_ms, thread_progress, scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), blocked_poketter: blocked_poketter && g.flags.now_ending, panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
+            let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { egosa_ms, thread_progress, scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), blocked_poketter: blocked_poketter && g.flags.now_ending, deleted_poketter: deleted_poketter && g.flags.now_ending, panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
             localize_dialog(app, &mut items);
             lastend_buttons(app, &mut items, &mut hits_w);
             if app == "Keijiban" {
@@ -4124,8 +4128,9 @@ async fn main() {
             }
             if !matches!(id.as_str(), "Ending_NetShut" | "Ending_Kyouso") { img_new.extend(ending_images(&id).iter().map(|s| s.to_string())); }
             blocked_poketter = false;
+            deleted_poketter = false;
             hide_ending_girl = false;
-            if !matches!(id.as_str(), "Ending_Normal" | "Ending_Bad" | "Ending_Yarisute" | "Ending_Ideon" | "Ending_Megaten" | "Ending_Needy" | "Ending_Lust") {
+            if !matches!(id.as_str(), "Ending_Stressful" | "Ending_Normal" | "Ending_Bad" | "Ending_Yarisute" | "Ending_Ideon" | "Ending_Megaten" | "Ending_Needy" | "Ending_Lust") {
                 for (ms, fx) in needy::actionfx::shader_ops(&id) { fx_queue.push((now_ms + u64::from(ms), fx)); }
             }
 

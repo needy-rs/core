@@ -22,6 +22,7 @@
                 }
                 Some(needy::ending_script::Cue::HideGirl) => hide_ending_girl = true,
                 Some(needy::ending_script::Cue::BlockPoketter) => blocked_poketter = true,
+                Some(needy::ending_script::Cue::DeletePoketter) => deleted_poketter = true,
                 Some(needy::ending_script::Cue::AnmakuWeight(w)) => {
                     shader_active.retain(|s| *s != "Anmaku");
                     if w > 0.0 { needy::postfx::switch_enable(&mut shader_active, "Anmaku"); }
@@ -33,8 +34,11 @@
                     shader_w = w;
                     shader_tween = None;
                 }
-                Some(needy::ending_script::Cue::Shader(kind)) if matches!(pb.class(), "Ending_Normal" | "Ending_Bad" | "Ending_Yarisute" | "Ending_Ideon" | "Ending_Megaten" | "Ending_Needy" | "Ending_Lust") => {
-                    if kind == "None" {
+                Some(needy::ending_script::Cue::Shader(kind)) if matches!(pb.class(), "Ending_Normal" | "Ending_Bad" | "Ending_Yarisute" | "Ending_Ideon" | "Ending_Megaten" | "Ending_Needy" | "Ending_Lust" | "Ending_Stressful") => {
+                    if kind == "None" && pb.class() == "Ending_Stressful" {
+                        shader_fade_out = true;
+                        shader_tween = Some(needy::postfx::Tween::new(shader_w, 0.0, 16.0, needy::postfx::Ease::Linear, get_time()));
+                    } else if kind == "None" {
                         shader_active.clear();
                         shader_w = 0.0;
                         shader_tween = None;
@@ -42,8 +46,9 @@
                     } else {
                         needy::postfx::switch_enable(&mut shader_active, &kind);
                         shader_w = needy::postfx::default_weight(&kind);
-                        if kind == "Noisy" && pb.class() == "Ending_Bad" { shader_w = 1.0; }
-                        shader_tween = (kind == "Noisy" && pb.class() != "Ending_Bad").then(|| needy::postfx::Tween::new(0.0, 1.0, 1.0, needy::postfx::Ease::InExpo, get_time()));
+                        let immediate = matches!(pb.class(), "Ending_Bad" | "Ending_Stressful");
+                        if kind == "Noisy" && immediate { shader_w = 1.0; }
+                        shader_tween = (kind == "Noisy" && !immediate).then(|| needy::postfx::Tween::new(0.0, 1.0, 1.0, needy::postfx::Ease::InExpo, get_time()));
                         shader_fade_out = false;
                         if pb.class() == "Ending_Ideon" && kind == "BloomLight" {
                             let start = get_time();
