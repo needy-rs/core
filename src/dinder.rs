@@ -59,9 +59,10 @@ impl Deck {
 
 
 pub fn card_files() -> Vec<String> {
-    let mut v: Vec<String> = ["beetle", "cameraman", "dog", "gorilla", "horse", "robot"].iter().map(|s| format!("tinder_{s}.png")).collect();
-    v.sort();
-    v
+    ["dog", "beetle", "cameraman", "gorilla", "horse", "robot"]
+        .iter()
+        .map(|s| format!("tinder_{s}.png"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -118,6 +119,16 @@ mod tests {
         assert_eq!(picked, "c0");
         assert!(d.chosen);
         assert!(!d.nope(&mut |_| 0), "после выбора листать нельзя");
+    }
+
+    #[test]
+    fn zero_rolls_preserve_app_deai_prefab_order() {
+        let mut d = Deck::new(card_files(), &mut |_| 0).unwrap();
+        assert_eq!(d.front(), "tinder_dog.png");
+        for name in ["beetle", "cameraman", "gorilla", "horse", "robot"] {
+            assert!(d.nope(&mut |_| 0));
+            assert_eq!(d.front(), format!("tinder_{name}.png"));
+        }
     }
 
     #[test]
