@@ -68,6 +68,10 @@ build_one() {
         bash -lc 'export PATH=/opt/cargobin:/usr/local/cargo/bin:/opt/android-sdk-linux/build-tools/31.0.0:$PATH; cargo quad-apk build --release --bin desktop --offline'
     cp target/android-artifacts/release/apk/desktop.apk "dist/needy-$name.apk"
     echo "APK: dist/needy-$name.apk"
+    if [ "${NEEDY_RELEASE_CHECKSUMS:-}" = 1 ]; then
+        echo "== SHA-256"
+        (cd dist && sha256sum "needy-$name.apk") | tee -a dist/SHA256SUMS
+    fi
 }
 
 if [ "$ABI" = arm64 ] || [ "$ABI" = both ]; then

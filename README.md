@@ -88,15 +88,22 @@ Run the EXE from the root or place `assets` beside it. Keep bundled files privat
 
 `tools\bundle.bat` = `tools\bundle-win.bat` = `tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
 
+`tools\all.bat` builds `needy.exe`, `needy-win64.zip` and `needy-win64-one.exe` on Windows, prints each SHA-256 and writes `dist\SHA256SUMS`.
+
 ### Packaging on Linux
 
 - Linux → `zstd`, `7z`
 - Linux → Windows x64 → `cargo-xwin`, `7z`
 
 ```bash
-./tools/bundle.sh       # Linux: dist/needy + dist/needy-one
+./tools/release.sh      # Linux: dist/needy
+./tools/bundle.sh       # Linux: dist/needy-one
 ./tools/bundle-win.sh   # Windows: dist/needy-win64 + one-file exe
+./tools/all.sh          # Linux, Windows and both Android APKs, with SHA-256 after each build
+(cd dist && sha256sum -c SHA256SUMS)
 ```
+
+`all.sh` starts a fresh `dist/SHA256SUMS` on each run. If a build fails, it stops and keeps only checksums from completed steps.
 
 ### Keyboard shortcuts
 
