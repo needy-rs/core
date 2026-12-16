@@ -73,7 +73,7 @@ fn replies_for(kitune: &Table, rank: &str, sys: &Table, lang: Lang) -> Vec<Res> 
         .0
         .iter()
         .filter(|r: &&Row| r.str("FollowerRank") == rank)
-        .map(|r| Res { handle: handle.clone(), no: r.int("ResNumber"), text: body(r, lang).to_string() })
+        .map(|r| Res { handle: handle.clone(), no: r.int("ResNumber"), text: text_of(kitune, r.id(), lang) })
         .collect()
 }
 
@@ -115,7 +115,12 @@ pub fn update_contents(c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lan
 
 pub fn jien(sys: &Table, kitune: &Table, lang: Lang, roll: &mut dyn FnMut(u32) -> u32) -> Res {
     let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
-    Res { handle, no: roll(900) as i64 + 11, text: text_of(kitune, "Kitune_Ending_Charisma_12", lang) }
+    let prefab = include_str!("../assets_export/ExportedProject/Assets/GameObject/kitune_res_AA.prefab");
+    let raw = prefab.lines().find_map(|line| line.trim_start().strip_prefix("m_Text: ")).expect("kitune_res_AA text");
+    let art: String = serde_json::from_str(raw).expect("kitune_res_AA quoted text");
+    let mut text = text_of(kitune, "Kitune_Ending_Charisma_12", lang);
+    text.push_str(&art.replace("\r\n", "\n"));
+    Res { handle, no: roll(900) as i64 + 11, text }
 }
 
 #[cfg(test)]
@@ -196,7 +201,14 @@ mod tests {
         let lo = jien(&sys, &k, Lang::En, &mut |_| 0);
         let hi = jien(&sys, &k, Lang::En, &mut |n| n - 1);
         assert_eq!((lo.no, hi.no), (11, 910));
-        assert_eq!(lo.text, k.find("Kitune_Ending_Charisma_12").unwrap().str("BodyEn"));
-        assert!(!lo.text.is_empty() && lo.handle == "Anonymous");
+        let (caption, art) = lo.text.split_once('\n').unwrap();
+        assert_eq!(caption, k.find("Kitune_Ending_Charisma_12").unwrap().str("BodyEn"));
+        assert_eq!(art.lines().count(), 26);
+        assert!(!art.contains('\r'));
+        assert_eq!(lo.handle, "Anonymous");
+        let ru = jien(&sys, &k, Lang::Ru, &mut |_| 0);
+        let (translated, same_art) = ru.text.split_once('\n').unwrap();
+        assert_eq!(translated, k.find("Kitune_Ending_Charisma_12").unwrap().str("BodyRu"));
+        assert_eq!(same_art, art);
     }
 }
