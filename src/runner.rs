@@ -243,6 +243,15 @@ impl Runner {
         }
         g.events_history.push(name.clone());
         crate::mail::window_event(g, &name);
+        if name == "HaishinStart_Ideon" {
+            g.windows.clean_on_command(false, false);
+            g.windows.close_app("Webcam");
+            g.commands_enabled = false;
+            g.shortcuts_enabled = false;
+            g.windows.new_window("Broadcast", false);
+            g.windows.uncloseable("Broadcast");
+            g.windows.unmovable("Broadcast");
+        }
         if name == "Scenario_horror_day5_day" {
             g.shortcuts_enabled = false;
             g.windows.close_app("TaskManager");

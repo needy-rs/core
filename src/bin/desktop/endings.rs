@@ -227,6 +227,24 @@ pub(super) fn record_ending(game: &mut needy::game::Game, settings: &mut needy::
     id
 }
 
+pub(super) fn finish_meta(game: &mut needy::game::Game, scene: &needy::ending_script::MetaScene) -> bool {
+    if !scene.finished { return false; }
+    if !game.achievements.iter().any(|a| a == "Ending_Meta") {
+        game.achievements.push("Ending_Meta".into());
+    }
+    true
+}
+
+pub(super) fn completed_day_event(game: &mut needy::game::Game, last_day: i32, day: i32, resuming: bool) -> Option<String> {
+    if !game.flags.ending_completed || last_day == day || resuming || !(2..=22).contains(&day) && day != 30 {
+        return None;
+    }
+    match game.day_event() {
+        needy::events::DayEvent::Event(id) => Some(id),
+        _ => None,
+    }
+}
+
 pub(super) fn can_start_event(game: &needy::game::Game, playback_active: bool, screen_active: bool) -> bool {
     !playback_active && !screen_active && !game.windows.is_app_open("EndingDialog")
 }

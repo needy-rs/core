@@ -210,6 +210,7 @@ fn meta_fifth_psyche_to_gallery() {
     assert!(g.windows.is_app_open("Bank") && g.achievements.is_empty());
     g.windows.close_app("Bank");
     let mut m = needy::ending_script::MetaScene::new();
+    assert!(!finish_meta(&mut g, &m));
     let mut clicks = 0;
     for _ in 0..100_000 {
         m.tick(0.05);
@@ -218,7 +219,7 @@ fn meta_fifth_psyche_to_gallery() {
     }
     assert!(m.finished && m.ending && m.hand);
     assert_eq!(clicks, 3);
-    g.achievements.push("Ending_Meta".into());
+    assert!(finish_meta(&mut g, &m));
     direct(&mut g, "Ending_Meta", "Ending_Meta");
 }
 
@@ -270,7 +271,7 @@ fn needy_questions_to_gallery() {
 }
 
 #[test]
-fn ideon_milestone_and_prepared_broadcast_to_gallery() {
+fn ideon_milestone_and_broadcast_to_gallery() {
     let mut g = Game::new();
     g.status.set(DayIndex, 12);
     g.status.set(Follower, 9_999_999);
@@ -289,7 +290,8 @@ fn ideon_milestone_and_prepared_broadcast_to_gallery() {
     d.push("HaishinStart_Ideon");
     assert_eq!(d.runner.start_next(&mut g).unwrap().event, "HaishinStart_Ideon");
     d.runner.finish(&mut g).unwrap();
-    open_broadcast(&mut g);
+    assert!(g.windows.is_app_open("Broadcast"));
+    assert!(!g.windows.is_app_open("Webcam"));
     d.cast(&mut g, "Ending_Ideon_haishin");
     d.script(&mut g, "Ending_Ideon_afterHaishin");
     assert!(g.windows.is_app_open("Ideon_webcam"));
@@ -315,20 +317,22 @@ fn completed_data0_to_secret_file() {
         d.runner.start_next(&mut g).unwrap();
         d.runner.finish(&mut g).unwrap();
         assert_eq!(g.status.get(DayIndex), day);
-        d.day(&mut g);
+        d.push(&completed_day_event(&mut g, day - 1, day, false).unwrap());
+        assert!(completed_day_event(&mut g, day, day, false).is_none());
         d.script(&mut g, &format!("Ending_Completed_Day{day}"));
     }
     assert_eq!(g.status.get(DayIndex), 30);
     assert!(d.runner.queued().is_empty());
-    d.day(&mut g);
+    d.push(&completed_day_event(&mut g, 22, 30, false).unwrap());
     d.script(&mut g, "Ending_Completed_Day30");
     assert!(g.achievements.iter().any(|a| a == "Ending_Completed"));
     let slots = needy::boot::Slots::new(&path);
     slots.save_day(&g, 0, 30).unwrap();
     settings.adieu = true;
     let Some(needy::boot::Action::Resume { slot: 0, file }) = needy::boot::start(&settings, &path).1.auto_resume else { panic!() };
-    let resumed = slots.load_file(&file).unwrap();
-    assert_eq!(resumed.status.get(DayIndex), 30);
+    let mut g = slots.load_file(&file).unwrap();
+    assert_eq!(g.status.get(DayIndex), 30);
+    assert!(completed_day_event(&mut g, -1, 30, true).is_none());
     std::fs::remove_dir_all(&path).unwrap();
     d.script(&mut g, "Ending_Completed_Day30_afterOut");
     assert!(!g.windows.is_app_open("EndingDialog"));

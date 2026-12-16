@@ -1,12 +1,12 @@
 # NEEDY-RS porting roadmap
 
-Baseline: 2026-12-16, through `be8ca3f`. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
+Baseline: 2026-12-16, P0 integration. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** verify the remaining routes, continuous ordinary-day progression and slot switches with active effects.
+**Next:** P1 time progression and desktop focus. Further stress checks: quicksave during arbitrary in-flight runner events and slot switches during travel.
 
 ## Progress and evidence
 
-With the restored local `decomp` directory, `cargo test --locked --no-fail-fast` passed **800 tests** (676 library, 123 desktop, 1 autoplay) in the integration working tree. **18 of 26 endings** have reviewed prepared-state coverage through gallery checks; 8 await review. Neither count measures overall gameplay parity. The target of roughly 90% remains unverified.
+With the restored local `decomp` directory, `cargo test --locked --no-fail-fast` passed **800 tests** (676 library, 123 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The target of roughly 90% remains unverified.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -16,9 +16,9 @@ With the restored local `decomp` directory, `cargo test --locked --no-fail-fast`
 ## P0 — Story progression and blockers
 
 - [x] **Happy / NetShut:** `c396eb7` tests five visits from prepared day 29 with settings reload and injected outcomes. Desktop uses `HappyProbe` and `finish_uratter`. The four-second HTTPS GET checks the complete response. `probe_requires_complete_success_before_deadline` covers local HTTP success, 503, truncation and a stalled body. External TLS and Android networking were not exercised.
-- [ ] **Other eight partial endings:** follow the matrix below. Exercise actual event dispatch rather than manually starting a missing follow-up.
-- [ ] **Ordinary days:** start a fresh slot. Check the tutorial, rent, days 8–10, 14–15, 17, 22, 24, 27, 29 and 30. At each transition check day, time slot, available commands, notifications, queue order and duplicate events. Start in `src/events.rs`, `src/scenario.rs` and `src/runner.rs`.
-- [ ] **Save continuity (partial):** `3096a67` and `c6c3206` cover daily flags and two slots through day 3. `a220559` preserves game RNG, pending turn state and notification order. Linux desktop F5 → F9 → F5 with an isolated prepared day-12 save retained notification ID 11, RNG 123456 and a single JINE day marker. F9 now restores basic windows and skips day/part dispatch while a transition is pending. Still check live slot switching during effects and arbitrary in-flight runner events.
+- [x] **Other eight endings:** `beae559`, `cb25858` and desktop integration. Ideon opens Broadcast in the runner, Completed uses shared day dispatch, and Meta uses the desktop award handler. See prepared states below.
+- [x] **Ordinary days:** `03ae5f2`, `646005b`: fresh logic route through day 30 and Bad selection with five streams, plus prepared milestone branches. Checks commands, slots, queue order, notifications and duplicate clicks. Login and broadcast handoffs are simulated.
+- [x] **Save continuity:** `3096a67`, `c6c3206`, `a220559`, `6d33289`: two slots through day 3, game RNG, pending turn and notification order. Linux desktop F5 → F9 → F5 retained notification ID 11, RNG 123456 and a single JINE day marker. Desktop script opened Poketter, started slot 2, loaded slot 1 day 12 and started slot 3. Both fresh saves had only the tutorial notification, matching JINE history and no executing action. This does not certify mid-animation snapshots.
 
 ## P1 — Known gaps
 
@@ -52,7 +52,7 @@ With the restored local `decomp` directory, `cargo test --locked --no-fail-fast`
 
 Names match `data/ending.json` without the `Ending_` prefix. Preserve the original spelling, including `Sucide` and `Jisatu`.
 
-### Through gallery — 18
+### Through gallery or special completion — 26
 
 | Desktop test filter | Routes | Checkpoints |
 |---|---|---|
@@ -61,23 +61,12 @@ Names match `data/ending.json` without the `Ending_` prefix. Preserve the origin
 | `health_routes` | Healthy, Ntr, Stressful, Lust | Night priorities, Ntr broadcast and follow-up, three Lust actions |
 | `health_routes` | Jikka, Av, Jine, Sukisuki | Day 10 threshold, level-five broadcast command, fifth ignored notification and post queue, Sukisuki priority and messages |
 | `health_routes` | Happy, NetShut | First visit, successful replay, failure, timeout and exact deadline; settings reload, Happy registration and NetShut exclusion from ordinary gallery blocks |
-
-### Partial — 8
-
-| Route | Existing test filters | Next checkpoint |
-|---|---|---|
-| Yami | `yami_ending_prepares`, `yami_followup` | Command → posts → Gothic broadcast → time skip → maximized forum → confirmation |
-| Ginga | `ginga_station`, `ginga_train` | Station unlock → train → LiveDark → broadcast closure and confirmation |
-| KowaiInternet | `horror_day29_dialogue`, `horror_day29_dialog` | Earlier horror days → day 29 dialogue → broadcast → final screen |
-| Needy | `full_alive_route`, `wrong_answers_kill`, `needy_finales` | Connect questions, free input, wrong answers, focus interruption and both outcomes |
-| Meta | `meta_scene_reaches` | Fifth Psyche action → Bank → scene and direct ending screen |
-| Ideon | `ideon_flash`, `ideon_compact` | 9,999,999 followers → windows → stream start → follow-up and picture collection |
-| Jisatu | `jisatumisui_option3` | Third answer → special achievement → direct screen and return |
-| Completed | `gedatsu_and_completed_override`, `secret_txt` | Unlock Data0 → daily sequence → day 30 → secret file and return. Verify separately from ordinary gallery blocks. |
+| `health_routes::special` | Yami, Ginga | Gothic broadcast and forum; prepared station and ending flags, train and LiveDark |
+| `health_routes::special` | KowaiInternet, Needy | Separate prepared mornings 25–29, final dialogue and cast; simulated questions, interruption and both outcomes |
+| `health_routes::special` | Meta, Ideon | Fifth Psyche action, Bank and scene clicks; follower milestone, compact windows, broadcast and pictures |
+| `health_routes::special` | Jisatu, Completed | Third answer and comeback; Data0 days 1–22, jump to 30, reload, secret file and ordinary gallery exclusion |
 
 ## Workflow for the next pass
-
-`7548247` covers both tutorial choices through day 3 with simulated login and broadcast handoffs. Rent thresholds are tested separately from prepared day 8. This is not a continuous playthrough through day 30.
 
 1. Read this file and check `git status -sb`. Pick an open item. Revisit completed work only when new evidence warrants it.
 2. Compare local C# with the extractor, generated data and runtime handler. Check branches, subscriptions and loops: extraction previously turned a conditional `Action_HaishinStart` transition into an unconditional one.

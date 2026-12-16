@@ -926,13 +926,9 @@ async fn main() {
                     eprintln!("META f={frame} {e}");
                 }
             }
-            meta_finished = m.finished;
+            meta_finished = finish_meta(&mut g, m);
         }
         if meta_finished {
-
-            if !g.achievements.iter().any(|a| a == "Ending_Meta") {
-                g.achievements.push("Ending_Meta".into());
-            }
             meta = None;
             want_stop_all = true;
             status_line = "концовка Meta: CallEnding".into();
@@ -3762,7 +3758,13 @@ async fn main() {
             }
         }
 
-        if !g.flags.now_ending && !runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day") {
+        if g.flags.ending_completed {
+            if let Some(id) = completed_day_event(&mut g, last_day, day, just_loaded) {
+                enq(&mut runner, &mut ending_q, &id);
+            }
+            last_day = day;
+            last_part = part;
+        } else if !g.flags.now_ending && !runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day") {
             if day != last_day && day < 31 {
 
                 if !just_loaded && std::env::var("NEEDY_NODAYPASS").is_err() && daypass.is_none() { daypass = Some((if last_day < 0 { day - 1 } else { last_day }, day, 0, get_time() as f32, false)); want_se.push(needy::daypass::SE_START.into()); }
