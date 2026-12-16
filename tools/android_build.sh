@@ -33,11 +33,13 @@ rustup target add --toolchain 1.87.0 aarch64-linux-android armv7-linux-androidea
 VENDOR=target/android-vendor
 CARGO_HOME_DIR=target/android-cargo-home
 mkdir -p "$VENDOR" "$CARGO_HOME_DIR" dist
-cargo vendor "$VENDOR" >/dev/null
+cargo vendor --locked "$VENDOR" >/dev/null
 python3 tools/python/android_ime.py "$VENDOR"
 printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/root/src/target/android-vendor"\n' > "$CARGO_HOME_DIR/config.toml"
 BUILD_MANIFEST=$(mktemp "$PWD/target/android-manifest.XXXXXXXX")
-trap 'rm -f "$BUILD_MANIFEST"' EXIT
+BUILD_LOCK="$BUILD_MANIFEST.lock"
+trap 'rm -f "$BUILD_MANIFEST" "$BUILD_LOCK"' EXIT
+sed '1,/^version = /s/^version = 4$/version = 3/' Cargo.lock > "$BUILD_LOCK"
 
 set_targets() {
     python3 - "$1" "$BUILD_MANIFEST" <<'PY'
@@ -55,6 +57,7 @@ build_one() {
     docker run --rm \
         -v "$PWD:/root/src" \
         -v "$BUILD_MANIFEST:/root/src/Cargo.toml:ro" \
+        -v "$BUILD_LOCK:/root/src/Cargo.lock" \
         -v "$HOME/.rustup:/opt/rustup" \
         -v "$HOME/.cargo/bin:/opt/cargobin:ro" \
         -w /root/src \
