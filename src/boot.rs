@@ -7,13 +7,18 @@ use std::path::{Path, PathBuf};
 
 
 pub fn internet_ok() -> bool {
-    use std::net::{TcpStream, ToSocketAddrs};
-    use std::time::Duration;
-    "weibo.com:443"
-        .to_socket_addrs()
-        .ok()
-        .and_then(|mut a| a.next())
-        .is_some_and(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(4)).is_ok())
+    probe_url("https://weibo.com/", std::time::Duration::from_secs(4))
+}
+
+fn probe_url(url: &str, timeout: std::time::Duration) -> bool {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
+        .proxy(None)
+        .build()
+        .into();
+    let Ok(mut response) = agent.get(url).call() else { return false };
+    response.status().is_success()
+        && std::io::copy(&mut response.body_mut().as_reader(), &mut std::io::sink()).is_ok()
 }
 
 
@@ -264,6 +269,38 @@ pub fn ending_gallery(settings: &Settings, endings: &Table, lang: Lang) -> Vec<G
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn probe_requires_complete_success_before_deadline() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        use std::time::Duration;
+        for (status, body, stall, expected) in [
+            (200, "ok", false, true),
+            (503, "ok", false, false),
+            (200, "o", false, false),
+            (200, "o", true, false),
+        ] {
+            let server = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/", server.local_addr().unwrap());
+            let worker = std::thread::spawn(move || {
+                let (mut stream, _) = server.accept().unwrap();
+                let mut lines = BufReader::new(&stream).lines();
+                assert_eq!(lines.next().unwrap().unwrap(), "GET / HTTP/1.1");
+                for line in lines {
+                    if line.unwrap().is_empty() { break; }
+                }
+                write!(stream, "HTTP/1.1 {status} Test\r\nContent-Length: 2\r\n\r\n{body}").unwrap();
+                if stall {
+                    std::thread::sleep(Duration::from_millis(350));
+                    let _ = stream.write_all(b"k");
+                }
+            });
+            let result = probe_url(&url, Duration::from_millis(if stall { 150 } else { 2000 }));
+            worker.join().unwrap();
+            assert_eq!(result, expected, "{status} {body} stall={stall}");
+        }
+    }
 
     #[test]
     fn saving_an_older_day_prunes_only_consecutive_days_in_that_slot() {

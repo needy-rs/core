@@ -404,7 +404,7 @@ async fn main() {
     let needy_text_env = std::env::var("NEEDY_TEXT").ok();
     let mut ending_q: Vec<String> = vec![];
     let mut playback: Option<needy::ending_script::Playback> = None;
-    let mut happy_probe: Option<(std::sync::mpsc::Receiver<bool>, f64)> = None;
+    let mut happy_probe = HappyProbe::default();
     let mut completed_departure_at = None;
 
     let mut chip_get: Option<needy::chipget::ChipGet> = std::env::var("NEEDY_CHIPGET").ok().and_then(|v| {
@@ -1202,14 +1202,8 @@ async fn main() {
                 uraura_error = true;
                 want_se.push("SE_Error".into());
             }
-            if v.osimai_due(real_now) && !uraura_osimai {
-
+            if !uraura_osimai && finish_uratter(&mut g, v, real_now) {
                 uraura_osimai = true;
-                if !g.achievements.iter().any(|a| a == "Ending_Happy") { g.achievements.push("Ending_Happy".into()); }
-                if !g.windows.is_app_open("EndingDialog") {
-                    g.windows.new_window("EndingDialog", true);
-                    g.windows.uncloseable("EndingDialog");
-                }
                 status_line = "Uratter: osimai".into();
             }
             Some(f)
@@ -4095,25 +4089,8 @@ async fn main() {
             }
         }
 
-        let happy_online = if playback.as_ref().is_some_and(|p| p.needs_happy_probe(&g))
-            && std::env::var("NEEDY_NO_INTERNET").is_err()
-        {
-            let (result, deadline) = happy_probe.get_or_insert_with(|| {
-                let (send, receive) = std::sync::mpsc::channel();
-                std::thread::spawn(move || { let _ = send.send(needy::boot::internet_ok()); });
-                (receive, get_time() + 4.0)
-            });
-            match result.try_recv() {
-                Ok(online) => Some(online),
-                Err(std::sync::mpsc::TryRecvError::Empty) if get_time() < *deadline => None,
-                Err(_) => Some(false),
-            }
-        } else {
-            happy_probe = None;
-            Some(std::env::var("NEEDY_NO_INTERNET").is_err())
-        };
+        let happy_online = happy_probe.online(playback.as_ref().is_some_and(|p| p.needs_happy_probe(&g)));
         if playback.is_none() && needy.is_none() && runner.current.is_none() && !ending_q.is_empty() && happy_online.is_some() {
-            happy_probe = None;
             let id = ending_q.remove(0);
             if id == "Ending_Completed_Day30_afterOut" {
                 completed_departure_at = Some(now_ms);

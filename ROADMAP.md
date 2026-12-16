@@ -2,11 +2,11 @@
 
 Baseline: 2026-12-16, through `be8ca3f`. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** restore the local `decomp` target permanently and check save/reload while a time transition is pending. Verify desktop integration independently of the prepared-state route tests.
+**Next:** check save/reload while a time transition is pending and complete the remaining route and ordinary-day checks.
 
 ## Progress and evidence
 
-At `7548247`, `cargo test --locked` passed **787 tests** (671 library, 115 desktop, 1 autoplay) with the local `decomp` target temporarily linked. Without it six library checks fail. **18 of 26 endings** have prepared-state coverage through gallery checks; 8 have partial coverage. Neither count measures overall gameplay parity. The target of roughly 90% remains unverified.
+With the restored local `decomp` directory, `cargo test --locked --no-fail-fast` passed **790 tests** (674 library, 115 desktop, 1 autoplay). **18 of 26 endings** have prepared-state coverage through gallery checks; 8 have partial coverage. Neither count measures overall gameplay parity. The target of roughly 90% remains unverified.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -15,7 +15,7 @@ At `7548247`, `cargo test --locked` passed **787 tests** (671 library, 115 deskt
 
 ## P0 — Story progression and blockers
 
-- [ ] **Happy / NetShut (partial):** `c396eb7` tests five visits from prepared day 29 with settings reload and injected outcomes. The desktop loop still uses a separate receiver and deadline instead of the tested `HappyProbe`. Live HTTPS behavior remains unverified.
+- [x] **Happy / NetShut:** `c396eb7` tests five visits from prepared day 29 with settings reload and injected outcomes. Desktop uses `HappyProbe` and `finish_uratter`. The four-second HTTPS GET checks the complete response. `probe_requires_complete_success_before_deadline` covers local HTTP success, 503, truncation and a stalled body. External TLS and Android networking were not exercised.
 - [ ] **Other eight partial endings:** follow the matrix below. Exercise actual event dispatch rather than manually starting a missing follow-up.
 - [ ] **Ordinary days:** start a fresh slot. Check the tutorial, rent, days 8–10, 14–15, 17, 22, 24, 27, 29 and 30. At each transition check day, time slot, available commands, notifications, queue order and duplicate events. Start in `src/events.rs`, `src/scenario.rs` and `src/runner.rs`.
 - [ ] **Save continuity (partial):** `3096a67` and `c6c3206` preserve both daily flags and compare a prepared route through day 3 across two slots, including commands, stream streak, topics, counters, chat and posts. `src/bin/desktop/reset_slot.rs` cancels deferred actions, travel, queued effects, chat timers and viewer state on slot changes. Still verify live UI switches, RNG, pending events, notifications and seen endings across reloads.
@@ -24,7 +24,6 @@ At `7548247`, `cargo test --locked` passed **787 tests** (671 library, 115 deskt
 
 | System | Difference | Source and acceptance check |
 |---|---|---|
-| Happy | `src/boot.rs::internet_ok` checks TCP connectivity. The original performs an HTTPS GET. | `decomp/ngov3/Ending_Happy.cs::GetRequestAsync`. Distinguish success, HTTP failure and timeout. |
 | Time progression | `src/game.rs::time_passing` clears `DayPart.delta` immediately. The original waits 1,800 ms for transitions within a day. | `decomp/ngov3/StatusManager.cs::timePassing`. Check the indicator before and after the delay, and test the overnight path separately. |
 | Needy focus | The final-question interruption check uses Android lifecycle events. Equivalent desktop focus handling has not been verified. | `Ending_Needy.cs::OnUnFocusedGameAsync`, `src/needy_end.rs`, `src/bin/desktop/lifecycle.rs`. Compare switching away and back before the input field appears versus after it opens. |
 
