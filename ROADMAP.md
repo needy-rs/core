@@ -2,11 +2,11 @@
 
 Baseline: 2026-12-16, through `be8ca3f`. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** check save/reload while a time transition is pending and complete the remaining route and ordinary-day checks.
+**Next:** verify the remaining routes, continuous ordinary-day progression and slot switches with active effects.
 
 ## Progress and evidence
 
-With the restored local `decomp` directory, `cargo test --locked --no-fail-fast` passed **790 tests** (674 library, 115 desktop, 1 autoplay). **18 of 26 endings** have prepared-state coverage through gallery checks; 8 have partial coverage. Neither count measures overall gameplay parity. The target of roughly 90% remains unverified.
+With the restored local `decomp` directory, `cargo test --locked --no-fail-fast` passed **800 tests** (676 library, 123 desktop, 1 autoplay) in the integration working tree. **18 of 26 endings** have reviewed prepared-state coverage through gallery checks; 8 await review. Neither count measures overall gameplay parity. The target of roughly 90% remains unverified.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -18,7 +18,7 @@ With the restored local `decomp` directory, `cargo test --locked --no-fail-fast`
 - [x] **Happy / NetShut:** `c396eb7` tests five visits from prepared day 29 with settings reload and injected outcomes. Desktop uses `HappyProbe` and `finish_uratter`. The four-second HTTPS GET checks the complete response. `probe_requires_complete_success_before_deadline` covers local HTTP success, 503, truncation and a stalled body. External TLS and Android networking were not exercised.
 - [ ] **Other eight partial endings:** follow the matrix below. Exercise actual event dispatch rather than manually starting a missing follow-up.
 - [ ] **Ordinary days:** start a fresh slot. Check the tutorial, rent, days 8–10, 14–15, 17, 22, 24, 27, 29 and 30. At each transition check day, time slot, available commands, notifications, queue order and duplicate events. Start in `src/events.rs`, `src/scenario.rs` and `src/runner.rs`.
-- [ ] **Save continuity (partial):** `3096a67` and `c6c3206` preserve both daily flags and compare a prepared route through day 3 across two slots, including commands, stream streak, topics, counters, chat and posts. `src/bin/desktop/reset_slot.rs` cancels deferred actions, travel, queued effects, chat timers and viewer state on slot changes. Still verify live UI switches, RNG, pending events, notifications and seen endings across reloads.
+- [ ] **Save continuity (partial):** `3096a67` and `c6c3206` cover daily flags and two slots through day 3. `a220559` preserves game RNG, pending turn state and notification order. Linux desktop F5 → F9 → F5 with an isolated prepared day-12 save retained notification ID 11, RNG 123456 and a single JINE day marker. F9 now restores basic windows and skips day/part dispatch while a transition is pending. Still check live slot switching during effects and arbitrary in-flight runner events.
 
 ## P1 — Known gaps
 

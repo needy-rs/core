@@ -1,4 +1,17 @@
 {
+    drag.take();
+    cp_drag.take();
+    text_scroll.clear();
+    poem_show.take();
+    poem_queue.clear();
+    poem_morning_pending = false;
+    horror_wait_until = 0;
+    horror_caption_ms = 0;
+    horror_water_at.take();
+    horror_panel = HorrorPanel::default();
+    completed_departure_at.take();
+    uraura_view.take();
+    happy_probe = HappyProbe::default();
     pending_goout = None;
     pending_action_post = None;
     pending_timepass = None;

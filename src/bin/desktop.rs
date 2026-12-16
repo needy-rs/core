@@ -4491,6 +4491,8 @@ async fn main() {
                 Ok(n) => {
                     include!("desktop/reset_slot.rs");
                     g = n; runner = Runner::new(); horror_water = false;
+                    basic_opened = false;
+                    load_entry = true;
                     reset_wrist!(g);
                     last_saved_day = g.status.get(StatusType::DayIndex);
                     jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
@@ -4501,7 +4503,16 @@ async fn main() {
                     jine_shown = None; jine_since = now_ms; jine_len = 0;
                     live_s = None; live_comments.clear();
                     fx_queue.clear(); daypass = None; yearspass = None;
-                    last_day = -1; last_part = -1;
+                    if g.awaiting_notification() || g.pending_day_notifier {
+                        last_day = last_saved_day;
+                        last_part = g.status.get(StatusType::DayPart);
+                        scene::sync_diaries(&mut roots, g.flags.psyche_count, g.flags.love_diary);
+                        list = scene::draw_list_ex(&roots, Some(&only), start_open);
+                        hits = scene::shortcuts_ex(&roots, start_open);
+                    } else {
+                        last_day = -1;
+                        last_part = -1;
+                    }
                     shader_active.clear(); shader_tween = None; shader_w = 0.0; shader_fade_out = false;
                     just_loaded = true;
                     "загружено".into()
