@@ -40,7 +40,7 @@ def bootstrap():
     steps = (
         'convert_all', 'export_scene WindowUITestScene data/scene_main.json',
         'export_scene BiosToLoad data/scene_bios.json', 'export_prefabs', 'extract_apps',
-        'convert_sounds', 'export_neta', 'export_stamps', 'export_tooltips',
+        'extract_jien', 'convert_sounds', 'export_neta', 'export_stamps', 'export_tooltips',
         'export_tooltip_prefabs', 'extract_anims', 'extract_manual_anims',
         'extract_effects', 'extract_endings', 'extract_ending_bgm', 'extract_ending_reps',
         'extract_event_branches', 'extract_event_ops --write', 'extract_event_meta',

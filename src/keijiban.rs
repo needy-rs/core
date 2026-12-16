@@ -115,11 +115,8 @@ pub fn update_contents(c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lan
 
 pub fn jien(sys: &Table, kitune: &Table, lang: Lang, roll: &mut dyn FnMut(u32) -> u32) -> Res {
     let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
-    let prefab = include_str!("../assets_export/ExportedProject/Assets/GameObject/kitune_res_AA.prefab");
-    let raw = prefab.lines().find_map(|line| line.trim_start().strip_prefix("m_Text: ")).expect("kitune_res_AA text");
-    let art: String = serde_json::from_str(raw).expect("kitune_res_AA quoted text");
     let mut text = text_of(kitune, "Kitune_Ending_Charisma_12", lang);
-    text.push_str(&art.replace("\r\n", "\n"));
+    text.push_str(include_str!("../data/jien.txt"));
     Res { handle, no: roll(900) as i64 + 11, text }
 }
 
