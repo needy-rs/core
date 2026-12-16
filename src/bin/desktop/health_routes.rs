@@ -2,6 +2,121 @@ use super::*;
 use needy::ending_script::{Cue, Playback};
 use StatusType::*;
 
+fn click_note(g: &mut Game, kind: needy::notifications::Kind) {
+    let mut notes = std::mem::take(&mut g.notifications);
+    let id = notes.list().iter().find(|n| n.kind == kind).unwrap().id;
+    notes.click(id, g);
+    g.notifications = notes;
+}
+
+#[test]
+fn happy_day30_through_reload() {
+    use needy::notifications::Kind as Note;
+    use needy::settings::Settings;
+    use std::time::{Duration, Instant};
+    let path = std::env::temp_dir().join(format!("happy-settings-{}.json", std::process::id()));
+    let mut settings = Settings::default();
+    let mut probe = HappyProbe::default();
+    for (visit, response) in [None, Some(true), Some(false), None, Some(true)].into_iter().enumerate() {
+        let mut g = Game::new();
+        let mut runner = Runner::new();
+        let mut queue = vec![];
+        for (stat, value) in [(DayIndex, 29), (Follower, 1_000_000), (Love, 80), (Yami, 10)] {
+            g.status.set(stat, value);
+        }
+        g.day_passing();
+        assert_eq!(g.status.get(DayIndex), 30);
+        assert!(matches!(g.day_event(), needy::events::DayEvent::ChooseEnding));
+        let (ending, before) = g.choose_ending_queue();
+        for name in before { enq(&mut runner, &mut queue, &name); }
+        enq(&mut runner, &mut queue, needy::endings::class_id(ending));
+        assert_eq!(runner.start_next(&mut g).unwrap().event, "EndingSeparator");
+        for _ in 0..5 {
+            if runner.current.as_ref().unwrap().finished() { break; }
+            runner.advance();
+        }
+        assert!(runner.current.as_ref().unwrap().finished());
+        runner.finish(&mut g);
+        assert_eq!(queue, ["Ending_Happy"]);
+        let mut pb = Playback::start_with(&queue.remove(0), needy::ending_script::PlayCtx {
+            happy_seen: settings.has_seen("Ending_Happy"), internet_ok: false,
+        }).unwrap();
+        let now = Instant::now();
+        let mut lines = 0;
+        loop {
+            assert_eq!(probe.poll(pb.needs_happy_probe(&g), now, |_| panic!()), Some(true));
+            match pb.next(&mut g, &mut |_| 0).unwrap() {
+                Cue::WaitNight => break,
+                Cue::Jine(_) => lines += 1,
+                _ => {}
+            }
+        }
+        assert_eq!(lines, 6);
+        click_note(&mut g, Note::Maturo);
+        assert_eq!(g.status.get(DayPart), 3);
+        assert_eq!(pb.needs_happy_probe(&g), visit != 0);
+        if visit != 0 {
+            let mut sender = None;
+            assert_eq!(probe.poll(true, now, |tx| sender = Some(tx)), None);
+            assert!(queue.is_empty() && runner.queued().is_empty());
+            assert_eq!(probe.poll(true, now + Duration::from_millis(3999), |_| panic!()), None);
+            let deadline = now + Duration::from_secs(4);
+            if let Some(ok) = response {
+                let at = if visit == 4 { deadline } else { deadline - Duration::from_micros(1) };
+                sender.as_ref().unwrap().send((at, ok)).unwrap();
+            }
+            let online = probe.poll(true, deadline, |_| panic!()).unwrap();
+            assert_eq!(online, visit == 1);
+            assert_eq!(probe.poll(true, deadline, |_| panic!()), Some(online));
+            pb.set_online(online);
+        }
+        play(&mut g, &mut runner, &mut queue, pb);
+        assert!(submit_ending(&mut g, &mut settings).is_none());
+        let id = if visit < 2 {
+            ending_cast(&mut g, &mut runner, &mut queue, true);
+            let after = Playback::start(&queue.remove(0)).unwrap();
+            let cues = play(&mut g, &mut runner, &mut queue, after);
+            assert!(cues.iter().any(|c| matches!(c, Cue::Tweet { id, .. } if id == "Ending_Happy_Tweet001")));
+            assert!(cues.contains(&Cue::Jine("Ending_Happy_JINE001".into())));
+            assert!(!g.windows.is_app_open("Broadcast"));
+            assert!(g.windows.get("Poketter").unwrap().w >= 1436.0);
+            click_note(&mut g, Note::Uraura);
+            assert!(!g.windows.get("Uratter").unwrap().closeable);
+            let mut view = needy::uraura::View::open(0.0);
+            view.click_account(1.0);
+            assert_eq!(view.frame(12.0).tweet, [1.0; 5]);
+            view.click_follow(12.0);
+            assert!(!view.blocked_visible(14.199));
+            assert!(view.blocked_visible(14.2));
+            assert!(!finish_uratter(&mut g, &view, 16.399));
+            assert!(submit_ending(&mut g, &mut settings).is_none());
+            assert!(finish_uratter(&mut g, &view, 16.4));
+            "Ending_Happy"
+        } else {
+            assert_eq!(queue, ["Ending_NetShut"]);
+            let offline = Playback::start(&queue.remove(0)).unwrap();
+            let cues = play(&mut g, &mut runner, &mut queue, offline);
+            assert!(cues.contains(&Cue::Wait(120000)));
+            let w = g.windows.get("App_Ending_Netshut").unwrap();
+            assert!(!w.closeable && !w.movable);
+            "Ending_NetShut"
+        };
+        assert!(runner.queued().is_empty() && queue.is_empty());
+        assert!(g.achievements.iter().any(|a| a == id));
+        assert_eq!(submit_ending(&mut g, &mut settings).as_deref(), Some(id));
+        assert!(submit_ending(&mut g, &mut settings).is_none());
+        settings.save(&path).unwrap();
+        settings = Settings::load(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(settings.mita_end.len(), visit + 1);
+        assert_eq!(settings.mita_end.last().unwrap(), id);
+        assert_eq!(settings.distinct_seen_without_netshut(), 1);
+        let (_, blocks) = scene::ending_screen_items(&scene::prefabs(), id, &settings.mita_end);
+        assert!(blocks.iter().any(|b| b.id == "Ending_Happy"));
+        assert!(!blocks.iter().any(|b| b.id == "Ending_NetShut"));
+    }
+}
+
 fn play(g: &mut Game, runner: &mut Runner, queue: &mut Vec<String>, mut playback: Playback) -> Vec<Cue> {
     let mut cues = vec![];
     while !playback.finished() && !g.windows.is_app_open("EndingDialog") {
@@ -15,7 +130,7 @@ fn play(g: &mut Game, runner: &mut Runner, queue: &mut Vec<String>, mut playback
     cues
 }
 
-fn ntr_cast(g: &mut Game, runner: &mut Runner, queue: &mut Vec<String>) {
+fn ending_cast(g: &mut Game, runner: &mut Runner, queue: &mut Vec<String>, happy: bool) {
     assert_eq!(runner.queued(), ["Action_HaishinStart"]);
     assert!(can_start_event(g, false, false));
     assert!(runner.start_ending_bank(g));
@@ -33,27 +148,31 @@ fn ntr_cast(g: &mut Game, runner: &mut Runner, queue: &mut Vec<String>) {
         is_horror: false, alpha: g.flags.alpha.as_deref().unwrap_or_default(), level: g.flags.alpha_level,
     };
     let name = live::choose_scenario(&ctx, &all).unwrap();
-    assert_eq!(name, "Ending_Ntr_Haishin");
-    assert!(live::scenario_uncontrollable(&name));
-    assert_eq!(live::scenario_bgm(&name), Some("BGM_ending_kenjo"));
-    assert!(!live::scenario_bgm_looped(&name));
+    assert_eq!(name, if happy { "Haishin_Happyend" } else { "Ending_Ntr_Haishin" });
+    if !happy { assert!(live::scenario_uncontrollable(&name)); }
+    assert_eq!(live::scenario_bgm(&name), Some(if happy { "BGM_event_happy" } else { "BGM_ending_kenjo" }));
+    assert_eq!(live::scenario_bgm_looped(&name), happy);
     let mut cast = live::Session::new_lang(&name, &all, &ten, ctx.alpha, ctx.level, needy::stream::Lang::Ru).unwrap();
     live::bind_cast_ending(g, &mut cast);
-    assert_eq!(cast.ending.as_deref(), Some("Ntr"));
-    assert_eq!(cast.remaining(), 36);
+    assert_eq!(cast.ending.as_deref(), Some(if happy { "Happy" } else { "Ntr" }));
+    if !happy { assert_eq!(cast.remaining(), 36); }
     let mut subtitles = 0;
     for _ in 0..1000 {
         if cast.finished() { break; }
         let step = cast.play_one(g.status.get(Follower), &ten, &comments, &mobs, &mut |_| 0).unwrap();
         subtitles += step.outs.iter().filter(|out| matches!(out, live::Out::Jimaku { .. })).count();
     }
-    assert_eq!(subtitles, 6);
-    assert!(cast.comments.len() >= 29);
+    if happy {
+        assert_eq!(subtitles, 10);
+    } else {
+        assert_eq!(subtitles, 6);
+        assert!(cast.comments.len() >= 29);
+    }
     assert!(cast.finished());
     assert!(matches!(finish_broadcast(g, Some(&name)), CastExit::Continue));
     assert!(!g.windows.is_app_open("EndingDialog"));
     enq(runner, queue, live::scenario_next(&name).unwrap());
-    assert_eq!(queue.as_slice(), ["Ending_Ntr_AfterHaishin"]);
+    assert_eq!(queue.as_slice(), [if happy { "Ending_Happy_AfterHaishin" } else { "Ending_Ntr_AfterHaishin" }]);
 }
 
 fn through_gallery(g: &mut Game, events: Vec<String>, name: &str, award: &str) -> Vec<Cue> {
@@ -71,7 +190,7 @@ fn through_gallery(g: &mut Game, events: Vec<String>, name: &str, award: &str) -
     assert_eq!(g.flags.now_ending_name.as_deref(), Some(name));
     if name == "Ntr" {
         assert!(submit_ending(g, &mut settings).is_none());
-        ntr_cast(g, &mut runner, &mut queue);
+        ending_cast(g, &mut runner, &mut queue, false);
         let pb = Playback::start(&queue.remove(0)).unwrap();
         cues.extend(play(g, &mut runner, &mut queue, pb));
     } else if name == "Lust" {

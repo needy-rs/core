@@ -119,6 +119,52 @@ pub(super) fn finish_broadcast(game: &mut needy::game::Game, scenario: Option<&s
     CastExit::Finished
 }
 
+#[derive(Default)]
+pub(super) struct HappyProbe {
+    result: Option<bool>,
+    pending: Option<(std::sync::mpsc::Receiver<(std::time::Instant, bool)>, std::time::Instant)>,
+}
+
+impl HappyProbe {
+    pub(super) fn online(&mut self, needed: bool) -> Option<bool> {
+        self.poll(needed, std::time::Instant::now(), |tx| {
+            if std::env::var_os("NEEDY_NO_INTERNET").is_some() { return; }
+            std::thread::spawn(move || {
+                let success = needy::boot::internet_ok();
+                let _ = tx.send((std::time::Instant::now(), success));
+            });
+        })
+    }
+
+    pub(super) fn poll(&mut self, needed: bool, now: std::time::Instant, start: impl FnOnce(std::sync::mpsc::Sender<(std::time::Instant, bool)>)) -> Option<bool> {
+        if !needed {
+            self.result = None;
+            self.pending = None;
+            return Some(true);
+        }
+        if self.result.is_some() { return self.result; }
+        let (rx, deadline) = self.pending.get_or_insert_with(|| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            start(tx);
+            (rx, now + std::time::Duration::from_secs(4))
+        });
+        self.result = match rx.try_recv() {
+            Ok((at, success)) => Some(success && at < *deadline),
+            Err(std::sync::mpsc::TryRecvError::Empty) if now < *deadline => None,
+            Err(_) => Some(false),
+        };
+        self.result
+    }
+}
+
+pub(super) fn finish_uratter(game: &mut needy::game::Game, view: &needy::uraura::View, now: f64) -> bool {
+    if !view.osimai_due(now) || game.windows.is_app_open("EndingDialog") || !game.windows.is_app_open("Uratter") {
+        return false;
+    }
+    finish_cast_dialog(game, "Ending_Happy");
+    true
+}
+
 pub(super) fn finish_cast_dialog(game: &mut needy::game::Game, id: &str) {
     if !game.achievements.iter().any(|a| a == id) {
         game.achievements.push(id.into());
