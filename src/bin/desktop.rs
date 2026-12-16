@@ -3236,10 +3236,6 @@ async fn main() {
 
 
 
-                if ev == "Ending_Happy_AfterHaishin" {
-                    let text = needy::scene::sys_text("Ending_Happy_System001").unwrap_or_default();
-                    g.notifications.add_uraura(&text);
-                }
                 enq(&mut runner, &mut ending_q, &ev);
                 status_line = format!("стрим окончен: {ev}");
             } else if tutorial_stream {

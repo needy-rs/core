@@ -611,6 +611,11 @@ impl Playback {
         }
         let ev = apply(g, &cue, roll);
         match (&*self.class, &cue) {
+            ("Ending_Happy_AfterHaishin", Cue::Window(app)) if app == "Poketter" => g.windows.maximize(app),
+            ("Ending_Happy_AfterHaishin", Cue::End) => {
+                let text = crate::scene::sys_text("Ending_Happy_System001").unwrap_or_default();
+                g.notifications.add_uraura(&text);
+            }
             ("Ending_Bad" | "Ending_Normal" | "Ending_Work" | "Ending_Sukisuki" | "Ending_Yarisute", Cue::NowEnding(_)) => {
                 g.shortcuts_enabled = false;
             }
@@ -1530,6 +1535,30 @@ mod tests {
                 assert!(cues.contains(&Cue::Shader("Bleeding".into())));
             }
         }
+    }
+
+    #[test]
+    fn happy_private_account_notification_follows_the_last_message() {
+        use crate::notifications::Kind;
+        let mut g = Game::new();
+        let mut p = Playback::start(crate::live::scenario_next("Haishin_Happyend").unwrap()).unwrap();
+        let mut messaged = false;
+        while let Some(cue) = p.next(&mut g, &mut |_| 0) {
+            if cue == Cue::End { break; }
+            assert!(!g.notifications.list().iter().any(|n| n.kind == Kind::Uraura));
+            if let Cue::Jine(id) = cue {
+                assert_eq!(id, "Ending_Happy_JINE001");
+                assert!(g.windows.get("Poketter").unwrap().w >= 1436.0);
+                messaged = true;
+            }
+        }
+        assert!(messaged);
+        let mut notes = std::mem::take(&mut g.notifications);
+        let note = notes.list().iter().find(|n| n.kind == Kind::Uraura).unwrap();
+        assert!(!note.text.is_empty());
+        notes.click(note.id, &mut g);
+        assert!(!g.windows.get("Uratter").unwrap().closeable);
+        assert!(!g.windows.is_app_open("EndingDialog"));
     }
 
     #[test]
