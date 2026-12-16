@@ -845,9 +845,11 @@ async fn main() {
 
 
 
-        let yami_ending = g.flags.now_ending_name.as_deref() == Some("Yami");
-        let want_shortcuts_alpha = if yami_ending && g.windows.is_app_open("Keijiban") { 0.0 }
-            else if g.shortcuts_enabled || yami_ending { 1.0f32 } else { 0.2f32 };
+        let ending_name = if playback.as_ref().is_some_and(|p| p.class() == "Ending_Happy") {
+            Some("Happy")
+        } else { g.flags.now_ending_name.as_deref() };
+        let ending_alpha = ending_shortcut_alpha(ending_name, g.windows.is_app_open("Keijiban"));
+        let want_shortcuts_alpha = ending_alpha.unwrap_or(if g.shortcuts_enabled { 1.0 } else { 0.2 });
         if (shortcuts_alpha - want_shortcuts_alpha).abs() > 0.001 {
             shortcuts_alpha = want_shortcuts_alpha;
             scene::set_alpha(&mut roots, "ShortCutParent", shortcuts_alpha);
@@ -940,7 +942,7 @@ async fn main() {
         let grand = g.flags.now_ending_name.as_deref() == Some("Grand");
         let dark_cast = horror_cast || ((ginga || grand) && g.windows.is_app_open("LiveDark"));
         let taskbar_locked = (live_s.is_some() && g.windows.is_app_open("Broadcast")) || wrist_red_since.is_some()
-            || ginga || grand || yami_ending || matches!(g.flags.now_ending_name.as_deref(), Some("KowaiInternet" | "DarkAngel" | "Lust"))
+            || ginga || ending_alpha.is_some() || g.flags.now_ending_name.as_deref() == Some("KowaiInternet")
             || runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day");
         if taskbar_locked {
             g.windows.close_app("LoadData");
@@ -4545,7 +4547,7 @@ async fn main() {
                     hits.iter().rev().find(|h| h.on_taskbar && inside(h) && (g.shortcuts_enabled || h.app == "Login" || h.app == "@start"))
                 } else {
 
-                    hits.iter().rev().find(|h| inside(h) && (g.shortcuts_enabled || h.app == "Login"))
+                    hits.iter().rev().find(|h| inside(h) && ending_alpha.is_none() && (g.shortcuts_enabled || h.app == "Login"))
                 };
                 if let Some(h) = hit {
                     let app = h.app.clone();

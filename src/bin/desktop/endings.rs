@@ -1,5 +1,16 @@
 use needy::scene::{self, Rect as SRect};
 
+pub(super) fn ending_shortcut_alpha(name: Option<&str>, forum_open: bool) -> Option<f32> {
+    Some(match name? {
+        "Yami" if !forum_open => 1.0,
+        "Yami" | "Av" | "Healthy" | "Ntr" | "Jikka" | "Bad" | "Sukisuki" | "Stressful"
+        | "NetShut" | "Sucide" | "Kyouso" | "Happy" | "Grand" | "Lust" => 0.0,
+        "Normal" | "Needy" | "Ideon" | "DarkAngel" | "Yarisute" => 0.4,
+        "Work" => 0.2,
+        _ => return None,
+    })
+}
+
 pub(super) fn completed_game() -> needy::game::Game {
     let mut game = needy::game::Game::new();
     game.flags.now_ending = true;

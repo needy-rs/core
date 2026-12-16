@@ -501,6 +501,10 @@ impl Playback {
         let mut queue = VecDeque::new();
         for cue in scripts.playback_cues(class, "startEvent", stops) {
             if class == "Ending_Av" {
+                if matches!(&cue, Cue::Se(id) if id == "SE_zugyaaaann") {
+                    queue.extend([cue, Cue::HideGirl]);
+                    continue;
+                }
                 if let Cue::Tweet { id, .. } = &cue {
                     use crate::stream::Lang::*;
                     let suffix = match lang {
@@ -1413,6 +1417,7 @@ mod tests {
             match ending {
                 "Av" => {
                     assert_eq!(posts, ["Ending_AV_Tweet001_ru"]);
+                    assert!(cues.windows(3).any(|w| w == [Cue::Se("SE_zugyaaaann".into()), Cue::HideGirl, Cue::Wait(4400)]));
                     assert_eq!(g.status.get(Follower), 59_999);
                     assert!(!g.windows.get("Result").unwrap().closeable);
                 }
