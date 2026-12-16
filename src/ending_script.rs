@@ -104,6 +104,7 @@ pub enum Cue {
     Maximize(String),
     HideGirl,
     BlockPoketter,
+    DeletePoketter,
     LoveOut,
     Osimai,
     ShaderWeight(f32),
@@ -215,7 +216,7 @@ impl EndingScripts {
 
     fn playback_cues(&self, class: &str, method: &str, stops: &[&str]) -> Vec<Cue> {
         let raw = self.flatten(class, method, stops);
-        if !matches!(class, "Ending_Normal" | "Ending_Bad" | "Ending_Sukisuki" | "Ending_Yarisute" | "Ending_Work") {
+        if !matches!(class, "Ending_Normal" | "Ending_Bad" | "Ending_Sukisuki" | "Ending_Yarisute" | "Ending_Work" | "Ending_Stressful") {
             return raw;
         }
         let mut out = Vec::new();
@@ -223,13 +224,13 @@ impl EndingScripts {
         for cue in raw {
             match (class, &cue) {
                 ("Ending_Bad", Cue::Window(app)) if app == "Poketter" => out.push(Cue::HideGirl),
-                ("Ending_Normal" | "Ending_Bad", Cue::Shader(s)) if s == "None" => {
-                    out.push(Cue::BlockPoketter);
+                ("Ending_Normal" | "Ending_Bad" | "Ending_Stressful", Cue::Shader(s)) if s == "None" => {
+                    out.push(if class == "Ending_Stressful" { Cue::DeletePoketter } else { Cue::BlockPoketter });
                     out.push(cue);
                     if class == "Ending_Bad" { out.push(Cue::Jine("Ending_Work_Last".into())); }
                     continue;
                 }
-                ("Ending_Normal" | "Ending_Bad", Cue::Achievement(id)) if id == class => {
+                ("Ending_Normal" | "Ending_Bad" | "Ending_Stressful", Cue::Achievement(id)) if id == class => {
                     out.extend([cue, Cue::Osimai, Cue::End]);
                     break;
                 }
@@ -392,7 +393,7 @@ impl Playback {
         p.queue.clear();
         if count > 8 {
             p.queue.push_back(Cue::Achievement("Ending_Lust".into()));
-            p.queue.push_back(Cue::Window("EndingDialog".into()));
+            p.queue.push_back(Cue::Osimai);
         } else {
             if count == 7 {
                 p.queue.push_back(Cue::Anim("stream_ame_out_e".into()));
@@ -631,12 +632,12 @@ impl Playback {
                 g.shortcuts_enabled = false;
             }
             ("Ending_Lust", Cue::Window(app)) if app == "AsobuLust" => g.windows.uncloseable(app),
-            ("Ending_Yami", Cue::NowEnding(_)) => g.shortcuts_enabled = false,
+            ("Ending_Yami" | "Ending_Stressful", Cue::NowEnding(_)) => g.shortcuts_enabled = false,
             ("Ending_Yami_AfterHaishin", Cue::Window(app)) if app == "Keijiban" => {
                 g.windows.maximize(app);
                 g.windows.uncloseable(app);
             }
-            ("Ending_Healthy" | "Ending_Ntr_AfterHaishin" | "Ending_Yarisute", Cue::Window(app)) if app == "Poketter" => {
+            ("Ending_Healthy" | "Ending_Ntr_AfterHaishin" | "Ending_Yarisute" | "Ending_Stressful", Cue::Window(app)) if app == "Poketter" => {
                 g.windows.maximize(app);
                 g.windows.uncloseable(app);
             }
