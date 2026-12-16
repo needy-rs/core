@@ -4265,6 +4265,7 @@ pub struct Dyn<'a> {
     pub pill: Option<&'a PillView>,
     
     pub webcam: Option<&'a str>,
+    pub blocked_poketter: bool,
     pub panel: Option<&'a PanelView>,
     pub pics: Option<&'a PicView>,
     pub manual: Option<&'a ManualView>,
@@ -4688,7 +4689,17 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             if let Some(c) = find_by_name(n, "Scroll View").and_then(|s| find_by_name(s, "Content")) { over.shift.insert(c.id.clone(), (0.0, d.scroll)); }
         }
         if !d.egosa_ms.is_some_and(|ms| ms < 600) { over.lines = lines.map(<[String]>::to_vec); }
-        if let (Some(v), Some(c)) = (poke, p.extra.get("TweetPrefab2D").and_then(|t| t.first())) {
+        if app == "Poketter" && d.blocked_poketter {
+            for name in ["2DScroll View", "Scrollbar Vertical"] {
+                if let Some(node) = find_by_name(n, name) { over.off.insert(node.id.clone()); }
+            }
+            for (name, key) in [("header", "Poketter_Blocked_Header"), ("Descrition", "Poketter_Blocked_Description")] {
+                if let Some(node) = find_by_name(n, name) {
+                    over.on.insert(node.id.clone());
+                    over.text.insert(node.id.clone(), sys_text(key).unwrap_or_default());
+                }
+            }
+        } else if let (Some(v), Some(c)) = (poke, p.extra.get("TweetPrefab2D").and_then(|t| t.first())) {
             over.poke = Some(PokeData { tweets: v.tweets.clone(), day: v.day, cell: c.clone(), scroll: v.scroll, extra: v.extra, clip_bottom: v.clip_bottom, anims: v.anims.clone(), loading: v.loading.clone(), measure: d.poke_measure });
         }
         if let (Some(v), Some(a), Some(pi)) = (jine, p.extra.get("App_Jine_Ame_2D").and_then(|t| t.first()), p.extra.get("App_Jine_Pi_2D").and_then(|t| t.first())) {

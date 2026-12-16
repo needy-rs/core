@@ -1481,6 +1481,17 @@ fn jine_window_draws_balloons_bottom_up() {
 }
 
 #[test]
+fn blocked_poketter_replaces_feed_with_localized_notice() {
+    let r = Rect { x: 0.0, y: 0.0, w: 600.0, h: 800.0 };
+    let (items, _) = window_layout_dyn(&prefabs(), "Poketter", "", r, &|_| None, &Dyn { blocked_poketter: true, ..Default::default() });
+    for key in ["Poketter_Blocked_Header", "Poketter_Blocked_Description"] {
+        let expected = sys_text(key).unwrap();
+        assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == &expected)), "{key}");
+    }
+    assert!(!items.iter().any(|i| i.path.contains("2DScroll View")));
+}
+
+#[test]
 fn poketter_window_lists_tweets_top_down() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 600.0 };

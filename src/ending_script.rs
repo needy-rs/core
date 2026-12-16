@@ -102,6 +102,12 @@ pub enum Cue {
     
     JineRaw { id: String, count: u32 },
     Maximize(String),
+    HideGirl,
+    BlockPoketter,
+    LoveOut,
+    Osimai,
+    ShaderWeight(f32),
+    AnmakuWeight(f32),
     End,
 }
 
@@ -207,6 +213,70 @@ impl EndingScripts {
         self.flatten_depth(class, method, stops, 0)
     }
 
+    fn playback_cues(&self, class: &str, method: &str, stops: &[&str]) -> Vec<Cue> {
+        let raw = self.flatten(class, method, stops);
+        if !matches!(class, "Ending_Normal" | "Ending_Bad" | "Ending_Sukisuki" | "Ending_Yarisute" | "Ending_Work") {
+            return raw;
+        }
+        let mut out = Vec::new();
+        let mut messages = 0;
+        for cue in raw {
+            match (class, &cue) {
+                ("Ending_Bad", Cue::Window(app)) if app == "Poketter" => out.push(Cue::HideGirl),
+                ("Ending_Normal" | "Ending_Bad", Cue::Shader(s)) if s == "None" => {
+                    out.push(Cue::BlockPoketter);
+                    out.push(cue);
+                    if class == "Ending_Bad" { out.push(Cue::Jine("Ending_Work_Last".into())); }
+                    continue;
+                }
+                ("Ending_Normal" | "Ending_Bad", Cue::Achievement(id)) if id == class => {
+                    out.extend([cue, Cue::Osimai, Cue::End]);
+                    break;
+                }
+                ("Ending_Normal", Cue::Tweet { id, .. }) if id == "Ending_Normal_001" => out.push(Cue::AnmakuWeight(0.2)),
+                ("Ending_Normal", Cue::Tweet { id, .. }) if id == "Ending_Normal_002" => out.push(Cue::AnmakuWeight(0.3)),
+                ("Ending_Normal", Cue::Wait(_)) if matches!(out.last(), Some(Cue::Tweet { id, .. }) if id == "Ending_Normal_002") => {
+                    out.extend([cue, Cue::AnmakuWeight(0.4)]);
+                    continue;
+                }
+                ("Ending_Normal", Cue::Bgm { id, .. }) if id == "BGM_endng_normal" => {
+                    out.extend([cue, Cue::AnmakuWeight(0.0)]);
+                    continue;
+                }
+                ("Ending_Sukisuki", Cue::Jine(_)) => {
+                    messages += 1;
+                    out.push(cue);
+                    if messages == 4 { out.push(Cue::LoveOut); }
+                    continue;
+                }
+                ("Ending_Sukisuki", Cue::Achievement(_)) => {
+                    out.extend([cue, Cue::Osimai]);
+                    for _ in 0..100 {
+                        out.extend([Cue::Jine("JINE_Ending_Sukisuki002".into()), Cue::Wait(300)]);
+                    }
+                    out.push(Cue::End);
+                    break;
+                }
+                ("Ending_Yarisute", Cue::Shader(s)) if s == "Bleeding" => {
+                    out.extend([cue, Cue::ShaderWeight(0.02)]);
+                    continue;
+                }
+                ("Ending_Yarisute", Cue::Bgm { id, .. }) if id == "BGM_event_yami" => out.push(Cue::ShaderWeight(0.3)),
+                ("Ending_Yarisute", Cue::Achievement(_)) => {
+                    out.extend([cue, Cue::Osimai]);
+                    continue;
+                }
+                ("Ending_Work", Cue::Prompt(opts)) if opts.first().is_some_and(|id| id == "Ending_Futaride_JINE005_Option007") => {
+                    out.push(cue);
+                    break;
+                }
+                _ => {}
+            }
+            out.push(cue);
+        }
+        out
+    }
+
     fn flatten_depth(&self, class: &str, method: &str, stops: &[&str], depth: usize) -> Vec<Cue> {
         
         
@@ -228,6 +298,10 @@ impl EndingScripts {
 pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
     let mut events = vec![];
     match cue {
+        Cue::Osimai => {
+            g.windows.new_window("EndingDialog", true);
+            g.windows.uncloseable("EndingDialog");
+        }
         Cue::Alpha(alpha) => g.flags.alpha = Some(alpha.clone()),
         Cue::AlphaLevel(level) => g.flags.alpha_level = *level,
         Cue::NowEnding(n) => {
@@ -425,7 +499,7 @@ impl Playback {
             Kind::Simple => &[],
         };
         let mut queue = VecDeque::new();
-        for cue in scripts.flatten(class, "startEvent", stops) {
+        for cue in scripts.playback_cues(class, "startEvent", stops) {
             if class == "Ending_Av" {
                 if let Cue::Tweet { id, .. } = &cue {
                     use crate::stream::Lang::*;
@@ -511,7 +585,7 @@ impl Playback {
                 match g.trauma {
                     
                     None => {
-                        for c in self.scripts.flatten(&self.class, "BlockedByeBye", &[]).into_iter().rev() {
+                        for c in self.scripts.playback_cues(&self.class, "BlockedByeBye", &[]).into_iter().rev() {
                             self.queue.push_front(c);
                         }
                     }
@@ -533,6 +607,16 @@ impl Playback {
         }
         let ev = apply(g, &cue, roll);
         match (&*self.class, &cue) {
+            ("Ending_Bad" | "Ending_Normal" | "Ending_Work" | "Ending_Sukisuki" | "Ending_Yarisute", Cue::NowEnding(_)) => {
+                g.shortcuts_enabled = false;
+            }
+            ("Ending_Normal", Cue::Window(app)) if app == "Poketter" => g.windows.uncloseable(app),
+            ("Ending_Work", Cue::Window(app)) if app == "Jine" => {
+                if let Some(w) = g.windows.get(app) {
+                    g.windows.move_window(app, -w.x, -w.y);
+                }
+                g.windows.uncloseable(app);
+            }
             ("Ending_Lust", Cue::NowEnding(_)) => {
                 g.commands_enabled = false;
                 g.shortcuts_enabled = false;
@@ -543,7 +627,7 @@ impl Playback {
                 g.windows.maximize(app);
                 g.windows.uncloseable(app);
             }
-            ("Ending_Healthy" | "Ending_Ntr_AfterHaishin", Cue::Window(app)) if app == "Poketter" => {
+            ("Ending_Healthy" | "Ending_Ntr_AfterHaishin" | "Ending_Yarisute", Cue::Window(app)) if app == "Poketter" => {
                 g.windows.maximize(app);
                 g.windows.uncloseable(app);
             }
@@ -563,12 +647,25 @@ impl Playback {
             self.awaiting = Some(opts);
             return false;
         }
+        if self.class == "Ending_Work" && opts.first().is_some_and(|id| id == "Ending_Futaride_JINE005_Option007") {
+            let early = opts[idx] == "Ending_Futaride_JINE005_Option009";
+            self.queue = VecDeque::from([
+                Cue::Wait(6000),
+                Cue::Jine("Ending_Work_Last".into()),
+                Cue::Bgm { id: "BGM_ending_kenjo".into(), looped: early },
+            ]);
+            let award = Cue::Achievement(self.class.clone());
+            let wait = Cue::Wait(6000);
+            self.queue.extend(if early { [award, wait] } else { [wait, award] });
+            self.queue.push_back(Cue::Osimai);
+            return true;
+        }
         if self.kind != Kind::Normal {
             return true; 
         }
         let answer = g.trauma.map(|t| (t - 1) as usize);
         let method = if Some(idx) == answer { "Seikai" } else { "BlockedByeBye" };
-        for c in self.scripts.flatten(&self.class, method, &[]).into_iter().rev() {
+        for c in self.scripts.playback_cues(&self.class, method, &[]).into_iter().rev() {
             self.queue.push_front(c);
         }
         true
@@ -916,7 +1013,9 @@ mod tests {
             n += 1;
             assert!(n < 500);
         }
-        assert_eq!(g.windows.count(), 0, "BlockedByeBye закрывает Webcam, TaskManager и Jine");
+        assert_eq!(g.windows.count(), 1);
+        assert!(g.windows.is_app_active("EndingDialog"));
+        assert!(!g.windows.get("EndingDialog").unwrap().closeable);
         assert!(g.windows.take_sounds().iter().filter(|s| **s == "SE_window_close").count() >= 3);
         
         let mut g = Game::new();
@@ -1044,7 +1143,7 @@ mod tests {
             g.status.set(St::Love, love);
             g.status.set(St::Yami, yami);
             g.is_gedatsu = gedatsu;
-            g.has_angel5 = angel5;
+            if angel5 { g.neta.used_alpha.insert(("Angel", 5)); }
             assert_eq!(g.choose_ending(), e, "выбор концовки по статам");
             let class = endings::class_id(e);
             let mut p = Playback::start_with(class, PlayCtx::default()).unwrap_or_else(|| panic!("{class}: нет скрипта"));
@@ -1118,6 +1217,57 @@ mod tests {
     }
 
     #[test]
+    fn bad_blocks_before_separator_and_finishes_without_idle_wait() {
+        let mut g = Game::new();
+        let mut p = Playback::start("Ending_Bad").unwrap();
+        drain(&mut p, &mut g);
+        click_maturo(&mut g);
+        let cues = drain(&mut p, &mut g);
+        assert!(cues.windows(2).any(|w| w == [Cue::HideGirl, Cue::Window("Poketter".into())]));
+        assert!(cues.windows(3).any(|w| w == [Cue::BlockPoketter, Cue::Shader("None".into()), Cue::Jine("Ending_Work_Last".into())]));
+        assert!(cues.ends_with(&[Cue::Achievement("Ending_Bad".into()), Cue::Osimai, Cue::End]));
+        assert!(p.finished());
+    }
+
+    #[test]
+    fn work_last_choice_controls_music_and_award_time() {
+        for choice in 0..3 {
+            let mut g = Game::new();
+            let mut p = Playback::start("Ending_Work").unwrap();
+            for _ in 0..4 {
+                let cues = drain(&mut p, &mut g);
+                assert!(matches!(cues.last(), Some(Cue::Prompt(opts)) if opts.len() == 3));
+                assert!(!p.finished());
+                assert!(p.choose(&g, choice));
+            }
+            let w = g.windows.get("Jine").unwrap();
+            assert!(!w.closeable);
+            assert_eq!((w.x, w.y), (0.0, 0.0));
+            let cues = drain(&mut p, &mut g);
+            assert!(cues.starts_with(&[Cue::Wait(6000), Cue::Jine("Ending_Work_Last".into()), Cue::Bgm { id: "BGM_ending_kenjo".into(), looped: choice == 2 }]));
+            let award = Cue::Achievement("Ending_Work".into());
+            assert_eq!(cues[if choice == 2 { 3 } else { 4 }], award);
+            assert_eq!(cues[if choice == 2 { 4 } else { 3 }], Cue::Wait(6000));
+            assert_eq!(cues.last(), Some(&Cue::Osimai));
+            assert!(p.finished());
+        }
+    }
+
+    #[test]
+    fn sukisuki_continues_messages_after_osimai() {
+        let mut g = Game::new();
+        let mut p = Playback::start("Ending_Sukisuki").unwrap();
+        let cues = drain(&mut p, &mut g);
+        let love = cues.iter().position(|c| *c == Cue::LoveOut).unwrap();
+        let end = cues.iter().position(|c| *c == Cue::Osimai).unwrap();
+        assert_eq!(cues[..love].iter().filter(|c| matches!(c, Cue::Jine(_))).count(), 4);
+        assert_eq!(cues[end - 1], Cue::Achievement("Ending_Sukisuki".into()));
+        assert!(g.windows.is_app_open("EndingDialog"));
+        assert_eq!(cues[end + 1..].windows(2).filter(|w| matches!(w, [Cue::Jine(_), Cue::Wait(300)])).count(), 100);
+        assert!(p.finished());
+    }
+
+    #[test]
     fn normal_good_route() {
         let mut g = Game::new();
         g.trauma = Some(2);
@@ -1141,6 +1291,9 @@ mod tests {
         assert!(p.choose(&g, 1)); 
         let c = drain(&mut p, &mut g);
         assert!(c.contains(&Cue::Jine("Ending_Normal_JINE005".into())));
+        assert!(!g.windows.get("Poketter").unwrap().closeable);
+        assert_eq!(c.iter().filter_map(|c| match c { Cue::AnmakuWeight(w) => Some(*w), _ => None }).collect::<Vec<_>>(), [0.2, 0.3, 0.4, 0.0]);
+        assert!(c.ends_with(&[Cue::Achievement("Ending_Normal".into()), Cue::Osimai, Cue::End]));
         assert_eq!(g.achievements, vec!["Ending_Normal".to_string()]);
         assert!(p.finished());
     }
@@ -1157,6 +1310,8 @@ mod tests {
         let c = drain(&mut p, &mut g);
         assert!(!c.contains(&Cue::Jine("Ending_Normal_JINE005".into())), "плохая развязка без хорошей сцены");
         assert!(c.contains(&Cue::Shader("Noisy".into())));
+        assert!(c.contains(&Cue::BlockPoketter));
+        assert!(c.ends_with(&[Cue::Achievement("Ending_Normal".into()), Cue::Osimai, Cue::End]));
         assert!(g.achievements.contains(&"Ending_Normal".to_string()));
         
         let mut g2 = Game::new();
@@ -1166,6 +1321,7 @@ mod tests {
         let b = drain(&mut p2, &mut g2);
         assert!(p2.awaiting_choice().is_none());
         assert!(b.contains(&Cue::Shader("Noisy".into())) && b.last() == Some(&Cue::End));
+        assert!(b.ends_with(&[Cue::Achievement("Ending_Normal".into()), Cue::Osimai, Cue::End]));
     }
 
     fn run_to_night(p: &mut Playback, g: &mut Game) -> Vec<Cue> {
@@ -1447,6 +1603,11 @@ mod tests {
         assert_eq!(lines.len(), 7); 
         assert!(all.contains(&Cue::CloseAll) && all.contains(&Cue::TimePassing(2)));
         assert!(g.windows.is_app_open("Poketter"), "окна закрыты, потом открыт Poketter");
+        let w = g.windows.get("Poketter").unwrap();
+        assert!(!w.closeable && w.w >= 1440.0);
+        assert!(all.windows(2).any(|w| w == [Cue::Shader("Bleeding".into()), Cue::ShaderWeight(0.02)]));
+        assert!(all.contains(&Cue::ShaderWeight(0.3)));
+        assert!(all.contains(&Cue::Osimai));
         assert!(g.windows.get("Webcam").is_none() && g.windows.get("Jine").is_none());
         assert_eq!(all.iter().filter(|c| matches!(c, Cue::Tweet { .. })).count(), 19);
         assert_eq!(g.achievements, vec!["Ending_Yarisute".to_string()]);
