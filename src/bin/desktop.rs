@@ -3073,7 +3073,7 @@ async fn main() {
             if let Some(end) = &live_end {
                 match end {
                     LiveEnd::Card { .. } if horror_playing => stream_finish = live::horror_dialog_due(horror_caption_ms, now_ms),
-                    LiveEnd::Card { since } if now - since >= (live::MIDDLE + if sess.name == "Netatip_Yamihaishin_Level5" { 2400 } else { 0 }) as f32 / 1000.0 => {
+                    LiveEnd::Card { since } if now - since >= cast_tail_ms(&sess.name) as f32 / 1000.0 => {
                         if sess.name == "Haishin_Day0" {
                             live_end = Some(LiveEnd::Tutorial);
                             live_tutorial_tip = scene::tutorial_by_id("tutorial_afterHaishin")
@@ -3169,7 +3169,7 @@ async fn main() {
 
 
                     let ending = g.flags.now_ending_name.as_deref();
-                    if matches!(ending, Some("Grand") | Some("Ideon") | Some("Ginga") | Some("DarkAngel")) {
+                    if matches!(ending, Some("Grand") | Some("Ideon") | Some("Ginga")) {
                         stream_finish = true;
                     } else {
                         if horror_playing { horror_caption_ms = now_ms; }
@@ -3218,17 +3218,14 @@ async fn main() {
                 die_drawn = 0;
                 die_texts.clear();
             }
-            g.windows.close("Broadcast");
-            if ended_scenario.as_deref() == Some("Ending_Sucide_haishin") {
-                finish_cast_dialog(&mut g, "Ending_Sucide");
-            } else if ended_scenario.as_deref() == Some("Ending_kyouso_haishin") {
-                let file = ending_images("Ending_Kyouso")[0];
+            let exit = finish_broadcast(&mut g, ended_scenario.as_deref());
+            if let CastExit::Picture(file) = exit {
                 ensure_tex(&mut tex, &format!("pics/{file}.png")).await;
                 img_new.push(file.into());
                 viewer = Some(file.into());
                 kyouso_picture_since = Some((get_time() * 1000.0) as u64);
-            } else if ended_scenario.as_deref() == Some("Ending_DarkAngel_haishin") {
-                if !g.achievements.iter().any(|id| id == "Ending_DarkAngel") { g.achievements.push("Ending_DarkAngel".into()); }
+            } else if matches!(exit, CastExit::Finished) {
+                status_line = format!("финальный эфир: {}", ended_scenario.as_deref().unwrap_or_default());
             } else if let Some(ev) = scenario_followup {
 
 
@@ -3934,9 +3931,7 @@ async fn main() {
                     || fx_queue.iter().any(|(_, f)| matches!(f, needy::actionfx::Fx::Window(w) if w == "Bank" || w == "Broadcast")));
                 if name != "None" && !name.starts_with("Completed") && !waiting_needy && !waiting_cast {
                     if ending_is_direct(&name) {
-                        g.windows.clean_all();
-                        let full = ending_full_id(&name);
-                        settings.add_mita_end(&full);
+                        let full = record_ending(&mut g, &mut settings, ending_full_id(&name));
                         let _ = settings.save(&settings_path);
                         audio.enter_ending_screen().await;
                         ending_screen = Some(EndingScreenState { id: full, jisatu: false, t0: get_time(), clicked: None });

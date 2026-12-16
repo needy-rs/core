@@ -45,6 +45,36 @@ pub(super) fn kyouso_picture_done(elapsed_ms: u64, clicked: bool) -> bool {
     elapsed_ms >= slow * 6 || clicked && elapsed_ms >= slow
 }
 
+pub(super) fn cast_tail_ms(scenario: &str) -> u32 {
+    use needy::live::MIDDLE;
+    match scenario {
+        "Ending_kyouso_haishin" => MIDDLE * 2,
+        "Netatip_Yamihaishin_Level5" => MIDDLE + 2400,
+        _ => MIDDLE,
+    }
+}
+
+pub(super) enum CastExit {
+    Picture(&'static str),
+    Finished,
+    Continue,
+}
+
+pub(super) fn finish_broadcast(game: &mut needy::game::Game, scenario: Option<&str>) -> CastExit {
+    game.windows.close_app("Broadcast");
+    match scenario {
+        Some("Ending_Sucide_haishin") => finish_cast_dialog(game, "Ending_Sucide"),
+        Some("Ending_kyouso_haishin") => return CastExit::Picture(ending_images("Ending_Kyouso")[0]),
+        Some("Ending_DarkAngel_haishin") => {
+            if !game.achievements.iter().any(|id| id == "Ending_DarkAngel") {
+                game.achievements.push("Ending_DarkAngel".into());
+            }
+        }
+        _ => return CastExit::Continue,
+    }
+    CastExit::Finished
+}
+
 pub(super) fn finish_cast_dialog(game: &mut needy::game::Game, id: &str) {
     if !game.achievements.iter().any(|a| a == id) {
         game.achievements.push(id.into());
@@ -98,9 +128,13 @@ pub(super) struct EndingScreenState {
 pub(super) fn submit_ending(game: &mut needy::game::Game, settings: &mut needy::settings::Settings) -> Option<String> {
     if !game.windows.is_app_open("EndingDialog") { return None; }
     let id = ending_full_id(game.flags.now_ending_name.as_deref()?);
+    Some(record_ending(game, settings, id))
+}
+
+pub(super) fn record_ending(game: &mut needy::game::Game, settings: &mut needy::settings::Settings, id: String) -> String {
     game.windows.clean_all();
     settings.add_mita_end(&id);
-    Some(id)
+    id
 }
 
 pub(super) fn can_start_event(game: &needy::game::Game, playback_active: bool, screen_active: bool) -> bool {

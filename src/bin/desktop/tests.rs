@@ -9,6 +9,8 @@ fn day30_queue_to_gallery() {
         ("Bad", 499999, 59, &[][..]), ("Work", 499999, 60, &[0, 1, 0, 2]),
         ("Normal", 500000, 80, &[1]), ("Normal", 500000, 80, &[0]),
         ("Yarisute", 500000, 79, &[0, 0]),
+        ("Grand", 1000000, 80, &[]), ("DarkAngel", 1000000, 80, &[]),
+        ("Kyouso", 499999, 59, &[]), ("Sucide", 499999, 59, &[]),
     ] {
         let mut g = Game::new();
         let mut runner = Runner::new();
@@ -18,18 +20,34 @@ fn day30_queue_to_gallery() {
             g.status.set(stat, value);
         }
         g.trauma = Some(2);
-        g.day_passing();
-        assert!(matches!(g.day_event(), needy::events::DayEvent::ChooseEnding));
-        let (ending, before) = g.choose_ending_queue();
-        for event in before { enq(&mut runner, &mut queue, &event); }
-        enq(&mut runner, &mut queue, needy::endings::class_id(ending));
-        assert_eq!(runner.start_next(&mut g).unwrap().event, "EndingSeparator");
-        for _ in 0..5 {
-            if runner.current.as_ref().unwrap().finished() { break; }
-            runner.advance();
+        g.is_gedatsu = name == "Kyouso";
+        if name == "Sucide" { g.status.set(Yami, 60); }
+        if matches!(name, "Grand" | "DarkAngel") {
+            g.status.set(DayPart, 2);
+            g.start_haishin("Angel", if name == "Grand" { 5 } else { 6 }).unwrap();
+            g.stream_started();
+            g.end_haishin(&needy::master::tweet(), &mut |_| 0).unwrap();
+            g.status.set(Yami, 80);
+            g.status.set(Love, 80);
+            g.status.set(Follower, followers);
         }
-        assert!(runner.current.as_ref().unwrap().finished());
-        runner.finish(&mut g);
+        g.day_passing();
+        match g.day_event() {
+            needy::events::DayEvent::Event(event) => enq(&mut runner, &mut queue, &event),
+            needy::events::DayEvent::ChooseEnding => {
+                let (ending, before) = g.choose_ending_queue();
+                for event in before { enq(&mut runner, &mut queue, &event); }
+                enq(&mut runner, &mut queue, needy::endings::class_id(ending));
+                assert_eq!(runner.start_next(&mut g).unwrap().event, "EndingSeparator");
+                for _ in 0..5 {
+                    if runner.current.as_ref().unwrap().finished() { break; }
+                    runner.advance();
+                }
+                assert!(runner.current.as_ref().unwrap().finished());
+                runner.finish(&mut g);
+            }
+            other => panic!("{name}: {other:?}"),
+        }
         assert!(runner.queued().is_empty());
         let expected = format!("Ending_{name}");
         assert_eq!(queue, [expected.clone()]);
@@ -37,7 +55,7 @@ fn day30_queue_to_gallery() {
         let mut picks = responses.iter();
         let mut elapsed = 0;
         for _ in 0..200 {
-            if g.windows.is_app_open("EndingDialog") { break; }
+            if g.windows.is_app_open("EndingDialog") || pb.finished() { break; }
             match pb.next(&mut g, &mut |_| 0).expect(name) {
                 Cue::Wait(ms) => elapsed += ms,
                 Cue::WaitNight => {
@@ -52,7 +70,7 @@ fn day30_queue_to_gallery() {
             for event in pb.take_events() {
                 enq(&mut runner, &mut queue, &event);
             }
-            if !runner.queued().is_empty() {
+            if !runner.queued().is_empty() && !pb.finished() {
                 assert!(!can_start_event(&g, !pb.finished(), false));
             }
         }
@@ -61,12 +79,22 @@ fn day30_queue_to_gallery() {
             assert!(!can_start_event(&g, false, false));
         }
         assert!(picks.next().is_none());
+        if matches!(name, "Grand" | "DarkAngel" | "Kyouso" | "Sucide") {
+            assert!(pb.finished() && can_start_event(&g, false, false));
+            run_final_cast(&mut g, &mut runner, &mut settings, name);
+        }
         assert!(g.achievements.contains(&expected));
-        let dialog = g.windows.get("EndingDialog").expect(name);
-        let rect = SRect { x: 0., y: 0., w: dialog.w, h: dialog.h };
-        let (_, hits) = scene::window_layout_dyn(&prefabs, "EndingDialog", "", rect, &|_| None, &scene::Dyn { ending: Some(&expected), ..Default::default() });
-        assert!(hits.iter().any(|h| h.action == "ending:submit" && h.rect.w > 0. && h.rect.h > 0.));
-        let id = submit_ending(&mut g, &mut settings).unwrap();
+        let id = if ending_is_direct(name) {
+            assert!(!g.windows.is_app_open("EndingDialog"));
+            let id = ending_full_id(g.flags.now_ending_name.as_deref().unwrap());
+            record_ending(&mut g, &mut settings, id)
+        } else {
+            let dialog = g.windows.get("EndingDialog").expect(name);
+            let rect = SRect { x: 0., y: 0., w: dialog.w, h: dialog.h };
+            let (_, hits) = scene::window_layout_dyn(&prefabs, "EndingDialog", "", rect, &|_| None, &scene::Dyn { ending: Some(&expected), ..Default::default() });
+            assert!(hits.iter().any(|h| h.action == "ending:submit" && h.rect.w > 0. && h.rect.h > 0.));
+            submit_ending(&mut g, &mut settings).unwrap()
+        };
         assert!(!can_start_event(&g, false, true));
         assert_eq!(id, expected);
         assert!(submit_ending(&mut g, &mut settings).is_none());
@@ -75,8 +103,62 @@ fn day30_queue_to_gallery() {
         assert!(blocks.iter().any(|b| b.id == id));
         let title = needy::endings::title(&needy::master::ending(), &id, needy::settings::current_lang()).unwrap();
         assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == &title)));
-        println!("{id} {responses:?}: {elapsed} ms scripted waits, dialog -> gallery");
+        println!("{id} {responses:?}: {elapsed} ms scripted waits -> gallery");
     }
+}
+
+fn run_final_cast(g: &mut Game, runner: &mut Runner, settings: &mut needy::settings::Settings, name: &str) {
+    if name == "Sucide" {
+        let mut roots = scene::main_scene();
+        scene::set_active(&mut roots, "liveend", true);
+        let hits = scene::shortcuts_ex(&roots, false);
+        let rect = hits.iter().find(|h| h.name == "liveend").unwrap().rect;
+        assert!(start_sucide_cast(runner, &hits, (rect.x + rect.w / 2., rect.y + rect.h / 2.)));
+    }
+    if name == "Grand" {
+        assert!(live::dark_cast_active(g.flags.now_ending_name.as_deref(), &g.windows));
+    } else {
+        assert!(runner.start_ending_bank(g));
+        assert!(g.windows.is_app_open("Bank"));
+        g.windows.close_app("Bank");
+        open_broadcast(g);
+        g.stream_started();
+    }
+    assert!(runner.queued().is_empty() && runner.current.is_none());
+    let all = live::scenarios();
+    let ten = needy::master::ten_comment();
+    let comments = needy::master::kuso_comment();
+    let mobs = needy::master::mob_comment();
+    let ctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: 1,
+        now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: false,
+        alpha: g.flags.alpha.as_deref().unwrap_or_default(), level: g.flags.alpha_level };
+    let scenario = live::choose_scenario(&ctx, &all).unwrap();
+    let mut session = live::Session::new_lang(&scenario, &all, &ten, ctx.alpha, ctx.level, needy::stream::Lang::Ru).unwrap();
+    live::bind_cast_ending(g, &mut session);
+    let mut steps = 0;
+    while !session.finished() && steps < 2000 {
+        session.play_one(g.status.get(StatusType::Follower), &ten, &comments, &mobs, &mut |_| 0).unwrap();
+        steps += 1;
+    }
+    assert!(steps > 0 && session.finished());
+    assert!(!g.windows.is_app_open("EndingDialog"));
+    if name == "Grand" {
+        assert_eq!(scenario, "Ending_Grand_haishin");
+        live::finish_dark_cast(g);
+    } else {
+        match finish_broadcast(g, Some(&scenario)) {
+            CastExit::Picture(file) => {
+                assert_eq!(cast_tail_ms(&scenario), 4400);
+                settings.add_image(file);
+                assert!(settings.has_image("kyouso_ending"));
+                assert!(kyouso_picture_done(26400, false));
+                finish_cast_dialog(g, "Ending_Kyouso");
+            }
+            CastExit::Finished => assert_eq!(cast_tail_ms(&scenario), 2200),
+            CastExit::Continue => panic!("{scenario} returned to gameplay"),
+        }
+    }
+    println!("{scenario}: {steps} steps");
 }
 
 #[test]
