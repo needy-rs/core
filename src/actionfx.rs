@@ -98,8 +98,6 @@ fn odekake_effects(cmd_id: &str, st: &StatusManager, horror: bool) -> Vec<(u32, 
     let mut out = vec![
         (0, Fx::Se("SE_Odekake_zazaza".into())),
         (0, Fx::Anim(webcam::action_clip(Action::GoOut, yami, love, horror))),
-        (0, Fx::Window("Webcam".into())),
-        
         (2000, Fx::Close("Webcam".into())),
         (2000, Fx::Close("GoOut".into())),
         (2000, Fx::Window(train.into())),
@@ -109,7 +107,7 @@ fn odekake_effects(cmd_id: &str, st: &StatusManager, horror: bool) -> Vec<(u32, 
         (15000, Fx::Close(train.into())),
     ];
     if cmd_id == "OdekakeGinga" {
-        
+        out.insert(2, (0, Fx::Window("Webcam".into())));
         out.push((15000, Fx::Bgm("BGM_ending_ginga".into())));
         out.push((15000, Fx::Window("LiveDark".into())));
     } else {

@@ -332,6 +332,29 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_trip_only_opens_webcam_after_the_train_closes() {
+        use crate::actionfx::{effects, Fx};
+        use crate::status::{StatusManager, StatusType};
+
+        let mut st = StatusManager::new();
+        for (part, train) in [(0, "Train"), (1, "Train_twilight"), (2, "Train_night")] {
+            st.set(StatusType::DayPart, part);
+            for cmd in ["OdekakeAkihabara", "OdekakeShibuya", "OdekakeHospital"] {
+                let windows: Vec<_> = effects(cmd, &st, false, &mut |_| 0).into_iter()
+                    .filter(|(_, fx)| matches!(fx, Fx::Window(_) | Fx::Close(_)))
+                    .collect();
+                assert_eq!(windows, [
+                    (2_000, Fx::Close("Webcam".into())),
+                    (2_000, Fx::Close("GoOut".into())),
+                    (2_000, Fx::Window(train.into())),
+                    (15_000, Fx::Close(train.into())),
+                    (15_000, Fx::Window("Webcam".into())),
+                ], "{cmd} / {part}");
+            }
+        }
+    }
+
+    #[test]
     fn train_window_follows_day_part_and_ending() {
         assert_eq!(train_app("OdekakeShibuya", 0), "Train");
         assert_eq!(train_app("OdekakeShibuya", 1), "Train_twilight");
