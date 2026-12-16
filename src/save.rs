@@ -37,6 +37,10 @@ where
 pub struct SaveData {
     version: u32,
     statuses: Vec<StatusSave>,
+    #[serde(default)]
+    is_today_gangimari: bool,
+    #[serde(default)]
+    is_today_haishined: bool,
     #[serde(default, deserialize_with = "flags_compat")]
     flags: EventFlags,
     got_alpha: Vec<(String, i32)>,
@@ -90,6 +94,8 @@ impl SaveData {
     pub fn capture(g: &Game) -> Self {
         Self {
             version: VERSION,
+            is_today_gangimari: g.status.is_today_gangimari,
+            is_today_haishined: g.status.is_today_haishined,
             statuses: g
                 .status
                 .statuses
@@ -141,6 +147,8 @@ impl SaveData {
             st.max = s.max;
             st.todays_delta = s.todays_delta;
         }
+        g.status.is_today_gangimari = self.is_today_gangimari;
+        g.status.is_today_haishined = self.is_today_haishined;
         g.flags = self.flags.clone();
         g.neta.got_alpha = alpha_from(&self.got_alpha);
         
@@ -197,6 +205,24 @@ pub fn load_from(path: &Path) -> Result<Game, String> {
 mod tests {
     use super::*;
     use crate::status::StatusType::*;
+
+    #[test]
+    fn mid_day_reload_preserves_command_variant_and_stream_streak_until_morning() {
+        let mut game = Game::new();
+        game.status.set(DayPart, 0);
+        game.execute_action("OkusuriDaypassOverdoseY1").unwrap();
+        game.stream_started();
+        let mut loaded = SaveData::capture(&game).restore().unwrap();
+        for g in [&mut loaded, &mut game] {
+            let action = crate::commands::choose_command("PlayMakeLove", &g.status, g.status.is_today_gangimari);
+            assert_eq!(action.as_deref(), Some("PlayKimeLove"));
+            g.next_morning(&mut |_| 0);
+            assert_eq!(g.status.get(RenzokuHaishinCount), 1);
+            assert!(!g.status.is_today_gangimari && !g.status.is_today_haishined);
+            g.next_morning(&mut |_| 0);
+            assert_eq!(g.status.get(RenzokuHaishinCount), 0);
+        }
+    }
 
     #[test]
     fn angel5_history_overrides_stale_save_flag() {
@@ -301,6 +327,8 @@ mod tests {
         let g = Game::new();
         let mut v = serde_json::to_value(SaveData::capture(&g)).unwrap();
         let obj = v.as_object_mut().unwrap();
+        obj.remove("is_today_gangimari");
+        obj.remove("is_today_haishined");
         for k in ["in_night_bonus", "is_gedatsu", "has_angel5", "moved", "tweet_queue", "achievements", "midokumushi", "day_action_history", "events_history", "tweet_history", "first_date", "trauma"] {
             obj.remove(k);
         }
@@ -309,6 +337,7 @@ mod tests {
         flags.remove("psyche_count");
         let d: SaveData = serde_json::from_value(v).unwrap();
         let r = d.restore().unwrap();
+        assert!(!r.status.is_today_gangimari && !r.status.is_today_haishined);
         assert_eq!(r.status.get(DayIndex), 1);
     }
 
