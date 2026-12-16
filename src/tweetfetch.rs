@@ -1,5 +1,5 @@
 use crate::master::{Row, Table};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const ACTION_TWEETS_JSON: &str = include_str!("../data/action_tweets.json");
 
@@ -66,7 +66,8 @@ pub fn fetch_available<'a>(t: &'a Table, command: &str, result: &str, day_part: 
 
 
 pub fn choose<'a>(avail: &[&'a Row], history: &[String], roll: &mut dyn FnMut(u32) -> u32) -> Option<&'a Row> {
-    let left: Vec<&Row> = avail.iter().copied().filter(|r| !history.iter().any(|h| h == r.id())).collect();
+    let mut seen: HashSet<_> = history.iter().map(String::as_str).collect();
+    let left: Vec<&Row> = avail.iter().copied().filter(|r| seen.insert(r.id())).collect();
     if left.is_empty() {
         return None; 
     }
@@ -125,6 +126,19 @@ mod tests {
         assert!(!is_match_time(n, 0) && is_match_time(n, 2));
         let day: Vec<_> = t.0.iter().filter(|r| r.int("isDay") != 0).collect();
         assert!(is_match_time(day[0], 0) && !is_match_time(day[0], 1));
+    }
+
+    #[test]
+    fn choose_draws_once_per_distinct_unseen_type_in_master_order() {
+        let t = master::tweet();
+        let rows = fetch_available(&t, "InternetYoutube", "success", 1);
+        let candidates = [rows[0], rows[1], rows[0], rows[2], rows[1]];
+        let history = [rows[1].id().to_string()];
+        let selected = choose(&candidates, &history, &mut |limit| {
+            assert_eq!(limit, 2);
+            1
+        });
+        assert_eq!(selected.unwrap().id(), rows[2].id());
     }
 
     #[test]

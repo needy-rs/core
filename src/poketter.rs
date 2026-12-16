@@ -53,9 +53,8 @@ pub fn pick_kusoreps(
         let a = pick(&p.angel, roll).to_string();
         add(&a, &mut out);
     } else if followers < 10_000 {
-        let a = pick(&p.small, roll).to_string();
         if roll(100) < KUSOREP_PROBABILITY {
-            add(&a, &mut out);
+            add(pick(&p.small, roll), &mut out);
         }
     } else if followers < 100_000 {
         let a = pick(&p.middle, roll).to_string();
@@ -347,6 +346,25 @@ mod tests {
         assert!(!kusorep_allowed(false, "KusoRep001"));
         assert!(!kusorep_allowed(true, "Ending_Grand001"));
         assert!(!kusorep_allowed(true, "horror01"));
+    }
+
+    #[test]
+    fn small_account_rolls_probability_before_selecting_a_reply() {
+        let p = pools();
+        for chance in [49, 50] {
+            let mut draws = vec![];
+            let replies = p.for_tweet("Tweet049", 9999, true, &mut |limit| {
+                draws.push(limit);
+                if draws.len() == 1 { chance } else { 0 }
+            });
+            if chance == 49 {
+                assert_eq!(draws, [100, p.small.len() as u32]);
+                assert_eq!(replies, [p.small[0].clone()]);
+            } else {
+                assert_eq!(draws, [100]);
+                assert!(replies.is_empty());
+            }
+        }
     }
 
     #[test]
