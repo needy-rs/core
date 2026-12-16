@@ -1995,15 +1995,35 @@ fn mail_windows_have_labelled_buttons() {
 }
 
 #[test]
+fn dinder_swipe_reveals_next_card_and_locks_nope() {
+    let p = prefabs();
+    let r = Rect { x: 0., y: 0., w: 500., h: 535. };
+    let mut deck = crate::dinder::Deck::new(crate::dinder::card_files(), &mut |_| 0).unwrap();
+    let next = deck.shown[1].clone();
+    assert!(deck.reject_at(0));
+    assert!(!deck.reject_at(400));
+    let view = deck.frame(410, &mut |_| 0);
+    let (items, hits) = window_layout_dyn(&p, "Dinder", "", r, &|_| None, &Dyn { dinder: Some(&view), ..Default::default() });
+    assert!(!hits.iter().any(|h| h.action == "dinder:nope"));
+    let x = |name: &str| items.iter().find(|i| i.path.ends_with(name)).unwrap().rect.x;
+    assert!(x("otoko1") < x("otoko2"));
+    assert_eq!(deck.frame(810, &mut |_| 0).front, next);
+    assert!(!deck.frame(910, &mut |_| 0).busy);
+    assert_eq!(deck.front(), next);
+    deck.choose_at(1000);
+    assert_eq!(deck.frame(1500, &mut |_| 0).y, 1080.);
+}
+
+#[test]
 fn dinder_window_shows_card_and_buttons() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 500.0, h: 535.0 };
-    let v = DinderView { front: "card_a.png".into(), chosen: false };
+    let v = DinderView { front: "card_a.png".into(), ..Default::default() };
     let (items, hits) = window_layout_dyn(&p, "Dinder", "D", r, &|_| None, &Dyn { dinder: Some(&v), ..Default::default() });
     assert!(items.iter().any(|i| matches!(&i.kind, Kind::Image { sprite: Some(s), .. } if s.png == "../tinder/card_a.png")), "карточка рисуется");
     let acts: Vec<&str> = hits.iter().map(|h| h.action.as_str()).collect();
     assert!(acts.contains(&"dinder:nope") && acts.contains(&"dinder:like"), "{acts:?}");
-    let v2 = DinderView { front: "card_a.png".into(), chosen: true };
+    let v2 = DinderView { chosen: true, ..v };
     let (_, hits2) = window_layout_dyn(&p, "Dinder", "D", r, &|_| None, &Dyn { dinder: Some(&v2), ..Default::default() });
     assert!(!hits2.iter().any(|h| h.action.starts_with("dinder:")), "после лайка кнопок Nope/Like нет");
 }

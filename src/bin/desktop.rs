@@ -1765,7 +1765,7 @@ async fn main() {
             let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
             let ldv = (app == "LoadData").then(|| scene::LoadView { slots: [1u32, 2, 3].map(|n| { let d: Vec<u32> = (1..=30).rev().filter(|d| boot_slots.exists(n, *d)).collect(); let has1 = d.contains(&1); (d, has1) }) });
             let lgv = (app == "Login").then(|| scene::LoginView { text: login_text.clone(), caret: anim_tick / 30 % 2 == 0 });
-            let dv = (app == "Dinder").then(|| deck.as_ref().map(|d| scene::DinderView { front: d.front().to_string(), chosen: d.chosen })).flatten();
+            let dv = (app == "Dinder").then(|| deck.as_mut().map(|d| d.frame(now_ms, &mut roll))).flatten();
 
             let page_scroll = if scene::TEXT_PAGES.contains(&app.as_str()) {
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
@@ -2495,14 +2495,14 @@ async fn main() {
             } else if act == "dinder:nope" || act == "dinder:like" {
                 do_action = None;
                 if act == "dinder:nope" {
-                    if let Some(d) = deck.as_mut() { d.nope(&mut roll); }
+                    if deck.as_mut().is_some_and(|d| d.reject_at(now_ms)) { want_se.push("SE_kuraiSelect".into()); }
                 } else {
 
 
 
 
                     if g.action_block("InternetDeai").is_none() {
-                        if let Some(d) = deck.as_mut() { let _ = d.like(); }
+                        if let Some(d) = deck.as_mut() { d.choose_at(now_ms); }
                     }
                     do_action = Some("InternetDeai".into());
                 }

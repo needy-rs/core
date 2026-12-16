@@ -8,6 +8,7 @@ pub struct Deck {
     
     pub front_is_first: bool,
     pub chosen: bool,
+    motion: Option<u64>,
 }
 
 
@@ -26,7 +27,40 @@ impl Deck {
         }
         shuffle(&mut cards, roll);
         let shown = [cards[0].clone(), cards[1].clone()];
-        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false })
+        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false, motion: None })
+    }
+
+    pub fn reject_at(&mut self, now: u64) -> bool {
+        if self.chosen || self.motion.is_some() { return false; }
+        self.motion = Some(now);
+        true
+    }
+
+    pub fn choose_at(&mut self, now: u64) {
+        self.like();
+        self.motion = Some(now);
+    }
+
+    pub fn frame(&mut self, now: u64, roll: &mut dyn FnMut(u32) -> u32) -> crate::scene::DinderView {
+        let elapsed = self.motion.map_or(0, |start| now.saturating_sub(start));
+        if !self.chosen && elapsed >= 910 {
+            self.nope(roll);
+            self.motion = None;
+        }
+        let ease = |ms: u64, duration: f32| 1.0 - (1.0 - (ms as f32 / duration).min(1.0)).powi(2);
+        let mut view = crate::scene::DinderView {
+            front: self.front().into(), back: self.shown[usize::from(self.front_is_first)].clone(),
+            chosen: self.chosen, busy: self.motion.is_some(), ..Default::default()
+        };
+        if self.chosen {
+            view.y = 1080.0 * ease(elapsed, 500.0);
+        } else if view.busy && elapsed >= 810 {
+            std::mem::swap(&mut view.front, &mut view.back);
+            view.back_x = -1920.0 * (1.0 - ease(elapsed - 810, 100.0));
+        } else if view.busy {
+            view.front_x = -1920.0 * ease(elapsed.saturating_sub(10), 800.0);
+        }
+        view
     }
 
     

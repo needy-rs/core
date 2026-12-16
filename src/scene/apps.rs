@@ -496,23 +496,32 @@ pub(super) fn keijiban_overrides(root: &Node, v: &KeijibanView, o: &mut Over) {
 }
 
 
+#[derive(Default)]
 pub struct DinderView {
     pub front: String,
+    pub back: String,
+    pub front_x: f32,
+    pub back_x: f32,
+    pub y: f32,
+    pub busy: bool,
     pub chosen: bool,
 }
 
 pub(super) fn dinder_overrides(root: &Node, v: &DinderView, o: &mut Over) {
-    if let Some(n) = find_by_name(root, "otoko1") {
-        o.img.insert(n.id.clone(), format!("../tinder/{}", v.front));
-    }
-    if let Some(n) = find_by_name(root, "otoko2") {
-        o.off.insert(n.id.clone());
+    for (name, image, x) in [("otoko1", &v.front, v.front_x), ("otoko2", &v.back, v.back_x)] {
+        if let Some(n) = find_by_name(root, name) {
+            if image.is_empty() { o.off.insert(n.id.clone()); continue; }
+            o.img.insert(n.id.clone(), format!("../tinder/{image}"));
+            o.shift.insert(n.id.clone(), (x, v.y));
+        }
     }
     if let Some(n) = find_by_name(root, "Matching") {
         if v.chosen { o.on.insert(n.id.clone()); } else { o.off.insert(n.id.clone()); }
     }
-    if !v.chosen {
-        if let Some(n) = find_by_name(root, "Nope") { o.hit.insert(n.id.clone(), "dinder:nope".into()); }
+    if v.chosen {
+        if let Some(n) = find_by_name(root, "ButtonRoot") { o.off.insert(n.id.clone()); }
+    } else {
+        if let Some(n) = find_by_name(root, "Nope").filter(|_| !v.busy) { o.hit.insert(n.id.clone(), "dinder:nope".into()); }
         if let Some(b) = find_by_name(root, "ButtonRoot").and_then(|r| find_by_name(r, "ActionButton")) { o.hit.insert(b.id.clone(), "dinder:like".into()); }
     }
 
