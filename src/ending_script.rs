@@ -501,6 +501,18 @@ impl Playback {
         };
         let mut queue = VecDeque::new();
         for cue in scripts.playback_cues(class, "startEvent", stops) {
+            if matches!(cue, Cue::End) {
+                let completed_day = class.strip_prefix("Ending_Completed_Day").and_then(|n| n.parse::<u8>().ok());
+                if class == "Ending_Completed" || matches!(completed_day, Some(2..=21 | 23..=29)) {
+                    queue.push_back(Cue::QueueEvent("DayPassing".into()));
+                }
+                if class == "Ending_Ideon_afterHaishin" {
+                    queue.push_back(Cue::Osimai);
+                }
+            }
+            if class == "Ending_Yami_AfterHaishin" && matches!(&cue, Cue::Achievement(id) if id == "Ending_Yami") {
+                queue.push_back(Cue::Osimai);
+            }
             if class == "Ending_Av" {
                 if matches!(&cue, Cue::Se(id) if id == "SE_zugyaaaann") {
                     queue.extend([cue, Cue::HideGirl]);
