@@ -7,6 +7,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 
+#[cfg(test)]
+mod ordinary;
+
 pub const SEA_DECLINE_WAIT_MS: u32 = 1100;
 pub const SEA_REPLY_WAIT_MS: u32 = 2400;
 
@@ -285,9 +288,10 @@ impl Runner {
             .map(|r| r.str(if self.en { "BodyEn" } else { "BodyJp" }).split_whitespace().collect::<Vec<_>>().join(" "));
         let cast = name == "Action_HaishinStart";
         let yami_final = g.flags.alpha.as_deref() == Some("Yamihaishin") && g.flags.alpha_level == 5 && !g.flags.now_ending;
+        let tutorial = name == "Scenario_loop1_day0_night_AfterHaisin";
         let next: Vec<String> = meta.next.iter()
             .chain(meta.love_ending_next.iter().filter(|_| love_action && love_ending))
-            .filter(|n| *n != "DayPassing" && (!love_action || love_ending || *n != "Ending_Lust"))
+            .filter(|n| (tutorial || *n != "DayPassing") && (!love_action || love_ending || *n != "Ending_Lust"))
             .filter(|n| !cast || *n != "Ending_Yami" || yami_final)
             .cloned().collect();
         self.current = Some(Active {
@@ -296,7 +300,7 @@ impl Runner {
             tooltip,
             bgm: meta.bgm,
             next,
-            day_passing: meta.day_passing,
+            day_passing: meta.day_passing && !tutorial,
             branch_fx: vec![],
             pending_ending: None,
             pending_achv: None,
