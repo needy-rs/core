@@ -117,3 +117,73 @@ fn rent_warning_to_goal() {
         overnight(&mut r, &mut g, &["NightKaiwaSeparator", "Scenario_Achieved_Aim"]);
     }
 }
+
+#[test]
+fn ordinary_milestone_days_arrive_through_event_queue() {
+    let cases = [
+        (14, 200_000, 0, 0, false, &["Scenario_start_follower_high", "DayPassing"][..]),
+        (15, 0, 70, 70, false, &["Event_LongLine", "Scenario_trauma_bimyou", "DayPassing"][..]),
+        (17, 300_001, 70, 70, false, &["NightKaiwaSeparator", "Scenario_happa_yamitoraikeike"][..]),
+        (22, 250_000, 0, 0, false, &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjoikeike"][..]),
+        (27, 600_000, 0, 0, false, &["NightKaiwaSeparator", "Scenario_topstreamer_yadahappa"][..]),
+        (29, 0, 0, 0, true, &["DayPassing"][..]),
+    ];
+
+    for (day, followers, love, yami, song_released, expected) in cases {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        g.status.set(DayIndex, day);
+        g.status.set(DayPart, 2);
+        g.status.set(Follower, followers);
+        g.status.set(Love, love);
+        g.status.set(Yami, yami);
+        g.flags.is_shurokued = song_released;
+        if day == 27 {
+            assert_eq!(g.day_event(), DayEvent::Event("Event_MV_shuroku".into()));
+            r.enqueue("Event_MV_shuroku");
+            play(&mut r, &mut g, "Event_MV_shuroku", 0);
+        }
+        if day == 29 {
+            assert_eq!(g.day_event(), DayEvent::Event("Event_MV_koukai".into()));
+            r.enqueue("Event_MV_koukai");
+            play(&mut r, &mut g, "Event_MV_koukai", 0);
+        }
+        overnight(&mut r, &mut g, expected);
+        assert_eq!(g.status.get(DayIndex), day + 1);
+        assert!(r.queued().is_empty());
+        assert!(!g.pending_day_notifier);
+        match day {
+            14 => assert!(g.flags.is_juncho),
+            15 => assert!(g.flags.is_hear_trauma),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn ordinary_day_9_10_24_and_30_transitions() {
+    for (day, followers, expected) in [
+        (9, 10_000, &["DayPassing"][..]),
+        (10, 10_000, &["NightKaiwaSeparator", "Scenario_Achieved_Aim"][..]),
+    ] {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        g.status.set(DayIndex, day);
+        g.status.set(DayPart, 2);
+        g.status.set(Follower, followers);
+        overnight(&mut r, &mut g, expected);
+        assert_eq!(g.status.get(DayIndex), day + 1);
+        assert!(r.queued().is_empty());
+    }
+
+    let mut g = Game::new();
+    g.status.set(DayIndex, 24);
+    g.status.set(Love, 80);
+    assert_eq!(g.day_event(), DayEvent::ForceOdekakeZikka);
+    g.status.set(Love, 79);
+    assert_eq!(g.day_event(), DayEvent::Dialog);
+
+    let mut g = Game::new();
+    g.status.set(DayIndex, 30);
+    assert_eq!(g.day_event(), DayEvent::ChooseEnding);
+}
