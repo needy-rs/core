@@ -2,11 +2,11 @@
 
 Baseline: 2026-12-16, through `be8ca3f`. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** trace Happy and NetShut from day 30 to the gallery. In parallel, check ordinary time progression and Android layout. Assign one agent to endings and other agents to independent gameplay systems.
+**Next:** restore the local `decomp` target permanently and check save/reload while a time transition is pending. Verify desktop integration independently of the prepared-state route tests.
 
 ## Progress and evidence
 
-The last full `cargo test --locked` run passed **782 tests**: 667 library, 114 desktop and 1 autoplay. **16 of 26 endings** have prepared-state routes through gallery registration. The remaining 10 have partial coverage. Neither count measures overall gameplay parity. The target of roughly 90% remains unverified.
+At `7548247`, `cargo test --locked` passed **787 tests** (671 library, 115 desktop, 1 autoplay) with the local `decomp` target temporarily linked. Without it six library checks fail. **18 of 26 endings** have prepared-state coverage through gallery checks; 8 have partial coverage. Neither count measures overall gameplay parity. The target of roughly 90% remains unverified.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -15,7 +15,7 @@ The last full `cargo test --locked` run passed **782 tests**: 667 library, 114 d
 
 ## P0 — Story progression and blockers
 
-- [ ] **Happy / NetShut:** test first visit, online replay, offline replay and timeout. Verify probe timing, post-stream events, Uratter, gallery registration and reload. Inject network outcomes so tests do not depend on a live website.
+- [ ] **Happy / NetShut (partial):** `c396eb7` tests five visits from prepared day 29 with settings reload and injected outcomes. The desktop loop still uses a separate receiver and deadline instead of the tested `HappyProbe`. Live HTTPS behavior remains unverified.
 - [ ] **Other eight partial endings:** follow the matrix below. Exercise actual event dispatch rather than manually starting a missing follow-up.
 - [ ] **Ordinary days:** start a fresh slot. Check the tutorial, rent, days 8–10, 14–15, 17, 22, 24, 27, 29 and 30. At each transition check day, time slot, available commands, notifications, queue order and duplicate events. Start in `src/events.rs`, `src/scenario.rs` and `src/runner.rs`.
 - [ ] **Save continuity (partial):** `3096a67` and `c6c3206` preserve both daily flags and compare a prepared route through day 3 across two slots, including commands, stream streak, topics, counters, chat and posts. `src/bin/desktop/reset_slot.rs` cancels deferred actions, travel, queued effects, chat timers and viewer state on slot changes. Still verify live UI switches, RNG, pending events, notifications and seen endings across reloads.
@@ -53,7 +53,7 @@ The last full `cargo test --locked` run passed **782 tests**: 667 library, 114 d
 
 Names match `data/ending.json` without the `Ending_` prefix. Preserve the original spelling, including `Sucide` and `Jisatu`.
 
-### Through gallery — 16
+### Through gallery — 18
 
 | Desktop test filter | Routes | Checkpoints |
 |---|---|---|
@@ -61,13 +61,12 @@ Names match `data/ending.json` without the `Ending_` prefix. Preserve the origin
 | `day30_queue_to_gallery` | Grand, DarkAngel, Kyouso, Sucide | Selection, Bank or LiveDark, Sucide shortcut, stream completion, Kyouso picture and direct DarkAngel screen |
 | `health_routes` | Healthy, Ntr, Stressful, Lust | Night priorities, Ntr broadcast and follow-up, three Lust actions |
 | `health_routes` | Jikka, Av, Jine, Sukisuki | Day 10 threshold, level-five broadcast command, fifth ignored notification and post queue, Sukisuki priority and messages |
+| `health_routes` | Happy, NetShut | First visit, successful replay, failure, timeout and exact deadline; settings reload, Happy registration and NetShut exclusion from ordinary gallery blocks |
 
-### Partial — 10
+### Partial — 8
 
 | Route | Existing test filters | Next checkpoint |
 |---|---|---|
-| Happy | `happy_first_time`, `happy_repeat`, `happy_private_account` | Selection → broadcast → last message → notification → Uratter → ending |
-| NetShut | `happy_repeat`, `netshut_dialog` | Offline Happy replay → dialog at 120 seconds → history and exclusion from ordinary gallery blocks |
 | Yami | `yami_ending_prepares`, `yami_followup` | Command → posts → Gothic broadcast → time skip → maximized forum → confirmation |
 | Ginga | `ginga_station`, `ginga_train` | Station unlock → train → LiveDark → broadcast closure and confirmation |
 | KowaiInternet | `horror_day29_dialogue`, `horror_day29_dialog` | Earlier horror days → day 29 dialogue → broadcast → final screen |
@@ -78,6 +77,8 @@ Names match `data/ending.json` without the `Ending_` prefix. Preserve the origin
 | Completed | `gedatsu_and_completed_override`, `secret_txt` | Unlock Data0 → daily sequence → day 30 → secret file and return. Verify separately from ordinary gallery blocks. |
 
 ## Workflow for the next pass
+
+`7548247` covers both tutorial choices through day 3 with simulated login and broadcast handoffs. Rent thresholds are tested separately from prepared day 8. This is not a continuous playthrough through day 30.
 
 1. Read this file and check `git status -sb`. Pick an open item. Revisit completed work only when new evidence warrants it.
 2. Compare local C# with the extractor, generated data and runtime handler. Check branches, subscriptions and loops: extraction previously turned a conditional `Action_HaishinStart` transition into an unconditional one.
