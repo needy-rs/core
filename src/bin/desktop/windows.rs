@@ -119,6 +119,23 @@ pub(super) fn taskbar_hit_at(hits: &[scene::Hit], pt: (f32, f32)) -> bool {
     hits.iter().any(|h| h.on_taskbar && pt.0 >= h.rect.x && pt.0 <= h.rect.x + h.rect.w && pt.1 >= h.rect.y && pt.1 <= h.rect.y + h.rect.h)
 }
 
+pub(super) fn taskbar_clock(part: i32) -> &'static str {
+    match part {
+        0 => "icon_watch_noon.png",
+        1 => "icon_watch_evening.png",
+        _ => "icon_watch_night.png",
+    }
+}
+
+fn task_title_size(lang: needy::stream::Lang) -> f32 {
+    use needy::stream::Lang::*;
+    match lang {
+        Ko => 17.0,
+        En | Cn | Tw | Ru | It | Ge => 20.0,
+        _ => 16.0,
+    }
+}
+
 pub(super) fn taskbar_buttons(
     roots: &[scene::Node],
     list: &[scene::Item],
@@ -133,8 +150,10 @@ pub(super) fn taskbar_buttons(
     let spacing = parent.layout.as_ref().map_or(0.0, |layout| layout.spacing);
     let count = windows.len().max(1) as f32;
     let gap = spacing.min(area.w / count / 4.0);
-    let width = ((area.w - gap * (count - 1.0)) / count).min(160.0);
-    let mut items = Vec::with_capacity(windows.len() * 2);
+    let width = ((area.w - gap * (count - 1.0)) / count).min(200.0);
+    let mut items = Vec::with_capacity(windows.len() * 3);
+    let size = task_title_size(needy::settings::current_lang());
+    let ink = [0.3019608, 0.13725491, 0.8117647, 1.0];
     let mut hits = Vec::with_capacity(windows.len());
     for (i, window) in windows.into_iter().enumerate() {
         let rect = SRect { x: area.x + i as f32 * (width + gap), y: area.y + (area.h - 30.0) / 2.0, w: width, h: 30.0 };
@@ -147,12 +166,23 @@ pub(super) fn taskbar_buttons(
                 color: if enabled { [1.0; 4] } else { [0.78431374, 0.78431374, 0.78431374, 0.5019608] }, sliced: false,
             },
         });
-        if width >= 24.0 {
+        if width >= 32.0 {
+            items.push(scene::Item {
+                path: format!("{path}/Image"),
+                rect: SRect { x: rect.x + 12.0, y: rect.y + 7.0, w: 16.0, h: 16.0 },
+                alpha: bar.alpha,
+                kind: Kind::Image {
+                    sprite: Some(scene::SpriteRef { png: "__solid".into(), rect: None, border: [0.0; 4], pivot: [0.5; 2], ppu: 1.0 }),
+                    color: ink, sliced: false,
+                },
+            });
+        }
+        if width >= 44.0 {
             items.push(scene::Item {
                 path: format!("{path}/Title"), rect: SRect { x: rect.x + 34.0, w: (rect.w - 34.0).max(0.0), ..rect }, alpha: bar.alpha,
                 kind: Kind::Text {
                     text: scene::app_title(&window.app).unwrap_or_else(|| window.app.clone()),
-                    size: 16.0, color: [0.3019608, 0.13725491, 0.8117647, 1.0], align: 3,
+                    size, color: ink, align: 3,
                 },
             });
         }
@@ -229,9 +259,13 @@ fn taskbar_buttons_keep_their_slots_when_a_window_is_restored() {
     let (items, hits) = taskbar_buttons(&roots, &list, &windows, true);
     assert_eq!(hits.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [first, second]);
     assert_eq!(items[0].sprite().unwrap().png, "BaseButton.png");
-    assert_eq!(items[0].rect.h, 30.0);
-    assert!(matches!(&items[1].kind, Kind::Text { size, align, .. } if *size == 16.0 && *align == 3));
-    assert_eq!(items[1].rect.x, items[0].rect.x + 34.0);
+    assert_eq!((items[0].rect.w, items[0].rect.h), (200.0, 30.0));
+    assert_eq!(items[1].sprite().unwrap().png, "__solid");
+    assert_eq!(items[1].rect.x, items[0].rect.x + 12.0);
+    assert_eq!(items[2].rect.x, items[0].rect.x + 34.0);
+    assert_eq!(task_title_size(needy::stream::Lang::Ru), 20.0);
+    assert_eq!(task_title_size(needy::stream::Lang::Jp), 16.0);
+    assert_eq!(hits[1].1.x - hits[0].1.x, 204.0);
     assert!(hits[0].1.x + hits[0].1.w < hits[1].1.x);
     windows.toggle_task_button(first);
     let (items, restored_hits) = taskbar_buttons(&roots, &list, &windows, true);

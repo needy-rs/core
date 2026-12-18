@@ -896,16 +896,6 @@ async fn main() {
             result_posts.relocalize(&tweets_t, &krep_t, shell_lang);
         }
 
-        let day_now_label = g.status.get(StatusType::DayIndex);
-        for it in list.iter_mut() {
-            if let Kind::Text { text, .. } = &mut it.kind {
-                if it.path.ends_with("/Taskbar/StartButton/Text (TMP)") {
-                    *text = scene::sys_text("Start_Menu_Open").unwrap_or_else(|| "スタート".into());
-                } else if it.path.ends_with("/Taskbar/DayButton/Text (TMP)") {
-                    *text = if day_now_label > 30 { "????".into() } else { scene::day_text(day_now_label, false) };
-                }
-            }
-        }
 
 
         let mut meta_finished = false;
@@ -1936,8 +1926,25 @@ async fn main() {
             }
         }
         let taskbar_end = if split < list.len() { split + 1 } else { split };
+        let day = g.status.get(StatusType::DayIndex);
+        let clock_png = taskbar_clock(g.status.get(StatusType::DayPart));
+        ensure_tex(&mut tex, clock_png).await;
+        for it in &mut list[taskbar_end..] {
+            match &mut it.kind {
+                Kind::Image { sprite: Some(sp), .. } if it.path.ends_with("/Taskbar/DayButton/DayIcon") => {
+                    if sp.png != clock_png { sp.png = clock_png.into(); }
+                }
+                Kind::Text { text, .. } if it.path.ends_with("/Taskbar/StartButton/Text (TMP)") => {
+                    *text = scene::sys_text("Start_Menu_Open").unwrap_or_else(|| "スタート".into());
+                }
+                Kind::Text { text, .. } if it.path.ends_with("/Taskbar/DayButton/Text (TMP)") => {
+                    *text = if day > 30 { "????".into() } else { scene::day_text(day, false) };
+                }
+                _ => {}
+            }
+        }
         draw_items(&list[split..taskbar_end], &tex, k);
-        let task_buttons_enabled = g.shortcuts_enabled && !taskbar_locked;
+        let task_buttons_enabled = !taskbar_locked && (g.shortcuts_enabled || day == 1 && g.executing_action.is_none());
         let (task_items, task_hits) = taskbar_buttons(&roots, &list[split..], &g.windows, task_buttons_enabled);
         for it in &task_items {
             if let Some(sp) = it.sprite() { ensure_tex(&mut tex, &sp.png).await; }
@@ -2651,7 +2658,7 @@ async fn main() {
                         }
 
 
-                        if day1_wait_stamp && day_now_label <= 2 {
+                        if day1_wait_stamp && day <= 2 {
                             day1_wait_stamp = false;
                             tips.show_tutorial(scene::tutorial_by_id("tooltip_day2"));
                         }
