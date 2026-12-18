@@ -2,16 +2,19 @@ use super::Node;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+mod panels;
+pub use panels::apply_panel;
+
 #[derive(serde::Deserialize)]
 struct Motion {
     stop: f32,
     tracks: Vec<(String, String, Vec<(f32, f32)>)>,
 }
 
-fn layout(nodes: &mut [Node]) -> Option<&mut Node> {
+fn layout<'a>(nodes: &'a mut [Node], name: &str) -> Option<&'a mut Node> {
     for node in nodes {
-        if node.name == "ChanceEffect_GothicLayout" { return Some(node); }
-        if let Some(found) = layout(&mut node.children) { return Some(found); }
+        if node.name == name { return Some(node); }
+        if let Some(found) = layout(&mut node.children, name) { return Some(found); }
     }
     None
 }
@@ -26,7 +29,7 @@ pub fn apply(roots: &mut [Node], phase: &str, elapsed: f32) -> bool {
         other => other,
     };
     let Some(motion) = motions.get(phase) else { return false };
-    let Some(root) = layout(roots) else { return false };
+    let Some(root) = layout(roots, "ChanceEffect_GothicLayout") else { return false };
     root.active = true;
     let time = if phase == "win" { elapsed % motion.stop } else { elapsed };
     for (path, attr, keys) in &motion.tracks {
