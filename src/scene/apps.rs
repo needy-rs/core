@@ -326,7 +326,7 @@ pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut
                 if *seen {
                     out.push(Item { path: format!("pic/{i}"), rect: img, alpha: 1.0, kind: Kind::ImageFit { sprite: Some(icon(&format!("pics/{file}.png"))), color: [1.0; 4] } });
                     pic_label(title, id, out);
-                    hits.push(ActionHit { action: format!("pic:{id}"), rect });
+                    hits.push(ActionHit { action: format!("pic:file:{file}"), rect });
                 } else {
                     out.push(Item { path: format!("pic/{i}"), rect: img, alpha: 1.0, kind: Kind::Image { sprite: Some(icon("__solid")), color: [0.78, 0.74, 0.9, 1.0], sliced: false } });
                     pic_label(title, "?", out);

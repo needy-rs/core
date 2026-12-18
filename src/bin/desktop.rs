@@ -590,6 +590,7 @@ async fn main() {
     let settings_path = app_dir.join("settings.json");
     let saves_dir = app_dir.join("saves");
     let mut settings = needy::settings::Settings::load(&settings_path).unwrap_or_default();
+    unlock_credits(&mut settings);
     audio.set_volumes(needy::audio::channel_gain(settings.bgm_volume), needy::audio::channel_gain(settings.se_volume));
     needy::settings::select_lang(settings.lang());
     apply_font(settings.lang()).await;

@@ -4,6 +4,10 @@ use needy::{cursor, scene};
 use std::collections::HashMap;
 use super::textures::USED_TEX;
 
+pub(super) fn unlock_credits(settings: &mut needy::settings::Settings) {
+    for file in ["Ngocredits_1", "Ngocredits_2"] { settings.add_image(file); }
+}
+
 pub(super) fn pic_view(settings: &needy::settings::Settings, open: Option<usize>, scroll: f32) -> scene::PicView {
     let folders = scene::picture_folders(&settings.unlocked_zip);
     let open_n = std::env::var("NEEDY_PICS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
@@ -25,7 +29,24 @@ pub(super) fn pic_action(act: &str, open: &mut Option<usize>, scroll: &mut f32) 
     let rest = act.strip_prefix("pic:")?;
     if rest == "back" { *open = None; *scroll = 0.0; return None; }
     if let Some(n) = rest.strip_prefix("folder:").and_then(|n| n.parse().ok()) { *open = Some(n); *scroll = 0.0; return None; }
-    scene::picture_list().into_iter().find(|(i, _)| i == rest).map(|(_, f)| f)
+    let file = rest.strip_prefix("file:");
+    scene::picture_list().into_iter().find(|(i, f)| file.map_or(i == rest, |name| f == name)).map(|(_, f)| f)
+}
+
+#[test]
+fn credit_pages_with_equal_titles_open_distinct_images() {
+    let mut settings = needy::settings::Settings::default();
+    unlock_credits(&mut settings);
+    unlock_credits(&mut settings);
+    assert_eq!(settings.image_history.len(), 2);
+    let mut open = Some(0);
+    let mut scroll = 0.0;
+    let view = pic_view(&settings, open, scroll);
+    let rect = scene::Rect { x: 0.0, y: 0.0, w: 1400.0, h: 894.0 };
+    let (_, hits) = scene::window_layout_dyn(&scene::prefabs(), "MyPicture", "", rect, &|_| None, &scene::Dyn { pics: Some(&view), ..Default::default() });
+    let files: Vec<_> = hits.iter().filter(|h| h.action.starts_with("pic:file:"))
+        .filter_map(|h| pic_action(&h.action, &mut open, &mut scroll)).take(2).collect();
+    assert_eq!(files, ["Ngocredits_1", "Ngocredits_2"]);
 }
 
 
