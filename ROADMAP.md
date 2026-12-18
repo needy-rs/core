@@ -6,7 +6,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Progress and evidence
 
-`cargo test --locked` passed **814 tests** (682 library, 131 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **829 tests** (692 library, 136 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -47,6 +47,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 | Audio | Stop by mixer group, cancel pending BGM, retry failed playback and clear expired effects | `7f39ae5`, 30 focused tests. Listening checks remain open. |
 | Live | Speed 3, empty rainbow messages and per-reply animations | `34b9184`, 41 focused tests. Video synchronization remains open. |
 | Touch | Restart gestures on a reused touch ID after a missing end event | `3b0dffd`, simulated input only. |
+| JINE and notification motion | Option balloons and tails fade and pulse, stamps skip the fade, notification plates slide and pulse with matching click coordinates | `b97c2ab`, `bfb450f`, full suite and desktop release check. Verify the separate reply panel background next. |
 | Route selection | Night stress priority, Angel 5 history, seen endings in autoplay | `src/events.rs`, `src/game.rs`, `src/save.rs`, `029cdb3` |
 | Queues and streams | Separate ending Bank dispatch, DarkAngel no longer redirects to Yami, ordinary events deferred during endings | `src/runner.rs`, `src/live.rs`, `src/bin/desktop/endings.rs`, `1dcd6b1`, `cc68f77` |
 | JINE | Language groups for delays, 25 newest entries on open, older history on demand, 150 ms scroll animation | `src/bin/desktop/jine.rs`, `7c52876`, `45805be` |

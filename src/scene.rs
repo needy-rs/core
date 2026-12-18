@@ -1112,6 +1112,7 @@ pub fn omake_items(p: &Prefabs, open: Option<usize>, revealed: usize, show_conti
 
 
 pub mod gothic;
+mod jine_motion;
 
 pub fn chance_effect(roots: &mut [Node], name: &str, clip: Option<(&crate::anim::Clip, f32)>) -> bool {
     fn find_mut<'a>(nodes: &'a mut [Node], name: &str) -> Option<&'a mut Node> {
@@ -2030,7 +2031,7 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
         } else if j.options.is_empty() && !j.stamps_hidden {
             stamp_panel_items(rect, crate::settings::current_lang(), out, hits);
         } else if !j.options.is_empty() {
-            options_panel_items(rect, &j.options, out, hits);
+            jine_motion::options(rect, &j.options, j.options_age, out, hits);
         }
     }
     
@@ -2415,6 +2416,7 @@ pub struct JineData {
     pub births: Vec<f64>,
     pub now: f64,
     pub options: Vec<String>,
+    pub options_age: f64,
     pub input: Option<String>,
     pub scroll: f32,
     pub read_last: bool,
@@ -3466,7 +3468,7 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits:
                 let h = 112.0f32;
                 let x = if *from_ame { content_x } else { content_right - h };
                 let sprite = SpriteRef { png: file.to_string(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
-                out.push(Item { path: "jine/stampmsg".into(), rect: Rect { x, y: cell_top - h, w: h, h }, alpha: fade, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false } });
+                out.push(Item { path: "jine/stampmsg".into(), rect: Rect { x, y: cell_top - h, w: h, h }, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false } });
             }
             JineMsg::Day(_) | JineMsg::Part(_) | JineMsg::Separator(_) => {
                 let bx = content_x + (content_w - cell.w) / 2.0;
@@ -3539,6 +3541,7 @@ pub struct JineView {
     pub now: f64,
     
     pub options: Vec<String>,
+    pub options_age: f64,
     
     pub input: Option<String>,
     
@@ -4709,7 +4712,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             over.poke = Some(PokeData { tweets: v.tweets.clone(), day: v.day, cell: c.clone(), scroll: v.scroll, extra: v.extra, clip_bottom: v.clip_bottom, anims: v.anims.clone(), loading: v.loading.clone(), measure: d.poke_measure });
         }
         if let (Some(v), Some(a), Some(pi)) = (jine, p.extra.get("App_Jine_Ame_2D").and_then(|t| t.first()), p.extra.get("App_Jine_Pi_2D").and_then(|t| t.first())) {
-            over.jine = Some(JineData { stamps_hidden: v.stamps_hidden, msgs: v.msgs.clone(), births: v.births.clone(), now: v.now, options: v.options.clone(), input: v.input.clone(), scroll: v.scroll, read_last: v.read_last, ame: a.clone(), pi: pi.clone() });
+            over.jine = Some(JineData { stamps_hidden: v.stamps_hidden, msgs: v.msgs.clone(), births: v.births.clone(), now: v.now, options: v.options.clone(), options_age: v.options_age, input: v.input.clone(), scroll: v.scroll, read_last: v.read_last, ame: a.clone(), pi: pi.clone() });
         }
 
         action_state_overrides(n, d.disabled.unwrap_or(&[]), d.hidden.unwrap_or(&[]), &mut over);

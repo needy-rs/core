@@ -459,6 +459,7 @@ async fn main() {
     let mut jine_msgs: Vec<(bool, String)> = vec![];
     let mut jine_births: Vec<f64> = vec![];
     let mut jine_opts: Vec<String> = vec![];
+    let mut jine_options_since = 0.0;
     let mut jine_input: Option<String> = None;
     let mut pinojien_reply: Option<(f64, String)> = None;
     let mut pinojien_input = String::new();
@@ -1717,6 +1718,7 @@ async fn main() {
                 jine_scroll = chat_history.update(now_ms, jine_scroll, delta).clamp(0.0, limit);
             }
             let jv = (app == "Jine").then(|| scene::JineView {
+                options_age: get_time() - jine_options_since,
                 stamps_hidden: pinojien_reply.is_some() || (runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && now_ms < event_hold_until),
                 msgs: jine_msgs[first_message..].to_vec(), births: jine_births[first_message..].to_vec(),
                 now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll,
@@ -3662,17 +3664,15 @@ async fn main() {
 
         let open_apps: Vec<String> = g.windows.list().iter().filter(|w| g.windows.is_app_open(&w.app)).map(|w| w.app.clone()).collect();
         for app in &open_apps { g.notifications.on_window_added(app); }
-        let notes: Vec<(u32, Option<needy::scene::SpriteRef>, String, f32)> = g.notifications.list().iter()
-            .map(|n| (n.id, n.icon.clone(), n.text.clone(), n.born.elapsed().as_secs_f32())).collect();
+        let notes: Vec<_> = g.notifications.list().iter()
+            .map(|n| (n.id, n.icon.clone(), n.text.clone(), n.animation(n.born.elapsed().as_secs_f32()))).collect();
         let slots = needy::notifications::slot_rects(notes.len());
-        for (i, (id, icon, t, age)) in notes.iter().enumerate() {
+        for (i, (id, icon, t, (offset, plate_color))) in notes.iter().enumerate() {
             let slot = slots[i];
-
-            let ease = 1.0 - (1.0 - (age / 0.1).min(1.0)).powi(2);
-            let x = slot.x + 320.0 * (1.0 - ease);
+            let x = slot.x + *offset;
             let mut items: Vec<scene::Item> = Vec::with_capacity(3);
             if let Some(plate) = &notif_plate {
-                items.push(scene::Item { path: "notif/plate".into(), rect: SRect { x, y: slot.y, w: 320.0, h: 52.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(plate.clone()), color: [1.0; 4], sliced: true } });
+                items.push(scene::Item { path: "notif/plate".into(), rect: SRect { x, y: slot.y, w: 320.0, h: 52.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(plate.clone()), color: *plate_color, sliced: true } });
             }
             if let Some(icon) = icon {
                 items.push(scene::Item { path: "notif/icon".into(), rect: SRect { x: x + 8.0, y: slot.y + 10.0, w: 32.0, h: 32.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(icon.clone()), color: [1.0; 4], sliced: false } });
@@ -4656,6 +4656,7 @@ async fn main() {
                 g.windows.list().iter().map(|w| w.app.clone()).collect::<Vec<_>>(),
                 jine_msgs.len(), timeline.tweets.len(), fx_queue.len(), g.notifications.len());
         }
+        if !opts_now.is_empty() && opts_now != jine_opts { jine_options_since = get_time(); }
         jine_opts = opts_now;
         jine_input = input_now;
 
