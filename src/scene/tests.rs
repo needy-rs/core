@@ -194,6 +194,25 @@ fn kakusinikuru_webcam_covers_secret_icon() {
 }
 
 #[test]
+fn window_headers_keep_their_solid_marker_across_frame_types() {
+    use crate::windows::WinKind::*;
+    let p = prefabs();
+    let r = Rect { x: 400.0, y: 300.0, w: 716.0, h: 508.0 };
+    for (app, kind) in [("Webcam", Normal), ("TaskManager", Normal), ("Login", Normal),
+                        ("CrashNakami", Compact), ("Asobu", NoInteractive), ("Jine", Normal)] {
+        let (items, _) = window_layout_dyn(&p, app, app, r, &|_| None, &Dyn { win_kind: Some(kind), ..Default::default() });
+        let icon = items.iter().find(|i| i.path.ends_with("/Header/Icon")).expect(app);
+        let title = items.iter().find(|i| i.path.ends_with("/Header/Title")).expect(app);
+        assert!(icon.rect.x + icon.rect.w <= title.rect.x, "{app}");
+        assert!(icon.sprite().is_some(), "{app}");
+        if app != "Jine" {
+            assert_eq!(icon.sprite().unwrap().png, "__solid", "{app}");
+            assert_eq!((icon.rect.w, icon.rect.h), (18.0, 18.0), "{app}");
+        }
+    }
+}
+
+#[test]
 fn jine_window_title_starts_after_header_icon() {
     let p = prefabs();
     let r = Rect { x: 400.0, y: 300.0, w: 716.0, h: 508.0 };

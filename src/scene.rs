@@ -1889,7 +1889,9 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             match over.img.get(&n.id) {
                 Some(f) => Some(SpriteRef { png: f.clone(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 }),
                 
-                None => i.sprite.clone().or_else(|| over.solid.contains(&n.id).then(|| SpriteRef { png: "__solid".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 })),
+                None => i.sprite.clone().or_else(|| {
+                    (over.solid.contains(&n.id) || path.ends_with("/Header/Icon")).then(solid_sprite)
+                }),
             }
         };
             out.push(Item { path: path.clone(), rect, alpha: a, kind: Kind::Image { sprite, color: over.color.get(&n.id).copied().unwrap_or(i.color), sliced: i.kind == 1 } });
