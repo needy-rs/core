@@ -40,7 +40,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 | System | Verified scope | Code and evidence |
 |---|---|---|
 | Boot menu | Apply slot visibility before collecting scene items, refresh unlocks on return, localize day labels, restore the hint window and Data0 label | `Boot.cs`, `BiosToLoad.unity`, `boot_tests` 5/5. Linux 960×540 captures: Russian and Japanese empty slot, Russian unlocked hint and Data0. Original screenshot comparison pending. |
-| Commands | Reject unknown outing IDs, preserve passive PR and Angel hints | `0eeeca8`; check hint selection across a follower threshold next. |
+| Commands | Reject unknown outing IDs, preserve passive PR and Angel hints, keep the same pre-reward follower thresholds in the desktop and reward logic | `0eeeca8`, `39c8f58`; 10k, 100k and 250k thresholds. |
+| Webcam playback | Preserve loop phase, restart non-looping clips, update the base during randomization, handle spinner and reset temporary faces | `a3607f2`, `webcam::` 18 tests; desktop and ending playback use the same state. |
 | Profile transition | Animate the image around its own pivot with two 200 ms OutQuad phases, then hold for 1100 ms. Resume skips the flip. | `Boot.cs::showWelcome`, `Constants.FAST`, `BiosToLoad.unity`. Six boot tests passed. Linux 960×540 captures at frames 42, 48, 55 and 78 show the avatar narrowing and changing, with a fixed 1×200 white separator. A prepared day-12 resume kept the second avatar. |
 | Audio | Stop by mixer group, cancel pending BGM, retry failed playback and clear expired effects | `7f39ae5`, 30 focused tests. Listening checks remain open. |
 | Live | Speed 3, empty rainbow messages and per-reply animations | `34b9184`, 41 focused tests. Video synchronization remains open. |

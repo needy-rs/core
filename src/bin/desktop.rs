@@ -336,11 +336,7 @@ async fn main() {
     let mut missing_wig = None;
     let clips = needy::anim::load();
 
-    let mut ame_clip = String::from("stream_ame_idle_normal_a");
-
-
-    let mut ame_base = String::from("stream_ame_idle_normal_a");
-    let mut ame_t0 = 0f32;
+    let mut ame = needy::webcam::Playback::new("stream_ame_idle_normal_a".into(), 0.0);
     let mut heart_beat_at = None;
     let mut webcam_angry = None;
     let mut webcam_angry_reset = None;
@@ -850,7 +846,7 @@ async fn main() {
         }
 
 
-        let hints_now: Vec<String> = needy::neta::next_hints(&g.neta, g.status.get(StatusType::Follower)).into_iter().map(|h| h.0).collect();
+        let hints_now: Vec<String> = g.action_hints().into_iter().map(|h| h.0).collect();
         if last_hints.as_ref() != Some(&hints_now) {
             last_hints = Some(hints_now);
             list = scene::draw_list_ex(&roots, Some(&only), start_open);
@@ -1169,16 +1165,12 @@ async fn main() {
             webcam_angry = None;
             if !g.windows.is_app_open("Webcam") { g.windows.new_window("Webcam", false); }
             g.windows.touched("Webcam");
-            ame_clip = "stream_ame_henoji".into();
-            ame_t0 = now_s;
+            ame.play(&clips, "stream_ame_henoji", now_s);
             webcam_angry_reset = Some(real_now + 1.8);
         }
         if webcam_angry_reset.is_some_and(|at| real_now >= at) {
             webcam_angry_reset = None;
-            if ame_clip == "stream_ame_henoji" {
-                ame_clip.clone_from(&ame_base);
-                ame_t0 = now_s;
-            }
+            ame.reset(&clips, now_s);
         }
 
         train_t0.retain(|app, _| g.windows.is_app_open(app));
@@ -1418,7 +1410,7 @@ async fn main() {
         let hidden_acts = g.hidden_actions();
 
         let goout_view = scene::GoOutView { ginga: needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))) };
-        let hinted_acts: Vec<String> = needy::neta::next_hints(&g.neta, g.status.get(StatusType::Follower)).into_iter().map(|h| h.0).collect();
+        let hinted_acts: Vec<String> = g.action_hints().into_iter().map(|h| h.0).collect();
         for (wi, (app, x, y, w, h, tag, win_kind)) in wl.iter().enumerate() {
 
 
@@ -1753,8 +1745,8 @@ async fn main() {
                 shake: pill_shake.get(app).map(|t0| pill_shake_offset((get_time() - t0) as f32)).unwrap_or(0.0),
             });
             let wc_frame = (app == "Webcam").then(|| {
-                let clip = if completed_after_out { "stream_ame_out_a" } else { &ame_clip };
-                clips.get(clip).map(|c| c.frame_at(now_s - ame_t0).to_string())
+                let clip = if completed_after_out { "stream_ame_out_a" } else { &ame.current };
+                clips.get(clip).map(|c| c.frame_at(now_s - ame.started).to_string())
             }).flatten();
             if app == "ControlPanel" && cp.is_none() { cp = Some(Cp::from(&settings)); }
             let pnl = (app == "ControlPanel").then(|| cp.as_ref().map(|c| scene::PanelView { bgm: c.bgm, se: c.se, lang: c.lang, res: c.res })).flatten();
@@ -1808,7 +1800,7 @@ async fn main() {
                     text_scroll.entry(app.clone()).or_default().1 = (scene::egosa_content_height(&egosa_page) - area.rect.h).max(0.0);
                 }
             }
-            if app == "Webcam" && ame_clip == "stream_ame_h_heart" {
+            if app == "Webcam" && ame.current == "stream_ame_h_heart" {
                 if let Some(start) = heart_beat_at {
                     let dy = needy::webcam::heart_background_y(now_ms.saturating_sub(start));
                     if let Some(bg) = items.iter_mut().find(|it| it.path.ends_with("/App_Webcam/BG")) {
@@ -1841,7 +1833,7 @@ async fn main() {
             }
             for h in hits_w.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{app}", h.action); } }
             if app == "Webcam" && std::env::var("NEEDY_DEBUG_NADE").is_ok() {
-                for h in hits_w.iter().filter(|h| h.action == "ame:nade") { eprintln!("NADE zone {:?} window {:?} clip={ame_clip}", h.rect, rect); }
+                for h in hits_w.iter().filter(|h| h.action == "ame:nade") { eprintln!("NADE zone {:?} window {:?} clip={}", h.rect, rect, ame.current); }
                 for it in items.iter().filter(|i| i.path.ends_with("/ame")) { eprintln!("NADE ame image {:?}", it.rect); }
                 if let Some(h) = hits_w.iter().find(|h| h.action == "ame:nade") {
                     let (hx, hy) = (h.rect.x + h.rect.w / 2.0, h.rect.y + h.rect.h / 2.0);
@@ -2384,21 +2376,20 @@ async fn main() {
                 do_action = None;
                 let yami = g.status.get(StatusType::Yami);
                 let love = g.status.get(StatusType::Love);
-                let before = ame_clip.clone();
+                let before = ame.current.clone();
 
-                let n = needy::webcam::nade(g.flags.is_horror, &ame_clip, false, yami, love);
+                let n = needy::webcam::nade(g.flags.is_horror, &ame.current, false, yami, love);
                 if n.sound {
                     want_se.push("SE_nadenade_1".into());
                 }
                 if let Some(c) = n.clip {
 
                     if let Some(clip) = needy::webcam::first_existing(&[c, "stream_ame_smile", "stream_ame_idle_happy_a", "stream_ame_idle"], |name| clips.contains_key(name)) {
-                        ame_clip = clip.to_string();
-                        ame_t0 = now_s;
+                        ame.play(&clips, clip, now_s);
                     }
                 }
                 if std::env::var("NEEDY_DEBUG_NADE").is_ok() {
-                    eprintln!("NADE hit clip {before} → {ame_clip} horror={} yami={yami} love={love} sound={} want={:?} shader={shader_active:?} video={}", g.flags.is_horror, n.sound, n.clip, video.is_some());
+                    eprintln!("NADE hit clip {before} → {} horror={} yami={yami} love={love} sound={} want={:?} shader={shader_active:?} video={}", ame.current, g.flags.is_horror, n.sound, n.clip, video.is_some());
                 }
 
 
@@ -2517,8 +2508,7 @@ async fn main() {
 
 
                     g.windows.new_window("Webcam", false);
-                    ame_clip = "stream_ame_idle".to_string();
-                    ame_t0 = now_s;
+                    ame.play(&clips, "stream_ame_idle", now_s);
                     g.windows.new_window("TaskManager", false);
                     g.windows.close_app("Login");
                     want_bgm = Some(("BGM_mainloop_normal".into(), true));
@@ -2596,7 +2586,7 @@ async fn main() {
                                     g.windows.new_window("Darkness", false);
                                     g.windows.uncloseable("Darkness");
                                 }
-                                if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; }
+                                ame.set_base(&clips, c, now_s);
                                 basic_opened = true;
                                 load_entry = false;
                                 just_loaded = true;
@@ -2927,8 +2917,7 @@ async fn main() {
                                 let preroll = if alpha == "Yamihaishin" {
                                     g.windows.new_window("Webcam", false);
                                     want_se.push("SE_takepill_lv1".into());
-                                    ame_clip = "stream_ame_drag_b".into();
-                                    ame_t0 = now_s;
+                                    ame.play(&clips, "stream_ame_drag_b", now_s);
                                     2.2
                                 } else { 0.0 };
                                 pill_preroll_until = Some(get_time() + preroll);
@@ -3307,7 +3296,7 @@ async fn main() {
                                 g.windows.uncloseable("Webcam");
 
                                 let c = needy::webcam::action_clip(needy::webcam::Action::WatchSp, g.status.get(StatusType::Yami), g.status.get(StatusType::Love), g.flags.is_horror);
-                                if clips.contains_key(&c) { ame_clip = c; ame_t0 = now_s; }
+                                ame.play(&clips, &c, now_s);
                                 nade_task = Some(NadeTask::new(&id));
 
                                 tips.nade = NadeTip::new(get_time());
@@ -3357,7 +3346,7 @@ async fn main() {
                         }
                     }
                     if r == Some(ActionResult::Done) && id == "InternetPoketterF0Y3" {
-                        egosa_pr5 = needy::neta::next_hints(&g.neta, g.status.get(StatusType::Follower)).into_iter()
+                        egosa_pr5 = g.action_hints().into_iter()
                             .find(|(action, _, _)| action == "InternetPoketterEgosa").is_some_and(|(_, a, l)| a == "PR" && l == 5);
                     }
                     if r == Some(ActionResult::Done) && id.starts_with("Internet2ch") {
@@ -3470,12 +3459,12 @@ async fn main() {
                 needy::actionfx::Fx::Anim(c) => {
                     if clips.contains_key(&c) {
                         heart_beat_at = (c == "stream_ame_h_heart").then_some(at);
-                        ame_t0 = if heart_beat_at.is_some() { at as f32 / 1000.0 } else { now_s };
-                        ame_clip = c;
+                        ame.play(&clips, &c, now_s);
+                        if heart_beat_at.is_some() { ame.started = at as f32 / 1000.0; }
                     }
                 }
 
-                needy::actionfx::Fx::AnimBase(c) => { if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; } }
+                needy::actionfx::Fx::AnimBase(c) => ame.set_base(&clips, c, now_s),
 
                 needy::actionfx::Fx::Stop(id) => want_stop_type.push(id),
                 needy::actionfx::Fx::StopAll => want_stop_all = true,
@@ -3490,7 +3479,7 @@ async fn main() {
                 }
                 needy::actionfx::Fx::RandomizeAme => {
                     let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
-                    if clips.contains_key(&c) { ame_clip = c; ame_t0 = now_s; }
+                    ame.set_base(&clips, c, now_s);
                 }
                 needy::actionfx::Fx::Video(name) => {
                     video = None;
@@ -3647,12 +3636,7 @@ async fn main() {
         }
 
 
-        if let Some(next) = needy::webcam::after_clip_ends(&ame_clip) {
-            if clips.get(&ame_clip).is_some_and(|c| now_s - ame_t0 > c.stop) {
-                ame_clip = next.into();
-                ame_t0 = now_s;
-            }
-        }
+        ame.tick(&clips, now_s);
 
         jine_finale.tick(now_ms, &mut g, &mut runner, &mut fx_queue);
         if g.flags.now_ending_name.as_deref() != Some("Jine") {
@@ -3733,7 +3717,7 @@ async fn main() {
             }
 
             let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
-            if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; }
+            ame.set_base(&clips, c, now_s);
         }
 
         let (day, part) = (g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart));
@@ -3845,9 +3829,7 @@ async fn main() {
                     wrist_fade_since = None;
                     wrist_dialog_done_at = None;
                     g.shortcuts_enabled = false;
-                    ame_base = "stream_ame_craziness".into();
-                    ame_clip.clone_from(&ame_base);
-                    ame_t0 = now_s;
+                    ame.set_base(&clips, "stream_ame_craziness".into(), now_s);
                 } else if ev == "Status_Stress1_Night" && wrist_red_since.is_some() {
                     wrist_fade_since = Some(get_time());
                 }
@@ -3897,13 +3879,13 @@ async fn main() {
 
                     if !ev.starts_with("Action_") {
                         let c = needy::webcam::action_clip(needy::webcam::Action::WatchSp, g.status.get(StatusType::Yami), g.status.get(StatusType::Love), g.flags.is_horror);
-                        if clips.contains_key(&c) { ame_clip = c; ame_t0 = now_s; }
+                        ame.play(&clips, &c, now_s);
                     }
 
 
                     if ev == "BlurWatchingSp" {
                         let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
-                        if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; }
+                        ame.set_base(&clips, c, now_s);
                     }
 
 
@@ -4297,7 +4279,7 @@ async fn main() {
                 g.moved = false;
                 g.shortcuts_enabled = true;
                 let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
-                if clips.contains_key(&c) { ame_base = c.clone(); ame_clip = c; ame_t0 = now_s; }
+                ame.set_base(&clips, c, now_s);
                 tips.show_tutorial(scene::tutorial_by_id("tooltip_firstStamp"));
                 day1_wait_stamp = true;
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE day1 option → Moved=false, shortcuts on"); }
@@ -4312,9 +4294,8 @@ async fn main() {
                 event_hold_until = now_ms + u64::from(needy::runner::SEA_REPLY_WAIT_MS);
             }
 
-            if webcam_reset && clips.contains_key(&ame_base) {
-                ame_clip = ame_base.clone();
-                ame_t0 = now_s;
+            if webcam_reset {
+                ame.reset(&clips, now_s);
             }
             if let Some(needy::dialogue::Step::Say(l)) = runner.current.as_ref().filter(|a| a.event == "Scenario_horror_day5_day").and_then(|a| a.dialogue.as_ref()).and_then(|d| d.current()) {
                 let pulse = horror_panel.cue(&l.id);
@@ -4632,7 +4613,7 @@ async fn main() {
         frame += 1;
         if std::env::var("NEEDY_FRAME_LOG").is_ok() && frame % 30 == 0 {
             let now = get_time();
-            eprintln!("FRAME_LOG f={frame} dt={:.1}ms clip={ame_clip} shader={shader_active:?}", (now - frame_t0) * 1000.0 / 30.0);
+            eprintln!("FRAME_LOG f={frame} dt={:.1}ms clip={} shader={shader_active:?}", (now - frame_t0) * 1000.0 / 30.0, ame.current);
             frame_t0 = now;
         }
         if is_key_pressed(KeyCode::Escape) && !mv_shown { break; }

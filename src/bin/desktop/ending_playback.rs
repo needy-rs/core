@@ -12,13 +12,15 @@
             if std::env::var("NEEDY_CUE_LOG").is_ok() { if let Some(c) = &cue { eprintln!("CUE frame {frame}: {c:?}"); } }
             match cue {
                 Some(needy::ending_script::Cue::Anim(clip)) if clips.contains_key(&clip) => {
-                    if pb.class() == "Ending_Jikka" { ame_base.clone_from(&clip); }
-                    ame_clip = clip;
-                    ame_t0 = now_s;
+                    if pb.class() == "Ending_Jikka" {
+                        ame.set_base(&clips, clip, now_s);
+                    } else {
+                        ame.play(&clips, &clip, now_s);
+                    }
                 }
                 Some(needy::ending_script::Cue::Window(app)) if pb.class() == "Ending_Av" && app == "Webcam" => {
-                    ame_clip = needy::webcam::action_clip(needy::webcam::Action::GoOut, g.status.get(StatusType::Yami), g.status.get(StatusType::Love), g.flags.is_horror);
-                    ame_t0 = now_s;
+                    let clip = needy::webcam::action_clip(needy::webcam::Action::GoOut, g.status.get(StatusType::Yami), g.status.get(StatusType::Love), g.flags.is_horror);
+                    ame.play(&clips, &clip, now_s);
                 }
                 Some(needy::ending_script::Cue::HideGirl) => hide_ending_girl = true,
                 Some(needy::ending_script::Cue::BlockPoketter) => blocked_poketter = true,
