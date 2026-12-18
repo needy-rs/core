@@ -4479,7 +4479,16 @@ async fn main() {
 
 
         let day_now = g.status.get(StatusType::DayIndex);
-        if autosave_needed(day_now, last_saved_day) || is_key_pressed(KeyCode::F5) {
+        let quicksave = is_key_pressed(KeyCode::F5) && !is_key_pressed(KeyCode::F9);
+        let busy = quicksave && (runner.current.is_some() || !runner.queued().is_empty()
+            || pending_goout.is_some() || pending_action_post.is_some() || pending_timepass.is_some()
+            || pending_haishin.is_some() || pending_chip.is_some() || chip_get.is_some()
+            || nade_task.is_some() || !fx_queue.is_empty() || fx_drain_gate.is_some()
+            || event_hold_until > now_ms || daypass.is_some() || yearspass.is_some()
+            || live_s.is_some() || bank_t0.is_some() || pill_preroll_until.is_some()
+            || g.flags.now_ending || !ending_q.is_empty() || playback.is_some()
+            || poem_show.is_some() || video.is_some());
+        if autosave_needed(day_now, last_saved_day) || quicksave && !busy {
             g.desktop_history.jine.clone_from(&jine_msgs);
             g.desktop_history.tweets.clone_from(&timeline.tweets);
         }
@@ -4489,13 +4498,17 @@ async fn main() {
                 Err(e) => status_line = format!("ошибка автосохранения Data{boot_slot}_Day{day_now}: {e}"),
             }
         }
-        if is_key_pressed(KeyCode::F5) {
-            status_line = match needy::save::save_to(&g, std::path::Path::new("save.json")) { Ok(_) => "сохранено (save.json)".into(), Err(e) => format!("ошибка: {e}") };
+        if busy {
+            status_line = "Сохранение недоступно до завершения действия".into();
+            want_se.push("SE_Error".into());
+        } else if quicksave {
+            status_line = match needy::save::save_quick(&g, boot_slot, std::path::Path::new("save.json")) { Ok(_) => "сохранено (save.json)".into(), Err(e) => format!("ошибка: {e}") };
         }
         if is_key_pressed(KeyCode::F9) {
-            status_line = match needy::save::load_from(std::path::Path::new("save.json")) {
-                Ok(n) => {
+            status_line = match needy::save::load_quick(std::path::Path::new("save.json")) {
+                Ok((n, source)) => {
                     include!("desktop/reset_slot.rs");
+                    if let Some(slot) = source { boot_slot = slot; }
                     g = n; runner = Runner::new(); horror_water = false;
                     basic_opened = false;
                     load_entry = true;
