@@ -135,9 +135,11 @@ if boot_stage < 3 {
     let mut boot_hits: Vec<scene::ActionHit> = vec![];
     let mut boot_rects: Vec<SRect> = vec![];
     if boot_stage == 2 {
-        let wl: Vec<(String, f32, f32, f32, f32, Option<String>)> = boot_win.list().iter().filter(|w| w.state != State::Minimized).map(|w| (w.app.clone(), w.x, w.y, w.w, w.h, w.tag.clone())).collect();
-        for (app, x, y, w, h, _tag) in &wl {
-            let rect = window_screen_rect(&titles, app, *x, *y, *w, *h);
+        boot_motion.sync(&boot_win, clock);
+        for win in boot_win.list().iter().filter(|win| boot_motion.visible(win.id)) {
+            let app = &win.app;
+            let pose = boot_motion.pose(win.id, window_screen_rect(&titles, app, win.x, win.y, win.w, win.h));
+            let rect = pose.layout;
             let title = titles.get(app).map_or_else(|| app.to_string(), |a| a.title());
             if app == "ControlPanel" && cp.is_none() { cp = Some(Cp::from(&settings)); }
             let pnl = (app == "ControlPanel").then(|| cp.as_ref().map(|c| scene::PanelView { bgm: c.bgm, se: c.se, lang: c.lang, res: c.res })).flatten();
@@ -159,8 +161,10 @@ if boot_stage < 3 {
             if ADAPTIVE { adapt_header(rect, &mut items, &mut hits); }
             for h in hits.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{app}", h.action); } }
             for it in &items { if let Some(sp) = it.sprite() { ensure_tex(&mut tex, &sp.png).await; } }
+            pose.apply(&mut items, &mut hits);
             draw_items(&items, &tex, k);
-            pointer_input.window(app, rect, &hits, None);
+            if !pose.interactive { continue; }
+            pointer_input.window(app, pose.rect, &hits, None);
             #[cfg(target_os = "android")]
             if let Some(bottom) = input::field_bottom(view, &hits, mh.selected, macroquad::miniquad::window::dpi_scale()) {
                 if keyboard_bottom != bottom {
@@ -169,7 +173,7 @@ if boot_stage < 3 {
                 }
             }
             boot_hits = hits;
-            boot_rects.push(rect);
+            boot_rects.push(pose.rect);
         }
     }
 

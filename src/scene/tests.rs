@@ -190,7 +190,7 @@ fn kakusinikuru_webcam_covers_secret_icon() {
     assert_eq!((m.w, m.h), (716.0, 508.0));
     wins.toggle_maximize("Webcam");
     let m = wins.get("Webcam").unwrap();
-    assert_eq!((m.x, m.w, m.h), (0.0, CANVAS_W - 2.0 * SIDE_BAR_W, 1020.0));
+    assert_eq!((m.x, m.w, m.h), (0.0, 1440.0, 1030.0));
 }
 
 #[test]

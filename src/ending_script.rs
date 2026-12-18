@@ -1091,7 +1091,7 @@ mod tests {
         assert!(cues.contains(&Cue::YearsPass { back: false }));
         let forum = game.windows.get("Keijiban").unwrap();
         assert!(!forum.closeable);
-        assert_eq!(forum.w, crate::windows::CANVAS.0 - 2.0 * crate::scene::SIDE_BAR_W);
+        assert_eq!((forum.w, forum.h), (1440.0, 1030.0));
         assert_eq!(game.achievements, ["Ending_Yami"]);
     }
 

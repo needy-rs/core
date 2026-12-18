@@ -1,4 +1,5 @@
 {
+    motion = window_motion::WindowMotion::default();
     drag.take();
     cp_drag.take();
     text_scroll.clear();

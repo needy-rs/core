@@ -76,6 +76,9 @@ use textures::*;
 mod windows;
 use windows::*;
 
+#[path = "desktop/window_motion.rs"]
+mod window_motion;
+
 #[path = "desktop/tips.rs"]
 mod tips;
 use tips::*;
@@ -683,6 +686,8 @@ async fn main() {
 
     let mut welcome: Option<(needy::boot::Action, u64, bool)> = None;
     let mut boot_win = needy::windows::Windows::new();
+    let mut motion = window_motion::WindowMotion::default();
+    let mut boot_motion = window_motion::WindowMotion::default();
     let mut img_new: Vec<String> = vec![];
     let mut video: Option<needy::video::Video> = None;
     let mut video_inside = false;
@@ -1128,7 +1133,13 @@ async fn main() {
             egosa_page.clear();
             text_scroll.remove("EgosaResult");
         }
-        let wl: Vec<(String, f32, f32, f32, f32, Option<String>, needy::windows::WinKind)> = g.windows.list().iter().filter(|w| w.state != State::Minimized && !(webcam_hidden && w.app == "Webcam")).map(|w| (w.app.clone(), w.x, w.y, w.w, w.h, w.tag.clone(), w.kind)).collect();
+        motion.sync(&g.windows, clock);
+        let wl: Vec<_> = g.windows.list().iter()
+            .filter(|w| motion.visible(w.id) && !(webcam_hidden && w.app == "Webcam"))
+            .map(|w| {
+                let rect = window_screen_rect(&titles, &w.app, w.x, w.y, w.w, w.h);
+                (w.app.clone(), motion.pose(w.id, rect), w.tag.clone(), w.kind)
+            }).collect();
 
         let mut win_hits: Vec<(SRect, Vec<scene::ActionHit>)> = vec![];
         let mut win_rects: Vec<(String, SRect, needy::windows::WinKind)> = vec![];
@@ -1392,8 +1403,8 @@ async fn main() {
         let topmost_hover = {
             let rects: Vec<(f32, f32, f32, f32)> = wl
                 .iter()
-                .map(|(app, x, y, w, h, _, _)| {
-                    let r = window_screen_rect(&titles, app, *x, *y, *w, *h);
+                .map(|(_, pose, _, _)| {
+                    let r = pose.rect;
                     (r.x, r.y, r.w, r.h)
                 })
                 .collect();
@@ -1411,10 +1422,10 @@ async fn main() {
 
         let goout_view = scene::GoOutView { ginga: needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))) };
         let hinted_acts: Vec<String> = g.action_hints().into_iter().map(|h| h.0).collect();
-        for (wi, (app, x, y, w, h, tag, win_kind)) in wl.iter().enumerate() {
+        for (wi, (app, pose, tag, win_kind)) in wl.iter().enumerate() {
 
 
-            let rect = window_screen_rect(&titles, app, *x, *y, *w, *h);
+            let rect = pose.layout;
             let title = titles.get(app).map_or_else(|| app.to_string(), |a| a.title());
             let poke_clip = if matches!(app.as_str(), "Poketter" | "Result" | "App_Ending_Grand" | "App_Ending_Netshut") {
                 let empty = scene::PokeView::default();
@@ -1842,9 +1853,14 @@ async fn main() {
                     }
                 }
             }
-            pointer_input.window(app, rect, &hits_w, (*win_kind == needy::windows::WinKind::Normal).then(|| titles.get(app).is_some_and(|a| a.is2d)));
-            win_rects.push((app.clone(), rect, *win_kind));
-            win_hits.push((rect, hits_w));
+            pose.apply(&mut items, &mut hits_w);
+            if pose.interactive {
+                pointer_input.window(app, pose.rect, &hits_w, (*win_kind == needy::windows::WinKind::Normal).then(|| titles.get(app).is_some_and(|a| a.is2d)));
+            }
+            if pose.interactive {
+                win_rects.push((app.clone(), pose.rect, *win_kind));
+            }
+            win_hits.push((pose.rect, hits_w));
             if app == "Broadcast" || dark_cast && app == "LiveDark" || std::env::var("NEEDY_DUMP_ALL").is_ok() {
 
                 live_comment_rects = win_hits.last().map(|(_, hs)| hs.iter().filter_map(|h| h.action.strip_prefix("comment:").and_then(|i| i.parse().ok()).map(|id| (id, h.rect))).collect()).unwrap_or_default();

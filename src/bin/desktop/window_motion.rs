@@ -1,4 +1,4 @@
-use needy::scene::{Hit, Item, Kind, Rect};
+use needy::scene::{ActionHit, Item, Kind, Rect};
 use needy::windows::{State, WinKind, Windows};
 use std::collections::HashMap;
 
@@ -22,19 +22,13 @@ struct Track {
 #[derive(Clone, Copy)]
 enum Tween {
     Idle,
-    Born,
     Slide { scale: f32, offset: f32 },
     Maximize(Rect),
 }
 
 impl Track {
     fn progress(&self, now: f64) -> f32 {
-        let duration = if matches!(self.tween, Tween::Born) {
-            0.1
-        } else {
-            0.2
-        };
-        let t = ((now - self.started) / duration).clamp(0.0, 1.0) as f32;
+        let t = ((now - self.started) / 0.2).clamp(0.0, 1.0) as f32;
         t * (2.0 - t)
     }
 
@@ -46,7 +40,6 @@ impl Track {
             (1.0, 0.0)
         };
         match self.tween {
-            Tween::Born => (t, 0.0),
             Tween::Slide { scale, offset } => (
                 scale + (end_scale - scale) * t,
                 (offset + (end_offset - offset) * t).round_ties_even(),
@@ -156,13 +149,6 @@ impl WindowMotion {
         }
     }
 
-    pub fn born(&mut self, id: u64) {
-        if let Some(track) = self.tracks.get_mut(&id).filter(|tr| !tr.minimized) {
-            track.started = self.now;
-            track.tween = Tween::Born;
-        }
-    }
-
     pub fn visible(&self, id: u64) -> bool {
         self.tracks
             .get(&id)
@@ -220,7 +206,7 @@ impl Pose {
         }
     }
 
-    pub fn apply(&self, items: &mut [Item], hits: &mut Vec<Hit>) {
+    pub fn apply(&self, items: &mut [Item], hits: &mut Vec<ActionHit>) {
         if !self.interactive {
             hits.clear();
         }
@@ -251,7 +237,7 @@ mod tests {
     };
 
     #[test]
-    fn born_is_explicit_and_scoped_to_instance() {
+    fn restored_window_scales_its_own_items_and_hit_targets() {
         let mut windows = Windows::new();
         let id = windows
             .new_window_compact("CrashNakami", false, false)
@@ -264,18 +250,21 @@ mod tests {
         let mut motion = WindowMotion::default();
         motion.sync(&windows, 0.0);
         assert_eq!(motion.pose(id, BASE).rect, BASE);
-        motion.born(id);
+        windows.minimize("CrashNakami");
+        motion.sync(&windows, 0.0);
         assert!(!motion.pose(id, BASE).interactive);
-        motion.sync(&windows, 0.05);
+        windows.touched("CrashNakami");
+        motion.sync(&windows, 0.2);
+        motion.sync(&windows, 0.3);
         assert_eq!(motion.pose(other, BASE).rect, BASE);
         let pose = motion.pose(id, BASE);
         assert_eq!(
             pose.rect,
             Rect {
                 x: 20.0,
-                y: 55.0,
-                w: 150.0,
-                h: 75.0
+                y: -322.5,
+                w: 155.0,
+                h: 77.5
             }
         );
         let child = Rect {
@@ -295,25 +284,23 @@ mod tests {
                 align: 0,
             },
         }];
-        let mut hits = vec![Hit {
-            name: String::new(),
-            app: String::new(),
+        let mut hits = vec![ActionHit {
+            action: String::new(),
             rect: child,
-            on_taskbar: false,
         }];
         pose.apply(&mut items, &mut hits);
         assert_eq!(
             items[0].rect,
             Rect {
-                x: 35.0,
-                y: 70.0,
-                w: 15.0,
-                h: 12.0
+                x: 35.5,
+                y: -307.0,
+                w: 15.5,
+                h: 12.4
             }
         );
         assert_eq!(hits[0].rect, items[0].rect);
-        assert!(matches!(items[0].kind, Kind::Text { size: 15.0, .. }));
-        motion.sync(&windows, 0.1);
+        assert!(matches!(items[0].kind, Kind::Text { size: 15.5, .. }));
+        motion.sync(&windows, 0.4);
         assert_eq!(motion.pose(id, BASE).rect, BASE);
     }
 
