@@ -132,8 +132,7 @@ if boot_stage < 3 {
         }
     }
 
-    let mut boot_hits: Vec<scene::ActionHit> = vec![];
-    let mut boot_rects: Vec<SRect> = vec![];
+    let mut boot_rects = vec![];
     if boot_stage == 2 {
         boot_motion.sync(&boot_win, clock);
         for win in boot_win.list().iter().filter(|win| boot_motion.visible(win.id)) {
@@ -173,8 +172,7 @@ if boot_stage < 3 {
                     input::position_keyboard(bottom);
                 }
             }
-            boot_hits = hits;
-            boot_rects.push(pose.rect);
+            boot_rects.push((app.clone(), pose.rect, hits));
         }
     }
 
@@ -255,7 +253,11 @@ if boot_stage < 3 {
     }
     let mut click_b = if viewer.is_some() && click_b.is_some() { viewer = None; None } else { click_b };
     if let Some((cx, cy)) = click_b {
-        if let Some(h) = boot_hits.iter().rfind(|h| cx >= h.rect.x && cx <= h.rect.x + h.rect.w && cy >= h.rect.y && cy <= h.rect.y + h.rect.h) {
+        let front = boot_rects.iter().rev().find(|(_, r, _)| r.contains((cx, cy)));
+        if let Some((app, _, _)) = front.filter(|(app, _, _)| !boot_win.is_app_active(app)) {
+            boot_win.touched(app);
+            click_b = None;
+        } else if let Some(h) = front.and_then(|(_, _, hits)| hits.iter().rfind(|h| h.rect.contains((cx, cy)))) {
             if let Some(app) = h.action.strip_prefix("win:close:") { boot_win.close_app(app); if app == "ManualHaishin" { audio.bgm("BGM_OP_PV", false).await; } }
             else if let Some(app) = h.action.strip_prefix("win:min:") { boot_win.minify_app(app); }
             else if let Some(app) = h.action.strip_prefix("win:max:") { boot_win.toggle_maximize(app); }
@@ -305,7 +307,7 @@ if boot_stage < 3 {
                 status_line = "LastEnd: новая игра".into();
             }
             click_b = None;
-        } else if boot_rects.iter().any(|r| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
+        } else if front.is_some() {
             click_b = None;
         }
     }
@@ -454,7 +456,8 @@ if boot_stage < 3 {
         if !boot_cursor_shown { boot_cursor_shown = true; boot_center = 1; }
         let pt = cursor_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
         let inside = |r: SRect| pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= r.y && pt.1 <= r.y + r.h;
-        let mut over_click = boot_hits.iter().any(|h| inside(h.rect));
+        let mut over_click = boot_rects.iter().rev().find(|(_, rect, _)| inside(*rect))
+            .is_some_and(|(_, _, hits)| hits.iter().any(|h| inside(h.rect)));
         for n in ["OK", "Cancel", "data0", "data1", "data2", "data3", "Dropdown", "kettei", "tensei", "Back", "hint", "button_setting", "button_picture", "button_livestream_generator"] {
             if area(n).is_some_and(inside) { over_click = true; }
         }
