@@ -106,6 +106,7 @@ pub(super) fn scene_asset_path(png: &str) -> String {
 }
 
 pub(super) async fn ensure_tex(tex: &mut TexCache, png: &str) {
+    if png == "__solid" { return; }
     if tex.map.contains_key(png) {
         tex.touch(png);
         return;

@@ -32,6 +32,9 @@ if boot_stage < 3 {
         };
         for (n, on) in [("Caution", c), ("ChooseUser", u), ("ChooseDay", d), ("Welcome", w)] { scene::set_active(&mut roots_b, n, on); scene::set_alpha(&mut roots_b, n, 1.0); }
         prepare_login(&mut roots_b, &boot_info, boot_dm.as_ref(), !c);
+        if let Some((_, start, new_game)) = welcome {
+            prepare_welcome(&mut roots_b, now_ms.saturating_sub(start), new_game);
+        }
     }
 
     if boot_sound_stage != boot_stage { boot_sound_stage = boot_stage; boot_frames = 0; match boot_stage {
@@ -103,30 +106,6 @@ if boot_stage < 3 {
     }
     for it in &list_b { if let Kind::Image { sprite: Some(sp), .. } = &it.kind { ensure_tex(&mut tex, &sp.png).await; } }
 
-    if let Some((_, t0, new_game)) = welcome {
-        let t = (now_ms.saturating_sub(t0)) as f32 / 1000.0;
-        scene::set_active(&mut roots_b, "Welcome", true);
-        if let Some(txt) = scene::sys_text("Window_Welcome") {
-            for it in list_b.iter_mut() {
-                if it.path.ends_with("/Welcome/Text (TMP)") { if let Kind::Text { text, .. } = &mut it.kind { *text = txt.clone(); } }
-            }
-        }
-        let (icon, sx, sy) = if !new_game {
-            ("icon_cho.png", 2.0, 2.0)
-        } else if t < 0.2 {
-            ("icon_ame.png", 1.0 - t / 0.2, 1.0 + t / 0.2)
-        } else {
-            ("icon_cho.png", 2.0 * ((t - 0.2) / 0.2).min(1.0), 2.0)
-        };
-        scene::set_scale(&mut roots_b, "data", sx, sy);
-        for it in list_b.iter_mut() {
-            if it.path.ends_with("/Welcome/data/Image") {
-                if let Kind::Image { sprite, .. } = &mut it.kind {
-                    *sprite = Some(scene::SpriteRef { png: icon.into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 });
-                }
-            }
-        }
-    }
     draw_items(&list_b, &tex, k);
     if let (2, Some(dm), Some(r)) = (boot_stage, boot_dm.as_ref(), list_b.iter().find(|i| i.path.ends_with("/Dropdown")).map(|i| i.rect)) {
         if boot_dd_open {
@@ -390,7 +369,8 @@ if boot_stage < 3 {
                     audio.stop();
                     audio.se("SE_command_execute").await;
                     let new_game = matches!(a, Action::NewGame { .. });
-                    welcome = Some((a, now_ms, new_game));
+                    ensure_tex(&mut tex, "icon_cho.png").await;
+                    welcome = Some((a, (get_time() * 1000.0) as u64, new_game));
                 }
                 Some(Action::Quit) => break,
                 None => {}
@@ -398,8 +378,8 @@ if boot_stage < 3 {
         }
     }
 
-    if let Some((a, t0, _)) = welcome.clone() {
-        if now_ms.saturating_sub(t0) >= 1500 {
+    if let Some((a, t0, new_game)) = welcome.clone() {
+        if now_ms.saturating_sub(t0) >= welcome_duration(new_game) {
             welcome = None;
             match a {
                 Action::NewGame { slot } => {

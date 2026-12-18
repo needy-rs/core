@@ -32,6 +32,36 @@ pub(super) fn prepare_login(
     }
 }
 
+const FLIP_MS: u64 = 200;
+
+pub(super) fn welcome_duration(new_game: bool) -> u64 {
+    1100 + if new_game { 2 * FLIP_MS } else { 0 }
+}
+
+pub(super) fn prepare_welcome(roots: &mut [needy::scene::Node], elapsed: u64, new_game: bool) {
+    let Some(welcome) = node_at(roots, "nakamiCamera/Canvas/Panel/Login/Welcome") else { return };
+    let nodes = &mut welcome.children;
+    if let Some(label) = node_at(nodes, "Text (TMP)") {
+        label.sys = Some("Window_Welcome".into());
+    }
+    if let Some(line) = node_at(nodes, "Image").and_then(|n| n.image.as_mut()) {
+        line.sprite = Some(needy::scene::SpriteRef {
+            png: "__solid".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0,
+        });
+    }
+    let Some(icon) = node_at(nodes, "data/Image") else { return };
+    if !new_game { return; }
+    let first = elapsed < FLIP_MS;
+    let phase = if first { elapsed } else { elapsed - FLIP_MS };
+    let t = needy::postfx::Ease::OutQuad.eval(phase.min(FLIP_MS) as f32 / FLIP_MS as f32);
+    icon.xf.scale = Some([2.0 * if first { 1.0 - t } else { t }, 2.0]);
+    if first {
+        if let Some(sprite) = icon.image.as_mut().and_then(|i| i.sprite.as_mut()) {
+            sprite.png = "icon_ame.png".into();
+        }
+    }
+}
+
 pub(super) const DD_ROW_H: f32 = 48.0;
 
 

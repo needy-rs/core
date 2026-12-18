@@ -32,7 +32,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 - [ ] Compare matching screenshots of the desktop, JINE, Poketter, webcam, Bank, broadcasts and ending screen. Check geometry, clipping, layers, translated text and hit targets. Start with Russian and Japanese.
 - [ ] On Android, test both landscape orientations, keyboard, background/resume, audio and touch alignment. Repeat Gothic on a Pixel 7a: themed panels should replace the ordinary sidebars at both edges.
 - [ ] `b1d979a`: bootstrap now exports nine panel controllers to `data/chance_panels.json`; desktop resolves their states separately from Gothic and Ide. Three focused tests passed. Linux 960×540 idle captures show that Trouble overlaps the center and Danger has a flat left edge in the sampled frame. Verify these against the original and check transitions.
-- [ ] Check controller navigation, prompts, focus movement and choices without a mouse. Keyboard tests do not verify gamepad support.
+- [ ] Prioritize mouse, keyboard and phone touch. Defer gamepad testing: the Windows export has direct Rewired shortcuts, but its cursor reads the mouse. Console-style navigation remains unverified.
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
@@ -41,6 +41,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 |---|---|---|
 | Boot menu | Apply slot visibility before collecting scene items, refresh unlocks on return, localize day labels, restore the hint window and Data0 label | `Boot.cs`, `BiosToLoad.unity`, `boot_tests` 5/5. Linux 960×540 captures: Russian and Japanese empty slot, Russian unlocked hint and Data0. Original screenshot comparison pending. |
 | Commands | Reject unknown outing IDs, preserve passive PR and Angel hints | `0eeeca8`; check hint selection across a follower threshold next. |
+| Profile transition | Animate the image around its own pivot with two 200 ms OutQuad phases, then hold for 1100 ms. Resume skips the flip. | `Boot.cs::showWelcome`, `Constants.FAST`, `BiosToLoad.unity`. Six boot tests passed. Linux 960×540 captures at frames 42, 48, 55 and 78 show the avatar narrowing and changing, with a fixed 1×200 white separator. A prepared day-12 resume kept the second avatar. |
 | Audio | Stop by mixer group, cancel pending BGM, retry failed playback and clear expired effects | `7f39ae5`, 30 focused tests. Listening checks remain open. |
 | Live | Speed 3, empty rainbow messages and per-reply animations | `34b9184`, 41 focused tests. Video synchronization remains open. |
 | Touch | Restart gestures on a reused touch ID after a missing end event | `3b0dffd`, simulated input only. |

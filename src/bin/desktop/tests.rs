@@ -1097,6 +1097,33 @@ mod boot_tests {
     use super::*;
 
     #[test]
+    fn welcome_flip_keeps_the_avatar_center_and_separator_fixed() {
+        let template = scene::bios_scene();
+        for (new_game, elapsed, width, sprite) in [
+            (true, 0, 102.0, "icon_ame.png"),
+            (true, 100, 25.5, "icon_ame.png"),
+            (true, 200, 0.0, "icon_cho.png"),
+            (true, 300, 76.5, "icon_cho.png"),
+            (true, 400, 102.0, "icon_cho.png"),
+            (false, 100, 102.0, "icon_cho.png"),
+        ] {
+            let mut roots = template.clone();
+            scene::set_active(&mut roots, "Login", true);
+            scene::set_alpha(&mut roots, "Login", 1.0);
+            scene::set_alpha(&mut roots, "Welcome", 1.0);
+            prepare_welcome(&mut roots, elapsed, new_game);
+            let items = scene::draw_list(&roots, Some("Welcome"));
+            let icon = items.iter().find(|it| it.path.ends_with("/Welcome/data/Image")).unwrap();
+            assert_eq!(icon.sprite().unwrap().png, sprite);
+            assert_eq!((icon.rect.w, icon.rect.h, icon.rect.x + width / 2.0), (width, 102.0, 1113.0));
+            let line = items.iter().find(|it| it.path.ends_with("/Welcome/Image")).unwrap();
+            assert_eq!(line.sprite().unwrap().png, "__solid");
+            assert_eq!((line.rect.x, line.rect.y, line.rect.w, line.rect.h), (959.0, 340.0, 2.0, 400.0));
+        }
+        assert_eq!((welcome_duration(false), welcome_duration(true)), (1100, 1500));
+    }
+
+    #[test]
     fn boot_unlocks_and_slot_actions_match_current_save() {
         let mut settings = needy::settings::Settings::default();
         let empty = std::env::temp_dir().join(format!("empty-slot-{}", std::process::id()));
