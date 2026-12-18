@@ -170,7 +170,7 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
     for id in ids {
         let Some(row) = lines.find(id) else { continue };
         let l = line_of(row, en);
-        if id.contains("_Option") || id == "Event_Song_LINE004_pi" {
+        if id.contains("_Option") || id.starts_with("Day0_JINE023_Oprtion") || id == "Event_Song_LINE004_pi" {
             if seen_opts.contains(id) {
                 continue; 
             }
@@ -259,6 +259,18 @@ mod tests {
         let s = scenario_ids();
         assert_eq!(s.len(), 226);
         assert!(s.contains_key("Scenario_loop1_day1_day"));
+    }
+
+    #[test]
+    fn tutorial_stream_waits_for_one_of_two_replies() {
+        let lines = load_lines();
+        let mut d = Dialogue::start("Scenario_loop1_day0_night_AfterHaisin", &lines, true).unwrap();
+        for i in 17..=23 {
+            assert!(matches!(d.current(), Some(Step::Say(line)) if line.id == format!("Day0_JINE{i:03}")));
+            assert!(d.advance());
+        }
+        assert_eq!(d.choice_ids().unwrap(), ["Day0_JINE023_Oprtion001", "Day0_JINE023_Oprtion002"]);
+        assert!(!d.advance());
     }
 
     #[test]

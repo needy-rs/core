@@ -6,7 +6,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **829 tests** (692 library, 136 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **831 tests** (694 library, 136 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -48,6 +48,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 | Live | Speed 3, empty rainbow messages and per-reply animations | `34b9184`, 41 focused tests. Video synchronization remains open. |
 | Touch | Restart gestures on a reused touch ID after a missing end event | `3b0dffd`, simulated input only. |
 | Taskbar | Use 200×30 preferred task buttons, 16×16 markers, language-specific title sizes and day-part clock sprites. Keep task buttons available during the initial login tutorial. | `TaskBarButton.prefab`, `TaskButton.cs`, `DayView.cs` and `Scenario_loop1_day0_night.cs`. Three taskbar tests and Linux 1600×900 screenshots with Russian JINE and Login buttons at noon, evening and night. Direct original screenshot comparison pending. |
+| Tutorial exit | Parse the original `Oprtion` IDs as a single choice. Wait only before the selected reply, not again after the last line. Avoid duplicate rewards and posts. | `e32549f` and desktop integration. Linux prepared `AfterHaisin` runs with scripted input for both answers: only 024 or 025, then 026–030, one DayPassing and visible Day 2 calendar at frame 125. Both saves contained 1,001 followers, stress 15 and one tutorial tweet. Check the full stream handoff and timing of Result cleanup next. |
 | Quicksaves | Record the source slot and reject F5 during transient effects, travel, queued events and playback. F9 remains available. | `7d1ba05` and desktop integration. In an isolated Linux session F5 during `OdekakeZikka` left the previous file byte-identical. F9 followed by F5 retained prepared slot 3, day 13. This protects the last stable snapshot rather than serializing an active trip. |
 | JINE and notification motion | Option balloons and tails fade and pulse, stamps skip the fade, notification plates slide and pulse with matching click coordinates | `b97c2ab`, `bfb450f`, full suite and desktop release check. Verify the separate reply panel background next. |
 | Route selection | Night stress priority, Angel 5 history, seen endings in autoplay | `src/events.rs`, `src/game.rs`, `src/save.rs`, `029cdb3` |

@@ -3945,7 +3945,7 @@ async fn main() {
                     }
                     if ev == "Scenario_loop1_day0_night_AfterHaisin" {
 
-                        g.after_tutorial_stream(&tweets_t);
+                        g.executing_action = None;
                     }
                     if let Some(b) = a.bgm.first() { want_bgm = Some((b.clone(), true)); }
                 }
@@ -4011,11 +4011,23 @@ async fn main() {
         let sea_waiting_for_reply = runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea")
             && (now_ms < event_hold_until || fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::SeaReturn { .. })));
         let horror_wait = horror_dialogue && now_ms < horror_wait_until;
-        if let Some(act) = runner.current.as_ref().filter(|_| !sea_waiting_for_reply && !horror_wait) {
+        let tutorial_reply_wait = runner.current.as_ref().is_some_and(|a| {
+            a.event == "Scenario_loop1_day0_night_AfterHaisin" && now_ms < event_hold_until
+        });
+        if tutorial_reply_wait && (any_click || forced_adv) {
+            event_hold_until = now_ms;
+            click = None;
+            adv = false;
+        }
+        if let Some(act) = runner.current.as_ref().filter(|_| !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait) {
             if let Some(d) = act.dialogue.as_ref() {
 
 
-                let clicked = jine_click_skips(click.is_some(), ui_click);
+                let clicked = if act.event == "Scenario_loop1_day0_night_AfterHaisin" {
+                    any_click && daypass.is_none() && yearspass.is_none()
+                } else {
+                    jine_click_skips(click.is_some(), ui_click)
+                };
                 match d.current().cloned() {
                     Some(needy::dialogue::Step::Say(l)) if act.event == "Scenario_horror_day5_day" && l.id.ends_with("_pi") => {
                         adv = pick.take() == Some(0);
