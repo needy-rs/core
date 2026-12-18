@@ -6,7 +6,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **835 tests** (696 library, 138 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **837 tests** (696 library, 140 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -55,7 +55,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 | Window focus | Swap the frame sprite and nine-slice borders on the active instance in login and desktop views. | `Window.cs`, `Window2D.cs`, four exported frame prefabs. Linux 960×540 RU/JP captures with YachinMail and TaskManager in both stacking orders: header samples at (520,158) and (750,17) swap between #F0D1F1 and #E3E3E3. `focus_follows_window_order_without_changing_title_geometry` passed. |
 | Login window input | Keep hit targets per window and raise an exposed background window without firing its controls. | RU/JP 960×540: opened MyPicture, then ControlPanel, then clicked (320,900) in canvas coordinates. Gallery moved to front and its header changed from #E3E3E3 to #F0D1F1 in both runs. |
 | Gallery | Unlock both credit images at startup and resolve duplicate labels by file. | `Boot.cs::Start`, `Settings.cs::AddCreditImage`, `credit_pages_with_equal_titles_open_distinct_images` exercises both generated hit targets. |
-| Window title typography | Center the 2D marker at the sprite pivot and keep a six-unit title gap. Use the prefab language sizes instead of shrinking frame titles. | `WindowBase*.prefab`, `LanguageFontChanger.cs`. Linux 1600×900 Russian capture shows the markers on Webcam, TaskManager and JINE. Long-title ellipsis and letter spacing still need comparison. |
+| Window title typography | Center the 2D marker at the sprite pivot, keep a six-unit gap and apply the prefab size, spacing and overflow policy. | `ec50c8b`, `WindowBase*.prefab`, `LanguageFontChanger.cs`. Verified real title paths for four frame types including Contents. Linux RU/JP 960×540 captures show YachinMail changing from full text to ellipsis on resize. Wine reached BootOS but produced black captures; original pixel comparison remains open. |
 | Route selection | Night stress priority, Angel 5 history, seen endings in autoplay | `src/events.rs`, `src/game.rs`, `src/save.rs`, `029cdb3` |
 | Queues and streams | Separate ending Bank dispatch, DarkAngel no longer redirects to Yami, ordinary events deferred during endings | `src/runner.rs`, `src/live.rs`, `src/bin/desktop/endings.rs`, `1dcd6b1`, `cc68f77` |
 | JINE | Language groups for delays, 25 newest entries on open, older history on demand, 150 ms scroll animation | `src/bin/desktop/jine.rs`, `7c52876`, `45805be` |

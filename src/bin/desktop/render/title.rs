@@ -12,7 +12,8 @@ pub(super) enum Frame {
 
 impl Frame {
     pub(super) fn from_path(path: &str) -> Option<Self> {
-        match path.strip_suffix("/Header/Title")? {
+        let root = path.strip_suffix("/Header/Title")?;
+        match root.strip_suffix("/Contents").unwrap_or(root) {
             "/WindowBase" => Some(Self::Normal),
             "/WindowBase2D" => Some(Self::TwoD),
             "/WindowBase_Compact" => Some(Self::Compact),
@@ -98,6 +99,19 @@ mod tests {
             assert_eq!(frame.spacing(Lang::Ru, 16.0), ru_gap);
         }
         assert!(Frame::from_path("/WindowBase/Nakami/content/Header/Title").is_none());
+        let prefabs = needy::scene::prefabs();
+        for (app, kind, expected) in [
+            ("TaskManager", needy::windows::WinKind::Normal, Frame::Normal),
+            ("YachinMail", needy::windows::WinKind::Normal, Frame::TwoD),
+            ("CrashNakami", needy::windows::WinKind::Compact, Frame::Compact),
+            ("Asobu", needy::windows::WinKind::NoInteractive, Frame::NoInteractive),
+        ] {
+            let rect = needy::scene::Rect { x: 0.0, y: 0.0, w: 300.0, h: 400.0 };
+            let view = needy::scene::Dyn { win_kind: Some(kind), ..Default::default() };
+            let (items, _) = needy::scene::window_layout_dyn(&prefabs, app, app, rect, &|_| None, &view);
+            let title = items.iter().find(|it| it.path.ends_with("/Header/Title")).unwrap();
+            assert!(Frame::from_path(&title.path) == Some(expected), "{}", title.path);
+        }
     }
 
     #[test]
