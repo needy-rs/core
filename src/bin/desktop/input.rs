@@ -102,7 +102,11 @@ impl PointerInput {
         self.mouse = None;
         for (phase, id, raw) in self.events.drain(..) {
             let p = canvas(raw);
-            if phase == TouchPhase::Started && self.contact.is_none() {
+            if phase == TouchPhase::Started {
+                if let Some(active) = &self.contact {
+                    if active.id != id { continue; }
+                    frame = Frame { touch: true, ..Frame::default() };
+                }
                 let target = self.regions.iter().rev().find_map(|(r, target)| {
                     if let Target::Edge(is2d) = target {
                         let sc = if *is2d { 0.926 } else { 1.0 };
@@ -253,6 +257,21 @@ mod tests {
         let frame = input.consume(|p| p);
         assert_eq!(frame.drag, None);
         assert_eq!(frame.press, None);
+    }
+
+    #[test]
+    fn reused_touch_id_releases_stale_drag_before_new_tap() {
+        let mut input = PointerInput::default();
+        let header = scene::ActionHit { action: "win:grab:Jine".into(), rect: AREA };
+        input.window("Jine", AREA, &[header], None);
+        input.touch_event(TouchPhase::Started, 0, 50.0, 50.0);
+        assert_eq!(input.consume(|p| p).drag, Some((50.0, 50.0)));
+        input.touch_event(TouchPhase::Started, 0, 300.0, 80.0);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.drag, None);
+        assert_eq!(frame.press, None);
+        input.touch_event(TouchPhase::Ended, 0, 300.0, 80.0);
+        assert_eq!(input.take_press(), Some((300.0, 80.0)));
     }
 
     #[test]
