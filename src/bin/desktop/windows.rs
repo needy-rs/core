@@ -1,6 +1,45 @@
 use needy::{scene::{self, Kind, Rect as SRect}, windows::{State, Windows}};
 use std::collections::HashMap;
 
+pub(super) fn focus_frame(items: &mut [scene::Item], active: bool) {
+    if !active { return; }
+    let Some(frame) = items.first_mut() else { return };
+    if let Kind::Image { sprite: Some(sprite), .. } = &mut frame.kind {
+        if sprite.png == "windowbase_inactive.png" {
+            sprite.png = "windowbase_active.png".into();
+            sprite.rect = Some([0.0, 0.0, 298.0, 200.0]);
+            sprite.border = [69.0, 22.0, 12.0, 42.0];
+        }
+    }
+}
+
+#[test]
+fn focus_follows_window_order_without_changing_title_geometry() {
+    let prefabs = scene::prefabs();
+    let mut windows = Windows::new();
+    windows.new_window("Webcam", false);
+    windows.new_window("Jine", false);
+    for front in ["Jine", "Webcam", "Jine"] {
+        windows.touched(front);
+        for w in windows.list() {
+            let rect = SRect { x: 400.0, y: 300.0, w: w.w, h: w.h };
+            let mut items = scene::window_draw_list(&prefabs, &w.app, &w.app, rect);
+            let title = |items: &[scene::Item]| items.iter().find(|it| it.path.ends_with("/Header/Title")).unwrap().rect;
+            let before = title(&items);
+            focus_frame(&mut items, w.active);
+            assert_eq!(title(&items), before);
+            let frame = items[0].sprite().unwrap();
+            if w.app == front {
+                assert_eq!(frame.png, "windowbase_active.png");
+                assert_eq!(frame.border, [69.0, 22.0, 12.0, 42.0]);
+            } else {
+                assert_eq!(frame.png, "windowbase_inactive.png");
+                assert_eq!(frame.border, [70.0, 22.0, 14.0, 42.0]);
+            }
+        }
+    }
+}
+
 pub(super) fn adapt_header(window: SRect, items: &mut [scene::Item], hits: &mut [scene::ActionHit]) {
     let pitch = (window.w / 5.0).min(54.0);
     if pitch < 32.0 { return; }

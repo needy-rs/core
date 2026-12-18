@@ -1129,7 +1129,7 @@ async fn main() {
             .filter(|w| motion.visible(w.id) && !(webcam_hidden && w.app == "Webcam"))
             .map(|w| {
                 let rect = window_screen_rect(&titles, &w.app, w.x, w.y, w.w, w.h);
-                (w.app.clone(), motion.pose(w.id, rect), w.tag.clone(), w.kind)
+                (w.app.clone(), motion.pose(w.id, rect), w.tag.clone(), w.kind, w.active)
             }).collect();
 
         let mut win_hits: Vec<(SRect, Vec<scene::ActionHit>)> = vec![];
@@ -1394,7 +1394,7 @@ async fn main() {
         let topmost_hover = {
             let rects: Vec<(f32, f32, f32, f32)> = wl
                 .iter()
-                .map(|(_, pose, _, _)| {
+                .map(|(_, pose, _, _, _)| {
                     let r = pose.rect;
                     (r.x, r.y, r.w, r.h)
                 })
@@ -1413,7 +1413,7 @@ async fn main() {
 
         let goout_view = scene::GoOutView { ginga: needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))) };
         let hinted_acts: Vec<String> = g.action_hints().into_iter().map(|h| h.0).collect();
-        for (wi, (app, pose, tag, win_kind)) in wl.iter().enumerate() {
+        for (wi, (app, pose, tag, win_kind, active)) in wl.iter().enumerate() {
 
 
             let rect = pose.layout;
@@ -1845,6 +1845,7 @@ async fn main() {
                     }
                 }
             }
+            focus_frame(&mut items, *active);
             pose.apply(&mut items, &mut hits_w);
             if pose.interactive {
                 pointer_input.window(app, pose.rect, &hits_w, (*win_kind == needy::windows::WinKind::Normal).then(|| titles.get(app).is_some_and(|a| a.is2d)));
