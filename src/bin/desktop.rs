@@ -1948,10 +1948,10 @@ async fn main() {
             let mut rr = roots.clone();
             let t = now_s - t0;
             let clip = clips.get(&clip_name);
-            let visible = if id == "Gothic" {
-                scene::gothic::apply(&mut rr, &clip_name, t)
-            } else {
-                scene::chance_effect(&mut rr, &id, clip.map(|c| (c, t)))
+            let visible = match id.as_str() {
+                "Gothic" => scene::gothic::apply(&mut rr, &clip_name, t),
+                "Ide" => scene::chance_effect(&mut rr, &id, clip.map(|c| (c, t))),
+                _ => scene::gothic::apply_panel(&mut rr, &id, &clip_name, t),
             };
             if visible {
                 let mut el = scene::draw_list(&rr, Some(&format!("ChanceEffect_{id}Layout")));
@@ -1960,7 +1960,7 @@ async fn main() {
                 for it in &el { if let Kind::Image { sprite: Some(sp), .. } = &it.kind { ensure_tex(&mut tex, &sp.png).await; } }
                 draw_items(&el, &tex, k);
             }
-            if !visible || id != "Gothic" && clip_name == "out" && clip.is_some_and(|c| t > c.stop) { effect = None; }
+            if !visible || id == "Ide" && clip_name == "out" && clip.is_some_and(|c| t > c.stop) { effect = None; }
         }
         if !drew_effect && g.flags.now_ending_name.as_deref() != Some("Meta") {
             let png = scene::side_bar_sprite(g.status.get(StatusType::DayPart));

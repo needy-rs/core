@@ -2,7 +2,7 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** integrate controller-specific side panels and check quicksaves during travel. Verify desktop focus with actual window switching and compare rendered screens against the original.
+**Next:** compare login and window transitions, then check quicksaves during travel. Verify desktop focus with actual window switching and compare rendered screens against the original.
 
 ## Progress and evidence
 
@@ -31,7 +31,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 - [ ] Compare matching screenshots of the desktop, JINE, Poketter, webcam, Bank, broadcasts and ending screen. Check geometry, clipping, layers, translated text and hit targets. Start with Russian and Japanese.
 - [ ] On Android, test both landscape orientations, keyboard, background/resume, audio and touch alignment. Repeat Gothic on a Pixel 7a: themed panels should replace the ordinary sidebars at both edges.
-- [ ] Compare other themed panels against their Unity controllers. Gothic has a dedicated export; identical clip names across controllers do not imply identical animations.
+- [ ] `b1d979a`: bootstrap now exports nine panel controllers to `data/chance_panels.json`; desktop resolves their states separately from Gothic and Ide. Three focused tests passed. Linux 960×540 idle captures show that Trouble overlaps the center and Danger has a flat left edge in the sampled frame. Verify these against the original and check transitions.
 - [ ] Check controller navigation, prompts, focus movement and choices without a mouse. Keyboard tests do not verify gamepad support.
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
