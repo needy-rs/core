@@ -60,6 +60,7 @@ pub struct Game {
     pub moved: bool,
     pub flags: EventFlags,
     pub neta: Neta,
+    hint_followers: Option<(i32, i32)>,
     
     pub day_action_history: Vec<String>,
     
@@ -195,6 +196,7 @@ impl Game {
                 n.got_alpha.insert(("Zatudan", 1));
                 n
             },
+            hint_followers: None,
             day_action_history: vec![],
             events_history: vec![],
             tweet_history: vec![],
@@ -249,6 +251,7 @@ impl Game {
             return false;
         }
         let Some(c) = cmd::find(&self.cmds, id).cloned() else { return false };
+        self.capture_hint_followers();
         self.moved = true;
         self.executing_action = Some(c.id.clone());
         self.day_action_history.push(c.id.clone());
@@ -364,6 +367,7 @@ impl Game {
     }
 
     fn execute_confirmed_with(&mut self, c: &Cmd, event_command: bool) {
+        self.capture_hint_followers();
         self.moved = true;
         self.executing_action = Some(c.id.clone());
         if c.id.starts_with("Odekake") && self.first_date.is_none() {
@@ -407,8 +411,23 @@ impl Game {
 
     
     
+    fn capture_hint_followers(&mut self) {
+        let part = self.status.get(StatusType::DayPart);
+        if !matches!(self.hint_followers, Some((p, _)) if p == part) {
+            self.hint_followers = Some((part, self.status.get(StatusType::Follower)));
+        }
+    }
+
+    pub fn action_hints(&self) -> Vec<(String, &'static str, i32)> {
+        let followers = match self.hint_followers {
+            Some((part, count)) if part == self.status.get(StatusType::DayPart) => count,
+            _ => self.status.get(StatusType::Follower),
+        };
+        crate::neta::next_hints(&self.neta, followers)
+    }
+
     pub fn get_hinted_chip(&mut self, action: &str) -> Vec<String> {
-        let hints = crate::neta::next_hints(&self.neta, self.status.get(StatusType::Follower));
+        let hints = self.action_hints();
         let Some((_, alpha, level)) = hints.into_iter().find(|(a, _, _)| a == action) else { return vec![] };
         self.neta.got_alpha.insert((alpha, level));
         vec!["SetJineSeparator".into(), format!("ChipGet_{alpha}_{level}"), "ChipGet_Show".into()]
@@ -550,11 +569,8 @@ impl Game {
     
     pub fn pass_day(&mut self) {
         self.status.delta_to_status();
-        self.status.set(StatusType::DayPart, 0);
-        let d = self.status.get(StatusType::DayIndex);
-        self.status.set(StatusType::DayIndex, d + 1);
+        self.day_passing();
         self.moved = false;
-        self.shortcuts_enabled = true;
     }
 
     
@@ -647,11 +663,13 @@ impl Game {
         let part = self.status.get(StatusType::DayPart);
         if part + pass > max - 1 {
             self.status.set(StatusType::DayPart, max + 1);
+            self.capture_hint_followers();
             let events = self.next_morning(roll);
             self.time_delta(0);
             events
         } else {
             self.status.set(StatusType::DayPart, part + pass);
+            self.capture_hint_followers();
             self.status.day_part_remaining_ms = 1800;
             vec![]
         }
@@ -696,6 +714,8 @@ impl Game {
     
     pub fn day_passing(&mut self) {
         self.status.set(StatusType::DayPart, 0);
+        self.hint_followers = None;
+        self.capture_hint_followers();
         let d = self.status.get(StatusType::DayIndex);
         self.status.set(StatusType::DayIndex, d + 1);
         self.shortcuts_enabled = true;
@@ -956,6 +976,27 @@ mod tests {
         assert_eq!(g.flags.now_ending_name.as_deref(), Some("Sukisuki"));
         assert_eq!(g.action_status("Haishin"), ActionStatus::Yada);
         assert_eq!(g.try_action("Haishin"), Err(ActionBlock::Ending));
+    }
+
+    #[test]
+    fn poketter_crossing_threshold_keeps_previous_hint_until_time_advances() {
+        for (followers, alpha, level) in [(9_999, "Gamejikkyou", 3), (99_999, "Zatudan", 4), (249_999, "Zatudan", 5)] {
+            let mut g = game_with(followers, 50, 0);
+            g.status.set(StatusType::DayPart, 0);
+            for l in 1..level {
+                g.neta.got_alpha.insert((alpha, l));
+                g.neta.used_alpha.insert((alpha, l));
+            }
+            let action = "InternetPoketter";
+            let id = crate::commands::choose_command(action, &g.status, false).unwrap();
+            assert_eq!(g.execute_action(&id), Some(ActionResult::Done));
+            assert!(g.status.get(StatusType::Follower) > followers);
+            assert_eq!(g.get_hinted_chip(action)[1], "ChipGet_Imbouron_1");
+            assert!(!g.neta.got_alpha.contains(&(alpha, level)));
+            assert!(g.get_hinted_chip(action).is_empty());
+            g.run_time_passing_event(1);
+            assert_eq!(g.get_hinted_chip(action)[1], format!("ChipGet_{alpha}_{level}"));
+        }
     }
 
     #[test]
