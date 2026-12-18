@@ -30,6 +30,20 @@ pub struct Notification {
     pub born: std::time::Instant,
 }
 
+impl Notification {
+    pub fn animation(&self, age: f32) -> (f32, [f32; 4]) {
+        let ease = crate::postfx::Ease::OutQuad;
+        let offset = (320.0 * (1.0 - ease.eval((age / 0.1).clamp(0.0, 1.0)))).round_ties_even();
+        let mut plate = [1.0; 4];
+        if matches!(self.kind, Kind::Maturo | Kind::TimePassing(_) | Kind::DayPassing) {
+            let phase = (age % 0.4) / 0.2;
+            let pulse = ease.eval(1.0 - (phase - 1.0).abs());
+            plate = [249.0, 227.0, 254.0, 255.0].map(|c| 1.0 + (c / 255.0 - 1.0) * pulse);
+        }
+        (offset, plate)
+    }
+}
+
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Click {
@@ -111,7 +125,7 @@ pub const TEXTURES: [&str; 8] = [
 
 pub fn slot_rects(count: usize) -> Vec<Rect> {
     let parent = Rect { x: 242.0, y: 60.0, w: 1436.0, h: 1020.0 };
-    let layout = Layout { vertical: true, pad: [0.0; 4], spacing: 8.0, align: 8, control_w: false, control_h: false, expand_w: false, expand_h: false };
+    let layout = Layout { vertical: true, pad: [0.0, 16.0, 0.0, 0.0], spacing: 8.0, align: 8, control_w: false, control_h: false, expand_w: false, expand_h: false };
     layout_slots(&layout, parent, &vec![[320.0, 52.0]; count])
 }
 
@@ -554,12 +568,40 @@ mod tests {
     }
 
     #[test]
-    fn notifier_stack_is_bottom_right_above_taskbar() {        assert!(slot_rects(0).is_empty());
+    fn slide_snaps_and_only_time_plates_pulse() {
+        let mut notes = Notifications::new();
+        let sys = master::system_text();
+        notes.add_maturo(true);
+        notes.add_time_passing(1, 0, &sys, true);
+        notes.add_day_passing(&sys, true);
+        notes.add_uraura("test");
+        notes.add_app("Jine", String::new());
+        notes.push(Kind::Poketter, "Poketter", String::new());
+        for (i, note) in notes.list().iter().enumerate() {
+            assert_eq!(note.animation(0.0), (320.0, [1.0; 4]));
+            assert_eq!(note.animation(0.01).0, 259.0);
+            assert_eq!(note.animation(0.05).0, 80.0);
+            assert_eq!(note.animation(0.1).0, 0.0);
+            assert_eq!(note.animation(0.4), (0.0, [1.0; 4]));
+            if i < 3 {
+                assert_eq!(note.animation(0.2).1, [249.0 / 255.0, 227.0 / 255.0, 254.0 / 255.0, 1.0]);
+                for age in [0.1, 0.3, 0.5] {
+                    assert!((note.animation(age).1[1] - 234.0 / 255.0).abs() < 1e-6);
+                }
+            } else {
+                assert_eq!(note.animation(0.2).1, [1.0; 4]);
+            }
+        }
+    }
+
+    #[test]
+    fn notifier_stack_is_bottom_right_above_taskbar() {
+        assert!(slot_rects(0).is_empty());
         let r = slot_rects(3);
         assert_eq!(r.len(), 3);
         
         for s in &r {
-            assert_eq!((s.x, s.w, s.h), (1358.0, 320.0, 52.0));
+            assert_eq!((s.x, s.w, s.h), (1342.0, 320.0, 52.0));
         }
         
         assert_eq!(r[0].y, 180.0);
