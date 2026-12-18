@@ -627,7 +627,7 @@ async fn main() {
     }
 
     list = scene::draw_list_ex(&roots, Some(&only), start_open);
-    let (mut boot_menu, boot_info) = needy::boot::start(&settings, &saves_dir);
+    let (mut boot_menu, mut boot_info) = needy::boot::start(&settings, &saves_dir);
     let boot_slots = needy::boot::Slots::new(&saves_dir);
     let mut boot_stage: u8 = if std::env::var("NEEDY_NOBOOT").is_ok() { 3 } else { std::env::var("NEEDY_BOOT_STAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0) };
     let show_hud = std::env::var("NEEDY_HUD").is_ok();
@@ -2793,7 +2793,7 @@ async fn main() {
                 result_view.clear();
                 result_posts = Default::default();
                 start_open = false;
-                boot_menu = needy::boot::start(&settings, &saves_dir).0;
+                (boot_menu, boot_info) = needy::boot::start(&settings, &saves_dir);
                 boot_dm = None;
                 boot_dd_open = false;
 

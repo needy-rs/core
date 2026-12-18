@@ -74,7 +74,7 @@ if let Some(om) = omake.as_mut() {
                 result_view.clear();
                 result_posts = Default::default();
                 start_open = false;
-                boot_menu = needy::boot::start(&settings, &saves_dir).0;
+                (boot_menu, boot_info) = needy::boot::start(&settings, &saves_dir);
                 boot_dm = None;
                 boot_dd_open = false;
                 boot_stage = 0;

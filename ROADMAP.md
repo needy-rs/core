@@ -1,6 +1,6 @@
 # NEEDY-RS porting roadmap
 
-Baseline: 2026-12-16, P0 integration. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
+Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
 **Next:** P1 time progression and desktop focus. Further stress checks: quicksave during arbitrary in-flight runner events and slot switches during travel.
 
@@ -39,6 +39,11 @@ With the restored local `decomp` directory, `cargo test --locked --no-fail-fast`
 
 | System | Verified scope | Code and evidence |
 |---|---|---|
+| Boot menu | Apply slot visibility before collecting scene items, refresh unlocks on return, localize day labels, restore the hint window and Data0 label | `Boot.cs`, `BiosToLoad.unity`, `boot_tests` 5/5. Linux 960×540 captures: Russian and Japanese empty slot, Russian unlocked hint and Data0. Original screenshot comparison pending. |
+| Commands | Reject unknown outing IDs, preserve passive PR and Angel hints | `0eeeca8`; check hint selection across a follower threshold next. |
+| Audio | Stop by mixer group, cancel pending BGM, retry failed playback and clear expired effects | `7f39ae5`, 30 focused tests. Listening checks remain open. |
+| Live | Speed 3, empty rainbow messages and per-reply animations | `34b9184`, 41 focused tests. Video synchronization remains open. |
+| Touch | Restart gestures on a reused touch ID after a missing end event | `3b0dffd`, simulated input only. |
 | Route selection | Night stress priority, Angel 5 history, seen endings in autoplay | `src/events.rs`, `src/game.rs`, `src/save.rs`, `029cdb3` |
 | Queues and streams | Separate ending Bank dispatch, DarkAngel no longer redirects to Yami, ordinary events deferred during endings | `src/runner.rs`, `src/live.rs`, `src/bin/desktop/endings.rs`, `1dcd6b1`, `cc68f77` |
 | JINE | Language groups for delays, 25 newest entries on open, older history on demand, 150 ms scroll animation | `src/bin/desktop/jine.rs`, `7c52876`, `45805be` |

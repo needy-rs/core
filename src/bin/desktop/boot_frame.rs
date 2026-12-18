@@ -31,6 +31,7 @@ if boot_stage < 3 {
             }
         };
         for (n, on) in [("Caution", c), ("ChooseUser", u), ("ChooseDay", d), ("Welcome", w)] { scene::set_active(&mut roots_b, n, on); scene::set_alpha(&mut roots_b, n, 1.0); }
+        prepare_login(&mut roots_b, &boot_info, boot_dm.as_ref(), !c);
     }
 
     if boot_sound_stage != boot_stage { boot_sound_stage = boot_stage; boot_frames = 0; match boot_stage {
@@ -74,11 +75,8 @@ if boot_stage < 3 {
             }
         }
 
-        scene::set_active(&mut roots_b, "tensei", dm.new_account_button);
     }
     if boot_stage == 2 {
-        scene::set_active(&mut roots_b, "data0", boot_info.data0_visible);
-
         let slots = needy::boot::Slots::new(&saves_dir);
         for it in list_b.iter_mut() {
             let p = it.path.as_str();
@@ -131,7 +129,6 @@ if boot_stage < 3 {
     }
     draw_items(&list_b, &tex, k);
     if let (2, Some(dm), Some(r)) = (boot_stage, boot_dm.as_ref(), list_b.iter().find(|i| i.path.ends_with("/Dropdown")).map(|i| i.rect)) {
-        text(&format!("DAY {}", dm.chosen), (r.x + 14.0) * k, (CANVAS_H - r.y - r.h * 0.35) * k, 26.0 * k, Color::new(0.3, 0.14, 0.8, 1.0));
         if boot_dd_open {
 
 
@@ -151,7 +148,7 @@ if boot_stage < 3 {
                 let sel = *d == dm.chosen;
                 draw_rectangle(rr.x * k, (CANVAS_H - rr.y - rr.h) * k, rr.w * k, rr.h * k, if sel { Color::new(0.85, 0.75, 1.0, 1.0) } else { Color::new(0.97, 0.9, 1.0, 1.0) });
                 draw_rectangle_lines(rr.x * k, (CANVAS_H - rr.y - rr.h) * k, rr.w * k, rr.h * k, 2.0, Color::new(0.3, 0.14, 0.8, 1.0));
-                text(&format!("DAY {d}"), (rr.x + 14.0) * k, (CANVAS_H - rr.y - rr.h * 0.35) * k, 26.0 * k, Color::new(0.3, 0.14, 0.8, 1.0));
+                text(&scene::day_text(*d as i32, false), (rr.x + 14.0) * k, (CANVAS_H - rr.y - rr.h * 0.35) * k, 26.0 * k, Color::new(0.3, 0.14, 0.8, 1.0));
             }
         }
     }
@@ -161,7 +158,7 @@ if boot_stage < 3 {
     if boot_stage == 2 {
         let wl: Vec<(String, f32, f32, f32, f32, Option<String>)> = boot_win.list().iter().filter(|w| w.state != State::Minimized).map(|w| (w.app.clone(), w.x, w.y, w.w, w.h, w.tag.clone())).collect();
         for (app, x, y, w, h, _tag) in &wl {
-            let rect = SRect { x: 242.0 + x, y: y - h, w: *w, h: *h };
+            let rect = window_screen_rect(&titles, app, *x, *y, *w, *h);
             let title = titles.get(app).map_or_else(|| app.to_string(), |a| a.title());
             if app == "ControlPanel" && cp.is_none() { cp = Some(Cp::from(&settings)); }
             let pnl = (app == "ControlPanel").then(|| cp.as_ref().map(|c| scene::PanelView { bgm: c.bgm, se: c.se, lang: c.lang, res: c.res })).flatten();
@@ -169,8 +166,16 @@ if boot_stage < 3 {
             let pcv = (app == "MyPicture").then(|| pic_view(&settings, pic_open, pic_scroll));
             if app == "ManualHaishin" { input::manual_keys(&mut mh, anim_tick); }
             let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
-            let (mut items, mut hits) = scene::window_layout_dyn(&prefabs, app, &title, rect, &|_| None, &scene::Dyn { panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), ..Default::default() });
-    localize_dialog(app, &mut items);
+            let scroll = if app == "HintTextAfterEnding" {
+                let e = text_scroll.entry(app.clone()).or_default();
+                e.0 = (e.0 - scroll_delta(app, rect)).clamp(0.0, e.1);
+                e.0
+            } else { 0.0 };
+            let (mut items, mut hits) = scene::window_layout_dyn(&prefabs, app, &title, rect, &|_| None, &scene::Dyn { scroll, panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), ..Default::default() });
+            if let Some(e) = text_scroll.get_mut(app).filter(|_| app == "HintTextAfterEnding") {
+                e.1 = scene::text_page_max_scroll(&items, scroll, &|t, w, sz| needy::ui::wrap_px(t, w, sz).len().max(1) as f32 * sz * 1.25);
+            }
+            localize_dialog(app, &mut items);
             lastend_buttons(app, &mut items, &mut hits);
             if ADAPTIVE { adapt_header(rect, &mut items, &mut hits); }
             for h in hits.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{app}", h.action); } }
@@ -332,6 +337,7 @@ if boot_stage < 3 {
             let is = |n: &str| pressed.as_deref() == Some(n) || hit(n);
 
             if !matches!(boot_menu.screen, Screen::Caution) {
+                if boot_info.hint && is("hint") { boot_win.new_window("HintTextAfterEnding", false); }
                 for (btn, app) in [("button_setting", "ControlPanel"), ("button_picture", "MyPicture"), ("button_livestream_generator", "ManualHaishin")] {
 
                     if is(btn) { if app == "ManualHaishin" { audio.stop(); } boot_win.new_window(app, false); }
@@ -350,7 +356,7 @@ if boot_stage < 3 {
                     if is("data0") && boot_info.data0_visible {
                         boot_win.new_window("LastEnd", false);
                     }
-                    for slot in 1..=3u32 { if is(&format!("data{slot}")) { boot_dm = boot_menu.choose_slot(slot); } }
+                    for slot in 1..=3u32 { if is(&format!("data{slot}")) { audio.se("SE_piporo").await; boot_dm = boot_menu.choose_slot(slot); } }
                 }
                 Screen::ChooseDay { .. } => {
                     let mut dd_used = false;
@@ -373,8 +379,8 @@ if boot_stage < 3 {
                     }
                     if !dd_used && is("kettei") { act = boot_menu.press_start(); }
 
-                    if !dd_used && is("tensei") { act = boot_menu.press_new_account(); }
-                    if !dd_used && is("Back") { boot_menu.back(); boot_dd_open = false; }
+                    if !dd_used && is("tensei") && boot_dm.as_ref().is_some_and(|m| m.new_account_button) { act = boot_menu.press_new_account(); }
+                    if !dd_used && is("Back") { audio.se("SE_piporo").await; boot_menu.back(); boot_dd_open = false; }
                 }
                 _ => {}
             }
@@ -464,7 +470,7 @@ if boot_stage < 3 {
         let pt = cursor_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
         let inside = |r: SRect| pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= r.y && pt.1 <= r.y + r.h;
         let mut over_click = boot_hits.iter().any(|h| inside(h.rect));
-        for n in ["OK", "Cancel", "data1", "data2", "data3", "Dropdown", "kettei", "Back", "button_setting", "button_picture", "button_livestream_generator"] {
+        for n in ["OK", "Cancel", "data0", "data1", "data2", "data3", "Dropdown", "kettei", "tensei", "Back", "hint", "button_setting", "button_picture", "button_livestream_generator"] {
             if area(n).is_some_and(inside) { over_click = true; }
         }
         over_click |= boot_gal_hover;

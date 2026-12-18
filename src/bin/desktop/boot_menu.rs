@@ -1,5 +1,37 @@
 use needy::{game::Game, scene::Rect as SRect};
 
+fn node_at<'a>(nodes: &'a mut [needy::scene::Node], path: &str) -> Option<&'a mut needy::scene::Node> {
+    let (name, rest) = path.split_once('/').unwrap_or((path, ""));
+    let node = nodes.iter_mut().find(|node| node.name == name)?;
+    if rest.is_empty() { Some(node) } else { node_at(&mut node.children, rest) }
+}
+
+pub(super) fn prepare_login(
+    roots: &mut [needy::scene::Node],
+    info: &needy::boot::StartInfo,
+    menu: Option<&needy::boot::DayMenu>,
+    accepted: bool,
+) {
+    let Some(login) = node_at(roots, "nakamiCamera/Canvas/Panel/Login") else { return };
+    let nodes = &mut login.children;
+    needy::scene::set_active(nodes, "data0", info.data0_visible);
+    if let Some(slot) = node_at(nodes, "ChooseUser/data0") {
+        slot.shortcut = None;
+    }
+    needy::scene::set_active(nodes, "hint", info.hint);
+    needy::scene::set_active(nodes, "tensei", menu.is_some_and(|m| m.new_account_button));
+    if accepted {
+        if let Some(button) = node_at(nodes, "button_setting") {
+            button.xf.pos = Some([50.0, -60.0]);
+        }
+    }
+    if let Some(menu) = menu {
+        if let Some(label) = node_at(nodes, "ChooseDay/Dropdown/Label").and_then(|n| n.tmp.as_mut()) {
+            label.text = needy::scene::day_text(menu.chosen as i32, false);
+        }
+    }
+}
+
 pub(super) const DD_ROW_H: f32 = 48.0;
 
 

@@ -1096,6 +1096,30 @@ mod poem_tests {
 mod boot_tests {
     use super::*;
 
+    #[test]
+    fn boot_unlocks_and_slot_actions_match_current_save() {
+        let mut settings = needy::settings::Settings::default();
+        let empty = std::env::temp_dir().join(format!("empty-slot-{}", std::process::id()));
+        for unlocked in [false, true] {
+            if unlocked { settings.mita_end = needy::boot::ENDING_TYPES.iter().map(|id| id.to_string()).collect(); }
+            let (mut boot, info) = needy::boot::start(&settings, &empty);
+            boot.accept();
+            let mut menu = boot.choose_slot(1).unwrap();
+            menu.new_account_button = unlocked;
+            let mut roots = scene::bios_scene();
+            scene::set_active(&mut roots, "Login", true);
+            prepare_login(&mut roots, &info, Some(&menu), true);
+            let items = scene::draw_list(&roots, Some("Login"));
+            for suffix in ["/ChooseUser/data0/Image", "/Login/hint/Text (TMP)", "/ChooseDay/tensei"] {
+                assert_eq!(items.iter().any(|i| i.path.ends_with(suffix)), unlocked, "{suffix}");
+            }
+            assert!(items.iter().any(|i| i.path.ends_with("/Dropdown/Label") && matches!(&i.kind, Kind::Text { text, .. } if text == &scene::day_text(1, false))));
+            if unlocked {
+                assert!(items.iter().any(|i| i.path.ends_with("/data0/Text (TMP)") && matches!(&i.kind, Kind::Text { text, .. } if text == "Data0")));
+            }
+        }
+    }
+
 
     fn bios_dropdown_rect() -> SRect {
         let mut roots = scene::bios_scene();
