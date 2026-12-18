@@ -576,6 +576,10 @@ impl Session {
                 self.start_speed = TOGGLED_BASE_SPEED / 3;
                 self.hayakuti = true;
             }
+            3 => {
+                self.start_speed = (TOGGLED_BASE_SPEED as f32 / 1.1).ceil() as i32;
+                self.hayakuti = true;
+            }
             _ => {
                 self.start_speed = TOGGLED_BASE_SPEED / 10;
                 self.hayakuti = true;
@@ -683,7 +687,7 @@ impl Session {
                     stat.as_deref().and_then(StatusType::from_name).map(|s| (s, delta)).or(Some((StatusType::Tension, 1)))
                 };
                 let hen: Vec<String> = henji.iter().filter_map(|i| stream::talk(ten, i, lang)).map(str::to_string).collect();
-                let anims: Vec<String> = henji_anim.into_iter().map(|a| if a.is_empty() { read_animation(&self.alpha, self.level) } else { a }).collect();
+                let anims = henji_anim.iter().flat_map(|a| a.split("___")).map(str::to_owned).collect();
                 
                 
                 
@@ -716,7 +720,7 @@ impl Session {
                         _ => {}
                     }
                 }
-                self.base_speed = speed.max(1);
+                self.base_speed = speed;
                 delay_ms = self.base_speed as u32;
                 outs.push(Out::Comment(c));
             }
@@ -875,6 +879,9 @@ pub fn slot_height(text: &str, superchat: bool) -> f32 {
         30.0 * crate::ui::wrap_px(&display_text(text), 296.0, 24.0).len().max(1) as f32
     }
 }
+
+#[cfg(test)]
+mod cues_tests;
 
 #[cfg(test)]
 mod tests {
