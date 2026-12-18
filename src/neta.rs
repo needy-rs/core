@@ -149,7 +149,7 @@ pub fn next_hints(n: &Neta, followers: i32) -> Vec<(String, &'static str, i32)> 
             continue;
         }
         if let Some(r) = data.iter().find(|r| r.alpha == a && r.level == next) {
-            if r.jouken.is_empty() || r.jouken == "None" {
+            if r.jouken.is_empty() {
                 continue;
             }
             out.push((r.jouken.clone(), a, next));
@@ -302,7 +302,11 @@ mod tests {
         assert!(h.iter().any(|(act, a, l)| *a == "Imbouron" && *l == 1 && act == "InternetPoketter"), "{h:?}");
         assert!(h.iter().all(|(_, _, l)| *l == 1), "уровень 3+ закрыт подписчиками: {h:?}");
         
-        assert!(h.iter().all(|(act, _, _)| act != "None" && !act.is_empty()), "{h:?}");
+        let passive: Vec<_> = h.iter().filter(|(act, _, _)| act == "None").map(|(_, a, l)| (*a, *l)).collect();
+        assert_eq!(passive, [("PR", 1), ("Angel", 1)]);
+        for name in ["Live", "asobu", "neru", "internet", "Odekake", "okusuri"] {
+            assert!(!shortcut_hinted(name, &["None".into()], 80));
+        }
         let mut n2 = Neta::default();
         n2.used_alpha.insert(("Zatudan", 1));
         n2.used_alpha.insert(("Zatudan", 2));

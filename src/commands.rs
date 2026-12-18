@@ -17,7 +17,7 @@ pub fn choose_command(action: &str, st: &StatusManager, is_today_gangimari: bool
             1 => "SleepToTomorrow2",
             _ => "SleepToTomorrow1",
         }),
-        a if a.starts_with("Odekake") => s(a),
+        a if a.starts_with("Odekake") && crate::cmd::find(crate::cmd::all(), a).is_some() => s(a),
         "PlayIchatuku" => s(if love < 40 {
             "PlayIchatukuTalk"
         } else if love >= 80 {
@@ -131,6 +131,17 @@ mod tests {
         assert_eq!(c("EntameTVzzzzz", &st(0, 0, 0, 1)), "InternetYoutube");
         assert!(choose_command("Haishin", &st(0, 0, 0, 1), false).is_none());
         assert!(choose_command("None", &st(0, 0, 0, 1), false).is_none());
+    }
+
+    #[test]
+    fn outings_require_a_registered_destination() {
+        let state = st(0, 0, 0, 1);
+        for id in ["Odekake", "OdekakeUnknown", "OdekakeHospital2"] {
+            assert_eq!(choose_command(id, &state, false), None);
+        }
+        for cmd in cmd::all().iter().filter(|c| c.parent_act.starts_with("Odekake")) {
+            assert_eq!(choose_command(&cmd.parent_act, &state, false).as_deref(), Some(cmd.id.as_str()));
+        }
     }
 
     #[test]
