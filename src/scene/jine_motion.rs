@@ -8,6 +8,13 @@ fn tint(start: [f32; 3], age: f64) -> [f32; 4] {
 }
 
 pub(super) fn options(panel: Rect, labels: &[String], age: f64, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    if let Some(item) = out.iter_mut().rev().find(|i| i.path.ends_with("/Pihenji_2D")) {
+        if let Kind::Image { color, .. } = &mut item.kind {
+            let t = (age / 0.4).clamp(0.0, 1.0);
+            let arc = (1.0 - (2.0 * t.min(1.0 - t)).powi(2)).sqrt() as f32;
+            color[3] = 0.25 * if t < 0.5 { 1.0 - arc } else { 1.0 + arc };
+        }
+    }
     let first = out.len();
     options_panel_items(panel, labels, out, hits);
     let alpha = jine_msg_fade(false, age);
@@ -26,6 +33,26 @@ pub(super) fn options(panel: Rect, labels: &[String], age: f64, out: &mut Vec<It
             });
         }
     }
+}
+
+#[test]
+fn response_background_fades_once_behind_pulsing_options() {
+    let p = prefabs();
+    let opacity = |options_age| {
+        let v = JineView { options: vec!["A".into()], options_age, ..Default::default() };
+        let bounds = Rect { x: 0.0, y: 0.0, w: 574.0, h: 630.0 };
+        let (items, _) = window_layout_dyn(&p, "Jine", "J", bounds, &|_| None, &Dyn { jine: Some(&v), ..Default::default() });
+        let bg = items.iter().position(|i| i.path.ends_with("/Pihenji_2D")).unwrap();
+        assert!(bg < items.iter().position(|i| i.path == "jine/opt0").unwrap());
+        let Kind::Image { color, .. } = &items[bg].kind else { panic!() };
+        assert_eq!(color[..3], [0.67058825, 0.61960787, 0.84705883]);
+        color[3]
+    };
+    assert_eq!(opacity(0.0), 0.0);
+    assert!((opacity(0.1) - 0.03349365).abs() < 1e-6);
+    assert_eq!(opacity(0.2), 0.25);
+    assert_eq!(opacity(0.4), 0.5);
+    assert_eq!(opacity(2.4), 0.5);
 }
 
 #[test]
