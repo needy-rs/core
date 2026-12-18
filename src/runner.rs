@@ -363,7 +363,8 @@ impl Runner {
             }
         } else {
             a.branch_fx = branch_ops_fx(ops, g, &mut a.pending_ending, &mut a.pending_achv);
-            a.branch_duration_ms = branch_elapsed(ops, None);
+            let stop = (a.event == "Scenario_loop1_day0_night_AfterHaisin").then_some("jine");
+            a.branch_duration_ms = branch_elapsed(ops, stop);
             if a.event == "Event_Dialog" && ops.iter().any(|op| op.get(0).and_then(Value::as_str) == Some("call") && op.get(1).and_then(Value::as_str) == Some("lastTweet")) {
                 let result = if a.dialog_points > 6 { "Good" } else if a.dialog_points >= 3 { "Normal" } else { "Bad" };
                 let t = branch_elapsed(ops, None);

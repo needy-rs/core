@@ -75,6 +75,32 @@ fn finish_night(r: &mut Runner, g: &mut Game, day: i32, expected: &[&str]) {
 }
 
 #[test]
+fn tutorial_reply_waits_only_for_fast_before_day_passing() {
+    let event = "Scenario_loop1_day0_night_AfterHaisin";
+    for choice in 0..2 {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        r.enqueue(event);
+        r.start_next(&mut g).unwrap();
+        while !r.current.as_ref().unwrap().finished() && r.advance() {}
+        let reply = r.choose(&mut g, choice).unwrap();
+        assert_eq!(reply.id, format!("Day0_JINE023_Oprtion00{}", choice + 1));
+        assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), super::wait_ms("Constants.FAST"));
+        let mut lines = Vec::new();
+        while let Some(step) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
+            let crate::dialogue::Step::Say(line) = step else { panic!() };
+            lines.push(line.id.clone());
+            assert!(r.advance());
+        }
+        assert_eq!(lines.len(), 6);
+        assert_eq!(lines[5], "Day0_JINE030");
+        assert_eq!(r.finish(&mut g).as_deref(), Some(event));
+        assert_eq!(r.queued(), ["DayPassing"]);
+        assert!(!g.pending_day_notifier);
+    }
+}
+
+#[test]
 fn fresh_tutorial_through_rent_and_day_30() {
     for choice in 0..2 {
         let mut g = Game::new();
