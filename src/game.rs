@@ -262,6 +262,7 @@ impl Game {
         let id = self.executing_action.clone()?;
         let c = cmd::find(&self.cmds, &id)?.clone();
         self.status.apply_cmd(&c, self.has_angel5);
+        self.time_delta(c.passing_time);
         self.status.delta_to_status();
         if crate::commands::sets_gangimari(&c.id) {
             self.status.is_today_gangimari = true;
@@ -377,6 +378,7 @@ impl Game {
         self.windows.clean_on_command(c.parent_act == "Internet2ch", c.parent_act == "InternetDeai");
         
         self.status.apply_cmd(c, self.has_angel5);
+        self.time_delta(c.passing_time);
         self.status.delta_to_status();
         if c.id == "OkusuriPsyche" {
             self.flags.psyche_count += 1;
@@ -508,8 +510,16 @@ impl Game {
     }
 
     pub fn time_delta(&mut self, pass: i32) {
-        if let Some(status) = self.status.statuses.iter_mut().find(|s| s.ty == StatusType::DayPart) {
-            status.todays_delta = pass;
+        self.status.day_part_delta = pass;
+        self.status.day_part_remaining_ms = 0;
+    }
+
+    pub fn tick_time_delta(&mut self, elapsed_ms: u64) {
+        if self.status.day_part_remaining_ms > 0 {
+            self.status.day_part_remaining_ms = self.status.day_part_remaining_ms.saturating_sub(elapsed_ms);
+            if self.status.day_part_remaining_ms == 0 {
+                self.status.day_part_delta = 0;
+            }
         }
     }
 
@@ -633,14 +643,16 @@ impl Game {
     
     pub fn time_passing(&mut self, pass: i32, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
         self.moved = false;
-        self.time_delta(0);
         let max = self.status.get_max(StatusType::DayPart);
         let part = self.status.get(StatusType::DayPart);
         if part + pass > max - 1 {
             self.status.set(StatusType::DayPart, max + 1);
-            self.next_morning(roll)
+            let events = self.next_morning(roll);
+            self.time_delta(0);
+            events
         } else {
             self.status.set(StatusType::DayPart, part + pass);
+            self.status.day_part_remaining_ms = 1800;
             vec![]
         }
     }
@@ -756,6 +768,7 @@ impl Game {
         
         self.executing_action = Some(id.clone());
         self.status.apply_cmd(&c, self.has_angel5);
+        self.time_delta(c.passing_time);
         
         for tid in after_tweets(&alpha, level) {
             self.add_tweet(tweets, tid);
@@ -854,8 +867,11 @@ mod tests {
         g.shortcuts_enabled = false;
         g.time_delta(1);
         g.time_delta(2);
+        g.status.delta_to_status();
+        g.tick_time_delta(2000);
+        assert_eq!(g.status.day_part_delta, 2);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
-        assert_eq!(g.status.todays_delta(StatusType::DayPart), 2);
+        assert_eq!(g.status.todays_delta(StatusType::DayPart), 0);
         assert!(g.moved);
         assert!(!g.shortcuts_enabled);
     }
@@ -870,6 +886,10 @@ mod tests {
         g.time_delta(2);
         assert!(g.advance_event_time(1).is_empty());
         assert_eq!(g.status.get(StatusType::DayPart), 1);
+        g.tick_time_delta(1799);
+        assert_eq!(g.status.day_part_delta, 2);
+        g.tick_time_delta(1);
+        assert_eq!(g.status.day_part_delta, 0);
         assert_eq!(g.status.todays_delta(StatusType::DayPart), 0);
         assert_eq!(g.executing_action.as_deref(), Some("test"));
         assert!(!g.shortcuts_enabled);
@@ -1307,7 +1327,9 @@ mod tests {
         
         g.status.set(StatusType::DayIndex, 12);
         g.status.set(StatusType::RenzokuHaishinCount, 3);
+        g.time_delta(2);
         let q = g.time_passing(2, &mut |_| 99);
+        assert_eq!(g.status.day_part_delta, 0);
         assert_eq!(g.status.get(StatusType::DayPart), 4);
         assert_eq!(q, vec!["DayPassing".to_string()]);
         assert_eq!(g.status.get(StatusType::RenzokuHaishinCount), 0); 
@@ -1324,6 +1346,7 @@ mod tests {
         g.status.set(StatusType::DayIndex, 10);
         g.status.set(StatusType::DayPart, 0);
         assert_eq!(g.execute_action("SleepToTwilight1"), Some(ActionResult::Done));
+        assert_eq!(g.status.day_part_delta, 1);
         assert_eq!(g.status.get(StatusType::DayPart), 0, "время сдвигает `TimePassing`");
         g.run_time_passing_event(1);
         assert_eq!(g.status.get(StatusType::DayPart), 1);

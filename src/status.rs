@@ -94,6 +94,8 @@ pub struct StatusManager {
     pub statuses: Vec<Status>,
     pub is_today_gangimari: bool,
     pub is_today_haishined: bool,
+    pub day_part_delta: i32,
+    pub(crate) day_part_remaining_ms: u64,
 }
 
 impl Default for StatusManager {
@@ -130,6 +132,8 @@ impl StatusManager {
             ],
             is_today_gangimari: false,
             is_today_haishined: false,
+            day_part_delta: 0,
+            day_part_remaining_ms: 0,
         }
     }
 
