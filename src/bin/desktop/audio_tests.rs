@@ -1,0 +1,95 @@
+use super::*;
+use std::sync::mpsc;
+
+fn audio() -> Audio {
+    Audio {
+        catalog: needy::audio::catalog(),
+        loaded: HashMap::new(),
+        ctx: None,
+        pending_bgm: None,
+        bgm_decoder: None,
+        channels: needy::audio::Channels::default(),
+        bgm_vol: 0.6,
+        se_vol: 0.8,
+        se_last: HashMap::new(),
+        looping_se: HashSet::new(),
+        keep_audio: false,
+        fx: needy::audio::AudioFx::default(),
+    }
+}
+
+fn pending(a: &mut Audio, id: &str, looped: bool) -> mpsc::Sender<Vec<f32>> {
+    let (tx, rx) = mpsc::channel();
+    a.channels.switch_bgm(id);
+    a.pending_bgm = Some((id.into(), looped, rx));
+    tx
+}
+
+#[test]
+fn failed_decode_allows_retry_without_clearing_replacement_music() {
+    let mut a = audio();
+    drop(pending(&mut a, "BGM_Train", true));
+    a.finish_bgm();
+    assert_eq!(a.channels.switch_bgm("BGM_Train"), needy::audio::BgmUpdate::Switched { previous: None });
+    drop(pending(&mut a, "BGM_Train", true));
+    a.channels.switch_bgm("BANK_bank");
+    a.finish_bgm();
+    assert_eq!(a.channels.bgm.as_deref(), Some("BANK_bank"));
+}
+
+#[test]
+fn stopping_a_mixer_source_cancels_only_its_pending_music() {
+    let mut a = audio();
+    let tx = pending(&mut a, "BGM_event_emo", true);
+    for id in ["BANK_bank", "BGM_mainloop_kenjo", "SE_chime", "unknown"] {
+        a.stop_by_type(id);
+        assert_eq!(a.channels.bgm.as_deref(), Some("BGM_event_emo"));
+        assert!(a.pending_bgm.is_some());
+    }
+    a.stop_by_type("BGM_Train");
+    assert!(a.channels.bgm.is_none());
+    assert!(a.pending_bgm.is_none());
+    assert!(tx.send(vec![0.5; 2]).is_err());
+    let _next = pending(&mut a, "BANK_bank", false);
+    a.stop_by_type("BGM_Train");
+    assert_eq!(a.channels.bgm.as_deref(), Some("BANK_bank"));
+}
+
+#[test]
+fn drag_release_stops_the_whole_regular_source_before_the_next_cue() {
+    for keep in [false, true] {
+        let mut a = audio();
+        a.keep_audio = keep;
+        a.channels.switch_bgm("BGM_mainloop_kenjo");
+        for id in ["SE_Boot", "SE_gamePlay", "SE_pill_guiiin", "CLICK_Click", "SE_zarazaranoise_lv2"] {
+            a.channels.play_se(id);
+            a.se_last.insert(id.into(), 0.0);
+        }
+        a.looping_se.insert("SE_zarazaranoise_lv2".into());
+        a.stop_by_type("SE_pill_guiiin");
+        a.stop_by_type("SE_pill_guiiin");
+        assert_eq!(a.channels.se, ["SE_Boot", "CLICK_Click"]);
+        assert!(a.looping_se.is_empty());
+        assert_eq!(a.se_last.len(), 2);
+        a.channels.play_se("SE_poko");
+        a.stop_by_type("SE_gagagagaga");
+        assert_eq!(a.channels.se, ["CLICK_Click", "SE_poko"]);
+        assert_eq!(a.channels.bgm.as_deref(), Some("BGM_mainloop_kenjo"));
+        a.stop_all();
+        assert_eq!(a.channels, needy::audio::Channels::default());
+        assert!(a.se_last.is_empty());
+    }
+}
+
+#[test]
+fn ttl_releases_the_channel_together_with_the_cached_sound() {
+    let mut a = audio();
+    for (id, t) in [("SE_gamePlay", 0.0), ("SE_poko", 0.5)] {
+        a.channels.play_se(id);
+        a.se_last.insert(id.into(), t);
+    }
+    a.evict_se(SE_TTL + 0.25);
+    assert_eq!(a.channels.se, ["SE_poko"]);
+    a.channels.play_se("SE_gamePlay");
+    assert_eq!(a.channels.se, ["SE_poko", "SE_gamePlay"]);
+}

@@ -81,6 +81,10 @@ pub(super) struct Audio {
 pub(super) const SE_TTL: f64 = 35.0;
 
 #[cfg(test)]
+#[path = "audio_tests.rs"]
+mod tests;
+
+#[cfg(test)]
 mod decoder_tests {
     use super::*;
     use std::sync::mpsc;
@@ -188,12 +192,14 @@ impl Audio {
         self.ctx.as_ref().unwrap()
     }
 
-    pub(super) fn unload(&mut self, id: &str) {
-        if let Some(s) = self.loaded.remove(id) {
-            if let Some(ctx) = &self.ctx {
-                s.stop(ctx);
-                s.delete(ctx);
-            }
+    fn release(&mut self, id: &str) {
+        self.se_last.remove(id);
+        self.looping_se.remove(id);
+        if self.keep_audio {
+            if let (Some(ctx), Some(sound)) = (&self.ctx, self.loaded.get(id)) { sound.stop(ctx); }
+        } else if let (Some(ctx), Some(sound)) = (&self.ctx, self.loaded.remove(id)) {
+            sound.stop(ctx);
+            sound.delete(ctx);
         }
     }
 
@@ -228,13 +234,11 @@ impl Audio {
             .map_or(needy::audio::mixer_gain("SE_REGULAR"), |s| s.volume())
             * self.se_vol;
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO se {id} vol {vol} loop {looped}"); }
+        self.load(id).await;
+        let (Some(ctx), Some(s)) = (&self.ctx, self.loaded.get(id)) else { return; };
+        s.play(ctx, quad_snd::PlaySoundParams { looped, volume: vol });
         self.channels.play_se(id);
         if looped { self.looping_se.insert(id.to_string()); }
-        if self.load(id).await.is_some() {
-            if let (Some(ctx), Some(s)) = (self.ctx.as_ref(), self.loaded.get(id)) {
-                s.play(ctx, quad_snd::PlaySoundParams { looped, volume: vol });
-            }
-        }
         let now = get_time();
         self.se_last.insert(id.to_string(), now);
         self.evict_se(now);
@@ -248,10 +252,9 @@ impl Audio {
 
     pub(super) fn evict_se(&mut self, now: f64) {
         self.finish_bgm();
-        if self.keep_audio { return; }
         for id in stale_se(&self.se_last, self.channels.bgm.as_deref(), &self.looping_se, now) {
-            self.unload(&id);
-            self.se_last.remove(&id);
+            self.channels.stop_se(&id);
+            self.release(&id);
             if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO evict se {id}"); }
         }
     }
@@ -268,15 +271,8 @@ impl Audio {
             * self.bgm_vol;
 
         if let Some(old) = previous {
-            if self.keep_audio {
-                if let Some(s) = self.loaded.get(&old) {
-                    if let Some(ctx) = &self.ctx { s.stop(ctx); }
-                }
-            } else {
-                self.unload(&old);
-            }
-            self.se_last.remove(&old);
-            if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop bgm {old} (unloaded)"); }
+            self.release(&old);
+            if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop bgm {old}"); }
         }
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO bgm {id} vol {volume} loop {looped}"); }
         if id == "BGM_InternetOverdose" {
@@ -284,6 +280,8 @@ impl Audio {
                 if let (Some(ctx), Some(s)) = (self.ctx.as_ref(), self.loaded.get(id)) {
                     s.play(ctx, quad_snd::PlaySoundParams { looped, volume });
                 }
+            } else {
+                self.channels.stop_bgm();
             }
             return;
         }
@@ -293,6 +291,8 @@ impl Audio {
                 if let (Some(ctx), Some(s)) = (self.ctx.as_ref(), self.loaded.get(id)) {
                     s.play(ctx, quad_snd::PlaySoundParams { looped, volume });
                 }
+            } else {
+                self.channels.stop_bgm();
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -301,11 +301,15 @@ impl Audio {
             s.play(ctx, quad_snd::PlaySoundParams { looped, volume });
             return;
         }
-        let Some(sd) = needy::audio::find(&self.catalog, id) else { return; };
+        let Some(sd) = needy::audio::find(&self.catalog, id) else {
+            self.channels.stop_bgm();
+            return;
+        };
         let path = needy::audio::path(sd);
         let bytes = match read_asset(&path) {
             Ok(bytes) => bytes,
             Err(e) => {
+                self.channels.stop_bgm();
                 if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO load failed {id} ({path}): {e}"); }
                 return;
             }
@@ -326,6 +330,9 @@ impl Audio {
             Ok(samples) => samples,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                if self.channels.bgm.as_deref() == Some(id.as_str()) {
+                    self.channels.stop_bgm();
+                }
                 self.pending_bgm = None;
                 return;
             }
@@ -382,33 +389,18 @@ impl Audio {
     pub(super) fn stop(&mut self) {
         self.cancel_bgm_decode();
         if let Some(old) = self.channels.stop_bgm() {
-            if self.keep_audio {
-                if let Some(s) = self.loaded.get(&old) {
-                    if let Some(ctx) = &self.ctx { s.stop(ctx); }
-                }
-            } else {
-                self.unload(&old);
-            }
-            self.se_last.remove(&old);
-            if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop bgm {old} (unloaded)"); }
+            self.release(&old);
+            if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop bgm {old}"); }
         }
     }
 
     pub(super) fn stop_by_type(&mut self, id: &str) {
-        let category = needy::audio::find(&self.catalog, id).map_or("", |s| s.category.as_str());
-        let target = needy::audio::stop_target(category);
-        if self.channels.stop_by_type(id, category) {
-            if self.pending_bgm.as_ref().is_some_and(|(pending, _, _)| pending == id) {
+        for playing in self.channels.stop_by_type(id, &self.catalog) {
+            if self.pending_bgm.as_ref().is_some_and(|(pending, _, _)| pending == &playing) {
                 self.cancel_bgm_decode();
             }
-            if target == needy::audio::StopTarget::Bgm && !self.keep_audio {
-                self.unload(id);
-                self.se_last.remove(id);
-            } else if let Some(s) = self.loaded.get(id) {
-                if let Some(ctx) = &self.ctx { s.stop(ctx); }
-            }
-            self.looping_se.remove(id);
-            if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop-type {id}"); }
+            self.release(&playing);
+            if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop-type {id} stopped {playing}"); }
         }
     }
 
@@ -416,16 +408,15 @@ impl Audio {
         self.cancel_bgm_decode();
         self.channels.stop_all();
         if let Some(ctx) = &self.ctx {
-            for s in self.loaded.values() { s.stop(ctx); }
+            for s in self.loaded.values() {
+                s.stop(ctx);
+                if !self.keep_audio { s.delete(ctx); }
+            }
         }
-
-        if !self.keep_audio {
-            let ids: Vec<String> = self.loaded.keys().cloned().collect();
-            for id in ids { self.unload(&id); }
-        }
+        if !self.keep_audio { self.loaded.clear(); }
         self.se_last.clear();
         self.looping_se.clear();
-        if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop-all (unloaded)"); }
+        if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop-all"); }
     }
 }
 

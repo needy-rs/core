@@ -119,19 +119,26 @@ impl Channels {
         })
     }
 
-    
-    pub fn stop_by_type(&mut self, id: &str, category: &str) -> bool {
-        match stop_target(category) {
-            StopTarget::Bgm => {
-                if self.bgm.as_deref() == Some(id) {
-                    self.stop_bgm();
-                    true
-                } else {
-                    false
-                }
-            }
-            StopTarget::Se => self.stop_se(id),
+    pub fn stop_by_type(&mut self, id: &str, catalog: &[Sound]) -> Vec<String> {
+        let target = find(catalog, id);
+        let same_source = |playing: &str| {
+            playing == id || target.is_some_and(|sound| {
+                find(catalog, playing).is_some_and(|other| other.category == sound.category)
+            })
+        };
+        let mut stopped = Vec::new();
+        if self.bgm.as_deref().is_some_and(same_source) {
+            stopped.extend(self.stop_bgm());
         }
+        self.se.retain(|playing| {
+            if same_source(playing) {
+                stopped.push(playing.clone());
+                false
+            } else {
+                true
+            }
+        });
+        stopped
     }
 
     pub fn stop_all(&mut self) {
@@ -453,25 +460,23 @@ mod tests {
     }
 
     #[test]
-    fn stop_by_type_stops_se_and_current_bgm_only() {
+    fn stop_by_type_uses_the_exact_mixer_group_even_when_the_named_clip_is_idle() {
+        let c = catalog();
         let mut ch = Channels::default();
         ch.switch_bgm("BGM_Train");
         ch.play_se("SE_gamePlay");
         ch.play_se("SE_pill_guiiin");
-        
-        assert!(ch.stop_by_type("BGM_Train", "BGM_REGULAR"));
+        ch.play_se("SE_Boot");
+        assert!(ch.stop_by_type("BGM_mainloop_kenjo", &c).is_empty());
+        assert_eq!(ch.stop_by_type("BGM_chime", &c), ["BGM_Train"]);
         assert_eq!(ch.bgm, None);
-        assert!(!ch.stop_by_type("BGM_Train", "BGM_REGULAR"), "повторный стоп — no-op");
-        
+        assert!(ch.stop_by_type("BGM_Train", &c).is_empty());
         ch.switch_bgm("BGM_mainloop_kenjo");
-        assert!(!ch.stop_by_type("BANK_bank", "BANK"));
+        assert!(ch.stop_by_type("BANK_bank", &c).is_empty());
         assert_eq!(ch.bgm.as_deref(), Some("BGM_mainloop_kenjo"));
-        
-        assert!(ch.stop_by_type("SE_gamePlay", "SE_LOUD"));
-        assert!(!ch.stop_by_type("SE_gamePlay", "SE_LOUD"));
-        assert_eq!(ch.se, vec!["SE_pill_guiiin".to_string()]);
-        assert!(ch.stop_by_type("SE_pill_guiiin", "SE_REGULAR"));
-        assert!(ch.se.is_empty());
+        assert_eq!(ch.stop_by_type("SE_gamePlay", &c), ["SE_gamePlay", "SE_pill_guiiin"]);
+        assert!(ch.stop_by_type("SE_gamePlay", &c).is_empty());
+        assert_eq!(ch.se, ["SE_Boot"]);
     }
 
     #[test]
@@ -488,19 +493,20 @@ mod tests {
 
     #[test]
     fn boot_sequence_stops_boot_se_but_keeps_pv_music() {
-        
-        
+        let c = catalog();
         let mut ch = Channels::default();
         ch.stop_all();
         ch.play_se(BOOT_SE_PIKO);
         ch.play_se(BOOT_SE_HDD);
         ch.play_se(BOOT_SE_BOOT);
-        assert!(ch.stop_by_type(BOOT_SE_BOOT, "SE_LOUD"));
+        assert_eq!(ch.stop_by_type(BOOT_SE_BOOT, &c), [BOOT_SE_BOOT]);
+        assert_eq!(ch.se, [BOOT_SE_PIKO, BOOT_SE_HDD]);
         ch.play_se(BOOT_SE_CAUTION);
         ch.switch_bgm(BOOT_BGM_PV);
-        assert!(ch.stop_by_type(BOOT_SE_HDD, "SE_LOUD"));
+        assert_eq!(ch.stop_by_type(BOOT_SE_HDD, &c), [BOOT_SE_PIKO, BOOT_SE_HDD, BOOT_SE_CAUTION]);
+        ch.play_se("SE_piporo");
         assert_eq!(ch.bgm.as_deref(), Some(BOOT_BGM_PV), "BGM_OP_PV не остановлен");
-        assert_eq!(ch.se, vec![BOOT_SE_PIKO.to_string(), BOOT_SE_CAUTION.to_string()]);
+        assert_eq!(ch.se, ["SE_piporo"]);
     }
 
     fn approx(a: f32, b: f32) {
