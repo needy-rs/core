@@ -2,11 +2,11 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** P1 time progression and desktop focus. Further stress checks: quicksave during arbitrary in-flight runner events and slot switches during travel.
+**Next:** integrate controller-specific side panels and check quicksaves during travel. Verify desktop focus with actual window switching and compare rendered screens against the original.
 
 ## Progress and evidence
 
-With the restored local `decomp` directory, `cargo test --locked --no-fail-fast` passed **800 tests** (676 library, 123 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The target of roughly 90% remains unverified.
+`cargo test --locked` passed **814 tests** (682 library, 131 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -24,8 +24,8 @@ With the restored local `decomp` directory, `cargo test --locked --no-fail-fast`
 
 | System | Difference | Source and acceptance check |
 |---|---|---|
-| Time progression | `src/game.rs::time_passing` clears `DayPart.delta` immediately. The original waits 1,800 ms for transitions within a day. | `decomp/ngov3/StatusManager.cs::timePassing`. Check the indicator before and after the delay, and test the overnight path separately. |
-| Needy focus | The final-question interruption check uses Android lifecycle events. Equivalent desktop focus handling has not been verified. | `Ending_Needy.cs::OnUnFocusedGameAsync`, `src/needy_end.rs`, `src/bin/desktop/lifecycle.rs`. Compare switching away and back before the input field appears versus after it opens. |
+| Time progression | `7ff5022` separates the pending day-part value from daily statistics. Desktop advances its timer with the game clock. | `StatusManager.cs::timePassing`: tests cover replacement, 1799/1800 ms and overnight reset. Visual indicator parity remains unverified. |
+| Needy focus | `054cfdd` and desktop integration handle Linux and Windows focus returns while the final question is pending. | `Ending_Needy.cs::OnUnFocusedGameAsync`: simulated return events before and after input opens. Real Alt+Tab and macOS remain unverified. |
 
 ## P2 — Unverified presentation and platform behavior
 

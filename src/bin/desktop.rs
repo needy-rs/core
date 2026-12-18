@@ -1,5 +1,5 @@
 use macroquad::prelude::*;
-#[cfg(any(test, target_os = "android"))]
+#[cfg(any(test, target_os = "android", target_os = "linux", target_os = "windows"))]
 #[path = "desktop/lifecycle.rs"]
 mod lifecycle;
 #[path = "desktop/needy_timing.rs"]
@@ -734,7 +734,13 @@ async fn main() {
     #[cfg(target_os = "android")]
     let mut keyboard_bottom = 0;
     let pointer_subscriber = macroquad::input::utils::register_input_subscriber();
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    let mut desktop_focus = lifecycle::DesktopFocus::new();
     loop {
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        {
+            question_interrupted |= desktop_focus.interrupted(question_until.is_some());
+        }
         #[cfg(target_os = "android")]
         {
             let (paused, epoch) = lifecycle::status();
@@ -753,8 +759,9 @@ async fn main() {
         }
         let clock = get_time();
         let elapsed_s = (clock - previous_clock).max(0.0) as f32;
-        previous_clock = clock;
         let now_ms = (clock * 1000.0) as u64;
+        g.tick_time_delta(now_ms.saturating_sub((previous_clock * 1000.0) as u64));
+        previous_clock = clock;
         let now_s = clock as f32;
         let anim_tick = (clock * 60.0) as u64;
         audio.evict_se(clock);
