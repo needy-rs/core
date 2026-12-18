@@ -1,5 +1,86 @@
+#[cfg(any(test, target_os = "android"))]
 use std::time::{Duration, Instant};
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod desktop_focus {
+    use macroquad::input::utils::{register_input_subscriber, repeat_all_miniquad_input};
+    use macroquad::miniquad::EventHandler;
+
+    #[derive(Default)]
+    struct Focus {
+        away: bool,
+        returned: bool,
+    }
+
+    impl EventHandler for Focus {
+        fn update(&mut self) {}
+        fn draw(&mut self) {}
+
+        fn window_minimized_event(&mut self) {
+            self.away = true;
+        }
+
+        fn window_restored_event(&mut self) {
+            self.returned |= std::mem::take(&mut self.away);
+        }
+    }
+
+    impl Focus {
+        fn interrupted(&mut self, question_pending: bool) -> bool {
+            std::mem::take(&mut self.returned) && question_pending
+        }
+    }
+
+    pub struct DesktopFocus {
+        subscriber: usize,
+        focus: Focus,
+    }
+
+    impl DesktopFocus {
+        pub fn new() -> Self {
+            Self { subscriber: register_input_subscriber(), focus: Focus::default() }
+        }
+
+        pub fn interrupted(&mut self, question_pending: bool) -> bool {
+            repeat_all_miniquad_input(&mut self.focus, self.subscriber);
+            self.focus.interrupted(question_pending)
+        }
+    }
+
+    #[test]
+    fn return_during_question_interrupts_once() {
+        let mut focus = Focus::default();
+        focus.window_restored_event();
+        assert!(!focus.interrupted(true));
+        for _ in 0..2 {
+            focus.window_minimized_event();
+            assert!(!focus.interrupted(true));
+            focus.window_restored_event();
+            focus.window_restored_event();
+            assert!(focus.interrupted(true));
+            assert!(!focus.interrupted(true));
+        }
+    }
+
+    #[test]
+    fn opening_text_field_cancels_pending_return() {
+        let mut focus = Focus::default();
+        focus.window_minimized_event();
+        assert!(!focus.interrupted(true));
+        focus.window_restored_event();
+        assert!(!focus.interrupted(false));
+        assert!(!focus.interrupted(true));
+        focus.window_minimized_event();
+        focus.window_restored_event();
+        assert!(!focus.interrupted(false));
+        assert!(!focus.interrupted(true));
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub use desktop_focus::DesktopFocus;
+
+#[cfg(any(test, target_os = "android"))]
 #[derive(Default)]
 struct Clock {
     paused: Option<Instant>,
@@ -7,6 +88,7 @@ struct Clock {
     generation: u64,
 }
 
+#[cfg(any(test, target_os = "android"))]
 impl Clock {
     fn set(&mut self, paused: bool, now: Instant) -> bool {
         if self.paused.is_some() == paused { return false; }
