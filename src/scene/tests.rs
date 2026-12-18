@@ -219,7 +219,10 @@ fn jine_window_title_starts_after_header_icon() {
     let list = window_draw_list(&p, "Jine", "JINE", r);
     let icon = list.iter().find(|i| i.path.ends_with("/Header/Icon")).unwrap();
     let title = list.iter().find(|i| i.path.ends_with("/Header/Title")).unwrap();
-    assert!(title.rect.x >= icon.rect.x + icon.rect.w, "icon={:?}, title={:?}", icon.rect, title.rect);
+    assert_eq!(title.rect.x - icon.rect.x - icon.rect.w, 6.0);
+    assert_eq!(frame_title_size(&title.path, crate::stream::Lang::Ru), Some(16.0));
+    assert_eq!(frame_title_size(&title.path, crate::stream::Lang::En), Some(20.0));
+    assert_eq!(frame_title_size("/WindowBase/Header/Title", crate::stream::Lang::Ru), Some(20.0));
 }
 
 #[test]
@@ -235,7 +238,7 @@ fn app_prefabs_and_window_frame() {
     let title = list.iter().find(|i| i.path.ends_with("/Header/Title")).expect("заголовок");
     assert!(matches!(&title.kind, Kind::Text { text, .. } if text == "インターネット"), "плейсхолдер заменён именем приложения");
     assert!(list.iter().any(|i| i.path.contains("/Header")), "заголовок окна");
-    assert!(matches!(&title.kind, Kind::Text { size, .. } if *size <= title.rect.h * 0.6 + 0.01), "текст заголовка не выше строки");
+    assert!(matches!(&title.kind, Kind::Text { size, align, .. } if *size >= 16.0 && align & TEXT_NO_SHRINK != 0));
     assert!(list.iter().any(|i| !i.path.contains("/content/") && matches!(&i.kind, Kind::Image { sprite: Some(_), .. })), "рамка окна рисуется спрайтами");
     for i in list.iter().filter(|i| !i.path.contains("/content/")) {
 

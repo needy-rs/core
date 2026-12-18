@@ -1718,6 +1718,21 @@ fn union_rect(a: Rect, b: Rect) -> Rect {
 }
 
 #[allow(clippy::too_many_arguments)]
+fn frame_title_size(path: &str, lang: crate::stream::Lang) -> Option<f32> {
+    use crate::stream::Lang::*;
+    let root = path.strip_suffix("/Header/Title")?;
+    match root.strip_suffix("/Contents").unwrap_or(root) {
+        "/WindowBase2D" => Some(if matches!(lang, En | Cn | Tw | Ko) { 20.0 } else { 16.0 }),
+        "/WindowBase" | "/WindowBase_Compact" => Some(match lang {
+            En | Cn | Tw | Ru => 20.0,
+            Ko => 17.0,
+            _ => 16.0,
+        }),
+        "/WindowBase_NoInteractive" => Some(16.0),
+        _ => None,
+    }
+}
+
 fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], title: &str, alpha: f32, path: &str, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>, over: &Over, content_over: &Over) {
     if !(n.active || over.on.contains(&n.id)) || over.off.contains(&n.id) {
         return;
@@ -1903,6 +1918,9 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             let sprite = over.img.get(&n.id).map(|f| SpriteRef { png: f.clone(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 })
                 .or_else(|| sr.sprite.clone())
                 .or_else(|| (sr.color[3] > 0.01).then(|| SpriteRef { png: "__solid".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 }));
+            let rect = if path == "/WindowBase2D/Header/Icon" {
+                Rect { x: rect.x - rect.w * 0.5, ..rect }
+            } else { rect };
             out.push(Item { path: path.clone(), rect, alpha: a, kind: Kind::Image { sprite, color: sr.color, sliced: sr.draw_mode == 1 } });
         }
     }
@@ -1936,17 +1954,10 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             
             let raw = over.text_size.get(&n.id).copied().unwrap_or(t.size);
             let base = if raw > 90.0 { raw / 10.0 } else { raw };
-            let size = if is_title { base.min(rect.h * 0.6) } else { base };
+            let frame_size = frame_title_size(&path, crate::settings::current_lang());
+            let size = frame_size.unwrap_or_else(|| if is_title { base.min(rect.h * 0.6) } else { base });
             
             let mut trect = rect;
-            if is_title && path.ends_with("/Header/Title") {
-                let icon_path = format!("{}/Icon", path.trim_end_matches("/Title"));
-                if let Some(icon) = out.iter().find(|item| item.path == icon_path) {
-                    let left = trect.x.max(icon.rect.x + icon.rect.w + 4.0);
-                    trect.w = (trect.x + trect.w - left).max(0.0);
-                    trect.x = left;
-                }
-            }
             if path.contains("/Scroll View/Viewport/Content/") {
                 let [l, t0, r, b] = t.margin;
                 trect = if rect.h > 1.0 {
@@ -1968,17 +1979,17 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             }
             
             
-            if over.no_shrink.contains(&n.id) {
+            if frame_size.is_some() || over.no_shrink.contains(&n.id) {
                 align |= TEXT_NO_SHRINK;
             }
             
             let mut size = size;
-            if align & 16 == 0 && trect.w > 4.0 {
+            if frame_size.is_none() && align & 16 == 0 && trect.w > 4.0 {
                 let need = crate::ui::text_width(text.lines().map(str::to_string).collect::<Vec<_>>().iter().map(String::as_str).max_by(|a, b| a.len().cmp(&b.len())).unwrap_or(""), size);
                 let need = crate::ui::text_width(&text, size).max(need);
                 if need > trect.w { size = (size * trect.w / need).max(13.0); }
             }
-            if trect.w < 4.0 {
+            if frame_size.is_none() && trect.w < 4.0 {
                 let w = crate::ui::text_width(text.lines().next().unwrap_or(""), size) + 4.0;
                 trect.w = trect.w.max(w);
                 align &= !16;
