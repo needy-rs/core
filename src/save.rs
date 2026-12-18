@@ -36,6 +36,8 @@ where
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SaveData {
     version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    quick_slot: Option<u32>,
     statuses: Vec<StatusSave>,
     #[serde(default)]
     is_today_gangimari: bool,
@@ -104,6 +106,7 @@ impl SaveData {
     pub fn capture(g: &Game) -> Self {
         Self {
             version: VERSION,
+            quick_slot: None,
             is_today_gangimari: g.status.is_today_gangimari,
             is_today_haishined: g.status.is_today_haishined,
             statuses: g
@@ -206,25 +209,97 @@ impl SaveData {
 }
 
 pub fn save_to(g: &Game, path: &Path) -> std::io::Result<()> {
+    write_save(&SaveData::capture(g), path)
+}
+
+fn validate_slot(slot: u32) -> std::io::Result<()> {
+    if slot > 3 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("недопустимый слот быстрого сохранения: {slot}"),
+        ));
+    }
+    Ok(())
+}
+
+pub fn save_quick(g: &Game, slot: u32, path: &Path) -> std::io::Result<()> {
+    validate_slot(slot)?;
+    let mut data = SaveData::capture(g);
+    data.quick_slot = Some(slot);
+    write_save(&data, path)
+}
+
+fn write_save(data: &SaveData, path: &Path) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         if !dir.as_os_str().is_empty() {
             std::fs::create_dir_all(dir)?;
         }
     }
-    let json = serde_json::to_string_pretty(&SaveData::capture(g)).map_err(std::io::Error::other)?;
+    let json = serde_json::to_string_pretty(data).map_err(std::io::Error::other)?;
     std::fs::write(path, json)
 }
 
 pub fn load_from(path: &Path) -> Result<Game, String> {
+    read_save(path)?.restore()
+}
+
+pub fn load_quick(path: &Path) -> Result<(Game, Option<u32>), String> {
+    let data = read_save(path)?;
+    if let Some(slot) = data.quick_slot {
+        validate_slot(slot).map_err(|e| e.to_string())?;
+    }
+    Ok((data.restore()?, data.quick_slot))
+}
+
+fn read_save(path: &Path) -> Result<SaveData, String> {
     let txt = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let d: SaveData = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
-    d.restore()
+    serde_json::from_str(&txt).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::status::StatusType::*;
+
+    #[test]
+    fn quick_slot_roundtrip_and_legacy_save() {
+        let path = std::env::temp_dir().join(format!("needy_quick_{}.json", std::process::id()));
+        let mut game = Game::new();
+        game.rng = 123456;
+        for slot in 0..=3 {
+            save_quick(&game, slot, &path).unwrap();
+            let (loaded, source) = load_quick(&path).unwrap();
+            assert_eq!(source, Some(slot));
+            assert_eq!(loaded.rng, game.rng);
+        }
+        save_to(&load_from(&path).unwrap(), &path).unwrap();
+        let json = std::fs::read_to_string(&path).unwrap();
+        assert!(!json.contains("\"quick_slot\""));
+        let (legacy, source) = load_quick(&path).unwrap();
+        assert_eq!(source, None);
+        assert_eq!(legacy.rng, game.rng);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn quick_slot_rejects_invalid_values_without_overwriting() {
+        let path = std::env::temp_dir().join(format!("needy_bad_quick_{}.json", std::process::id()));
+        let game = Game::new();
+        save_quick(&game, 2, &path).unwrap();
+        let original = std::fs::read_to_string(&path).unwrap();
+        for slot in [4, u32::MAX] {
+            let error = save_quick(&game, slot, &path).unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+        }
+        let mut json: serde_json::Value = serde_json::from_str(&original).unwrap();
+        for slot in [-1_i64, 4, i64::MAX] {
+            json["quick_slot"] = slot.into();
+            std::fs::write(&path, json.to_string()).unwrap();
+            assert!(load_quick(&path).is_err());
+        }
+        std::fs::remove_file(path).unwrap();
+    }
 
     fn reload(g: &Game) -> Game {
         let json = serde_json::to_string(&SaveData::capture(g)).unwrap();
