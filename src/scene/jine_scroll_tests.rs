@@ -51,8 +51,8 @@ fn jine_message_fade_matches_jine_cell2d() {
     assert_eq!(jine_msg_fade(true, 0.2), 1.0, "setDay/setDayPart: DOFade(0.2f, 1f)");
     let mid_msg = jine_msg_fade(false, 0.2);
     let mid_sep = jine_msg_fade(true, 0.1);
-    assert!(mid_msg > 0.0 && mid_msg < 1.0, "середина анимации: {mid_msg}");
-    assert!(mid_sep > 0.0 && mid_sep < 1.0, "середина анимации сепаратора: {mid_sep}");
+    assert_eq!(mid_msg, 0.75);
+    assert_eq!(mid_sep, 0.75);
     assert_eq!(jine_msg_fade(false, -1.0), 0.0, "до рождения — прозрачно");
 }
 

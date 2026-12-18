@@ -1,0 +1,52 @@
+use super::*;
+
+fn tint(start: [f32; 3], age: f64) -> [f32; 4] {
+    let phase = (age.max(0.0) / 1.2) % 2.0;
+    let t = (1.0 - (phase - 1.0).powi(2)) as f32;
+    let channel = |a: f32, b: f32| a * (1.0 - t) + b * t;
+    [channel(start[0], 0.8), channel(start[1], 1.0), channel(start[2], 0.0), 1.0]
+}
+
+pub(super) fn options(panel: Rect, labels: &[String], age: f64, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    let first = out.len();
+    options_panel_items(panel, labels, out, hits);
+    let alpha = jine_msg_fade(false, age);
+    for i in first..out.len() {
+        let item = &mut out[i];
+        item.alpha = alpha;
+        if let Kind::Image { color, .. } = &mut item.kind {
+            *color = tint([0.000700875, 0.806064, 0.001189125], age);
+            let r = item.rect;
+            let sprite = SpriteRef { png: "tail.png".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
+            out.push(Item {
+                path: "jine/opttail".into(),
+                rect: Rect { x: r.x + r.w, y: r.y + r.h - 24.0, w: 8.0, h: 24.0 },
+                alpha,
+                kind: Kind::Image { sprite: Some(sprite), color: tint([0.29411766, 0.9372549, 0.32156864], age), sliced: false },
+            });
+        }
+    }
+}
+
+#[test]
+fn option_cells_fade_together_and_reverse_to_distinct_prefab_colors() {
+    let frame = |age| {
+        let mut items = Vec::new();
+        let mut hits = Vec::new();
+        options(Rect { x: 0.0, y: 0.0, w: 520.0, h: 220.0 }, &["A".into(), "B".into()], age, &mut items, &mut hits);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(items.len(), 6);
+        let mut colors = Vec::new();
+        for item in items {
+            assert_eq!(item.alpha, jine_msg_fade(false, age));
+            if let Kind::Image { color, .. } = item.kind { colors.push(color); }
+        }
+        colors
+    };
+    let initial = frame(0.0);
+    assert_ne!(initial[0], initial[2]);
+    assert!(frame(0.2)[0][0] > initial[0][0]);
+    assert_eq!(frame(1.2), vec![[0.8, 1.0, 0.0, 1.0]; 4]);
+    assert_eq!(frame(0.6), frame(1.8));
+    assert_eq!(frame(2.4), initial);
+}
