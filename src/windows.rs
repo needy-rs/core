@@ -321,7 +321,7 @@ impl Windows {
                     win.w = 1440.0 + 2.0 * extra / 0.926;
                 } else {
                     win.x = -extra;
-                    win.w = BORDER_W + 2.0 * extra;
+                    win.w = 1440.0 + 2.0 * extra;
                 }
                 continue;
             }
@@ -353,6 +353,14 @@ impl Windows {
 
     pub fn list(&self) -> &[Window] {
         &self.list
+    }
+
+    pub fn is_maximized(&self, id: u64) -> bool {
+        self.maximized.contains(&id)
+    }
+
+    pub fn app_info(&self, app: &str) -> Option<&AppData> {
+        self.data.get(app)
     }
 
     pub fn count(&self) -> usize {
@@ -637,7 +645,7 @@ impl Windows {
             if is2d {
                 (win.x, win.y, win.w, win.h) = (0.0, 0.0, 1440.0 + 2.0 * self.margin_extension / 0.926, 1030.0);
             } else {
-                (win.x, win.y, win.w, win.h) = (-self.margin_extension, CANVAS.1, BORDER_W + 2.0 * self.margin_extension, CANVAS.1 - BORDER_BOTTOM);
+                (win.x, win.y, win.w, win.h) = (-self.margin_extension, CANVAS.1, 1440.0 + 2.0 * self.margin_extension, 1030.0);
             }
         }
         true
@@ -1037,7 +1045,7 @@ mod tests {
         let before = { let a = w.get("Asobu").unwrap(); (a.x, a.y, a.w, a.h) };
         assert!(w.toggle_maximize("Asobu"));
         let a = w.get("Asobu").unwrap();
-        assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, BORDER_W, CANVAS.1 - BORDER_BOTTOM));
+        assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, 1440.0, 1030.0));
         assert!(w.toggle_maximize("Asobu"));
         let a = w.get("Asobu").unwrap();
         assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, before.2, before.3), "размер возвращается, позиция остаётся");
@@ -1057,7 +1065,7 @@ mod tests {
             let window = windows.get(app).unwrap();
             assert_eq!((window.x, window.y, window.w, window.h), (d.x, d.y, d.w, d.h));
             windows.toggle_maximize(app);
-            assert_eq!(windows.get(app).unwrap().w, if app == "Poketter" { 1440.0 } else { BORDER_W });
+            assert_eq!(windows.get(app).unwrap().w, 1440.0);
             windows.close(app);
         }
         windows.new_window("CrashNakami", false);
@@ -1084,7 +1092,7 @@ mod tests {
         windows.minimize("Asobu");
         windows.new_window("Asobu", false);
         windows.toggle_maximize("Asobu");
-        assert_eq!(windows.get("Asobu").unwrap().w, BORDER_W);
+        assert_eq!(windows.get("Asobu").unwrap().w, 1440.0);
         assert_eq!(windows.maximized.len(), 1);
     }
 
