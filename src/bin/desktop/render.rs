@@ -5,6 +5,9 @@ use super::fonts::{label_font_key, measure_advance, text, wrap_measured, FONT, F
 use super::textures::USED_TEX;
 use super::viewport::{reset_scissor, viewport, Viewport};
 
+#[path = "render/title.rs"]
+mod title;
+
 pub(super) fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k: f32) {
     draw_items_clipped(list, tex, k, |rect, view| {
         scene::clip_px_at(rect, k, screen_dpi_scale(), view.ox, view.oy)
@@ -108,6 +111,13 @@ fn draw_items_clipped(
                 }
             }
             Kind::Text { text: t, size, color, align } => {
+                if let Some(frame) = title::Frame::from_path(&it.path) {
+                    let sz = (*size * k).max(6.0);
+                    let base = y + (h + sz * 0.7) / 2.0;
+                    let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                    frame.draw(t, x, base, w, sz, c);
+                    continue;
+                }
 
                 let label_key = label_font_key(&it.path);
                 let saved = label_key.and_then(|k| FONTS.with(|m| m.borrow().get(k).cloned())).map(|f| FONT.with(|c| c.replace(Some(f))));

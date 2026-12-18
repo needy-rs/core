@@ -1,0 +1,121 @@
+use super::{measure_advance, text, Color, FONT};
+use needy::emoji::{map, segments, Segment};
+use needy::stream::Lang;
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Frame {
+    Normal,
+    TwoD,
+    Compact,
+    NoInteractive,
+}
+
+impl Frame {
+    pub(super) fn from_path(path: &str) -> Option<Self> {
+        match path.strip_suffix("/Header/Title")? {
+            "/WindowBase" => Some(Self::Normal),
+            "/WindowBase2D" => Some(Self::TwoD),
+            "/WindowBase_Compact" => Some(Self::Compact),
+            "/WindowBase_NoInteractive" => Some(Self::NoInteractive),
+            _ => None,
+        }
+    }
+
+    fn spacing(self, lang: Lang, size: f32) -> f32 {
+        match (self, lang) {
+            (Self::NoInteractive, _) => size * 0.06,
+            (_, Lang::En | Lang::Cn | Lang::Tw | Lang::Ko) => 0.0,
+            (Self::Normal | Self::Compact, Lang::Ru) => 0.0,
+            _ => size * 0.06,
+        }
+    }
+
+    pub(super) fn draw(self, title: &str, x: f32, base: f32, width: f32, size: f32, color: Color) {
+        let gap = self.spacing(needy::settings::current_lang(), size);
+        let limit = if self == Self::Normal {
+            f32::INFINITY
+        } else {
+            width
+        };
+        let line = title.lines().next().unwrap_or_default();
+        let glyphs = layout(line, limit, gap, |s| {
+            FONT.with(|f| measure_advance(s, f.borrow().as_ref(), size))
+        });
+        for (glyph, offset) in glyphs {
+            text(glyph, x + offset, base, size, color);
+        }
+    }
+}
+
+fn layout(line: &str, width: f32, gap: f32, measure: impl Fn(&str) -> f32) -> Vec<(&str, f32)> {
+    let mut glyphs = Vec::new();
+    let mut x = 0.0;
+    let mut push = |glyph| {
+        let end = x + measure(glyph);
+        if end > width {
+            let ellipsis = measure("…");
+            while x + ellipsis > width {
+                let Some((_, start)) = glyphs.pop() else {
+                    return false;
+                };
+                x = start;
+            }
+            glyphs.push(("…", x));
+            return false;
+        }
+        glyphs.push((glyph, x));
+        x = end + gap;
+        true
+    };
+    for segment in segments(line, map()) {
+        let fits = match segment {
+            Segment::Emoji { text, .. } => push(text),
+            Segment::Text(s) => s
+                .char_indices()
+                .all(|(i, ch)| push(&s[i..i + ch.len_utf8()])),
+        };
+        if !fits {
+            break;
+        }
+    }
+    glyphs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_language_overrides() {
+        for (root, ru_gap) in [
+            ("WindowBase", 0.0),
+            ("WindowBase2D", 0.96),
+            ("WindowBase_Compact", 0.0),
+            ("WindowBase_NoInteractive", 0.96),
+        ] {
+            let frame = Frame::from_path(&format!("/{root}/Header/Title")).unwrap();
+            assert_eq!(frame.spacing(Lang::Jp, 16.0), 0.96);
+            assert_eq!(frame.spacing(Lang::Ru, 16.0), ru_gap);
+        }
+        assert!(Frame::from_path("/WindowBase/Nakami/content/Header/Title").is_none());
+    }
+
+    #[test]
+    fn measured_ellipsis_reserves_its_own_width_and_only_internal_gaps() {
+        let measure = |s: &str| match s {
+            "Ж" => 9.0,
+            "…" => 12.0,
+            _ => 5.0,
+        };
+        assert_eq!(
+            layout("Ж日", 15.0, 1.0, measure),
+            [("Ж", 0.0), ("日", 10.0)]
+        );
+        assert_eq!(
+            layout("Ж日本語", 22.0, 1.0, measure),
+            [("Ж", 0.0), ("…", 10.0)]
+        );
+        assert_eq!(layout("Ж日本語", 21.0, 1.0, measure), [("…", 0.0)]);
+        assert!(layout("Ж日", 11.0, 1.0, measure).is_empty());
+    }
+}
