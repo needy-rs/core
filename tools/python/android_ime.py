@@ -89,6 +89,19 @@ replacements = [
                 return true;
             }
         };'''),
+    ('            public boolean performEditorAction(int action) {', '''            public boolean sendKeyEvent(KeyEvent event) {
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        QuadNative.surfaceOnCharacter(8);
+                        return true;
+                    }
+                    if (event.getAction() == KeyEvent.ACTION_UP) return true;
+                }
+                return super.sendKeyEvent(event);
+            }
+
+            @Override
+            public boolean performEditorAction(int action) {'''),
     ('public void showKeyboard(final boolean show) {', '''private boolean pendingKeyboard;
     private int fieldBottom;
     private int imeHeight;
@@ -122,6 +135,8 @@ replacements = [
                         imm.hideSoftInputFromWindow(view.getWindowToken(),0);'''),
 ]
 for old, new in replacements:
+    if old.startswith('InputConnection connection') and 'public boolean sendKeyEvent(KeyEvent event)' in source:
+        continue
     if new in source:
         continue
     if source.count(old) != 1:

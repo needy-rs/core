@@ -224,6 +224,13 @@ mod tests {
         assert_eq!(text, "Привет!");
     }
 
+    #[test]
+    fn ime_backspaces_apply_before_the_next_commit_in_one_frame() {
+        let mut text = String::from("Я");
+        for c in "🌸\u{8}あ🚀\u{8}\u{8}界".chars() { edit(&mut text, c); }
+        assert_eq!(text, "Я界");
+    }
+
     impl PointerInput {
         fn take_press(&mut self) -> Option<Point> { self.consume(|p| p).press }
     }
