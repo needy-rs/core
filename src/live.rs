@@ -407,6 +407,7 @@ pub fn finish_dark_cast(game: &mut crate::game::Game) {
     let id = match game.flags.now_ending_name.as_deref() {
         Some("Grand") => "Ending_Grand",
         Some("Ginga") => {
+            game.haishin_clean();
             game.windows.close_app("LiveDark");
             "Ending_Ginga"
         }

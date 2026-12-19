@@ -515,6 +515,7 @@ async fn main() {
     let mut neta_chosen: Option<(&'static str, i32)> = None;
 
     let mut pending_haishin: Option<(&'static str, i32)> = None;
+    let mut stream_exit = StreamExit::default();
 
     let mut pending_timepass: Option<String> = None;
 
@@ -2205,6 +2206,7 @@ async fn main() {
 
 
         let any_click = click.is_some();
+        stream_exit.tick(&mut g, now_ms, any_click);
         if any_click {
             if let Some(index) = fx_queue.iter().position(|(_, fx)| {
                 matches!(fx, needy::actionfx::Fx::SeaReturn { train, bgm: Some(_) } if g.windows.is_app_open(train))
@@ -2900,7 +2902,7 @@ async fn main() {
                 if app == "CrashMail" { enq(&mut runner, &mut ending_q, needy::mail::crash_mail_submit()); }
             } else if act == "haishin_start" {
                 do_action = None;
-                if let Some((alpha, level)) = neta_chosen.take() {
+                if let Some((alpha, level)) = neta_chosen.take().filter(|_| !stream_exit.busy() && !g.awaiting_notification()) {
                     match g.start_haishin(alpha, level) {
                         Some(q) if q.iter().any(|n| n.starts_with("Ending_")) => { for n in &q { enq(&mut runner, &mut ending_q, n); } status_line = format!("стрим {alpha}_{level}: концовка"); }
                         Some(_) => {
@@ -2957,8 +2959,8 @@ async fn main() {
                                 for (ms, fx) in needy::actionfx::shader_ops("Action_HaishinStart") { fx_queue.push((now_ms + u64::from(ms), fx)); }
                                 status_line = format!("стрим {alpha}_{level} идёт");
                             } else {
-                                match g.end_haishin(&tweets_t, &mut roll) {
-                                    Ok(q2) => { for n in &q2 { enq(&mut runner, &mut ending_q, n); } status_line = format!("стрим {alpha}_{level}: нет сценария, окончен"); }
+                                match stream_exit.finish(&mut g, &tweets_t, now_ms) {
+                                    Ok(()) => status_line = format!("стрим {alpha}_{level}: нет сценария, окончен"),
                                     Err(e) => status_line = e,
                                 }
                             }
@@ -3256,6 +3258,12 @@ async fn main() {
                 die_texts.clear();
             }
             let exit = finish_broadcast(&mut g, ended_scenario.as_deref());
+            let cleanup_only = tutorial_stream || matches!(ended_scenario.as_deref(),
+                Some("Haishin_Day0" | "Haishin_Happyend" | "Ending_Ginga_haishin" | "haishin_horror_day1"
+                    | "haishin_horror_day2" | "haishin_horror_day3" | "haishin_horror_day4"));
+            if cleanup_only {
+                stream_exit.clean(&mut g, now_ms);
+            }
             if let CastExit::Picture(file) = exit {
                 ensure_tex(&mut tex, &format!("pics/{file}.png")).await;
                 img_new.push(file.into());
@@ -3269,23 +3277,16 @@ async fn main() {
 
                 enq(&mut runner, &mut ending_q, &ev);
                 status_line = format!("стрим окончен: {ev}");
-            } else if tutorial_stream {
+            } else if tutorial_stream || ended_scenario.as_deref() == Some("Haishin_Day0") {
 
                 tutorial_stream = false;
                 enq(&mut runner, &mut ending_q, "Scenario_loop1_day0_night_AfterHaisin");
+            } else if cleanup_only {
+                live::finish_dark_cast(&mut g);
             } else {
 
-                let had_notifications = !g.notifications.is_empty();
-                match g.end_haishin(&tweets_t, &mut roll) {
-                    Ok(q2) => {
-                        for n in &q2 { enq(&mut runner, &mut ending_q, n); }
-
-
-                        g.windows.new_window("Webcam", false);
-                        if !g.tweet_queue.is_empty() { g.windows.new_window("Result", false); }
-                        if had_notifications { g.windows.new_window("Jine", false); }
-                        status_line = "стрим окончен".into();
-                    }
+                match stream_exit.finish(&mut g, &tweets_t, now_ms) {
+                    Ok(()) => status_line = "стрим окончен".into(),
                     Err(e) => status_line = e,
                 }
             }
@@ -3354,7 +3355,7 @@ async fn main() {
                     let stage_unread = !g.notifications.is_empty() && id != "OdekakeGinga"
                         && !(is_love_action(&id) && g.status.get(StatusType::MadeLoveCounter) >= 6);
                     let r = if stage_unread || id.starts_with("SleepTo") || needy::goout::returns_home(&id) {
-                        if pending_rest.is_some() || g.moved || g.awaiting_notification() || !g.commands_enabled {
+                        if stream_exit.busy() || pending_rest.is_some() || g.moved || g.awaiting_notification() || !g.commands_enabled {
                             None
                         } else if !from_dialog && g.action_fits(&id) == Some(false) {
                             Some(ActionResult::NeedsTimePassConfirm)
@@ -4603,7 +4604,7 @@ async fn main() {
         let quicksave = is_key_pressed(KeyCode::F5) && !is_key_pressed(KeyCode::F9);
         let busy = quicksave && (runner.current.is_some() || !runner.queued().is_empty()
             || pending_goout.is_some() || pending_action_post.is_some() || pending_rest.is_some() || pending_timepass.is_some()
-            || pending_haishin.is_some() || pending_chip.is_some() || chip_get.is_some()
+            || stream_exit.busy() || pending_haishin.is_some() || pending_chip.is_some() || chip_get.is_some()
             || nade_task.is_some() || !fx_queue.is_empty() || fx_drain_gate.is_some()
             || event_hold_until > now_ms || daypass.is_some() || yearspass.is_some()
             || live_s.is_some() || bank_t0.is_some() || pill_preroll_until.is_some()

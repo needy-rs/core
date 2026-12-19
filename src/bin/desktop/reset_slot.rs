@@ -18,6 +18,7 @@
     pending_action_post = None;
     pending_timepass = None;
     pending_haishin = None;
+    stream_exit = Default::default();
     pending_chip = None;
     chip_get = None;
     nade_task = None;
