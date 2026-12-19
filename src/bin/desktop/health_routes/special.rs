@@ -118,6 +118,93 @@ fn play_fresh_bad(choice: usize, settings: &mut Settings) {
 }
 
 #[test]
+fn fresh_jine_to_gallery() {
+    for choice in 0..2 {
+        play_fresh_jine(choice);
+    }
+}
+
+fn play_fresh_jine(choice: usize) {
+    use needy::notifications::Kind as Note;
+    let lines = needy::master::line();
+    let (mut runner, mut g) = fresh_route::fresh(choice);
+    let (mut msgs, mut births, mut tag) = (vec![], vec![], None);
+    assert_eq!(g.midokumushi, 0);
+    for day in 3..=7 {
+        if day > 3 {
+            let event = match g.day_event() {
+                DayEvent::Event(name) => name,
+                DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
+                other => panic!("{other:?}"),
+            };
+            runner.enqueue(&event);
+            fresh_route::play(&mut runner, &mut g, &event, 0);
+        }
+        fresh_route::morning(&mut runner, &mut g, day);
+        fresh_route::command(&mut runner, &mut g, "EntameGame");
+        fresh_route::advance_slots(&mut runner, &mut g, 1);
+        g.windows.close_button("Jine");
+        assert!(!g.windows.is_app_open("Jine"));
+        let part = g.status.get(DayPart);
+        assert_eq!(part, 1);
+        assert!(g.status.get(Stress) < 60);
+        let expected = (3..=152)
+            .map(|i| format!("LineWeekDay{i:03}"))
+            .find(|id| !g.events_history.contains(id)).unwrap();
+        let event = g.afternoon_dialog(&mut |_| 0).unwrap();
+        assert_eq!(event, expected);
+        assert!(g.notifications.is_empty());
+        runner.enqueue(&event);
+        assert_eq!(runner.start_next(&mut g).unwrap().event, event);
+        while !runner.current.as_ref().unwrap().finished() {
+            let dialogue = runner.current.as_ref().unwrap().dialogue.as_ref().unwrap();
+            let Some(needy::dialogue::Step::Say(line)) = dialogue.current() else { panic!("{event}") };
+            assert!(line.speaker.to_lowercase().contains("ame"));
+            assert_eq!(line.id, event);
+            let token = jine_token(&lines, &line.id, &line.text);
+            let now = msgs.len() as f64;
+            jine::push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut tag, part, true, token, now);
+            assert!(runner.advance());
+        }
+        assert_eq!(runner.finish(&mut g), Some(event.clone()));
+        assert!(!g.notifications.is_empty(), "{event}");
+        assert!(g.notifications.list().iter().all(|n| n.kind == Note::App("Jine".into()) && !n.text.is_empty()));
+        assert_eq!(g.midokumushi, day - 3);
+        assert_eq!(g.action_block("InternetYoutube"), None);
+        let body = g.begin_staged_action("InternetYoutube", false, false).unwrap();
+        assert!(g.notifications.is_empty());
+        let rewards = g.finish_rest_body(body).unwrap();
+        assert!(g.apply_staged_rewards(rewards));
+        let (stress, love) = (g.status.get(Stress), g.status.get(Love));
+        assert_eq!(g.finish_unread_penalty(), day < 7);
+        assert_eq!(g.status.get(Stress), stress + 4);
+        assert_eq!(g.status.get(Love), (love - 5).max(0));
+        assert_eq!(g.midokumushi, day - 2);
+        assert!(g.windows.is_app_open("Result"));
+        if day == 7 { break; }
+        assert_eq!(g.shoot_all_tweets()[0].0, format!("Tweet_Midokumushi{:03}", day - 2));
+        g.prepare_hinted_chip("InternetYoutube");
+        for event in g.get_hinted_chip("InternetYoutube") {
+            runner.enqueue(&event);
+            fresh_route::play(&mut runner, &mut g, &event, 0);
+        }
+        g.finish_action_turn();
+        fresh_route::advance_slots(&mut runner, &mut g, 1);
+        for event in g.enter_night(&mut |_| 0) {
+            runner.enqueue(&event);
+            fresh_route::play(&mut runner, &mut g, &event, 0);
+        }
+        fresh_route::command(&mut runner, &mut g, "SleepToTomorrow");
+        fresh_route::advance_slots(&mut runner, &mut g, 1);
+        fresh_route::finish_night(&mut runner, &mut g, day, &["DayPassing"]);
+    }
+    assert_eq!(g.flags.now_ending_name.as_deref(), Some("Jine"));
+    assert!(g.notifications.clear_event_queue);
+    assert!(!g.awaiting_notification());
+    finish_jine_result(g, runner, choice == 1);
+}
+
+#[test]
 fn prepared_jine_early_result_to_gallery() {
     jine_result_to_gallery(true);
 }
@@ -128,7 +215,6 @@ fn prepared_jine_pending_result_to_gallery() {
 }
 
 fn jine_result_to_gallery(early: bool) {
-    use needy::actionfx::Fx;
     use needy::notifications::Kind as Note;
     let mut g = Game::new();
     g.status.set(DayIndex, 4);
@@ -153,8 +239,12 @@ fn jine_result_to_gallery(early: bool) {
             assert!(g.commands_enabled && !g.moved);
         }
     }
+    finish_jine_result(g, Runner::new(), early);
+}
+
+fn finish_jine_result(mut g: Game, mut runner: Runner, early: bool) {
+    use needy::actionfx::Fx;
     let mut finale = JineFinale::default();
-    let mut runner = Runner::new();
     let mut fx = vec![];
     finale.tick(0, &mut g, &mut runner, &mut fx);
     finale.tick(2199, &mut g, &mut runner, &mut fx);
