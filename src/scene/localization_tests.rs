@@ -39,6 +39,22 @@ fn control_panel_android_reflows_without_window_size() {
         let mut hits = vec![];
         let bounds = Rect { x: 0.0, y: 0.0, w: 640.0, h: 600.0 };
         collect_window(root, bounds, None, &[], "", 1.0, "", &mut items, &mut hits, &over, &over);
+        let boxes: Vec<_> = items.iter().filter(|i| i.path.ends_with("/Background") && (i.path.contains("/langRoot/") || i.path.contains("/ResRoot/"))).collect();
+        assert_eq!(boxes.len(), if android { 11 } else { 14 });
+        for bg in boxes {
+            assert_eq!(bg.sprite().unwrap().png, "__solid");
+            assert_eq!((bg.rect.w, bg.rect.h), (30.0, 30.0));
+        }
+        let marks: Vec<_> = items.iter().filter(|i| i.path.ends_with("/Checkmark")).collect();
+        assert_eq!(marks.len(), if android { 1 } else { 2 });
+        for mark in marks {
+            let parent = mark.path.strip_suffix("/Checkmark").unwrap();
+            let bg = items.iter().find(|i| i.path == parent).unwrap();
+            assert_eq!(mark.sprite().unwrap().png, "icon_cho_1.png");
+            assert_eq!((mark.rect.w, mark.rect.h), (51.0, 51.0));
+            assert_eq!(mark.rect.x - bg.rect.x, (bg.rect.w - mark.rect.w) / 2.0);
+            assert_eq!(mark.rect.y - bg.rect.y, (bg.rect.h - mark.rect.h) / 2.0);
+        }
         assert!(!items.iter().any(|i| i.path.contains("/Vibration/")));
         assert_eq!(items.iter().any(|i| i.path.contains("/WindowSize/")), !android);
         assert_eq!(hits.iter().filter(|h| h.action.starts_with("cp:res:")).count(), if android { 0 } else { 3 });

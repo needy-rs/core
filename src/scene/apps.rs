@@ -354,6 +354,17 @@ pub struct PanelView {
 
 const LANG_NODES: [&str; 11] = ["Japanese", "English", "Chinese", "Korean", "Taiwan", "Viet", "French", "Italian", "Germany", "Spanish", "Russia"];
 
+fn panel_toggle(node: &Node, selected: bool, o: &mut Over) {
+    let Some(bg) = find_by_name(node, "Background") else { return };
+    o.solid.insert(bg.id.clone());
+    let Some(mark) = find_by_name(bg, "Checkmark") else { return };
+    if !selected {
+        o.off.insert(mark.id.clone());
+        return;
+    }
+    o.on.insert(mark.id.clone());
+}
+
 pub(super) fn panel_overrides(root: &Node, v: &PanelView, o: &mut Over) {
     panel_layout(root, v, o, cfg!(target_os = "android"));
 }
@@ -378,9 +389,7 @@ pub(super) fn panel_layout(root: &Node, v: &PanelView, o: &mut Over, android: bo
     for (i, n) in LANG_NODES.iter().enumerate() {
         if let Some(t) = find_by_name(root, n) {
             o.hit.insert(t.id.clone(), format!("cp:lang:{i}"));
-            if i != v.lang {
-                if let Some(c) = find_by_name(t, "Checkmark") { o.off.insert(c.id.clone()); }
-            }
+            panel_toggle(t, i == v.lang, o);
         }
     }
 
@@ -398,9 +407,7 @@ pub(super) fn panel_layout(root: &Node, v: &PanelView, o: &mut Over, android: bo
             for (i, name) in ["max", "equal", "window"].into_iter().enumerate() {
                 if let Some(n) = find_by_name(row, name) {
                     o.hit.insert(n.id.clone(), format!("cp:res:{i}"));
-                    if let Some(c) = find_by_name(n, "Checkmark") {
-                        if i != v.res { o.off.insert(c.id.clone()); } else { o.on.insert(c.id.clone()); }
-                    }
+                    panel_toggle(n, i == v.res, o);
                 }
             }
         }

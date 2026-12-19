@@ -56,6 +56,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 
 ## Implemented and checked
 
+Control panel toggles: restore the missing 30 x 30 background using the exported tint (#CDECFD) for Unity's built-in sprite 10905. Keep the original centered icon_cho selection sprite. Checked English and Russian desktop captures and all 14 desktop / 11 Android toggle backgrounds in layout tests. The supplied reference shows x1/x2; the local English table uses To Scale/Windowed.
+
 StartMenuView: 100 ms OutSine opening and closing over menu height plus 48, with moving hit targets during opening and disabled entries during closing. Tests cover interruption, outside-click timing and all six menu commands. Device animation comparison remains open.
 
 Prepared Linux desktop run, day 4: ignored Event_Hairstyle → InternetYoutube → one unread penalty → JINE opened for the hint → all four OtakuTalk messages → ChipGet_Show dismissed → TimePassing1 → LineWeekDay097 → EntameGame accepted in part 1. The runner regression checks the same turn boundary. EventManager.getHintedChip opens JINE and waits FAST before granting the idea. Desktop consumes the pending card on display so it no longer keeps F5 busy. `e30b30c` matches the cover fades; desktop schedules the remaining sound if dismissed early.
