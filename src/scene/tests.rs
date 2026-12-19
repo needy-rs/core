@@ -432,6 +432,27 @@ fn graph_ideon_samples_every_frame_without_advancing_normal_timer() {
 }
 
 #[test]
+fn graph_warning_shakes_only_critical_values_and_pauses_when_safe() {
+    let mut h = GraphHistory::new();
+    let update = |h: &mut GraphHistory, values: [i32; 4], dt| {
+        update_graphs(h, |ty| (values[ty as usize - 2], 100), |_| String::new(), dt, false);
+    };
+    update(&mut h, [0, 79, 99, 1], 0.01);
+    for (&ty, v) in &h { assert!(!v.warning(ty)); }
+    update(&mut h, [0, 80, 100, 0], 0.01);
+    for ty in [3, 4, 5] {
+        assert!(h[&ty].warning(ty));
+        assert_eq!(h[&ty].warning_offset(), (5.0, 0.0));
+    }
+    update(&mut h, [0, 79, 0, 1], 0.05);
+    assert!(h[&4].warning(4));
+    assert_eq!(h[&3].warning_phase, 0.01);
+    assert_eq!(h[&5].warning_phase, 0.01);
+    update(&mut h, [0, 80, 50, 0], 0.2);
+    assert_eq!(h[&3].warning_offset(), (5.0, 0.0));
+}
+
+#[test]
 fn graph_history_samples_on_tick() {
     let mut h = GraphHistory::new();
     let stress = std::cell::Cell::new(50);

@@ -44,6 +44,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- [x] Both tutorial branches through Bad, disk reload and one unique gallery tile after two runs — `fresh_bad_to_gallery` (`eee10b7`, simulated restart in one process).
 - [x] EventManager: resolve overlapping day-30 conditions — `day30_thresholds_and_priority`.
 - [x] Resolve competing night triggers — `night_thresholds_and_priority`.
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
@@ -75,6 +76,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] GraphManager: critical values shake on a 200 ms loop and pause when safe — `graph_warning_shakes_only_critical_values_and_pauses_when_safe`. The port uses a deterministic path with rounded offsets and five-pixel strength; Unity's random directions remain approximate.
 - [x] GraphManager: update the last 30 samples every frame during Ideon — `graph_ideon_samples_every_frame_without_advancing_normal_timer`.
 - [x] StartMenuView: close from the interrupted position over 100 ms — `start_closes_from_current_position_for_a_full_duration`.
 - [ ] Compare Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager. `d73b2aa` corrects UV sampling; shader tests do not compare rendered frames.

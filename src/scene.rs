@@ -320,6 +320,7 @@ pub struct GraphValue {
     pub delta: i32,
     
     pub since: f32,
+    warning_phase: f32,
 }
 
 
@@ -2144,12 +2145,8 @@ fn graph_overrides(n: &Node, stat: &dyn Fn(i32) -> Option<(i32, i32, String)>, h
             if let Some(id) = &g.value {
                 out.text.insert(id.clone(), graph_value_text(gv));
                 
-                let red = match g.ty {
-                    3 => gv.value >= 80,                          
-                    4 => gv.value == 0 || gv.value == gv.max,      
-                    5 => gv.value == 0,                           
-                    _ => false,
-                };
+                let red = gv.warning(g.ty);
+                if red { out.shift.insert(id.clone(), gv.warning_offset()); }
                 out.color.insert(id.clone(), if red { [231.0 / 255.0, 82.0 / 255.0, 82.0 / 255.0, 1.0] } else { [77.0 / 255.0, 35.0 / 255.0, 207.0 / 255.0, 1.0] });
             }
             
@@ -2254,7 +2251,23 @@ const GRAPH_BALLOON_SECS: f32 = 5.8;
 impl GraphValue {
     
     pub fn new(value: i32, max: i32, label: String) -> Self {
-        Self { value, max, label, history: vec![0.0; GRAPH_BARS], delta: 0, since: GRAPH_BALLOON_SECS }
+        Self { value, max, label, history: vec![0.0; GRAPH_BARS], delta: 0, since: GRAPH_BALLOON_SECS, warning_phase: 0.0 }
+    }
+
+    fn warning(&self, ty: i32) -> bool {
+        match ty {
+            3 => self.value >= 80,
+            4 => self.value == 0 || self.value == self.max,
+            5 => self.value == 0,
+            _ => false,
+        }
+    }
+
+    fn warning_offset(&self) -> (f32, f32) {
+        let t = self.warning_phase / 0.2;
+        let amplitude = 5.0 * (1.0 - t) * (t * 20.0).min(1.0);
+        let angle = t * 10.0 * std::f32::consts::PI;
+        ((angle.sin() * amplitude).round(), (angle.cos() * amplitude).round())
     }
 }
 
@@ -2320,6 +2333,9 @@ pub fn update_graphs(hist: &mut GraphHistory, get: impl Fn(i32) -> (i32, i32), l
         } else if e.delta != 0 {
             e.since += dt;
             if e.since >= GRAPH_BALLOON_SECS { e.delta = 0; }
+        }
+        if e.warning(ty) {
+            e.warning_phase = (e.warning_phase + dt).rem_euclid(0.2);
         }
         if sample {
             let ratio = if m > 0 { (v as f32 / m as f32).clamp(0.0, 1.0) } else { 0.0 };
