@@ -1,6 +1,26 @@
 use needy::{scene::{self, Kind, Rect as SRect}, windows::{State, Windows}};
 use std::collections::HashMap;
 
+pub(super) fn adapt_taskbar_hits(bar: SRect, shortcuts: &mut [scene::Hit], buttons: &mut [(u64, SRect)]) {
+    let bottom = bar.y.max(0.0);
+    let height = bar.y + bar.h - bottom;
+    if height <= 0.0 { return; }
+    for hit in shortcuts.iter_mut().filter(|h| h.on_taskbar) {
+        let r = &mut hit.rect;
+        if matches!(hit.name.as_str(), "AmechanShortcut" | "PoketterShortcut" | "JineShortcut" | "TaskManagerShortcut") {
+            let pad = (54.0 - r.w).max(0.0) / 2.0;
+            r.x -= pad;
+            r.w += pad * 2.0;
+        } else if !matches!(hit.name.as_str(), "StartButton" | "DayButton") { continue; }
+        r.y = bottom;
+        r.h = height;
+    }
+    for (_, r) in buttons {
+        r.y = bottom;
+        r.h = height;
+    }
+}
+
 pub(super) fn focus_frame(items: &mut [scene::Item], active: bool) {
     if !active { return; }
     let Some(frame) = items.first_mut() else { return };
@@ -46,13 +66,21 @@ pub(super) fn adapt_header(window: SRect, items: &mut [scene::Item], hits: &mut 
     let top = window.y + window.h;
     let cy = top - 21.0;
     let mut left = window.x + window.w - 4.0;
+    let mut right = window.x + window.w;
     for (action, name) in [("win:close", "Button_Close"), ("win:max", "Button_Maximize"), ("win:min", "Button_Minimize")] {
         let Some(hit) = hits.iter_mut().find(|h| h.action == action) else { continue };
         let Some(icon) = items.iter_mut().find(|i| i.path.split('/').any(|part| part == name) && i.sprite().is_some()) else { continue };
         left -= pitch;
         let cx = left + pitch / 2.0;
         icon.rect = SRect { x: cx - 11.0, y: cy - 11.0, w: 22.0, h: 22.0 };
-        hit.rect = SRect { x: left + 2.0, y: cy - 20.0, w: pitch - 4.0, h: 40.0 };
+        let x = left + 1.5;
+        let height = window.h.min(48.0);
+        hit.rect = SRect { x, y: top - height, w: right - x, h: height };
+        right = left - 1.5;
+    }
+    if right == window.x + window.w { return; }
+    for h in hits.iter_mut().filter(|h| h.action == "win:grab" && h.rect.y + h.rect.h >= top - 48.0) {
+        h.rect.w = h.rect.w.min((left - h.rect.x).max(0.0));
     }
     for item in items.iter_mut().filter(|i| i.path.ends_with("/Header/Title")) {
         item.rect.w = item.rect.w.min((left - item.rect.x).max(0.0));
@@ -329,5 +357,68 @@ fn taskbar_buttons_keep_their_slots_when_a_window_is_restored() {
     assert_eq!(items[0].sprite().unwrap().png, "BaseButtonPressed.png");
     for ((id, rect), (restored_id, restored_rect)) in hits.iter().zip(restored_hits) {
         assert_eq!((*id, rect.x, rect.y), (restored_id, restored_rect.x, restored_rect.y));
+    }
+}
+
+#[test]
+fn adaptive_taskbar_targets_fill_visible_height_without_overlapping() {
+    let mut windows = Windows::new();
+    for app in ["Webcam", "TaskManager", "Jine", "Poketter", "Asobu"] {
+        windows.new_window(app, false);
+    }
+    for (w, h) in [(960., 540.), (1024., 768.), (2400., 1080.), (3200., 1080.)] {
+        let view = super::viewport_for(w, h);
+        let mut roots = scene::main_scene();
+        super::adapt_shell(&mut roots, super::desktop_extension(view));
+        let list = scene::draw_list_ex(&roots, Some("MainPanel"), false);
+        let bar = list[scene::taskbar_index(&list)].rect;
+        let mut shortcuts = scene::shortcuts_ex(&roots, false);
+        let (items, mut buttons) = taskbar_buttons(&roots, &list, &windows, true);
+        assert!(buttons.len() >= 2);
+        let visuals = buttons.clone();
+        for _ in 0..2 { adapt_taskbar_hits(bar, &mut shortcuts, &mut buttons); }
+        assert_eq!(items[0].rect.h, 30.0);
+        for ((_, original), (_, hit)) in visuals.iter().zip(&buttons) {
+            assert_eq!((original.x, original.w), (hit.x, hit.w));
+            assert!(hit.y < original.y && hit.y + hit.h > original.y + original.h);
+        }
+        let mut targets: Vec<_> = shortcuts.iter().filter(|s| s.on_taskbar).map(|s| s.rect).collect();
+        assert!(targets.iter().any(|r| r.w == 54.0));
+        targets.extend(buttons.iter().map(|b| b.1));
+        targets.sort_by(|a, b| a.x.total_cmp(&b.x));
+        for pair in targets.windows(2) { assert!(pair[0].x + pair[0].w < pair[1].x); }
+        for r in &targets {
+            assert!(r.h > 47.0 && r.y >= 0.0 && r.y + r.h <= bar.y + bar.h);
+            for y in [r.y + 0.25, r.y + r.h - 0.25] {
+                let (x, y) = view.to_screen(r.x + r.w / 2.0, y);
+                assert_eq!(targets.iter().filter(|t| t.contains(view.to_canvas(x, y))).count(), 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn adaptive_header_targets_leave_drag_and_icons_separate() {
+    let p = scene::prefabs();
+    for app in ["Webcam", "Jine", "TaskManager"] {
+        for w in [160.0, 240.0, 400.0] {
+            let window = SRect { x: -100.0, y: 80.0, w, h: 500.0 };
+            let (mut items, mut hits) = scene::window_layout(&p, app, app, window, &|_| None);
+            adapt_header(window, &mut items, &mut hits);
+            let grab = hits.iter().find(|h| h.action == "win:grab").unwrap();
+            assert!(grab.rect.w > 0.0);
+            for (action, name) in [("win:close", "Button_Close"), ("win:min", "Button_Minimize"), ("win:max", "Button_Maximize")] {
+                let r = hits.iter().find(|h| h.action == action).unwrap().rect;
+                let icon = items.iter().find(|it| it.path.split('/').any(|s| s == name) && it.sprite().is_some()).unwrap().rect;
+                assert_eq!((icon.w, icon.h), (22.0, 22.0));
+                assert!(r.contains((icon.x + 11.0, icon.y + 11.0)));
+                assert_eq!(r.h, 48.0);
+                assert!(r.x >= window.x && r.x + r.w <= window.x + w);
+                for other in hits.iter().filter(|h| h.action != action) {
+                    let b = other.rect;
+                    assert!(b.x + b.w < r.x || r.x + r.w < b.x || b.y + b.h < r.y || r.y + r.h < b.y, "{app} {action} overlaps {}", other.action);
+                }
+            }
+        }
     }
 }
