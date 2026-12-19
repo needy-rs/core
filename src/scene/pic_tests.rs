@@ -31,10 +31,25 @@ fn open_folder_pictures_fit_without_stretching() {
     let cells = picture_folder_cells(0, &|id, _| id == picture_list()[1].0);
     let (items, _) = layout(&PicView { folders: picture_folders(&[]), open: Some(("F".into(), cells.clone())), scroll: 0.0 });
     let imgs: Vec<&Item> = items.iter().filter(|i| matches!(i.kind, Kind::ImageFit { .. })).collect();
-    assert_eq!(imgs.len(), cells.iter().filter(|c| c.2).count(), "увиденные картинки вписаны");
+    assert_eq!(imgs.iter().filter(|i| i.sprite().unwrap().png != "pics/NoImagePicture.png").count(), cells.iter().filter(|c| c.2).count());
     assert!(imgs.iter().all(|i| i.rect.w <= 280.01 && i.rect.h <= 155.01), "{:?}", imgs.iter().map(|i| i.rect).collect::<Vec<_>>());
     let overlap = |a: Rect, b: Rect| a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
     for t in items.iter().filter(|i| i.path == "pic/title") {
         assert!(!imgs.iter().any(|i| overlap(i.rect, t.rect)), "подпись {:?} на картинке", t.rect);
     }
+}
+
+#[test]
+fn unseen_picture_keeps_title_and_only_opens_placeholder() {
+    let cells = picture_folder_cells(0, &|_, _| false);
+    let mut view = PicView { folders: picture_folders(&[]), open: Some(("F".into(), cells)), scroll: 0.0 };
+    let (items, hits) = layout(&view);
+    assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "Credits")));
+    assert!(hits.iter().any(|h| h.action == "pic:file:NoImagePicture"));
+    assert!(items.iter().any(|i| i.sprite().is_some_and(|s| s.png == "pics/NoImagePicture.png")));
+    assert!(hits.iter().filter(|h| h.action.starts_with("pic:")).all(|h| h.action == "pic:back" || h.action == "pic:file:NoImagePicture"));
+    view.scroll = 10000.0;
+    let (items, hits) = layout(&view);
+    assert!(items.iter().any(|i| i.path == "pic/10"));
+    assert!(!hits.iter().any(|h| h.action == "pic:back"));
 }

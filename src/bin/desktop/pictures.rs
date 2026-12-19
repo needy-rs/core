@@ -30,6 +30,7 @@ pub(super) fn pic_action(act: &str, open: &mut Option<usize>, scroll: &mut f32) 
     if rest == "back" { *open = None; *scroll = 0.0; return None; }
     if let Some(n) = rest.strip_prefix("folder:").and_then(|n| n.parse().ok()) { *open = Some(n); *scroll = 0.0; return None; }
     let file = rest.strip_prefix("file:");
+    if file == Some(scene::MISSING_PICTURE) { return Some(scene::MISSING_PICTURE.into()); }
     scene::picture_list().into_iter().find(|(i, f)| file.map_or(i == rest, |name| f == name)).map(|(_, f)| f)
 }
 
@@ -72,6 +73,10 @@ pub(super) fn draw_viewer(tex: &HashMap<String, Option<Texture2D>>, file: &str) 
         let sc = ((screen_width() - 40.0) / t.width()).min((screen_height() - 40.0) / t.height());
         let (w, h) = (t.width() * sc, t.height() * sc);
         draw_texture_ex(t, (screen_width() - w) / 2.0, (screen_height() - h) / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    } else if file == scene::MISSING_PICTURE {
+        let w = (screen_width() - 40.0).min((screen_height() - 40.0) * 16.0 / 9.0);
+        let h = w * 9.0 / 16.0;
+        draw_rectangle((screen_width() - w) / 2.0, (screen_height() - h) / 2.0, w, h, Color::new(0.78, 0.74, 0.9, 1.0));
     }
 }
 

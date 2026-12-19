@@ -250,6 +250,7 @@ pub struct PicView {
 
 const PICTURES_JSON: &str = include_str!("../../data/pictures.json");
 pub const ZIP_COUNT: usize = 30;
+pub const MISSING_PICTURE: &str = "NoImagePicture";
 const PER_FOLDER: usize = 11;
 
 
@@ -293,10 +294,13 @@ pub fn picture_folder_cells(n: usize, seen: &dyn Fn(&str, &str) -> bool) -> Vec<
 pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
     let (cw, ch, gap) = (284.0f32, 240.0f32, 8.0f32);
     let cols = (((area.w - 20.0) / (cw + gap)).floor() as usize).max(1);
+    let count = v.open.as_ref().map_or(v.folders.len(), |(_, cells)| cells.len() + 1);
+    let height = count.div_ceil(cols) as f32 * (ch + gap) - gap + 20.0;
+    let scroll = v.scroll.clamp(0.0, (height - area.h).max(0.0));
     let icon = |name: &str| SpriteRef { png: name.into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
     let place = |i: usize| {
         let (col, row) = (i % cols, i / cols);
-        Rect { x: area.x + 10.0 + col as f32 * (cw + gap), y: area.y + area.h - 10.0 - ch - row as f32 * (ch + gap) + v.scroll, w: cw, h: ch }
+        Rect { x: area.x + 10.0 + col as f32 * (cw + gap), y: area.y + area.h - 10.0 - ch - row as f32 * (ch + gap) + scroll, w: cw, h: ch }
     };
 
     let visible = |r: &Rect| r.y >= area.y && r.y + r.h <= area.y + area.h;
@@ -317,22 +321,23 @@ pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut
         }
         Some((name, cells)) => {
             let r = place(0);
-            folder_icon(r, "icon_desktop_folder_open2_0.png", out);
-            label(r, name, out);
-            hits.push(ActionHit { action: "pic:back".into(), rect: r });
+            if visible(&r) {
+                folder_icon(r, "icon_desktop_folder_open2_0.png", out);
+                label(r, name, out);
+                hits.push(ActionHit { action: "pic:back".into(), rect: r });
+            }
             for (i, (id, file, seen)) in cells.iter().enumerate() {
                 let rect = place(i + 1);
                 if !visible(&rect) { continue; }
 
                 let (img, title) = picture_cell(rect);
-                if *seen {
-                    out.push(Item { path: format!("pic/{i}"), rect: img, alpha: 1.0, kind: Kind::ImageFit { sprite: Some(icon(&format!("pics/{file}.png"))), color: [1.0; 4] } });
-                    pic_label(title, id, out);
-                    hits.push(ActionHit { action: format!("pic:file:{file}"), rect });
-                } else {
-                    out.push(Item { path: format!("pic/{i}"), rect: img, alpha: 1.0, kind: Kind::Image { sprite: Some(icon("__solid")), color: [0.78, 0.74, 0.9, 1.0], sliced: false } });
-                    pic_label(title, "?", out);
+                let file = if *seen { file.as_str() } else { MISSING_PICTURE };
+                if !seen {
+                    out.push(Item { path: "pic/fallback".into(), rect: img, alpha: 1.0, kind: Kind::Image { sprite: Some(icon("__solid")), color: [0.78, 0.74, 0.9, 1.0], sliced: false } });
                 }
+                out.push(Item { path: format!("pic/{i}"), rect: img, alpha: 1.0, kind: Kind::ImageFit { sprite: Some(icon(&format!("pics/{file}.png"))), color: [1.0; 4] } });
+                pic_label(title, id, out);
+                hits.push(ActionHit { action: format!("pic:file:{file}"), rect: img });
             }
         }
     }
