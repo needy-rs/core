@@ -3,6 +3,7 @@
 
 
 
+pub const RELEASE_AT: f32 = 2.5;
 pub const TOTAL: f32 = 2.7;
 
 
@@ -18,6 +19,7 @@ pub const COVER_SCALE: f32 = 0.926 * 1.096045;
 
 
 pub const HEART_Y: f32 = 158.0;
+pub const ARROW_Y: f32 = -286.2;
 
 
 pub const HEART_SIZE: f32 = 70.0;
@@ -107,13 +109,14 @@ fn noise_to_one(p: f32) -> f32 {
 
 
 
-pub fn frame(prev_day: i32, day: i32, part: i32, t: f32) -> Frame {
-    let from = scroll_for(prev_day, 0);
+pub fn frame(_last_day: i32, day: i32, part: i32, t: f32) -> Frame {
+    let prev_day = if part == 0 { day - 1 } else { day };
+    let from = scroll_for(prev_day, 0).round_ties_even();
     let to = scroll_for(day, part);
     let mut f = Frame { alpha: 1.0, scroll: from, arrow_dy: 0.0, label_day: prev_day, noise: 0.02, done: false };
     if t < 0.4 {
         f.arrow_dy = -28.0 * out_quad(t / 0.4);
-    } else if t < 0.8 {
+    } else if t < NOTIFY_AT {
         f.arrow_dy = -28.0;
         f.scroll = from + (to - from) * in_out_sine((t - 0.4) / 0.4);
     } else {
@@ -128,13 +131,16 @@ pub fn frame(prev_day: i32, day: i32, part: i32, t: f32) -> Frame {
         } else if t >= 1.9 {
             f.noise = 1.0;
         }
-        if t >= 2.5 {
+        if t >= RELEASE_AT {
             f.alpha = 0.0;
-            f.noise = 1.0 - out_expo((t - 2.5) / 0.2);
+            f.noise = 1.0 - out_expo((t - RELEASE_AT) / 0.2);
         } else if t >= 2.1 {
             f.alpha = 1.0 - in_sine((t - 2.1) / 0.4);
         }
     }
+    f.scroll = f.scroll.round_ties_even();
+    let origin = if t < 0.4 { ARROW_Y } else { ARROW_Y.round_ties_even() };
+    f.arrow_dy = (origin + f.arrow_dy).round_ties_even() - ARROW_Y.round_ties_even();
     f.done = t >= TOTAL;
     if f.done {
         f.alpha = 0.0;
@@ -268,12 +274,33 @@ mod tests {
     #[test]
     fn skipped_notification_milestone_still_updates_calendar() {
         for elapsed in [NOTIFY_AT, 0.95, 1.6, TOTAL + 1.0] {
-            let before = frame(4, 5, 2, NOTIFY_AT - 0.01);
+            let before = frame(4, 5, 0, NOTIFY_AT - 0.01);
             assert_eq!(before.label_day, 4);
-            let after = frame(4, 5, 2, elapsed);
+            let after = frame(4, 5, 0, elapsed);
             assert_eq!(after.label_day, 5);
-            assert_eq!(after.scroll, scroll_for(5, 2));
+            assert_eq!(after.scroll, -1015.0);
         }
+    }
+
+    #[test]
+    fn calendar_origin_depends_on_target_and_part() {
+        for last in [1, 8, 24] {
+            let overnight = frame(last, 10, 0, 0.0);
+            assert_eq!((overnight.label_day, overnight.scroll), (9, -1767.0));
+            let evening = frame(last, 10, 2, 0.0);
+            assert_eq!((evening.label_day, evening.scroll), (10, -1955.0));
+            assert_eq!(frame(last, 10, 2, NOTIFY_AT).scroll, -2051.0);
+        }
+    }
+
+    #[test]
+    fn calendar_snaps_local_motion_before_scaling() {
+        assert_eq!(frame(4, 5, 0, 0.1).arrow_dy, -12.0);
+        assert_eq!(frame(4, 5, 0, 0.05).arrow_dy, -7.0);
+        assert_eq!(frame(4, 5, 0, 0.5).scroll, -855.0);
+        assert_eq!(frame(4, 5, 0, 1.8).arrow_dy, -26.0);
+        let released = frame(4, 5, 0, RELEASE_AT);
+        assert_eq!((released.alpha, released.noise, released.done), (0.0, 1.0, false));
     }
 
     #[test]
@@ -314,12 +341,12 @@ mod tests {
     #[test]
     fn timeline_matches_original_sequence() {
         let a = frame(4, 5, 0, 0.0);
-        assert_eq!((a.alpha, a.label_day, a.scroll, a.noise), (1.0, 4, scroll_for(4, 0), 0.02));
+        assert_eq!((a.alpha, a.label_day, a.scroll, a.noise), (1.0, 4, -827.0, 0.02));
         let mid = frame(4, 5, 0, 0.6);
         assert!(mid.scroll < scroll_for(4, 0) && mid.scroll > scroll_for(5, 0), "календарь в пути: {}", mid.scroll);
         assert_eq!(mid.label_day, 4, "подпись меняется только после прокрутки");
         let b = frame(4, 5, 0, 1.0);
-        assert_eq!((b.label_day, b.scroll), (5, scroll_for(5, 0)));
+        assert_eq!((b.label_day, b.scroll), (5, -1015.0));
         let fade = frame(4, 5, 0, 2.3);
         assert!(fade.alpha < 1.0 && fade.alpha > 0.0);
         assert!(frame(4, 5, 0, TOTAL).done && !frame(4, 5, 0, 2.69).done);

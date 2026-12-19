@@ -78,7 +78,8 @@ pub(super) fn draw_calendar(
         }
         let asz = 60.0 * k;
         let aw = FONT.with(|ft| measure_advance("▲", ft.borrow().as_ref(), asz));
-        text("▲", (CANVAS_W * k - aw) / 2.0, (540.0 + 286.2 * needy::daypass::COVER_SCALE - f.arrow_dy * needy::daypass::COVER_SCALE) * k, asz, Color::new(1.0, 1.0, 1.0, a));
+        let arrow_y = needy::daypass::ARROW_Y.round_ties_even() + f.arrow_dy;
+        text("▲", (CANVAS_W * k - aw) / 2.0, (540.0 - arrow_y * needy::daypass::COVER_SCALE) * k, asz, Color::new(1.0, 1.0, 1.0, a));
 
         daypass_noise = daypass_noise.max(f.noise);
     }
