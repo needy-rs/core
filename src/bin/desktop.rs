@@ -784,7 +784,8 @@ async fn main() {
         clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
         let view = viewport();
         let pointer = pointer_input.next_frame(pointer_subscriber, view, viewer.is_some() || omake.is_some() || ending_screen.is_some());
-        let pointer_press = pointer.press;
+        let playable = view.playable_bounds(ADAPTIVE);
+        let pointer_press = pointer.press.filter(|&point| playable.contains(point));
         let drag_point = pointer.drag.or_else(|| (!pointer.touch && is_mouse_button_down(MouseButton::Left)).then(|| {
             let (x, y) = mouse_position();
             view.to_canvas(x, y)
@@ -2111,7 +2112,7 @@ async fn main() {
             let cursor = hover_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
 
             let measure = |s: &str, size: f32| FONT.with(|f| measure_advance(s, f.borrow().as_ref(), size * k) / k);
-            let items = scene::tooltip_layout(tip, cursor, scene::Rect { x: 0.0, y: 0.0, w: CANVAS_W, h: CANVAS_H }, &measure);
+            let items = scene::tooltip_layout(tip, cursor, playable, &measure);
             for it in &items {
                 if let Kind::Image { sprite: Some(sp), .. } = &it.kind {
                     ensure_tex(&mut tex, &sp.png).await;
@@ -2122,7 +2123,7 @@ async fn main() {
 
 
         if let Some(v) = hover_status.as_ref().filter(|_| chip_get.as_ref().is_none_or(|c| !c.blocks_clicks())) {
-            let items = scene::status_tooltip_layout(v, scene::Rect { x: 0.0, y: 0.0, w: CANVAS_W, h: CANVAS_H }, hover_status_right);
+            let items = scene::status_tooltip_layout(v, playable, hover_status_right);
             for it in &items {
                 if let Kind::Image { sprite: Some(sp), .. } = &it.kind {
                     ensure_tex(&mut tex, &sp.png).await;

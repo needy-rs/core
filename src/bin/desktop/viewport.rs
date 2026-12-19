@@ -101,6 +101,11 @@ pub(super) fn camera_for_rt(sw: f32, sh: f32, v: Viewport, rt: RenderTarget) -> 
 }
 
 impl Viewport {
+    pub(super) fn playable_bounds(self, adaptive: bool) -> SRect {
+        let extra = if adaptive { self.ox.max(0.0) / self.k } else { 0.0 };
+        SRect { x: -extra, y: 0.0, w: CANVAS_W + 2.0 * extra, h: CANVAS_H }
+    }
+
     pub(super) fn to_canvas(self, x: f32, y: f32) -> (f32, f32) {
         ((x - self.ox) / self.k, CANVAS_H - (y - self.oy) / self.k)
     }

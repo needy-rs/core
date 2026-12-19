@@ -244,6 +244,28 @@ fn adaptive_fullscreen_panels_cover_letterboxed_screens() {
 }
 
 #[test]
+fn adaptive_tooltip_and_press_bounds_exclude_letterbox() {
+    let tip = scene::tooltip_by_id("System_Clickme").unwrap();
+    for (width, height) in [(1024., 768.), (1280., 800.), (1920., 1080.), (2520., 1080.), (3200., 1080.), (3440., 1440.)] {
+        let view = viewport_for(width, height);
+        let bounds = view.playable_bounds(true);
+        assert!(bounds.contains(view.to_canvas(width / 2.0, view.oy + 1.0)));
+        for inset in [1.0, 4.0, 6.0] {
+            assert!(!bounds.contains(view.to_canvas(width / 2.0, view.oy - inset)));
+            assert!(!bounds.contains(view.to_canvas(width / 2.0, height - view.oy + inset)));
+        }
+        let x = scene::SIDE_BAR_W - desktop_extension(view);
+        for cursor in [x, scene::CANVAS_W - x] {
+            let items = scene::tooltip_layout(&tip, (cursor, 500.0), bounds, &|s, _| s.chars().count() as f32 * 12.0);
+            let r = items[0].rect;
+            assert!(r.x >= bounds.x && r.x + r.w <= bounds.x + bounds.w);
+            assert!(cursor >= r.x && cursor <= r.x + r.w, "{width}: {cursor} {r:?}");
+        }
+        assert_eq!(view.playable_bounds(false).w, scene::CANVAS_W);
+    }
+}
+
+#[test]
 fn adaptive_desktop_anchors_windows_and_taskbar() {
     let mut roots = scene::main_scene();
     let titles = needy::windows::app_data();
