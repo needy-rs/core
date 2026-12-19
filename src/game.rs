@@ -268,21 +268,17 @@ impl Game {
 
     
     pub fn finish_nade_action(&mut self) -> Option<ActionResult> {
+        self.finish_nade_body()?;
+        if self.finish_unread_penalty() { self.time_pass(); }
+        Some(ActionResult::Done)
+    }
+
+    pub fn finish_nade_body(&mut self) -> Option<()> {
         let id = self.executing_action.clone()?;
         let c = cmd::find(&self.cmds, &id)?.clone();
         self.status.apply_cmd(&c, self.has_angel5);
-        self.time_delta(c.passing_time);
-        self.status.delta_to_status();
-        if crate::commands::sets_gangimari(&c.id) {
-            self.status.is_today_gangimari = true;
-        }
-        if self.this_turn_midoku {
-            self.midokumushi += 1;
-            self.midoku_tweet();
-        }
-        self.this_turn_midoku = false;
-        self.time_pass();
-        Some(ActionResult::Done)
+        self.apply_command_rewards(&c);
+        Some(())
     }
 
     
@@ -381,14 +377,16 @@ impl Game {
     }
 
     pub fn begin_rest(&mut self, id: &str, confirmed: bool, event_command: bool) -> Option<PendingRest> {
+        if !id.starts_with("SleepTo") && !crate::goout::returns_home(id) { return None; }
+        self.begin_staged_action(id, confirmed, event_command)
+    }
+
+    pub fn begin_staged_action(&mut self, id: &str, confirmed: bool, event_command: bool) -> Option<PendingRest> {
         if !event_command && (self.moved || self.awaiting_notification() || !self.commands_enabled
             || (!confirmed && !self.action_fits(id)?)) {
             return None;
         }
         let c = cmd::find(&self.cmds, id)?.clone();
-        if !c.id.starts_with("SleepTo") && !crate::goout::returns_home(id) {
-            return None;
-        }
         self.begin_command(&c, event_command);
         Some(PendingRest(c))
     }
@@ -406,8 +404,14 @@ impl Game {
     }
 
     pub fn finish_rest_rewards(&mut self, rewards: RestRewards) -> bool {
+        self.apply_staged_rewards(rewards) && self.finish_unread_penalty()
+    }
+
+    pub fn apply_staged_rewards(&mut self, rewards: RestRewards) -> bool {
         let RestRewards(c) = rewards;
-        self.moved && self.executing_action.as_deref() == Some(c.id.as_str()) && self.commit_command(&c)
+        if !self.moved || self.executing_action.as_deref() != Some(c.id.as_str()) { return false; }
+        self.apply_command_rewards(&c);
+        true
     }
 
     fn begin_command(&mut self, c: &Cmd, event_command: bool) {
@@ -428,6 +432,11 @@ impl Game {
     }
 
     fn commit_command(&mut self, c: &Cmd) -> bool {
+        self.apply_command_rewards(c);
+        self.finish_unread_penalty()
+    }
+
+    fn apply_command_rewards(&mut self, c: &Cmd) {
         self.time_delta(c.passing_time);
         self.status.delta_to_status();
         if c.id == "OkusuriPsyche" {
@@ -437,14 +446,16 @@ impl Game {
         if crate::commands::sets_gangimari(&c.id) {
             self.status.is_today_gangimari = true;
         }
-        if self.this_turn_midoku {
+    }
+
+    pub fn finish_unread_penalty(&mut self) -> bool {
+        if std::mem::take(&mut self.this_turn_midoku) {
             self.midokumushi += 1;
             self.midoku_tweet();
             if self.midokumushi >= 5 {
                 return false;
             }
         }
-        self.this_turn_midoku = false;
         true
     }
 
@@ -1752,6 +1763,28 @@ mod tests {
         
         g.moved = false;
         assert_eq!(g.execute_action("Zatudan_1"), Some(ActionResult::Done));
+    }
+
+    #[test]
+    fn staged_unread_penalty_only_fires_once_after_rewards() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 4);
+        g.status.set(StatusType::DayPart, 0);
+        unread_notification(&mut g);
+        let pending = g.begin_staged_action("InternetYoutube", false, false).unwrap();
+        assert!(g.notifications.is_empty());
+        let rewards = g.finish_rest_body(pending).unwrap();
+        assert!(g.apply_staged_rewards(rewards));
+        assert_eq!(g.midokumushi, 0);
+        assert!(!g.awaiting_notification());
+        let stress = g.status.get(StatusType::Stress);
+        let love = g.status.get(StatusType::Love);
+        assert!(g.finish_unread_penalty());
+        assert!(g.finish_unread_penalty());
+        assert_eq!(g.midokumushi, 1);
+        assert_eq!(g.status.get(StatusType::Stress), stress + 4);
+        assert_eq!(g.status.get(StatusType::Love), love - 5);
+        assert_eq!(g.tweet_queue.len(), 1);
     }
 
     #[test]

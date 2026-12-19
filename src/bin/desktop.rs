@@ -518,6 +518,8 @@ async fn main() {
     enum RestStage {
         Body(needy::game::PendingRest, String),
         Rewards(needy::game::RestRewards, String),
+        Nade(String),
+        Penalty(u64, String),
         Chips,
         Time(u64),
     }
@@ -2423,12 +2425,12 @@ async fn main() {
                         want_se.push("SE_nadenade_2".into());
 
 
-                        let _ = g.finish_nade_action();
+                        let _ = g.finish_nade_body();
                         let tid = g.command_tweet(&tweets_t, &id, &mut roll).unwrap_or_default();
                         if !tid.is_empty() { g.add_tweet(&tweets_t, &tid); }
                         if !g.tweet_queue.is_empty() { g.windows.new_window("Result", true); }
                         let act_name = g.cmds.iter().find(|c| c.id == id).map(|c| c.parent_act.clone()).unwrap_or_else(|| id.clone());
-                        for e in g.get_hinted_chip(&act_name) { enq(&mut runner, &mut ending_q, &e); }
+                        pending_rest = Some(RestStage::Nade(act_name));
                         g.windows.closeable("Webcam");
                         status_line = format!("{id}: поглажено 3 раза");
                         if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("NADE done {id} queue {} love={} stress={}", g.tweet_queue.len(), g.status.get(StatusType::Love), g.status.get(StatusType::Stress)); }
@@ -3342,13 +3344,15 @@ async fn main() {
                     let from_dialog = std::mem::take(&mut confirm_now);
 
                     let stress_before = g.status.get(StatusType::Stress);
-                    let r = if id.starts_with("SleepTo") || needy::goout::returns_home(&id) {
+                    let stage_unread = !g.notifications.is_empty() && id != "OdekakeGinga"
+                        && !(is_love_action(&id) && g.status.get(StatusType::MadeLoveCounter) >= 6);
+                    let r = if stage_unread || id.starts_with("SleepTo") || needy::goout::returns_home(&id) {
                         if pending_rest.is_some() || g.moved || g.awaiting_notification() || !g.commands_enabled {
                             None
                         } else if !from_dialog && g.action_fits(&id) == Some(false) {
                             Some(ActionResult::NeedsTimePassConfirm)
                         } else {
-                            g.begin_rest(&id, from_dialog, false).map(|body| {
+                            g.begin_staged_action(&id, from_dialog, false).map(|body| {
                                 pending_rest = Some(RestStage::Body(body, act.clone()));
                                 ActionResult::Done
                             })
@@ -3432,7 +3436,7 @@ async fn main() {
                             } else if !id.starts_with("SleepTo") {
                                 post.tweet = g.command_tweet(&tweets_t, &id, &mut roll).or_else(|| g.cmds.iter().find(|c| c.id == id).map(|c| c.tweet_id.clone())).unwrap_or_default();
                             }
-                            if !id.starts_with("SleepTo") { post.hinted = g.get_hinted_chip(&act); }
+                            if pending_rest.is_none() { post.hinted = g.get_hinted_chip(&act); }
                             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("ACTION post {id} due={} tweet={:?} ending={:?}", post.due, post.tweet, post.ending); }
                             pending_action_post = Some(post);
                         }
@@ -3685,7 +3689,29 @@ async fn main() {
                 g.finish_rest_body(body).map(|rewards| RestStage::Rewards(rewards, act))
             }
             Some(RestStage::Rewards(rewards, act)) if g.tweet_queue.is_empty() => {
-                if g.finish_rest_rewards(rewards) {
+                if !g.apply_staged_rewards(rewards) {
+                    None
+                } else if g.this_turn_midoku {
+                    Some(RestStage::Penalty(now_ms + u64::from(live::FAST), act))
+                } else {
+                    for e in g.get_hinted_chip(&act) { enq(&mut runner, &mut ending_q, &e); }
+                    Some(RestStage::Chips)
+                }
+            }
+            Some(RestStage::Nade(act)) if g.tweet_queue.is_empty() => {
+                if g.this_turn_midoku {
+                    Some(RestStage::Penalty(now_ms + u64::from(live::FAST), act))
+                } else {
+                    for e in g.get_hinted_chip(&act) { enq(&mut runner, &mut ending_q, &e); }
+                    Some(RestStage::Chips)
+                }
+            }
+            Some(RestStage::Penalty(due, act)) if now_ms >= due || any_click => {
+                let proceed = g.finish_unread_penalty();
+                if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                    eprintln!("UNREAD count={} at={now_ms} due={due} skipped={}", g.midokumushi, now_ms < due);
+                }
+                if proceed {
                     for e in g.get_hinted_chip(&act) { enq(&mut runner, &mut ending_q, &e); }
                     Some(RestStage::Chips)
                 } else {
