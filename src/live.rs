@@ -691,12 +691,13 @@ impl Session {
                 } else {
                     stat.as_deref().and_then(StatusType::from_name).map(|s| (s, delta)).or(Some((StatusType::Tension, 1)))
                 };
-                let hen: Vec<String> = henji.iter().filter_map(|i| stream::talk(ten, i, lang)).map(str::to_string).collect();
+                let reply = join_texts(&henji, ten, lang);
+                let hen = reply_lines(&reply);
                 let anims = henji_anim.iter().flat_map(|a| a.split("___")).map(str::to_owned).collect();
                 
                 
                 
-                let oiwai_pick = color.is_none() && if hen.is_empty() { self.is_oiwai && roll(3) < 2 } else { true };
+                let oiwai_pick = color.is_none() && (!reply.is_empty() || (self.is_oiwai && roll(3) < 2));
                 let click = if color.is_some() {
                     CommentKind::Super
                 } else if oiwai_pick {
@@ -845,6 +846,10 @@ impl Session {
     }
 }
 
+
+fn reply_lines(reply: &str) -> Vec<String> {
+    reply.split("___").filter(|line| !line.is_empty()).map(str::to_owned).collect()
+}
 
 pub fn display_text(t: &str) -> String {
     t.replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n").replace("\r\n", "\n").replace('\r', "\n")

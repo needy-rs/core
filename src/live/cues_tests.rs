@@ -2,6 +2,13 @@ use super::*;
 use crate::master;
 
 #[test]
+fn localized_reply_skips_empty_parts_without_trimming_spaces() {
+    assert_eq!(reply_lines("___один______ два ___"), ["один", " два "]);
+    assert!(reply_lines("___").is_empty());
+    assert!(reply_lines("").is_empty());
+}
+
+#[test]
 fn reading_uses_one_clip_per_reply_and_reuses_the_last_when_needed() {
     let all = scenarios();
     let ten = master::ten_comment();
