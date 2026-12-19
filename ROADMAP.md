@@ -79,6 +79,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 
 ## Implemented and checked
 
+GraphManager.Update: Task Manager samples each frame during Ideon, retains the ordinary timer and resets it to zero after a normal two-second interval. `graph_ideon_samples_every_frame_without_advancing_normal_timer` checks 31 frames, a rolling 30-sample history, follower exclusion and return to normal cadence. Twelve graph tests and desktop compilation passed. Visual comparison remains open.
+
 `a4702f2` sets Meta at night selection. The prepared matrix covers 864 day-30 combinations, 192 night priority combinations and 27 Megaten boundary cases. `27daa0d` restores image-only posts and gallery images, Korean public text, private reply restrictions and original engagement rolls. RNG consumption changes can affect subsequent outcomes. Neither block establishes full playthrough parity.
 
 Task Manager: GraphManager.NewValue scrambles the signed change for 200 ms, then the value for 600 ms. The balloon moves from local X −140 to −38 during 800–1000 ms. Eleven graph tests pass. Scramble digits are deterministic; frame comparison remains open. `ab0fb90` checks global availability for 43/43 action types and command existence for 41 ordinary actions. `45ceda5` and `2365ffd` correct mixer gain and channel selection. Estimates held pending broader runtime checks.

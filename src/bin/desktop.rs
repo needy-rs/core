@@ -1396,14 +1396,13 @@ async fn main() {
 
 
         let graph_open = g.windows.get("TaskManager").is_some_and(|w| w.state != State::Closed);
-        if graph_open {
-            graph_tick += elapsed_s;
-        } else {
+        if !graph_open {
             graph_tick = 0.0;
             graph_hist.clear();
         }
-        let graph_sample = graph_open && graph_tick >= scene::GRAPH_INTERVAL;
-        if graph_sample { graph_tick %= scene::GRAPH_INTERVAL; }
+        let graph_sample = graph_open && scene::graph_sample_due(
+            &mut graph_tick, elapsed_s, g.flags.now_ending_name.as_deref(),
+        );
         scene::update_graphs(
             &mut graph_hist,
             |t| StatusType::from_index(t).map_or((0, 0), |ty| (g.status.get(ty), g.status.get_max(ty))),

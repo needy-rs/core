@@ -412,6 +412,26 @@ fn vertical_group_stacks_children_top_down() {
 }
 
 #[test]
+fn graph_ideon_samples_every_frame_without_advancing_normal_timer() {
+    let mut timer = 0.0;
+    assert!(!graph_sample_due(&mut timer, 1.5, None));
+    let mut history = GraphHistory::new();
+    for value in 1..=31 {
+        let due = graph_sample_due(&mut timer, 0.016, Some("Ideon"));
+        assert!(due);
+        update_graphs(&mut history, |_| (value, 100), |_| String::new(), 0.016, due);
+    }
+    assert_eq!(history[&3].history.len(), 30);
+    assert_eq!(history[&3].history[0], 0.02);
+    assert_eq!(history[&3].history[29], 0.31);
+    assert!(history[&2].history.iter().all(|v| *v == 0.0));
+    assert_eq!(timer, 1.5);
+    assert!(!graph_sample_due(&mut timer, 0.4, Some("Grand")));
+    assert!(graph_sample_due(&mut timer, 0.2, None));
+    assert_eq!(timer, 0.0);
+}
+
+#[test]
 fn graph_history_samples_on_tick() {
     let mut h = GraphHistory::new();
     let stress = std::cell::Cell::new(50);

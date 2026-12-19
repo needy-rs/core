@@ -2237,6 +2237,18 @@ pub fn status_icon(ty: i32) -> Option<&'static str> {
 pub const GRAPH_BARS: usize = 30;
 pub const GRAPH_INTERVAL: f32 = 2.0;
 
+pub fn graph_sample_due(timer: &mut f32, elapsed: f32, ending: Option<&str>) -> bool {
+    if ending == Some("Ideon") {
+        return true;
+    }
+    *timer += elapsed;
+    if *timer < GRAPH_INTERVAL {
+        return false;
+    }
+    *timer = 0.0;
+    true
+}
+
 const GRAPH_BALLOON_SECS: f32 = 5.8;
 
 impl GraphValue {
