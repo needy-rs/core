@@ -36,21 +36,28 @@ pub struct ChipGet {
     
     from: f32,
     
-    sound_done: bool,
+    sound_at: Option<f32>,
 }
 
 impl ChipGet {
     pub fn start(alpha: impl Into<String>, level: i32, now: f32) -> Self {
-        Self { alpha: alpha.into(), level, phase: Phase::FadingIn, t0: now, from: 0.0, sound_done: false }
+        Self {
+            alpha: alpha.into(),
+            level,
+            phase: Phase::FadingIn,
+            t0: now,
+            from: 0.0,
+            sound_at: Some(now + FADE_IN_S),
+        }
     }
 
     
     pub fn cover_alpha(&self, now: f32) -> f32 {
         let t = (now - self.t0).max(0.0);
         match self.phase {
-            Phase::FadingIn => (t / FADE_IN_S).clamp(0.0, 1.0),
+            Phase::FadingIn => 1.0 - (1.0 - t / FADE_IN_S).max(0.0).powi(2),
             Phase::Shown => 1.0,
-            Phase::FadingOut => (self.from * (1.0 - t / FADE_OUT_S)).clamp(0.0, 1.0),
+            Phase::FadingOut => self.from * (1.0 - t / FADE_OUT_S).max(0.0).powi(2),
             Phase::Done => 0.0,
         }
     }
@@ -69,27 +76,22 @@ impl ChipGet {
     
     pub fn update(&mut self, now: f32) -> Option<&'static str> {
         let t = (now - self.t0).max(0.0);
-        match self.phase {
-            Phase::FadingIn if t + 1e-5 >= FADE_IN_S => {
+        if self.phase == Phase::FadingOut && t + 1e-5 >= FADE_OUT_S {
+            self.phase = Phase::Done;
+        }
+        if self.sound_at.is_some_and(|at| now + 1e-5 >= at) {
+            self.sound_at = None;
+            if self.phase == Phase::FadingIn {
                 self.phase = Phase::Shown;
-                self.t0 = now;
-                if !self.sound_done {
-                    self.sound_done = true;
-                    return Some(SE_FADE_IN);
-                }
             }
-            Phase::FadingOut if t + 1e-5 >= FADE_OUT_S => {
-                self.phase = Phase::Done;
-                self.t0 = now;
-            }
-            _ => {}
+            return Some(SE_FADE_IN);
         }
         None
     }
 
     
     pub fn begin_close(&mut self, now: f32) {
-        if self.phase == Phase::Done {
+        if matches!(self.phase, Phase::FadingOut | Phase::Done) {
             return;
         }
         self.from = self.cover_alpha(now);
@@ -133,14 +135,14 @@ mod tests {
         assert!(c.is_getting() && c.blocks_clicks());
         assert_eq!(c.cover_alpha(10.0), 0.0);
         assert_eq!(c.update(10.2), None, "звук ещё рано");
-        assert!((c.cover_alpha(10.2) - 0.5).abs() < 1e-5);
+        assert!((c.cover_alpha(10.2) - 0.75).abs() < 1e-5);
         assert_eq!(c.update(10.4), Some(SE_FADE_IN), "SE_Tetehen в конце проявления");
         assert_eq!(c.phase, Phase::Shown);
         assert_eq!(c.cover_alpha(11.0), 1.0);
         assert_eq!(c.update(11.0), None, "звук не повторяется");
         c.begin_close(11.0);
         assert!(c.is_getting() && c.blocks_clicks(), "пока гаснет, клики ещё блокируются");
-        assert!((c.cover_alpha(11.1) - 0.5).abs() < 1e-5);
+        assert!((c.cover_alpha(11.1) - 0.25).abs() < 1e-5);
         assert_eq!(c.update(11.2), None);
         assert!(c.finished());
         assert!(!c.is_getting() && !c.blocks_clicks());
@@ -153,9 +155,24 @@ mod tests {
         c.update(0.1);
         c.begin_close(0.1);
         assert_eq!(c.phase, Phase::FadingOut);
-        assert!((c.cover_alpha(0.1) - 0.25).abs() < 1e-5, "DOTween гасит от текущей альфы (0.25)");
-        assert!((c.cover_alpha(0.2) - 0.125).abs() < 1e-5);
+        assert!((c.cover_alpha(0.1) - 0.4375).abs() < 1e-5);
+        assert!((c.cover_alpha(0.2) - 0.109375).abs() < 1e-5);
         assert_eq!(c.update(0.3), None);
         assert!(c.finished());
+        assert_eq!(c.update(0.4), Some(SE_FADE_IN));
+        assert!(c.finished());
+    }
+
+    #[test]
+    fn repeated_click_keeps_first_close_deadline_and_intro_sound() {
+        let mut c = ChipGet::start("Zatudan", 3, 0.0);
+        c.begin_close(0.3);
+        c.begin_close(0.35);
+        assert_eq!(c.update(0.4), Some(SE_FADE_IN));
+        assert_eq!(c.phase, Phase::FadingOut);
+        assert!(c.blocks_clicks());
+        assert_eq!(c.update(0.5), None);
+        assert!(c.finished());
+        assert_eq!(c.cover_alpha(0.9), 0.0);
     }
 }
