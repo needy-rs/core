@@ -1,6 +1,8 @@
 use crate::status::{StatusManager, StatusType};
 
 mod playback;
+#[cfg(test)]
+mod source_tests;
 pub use playback::Playback;
 
 
@@ -179,7 +181,7 @@ pub fn first_existing<'a>(cands: &[&'a str], exists: impl Fn(&str) -> bool) -> O
 
 pub fn action_for_command(parent_act: &str) -> Option<Action> {
     match parent_act {
-        a if a.starts_with("SleepTo") => Some(Action::GoOut),
+        a if a.starts_with("SleepTo") || crate::goout::returns_home(a) => Some(Action::GoOut),
         "EntameGame" => Some(Action::Gaming),
         "InternetYoutube" => Some(Action::Movie),
         _ => None,
