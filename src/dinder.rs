@@ -8,7 +8,8 @@ pub struct Deck {
     
     pub front_is_first: bool,
     pub chosen: bool,
-    motion: Option<u64>,
+    swipe: Option<u64>,
+    lift: Option<u64>,
 }
 
 
@@ -27,37 +28,43 @@ impl Deck {
         }
         shuffle(&mut cards, roll);
         let shown = [cards[0].clone(), cards[1].clone()];
-        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false, motion: None })
+        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false, swipe: None, lift: None })
     }
 
     pub fn reject_at(&mut self, now: u64) -> bool {
-        if self.chosen || self.motion.is_some() { return false; }
-        self.motion = Some(now);
+        if self.chosen || self.swipe.is_some() { return false; }
+        self.swipe = Some(now);
         true
     }
 
     pub fn choose_at(&mut self, now: u64) {
-        self.like();
-        self.motion = Some(now);
+        if !self.chosen {
+            self.chosen = true;
+            self.lift = Some(now);
+        }
     }
 
     pub fn frame(&mut self, now: u64, roll: &mut dyn FnMut(u32) -> u32) -> crate::scene::DinderView {
-        let elapsed = self.motion.map_or(0, |start| now.saturating_sub(start));
-        if !self.chosen && elapsed >= 910 {
-            self.nope(roll);
-            self.motion = None;
+        let elapsed = self.swipe.map_or(0, |start| now.saturating_sub(start));
+        if elapsed >= 10 {
+            self.prepare_next(roll);
+        }
+        if elapsed >= 910 {
+            self.advance();
+            self.swipe = None;
         }
         let ease = |ms: u64, duration: f32| 1.0 - (1.0 - (ms as f32 / duration).min(1.0)).powi(2);
         let mut view = crate::scene::DinderView {
             front: self.front().into(), back: self.shown[usize::from(self.front_is_first)].clone(),
-            chosen: self.chosen, busy: self.motion.is_some(), ..Default::default()
+            chosen: self.chosen, busy: self.swipe.is_some() || self.lift.is_some(), ..Default::default()
         };
-        if self.chosen {
-            view.y = 1080.0 * ease(elapsed, 500.0);
-        } else if view.busy && elapsed >= 810 {
+        if let Some(start) = self.lift {
+            view.y = 1080.0 * ease(now.saturating_sub(start), 500.0);
+        }
+        if self.swipe.is_some() && elapsed >= 810 {
             std::mem::swap(&mut view.front, &mut view.back);
             view.back_x = -1920.0 * (1.0 - ease(elapsed - 810, 100.0));
-        } else if view.busy {
+        } else if self.swipe.is_some() {
             view.front_x = -1920.0 * ease(elapsed.saturating_sub(10), 800.0);
         }
         view
@@ -70,18 +77,26 @@ impl Deck {
 
     
     pub fn nope(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> bool {
-        if self.chosen {
+        if self.chosen || self.swipe.is_some() {
             return false;
         }
+        self.prepare_next(roll);
+        self.advance();
+        true
+    }
+
+    fn prepare_next(&mut self, roll: &mut dyn FnMut(u32) -> u32) {
         if self.index + 3 > self.cards.len() {
             self.index = 0;
             shuffle(&mut self.cards, roll);
         }
+    }
+
+    fn advance(&mut self) {
         let slot = if self.front_is_first { 0 } else { 1 };
         self.shown[slot] = self.cards[self.index + 2].clone();
         self.front_is_first = !self.front_is_first;
         self.index += 1;
-        true
     }
 
     
@@ -163,6 +178,40 @@ mod tests {
             assert!(d.nope(&mut |_| 0));
             assert_eq!(d.front(), format!("tinder_{name}.png"));
         }
+    }
+
+    #[test]
+    fn like_during_nope_preserves_both_tweens_until_reentry() {
+        let mut d = Deck::new(cards(4), &mut |_| 0).unwrap();
+        assert!(d.reject_at(100));
+        d.choose_at(260);
+        let v = d.frame(510, &mut |_| 0);
+        assert!(v.chosen && !d.reject_at(510));
+        assert_eq!((v.front_x, v.y), (-1440.0, 810.0));
+        let v = d.frame(960, &mut |_| 0);
+        assert_eq!(v.front, "c1");
+        assert_eq!((v.back_x, v.y), (-480.0, 1080.0));
+        let v = d.frame(1010, &mut |_| 0);
+        assert_eq!((v.back.as_str(), v.back_x), ("c2", 0.0));
+        let mut reopened = Deck::new(cards(4), &mut |_| 0).unwrap();
+        let v = reopened.frame(1020, &mut |_| 0);
+        assert!(!v.chosen && !v.busy);
+        assert_eq!((v.front.as_str(), v.y), ("c0", 0.0));
+    }
+
+    #[test]
+    fn reshuffle_starts_after_delay_but_sprite_waits_for_return() {
+        let mut d = Deck::new(cards(3), &mut |_| 0).unwrap();
+        assert!(d.nope(&mut |_| 0));
+        assert!(d.reject_at(0));
+        d.frame(9, &mut |_| panic!());
+        d.frame(10, &mut |n| if n == 3 { 2 } else { 0 });
+        assert_eq!(d.cards[2], "c0");
+        assert_eq!(d.frame(909, &mut |_| panic!()).back, "c1");
+        let v = d.frame(910, &mut |_| panic!());
+        assert!(!v.busy);
+        assert_eq!(v.back, "c0");
+        assert_eq!(d.front(), "c2");
     }
 
     #[test]
