@@ -18,6 +18,23 @@ pub struct Thread {
     pub read_only: bool,
 }
 
+#[derive(Clone, Copy)]
+pub struct PostScroll {
+    started: u64,
+    from: f32,
+}
+
+impl PostScroll {
+    pub fn new(started: u64, from: f32) -> Self {
+        Self { started, from }
+    }
+
+    pub fn frame(self, now: u64) -> (f32, f32) {
+        let elapsed = now.saturating_sub(self.started).min(4000);
+        (self.from, elapsed as f32 / 4000.0)
+    }
+}
+
 
 pub fn thread_rank(f: i32) -> &'static str {
     if f > 500_000 {
@@ -143,6 +160,19 @@ mod tests {
 
     fn ctx(f: i32) -> Ctx<'static> {
         Ctx { followers: f, day: 5, day_part: 0, horror: false, ending: None, jien: "" }
+    }
+
+    #[test]
+    fn post_scroll_keeps_its_origin_and_restarts_from_the_new_position() {
+        let scroll = PostScroll::new(100, 120.0);
+        assert_eq!(scroll.frame(99), (120.0, 0.0));
+        assert_eq!(scroll.frame(2100), (120.0, 0.5));
+        assert!(scroll.frame(4099).1 < 1.0);
+        assert_eq!(scroll.frame(4100), (120.0, 1.0));
+        assert_eq!(scroll.frame(5000), (120.0, 1.0));
+        let next = PostScroll::new(5100, 380.0);
+        assert_eq!(next.frame(5100), (380.0, 0.0));
+        assert_eq!(next.frame(7100), (380.0, 0.5));
     }
 
     #[test]
