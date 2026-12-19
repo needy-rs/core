@@ -300,6 +300,9 @@ impl Game {
 
     
     pub fn action_block(&self, action: &str) -> Option<ActionBlock> {
+        if self.executing_action.is_some() && self.awaiting_notification() {
+            return Some(ActionBlock::AwaitingTimePass);
+        }
         if !self.commands_enabled {
             return Some(ActionBlock::Invisible);
         }
@@ -416,6 +419,8 @@ impl Game {
 
     fn begin_command(&mut self, c: &Cmd, event_command: bool) {
         self.capture_hint_followers();
+        self.shortcuts_enabled = false;
+        self.commands_enabled = false;
         self.moved = true;
         self.executing_action = Some(c.id.clone());
         if c.id.starts_with("Odekake") && self.first_date.is_none() {
@@ -1497,6 +1502,7 @@ mod tests {
                 assert!(!g.moved);
             }
             let pending = g.begin_rest(id, true, false).unwrap();
+            assert!(!g.shortcuts_enabled && !g.commands_enabled);
             assert!(g.begin_rest(id, true, false).is_none());
             assert_eq!(g.status.todays_delta(Stress), 0);
             let rewards = g.finish_rest_body(pending).unwrap();
@@ -1810,7 +1816,7 @@ mod tests {
     }
 
     fn act(g: &mut Game) {
-        
+        g.commands_enabled = true;
         g.moved = false;
         assert_eq!(g.execute_action("Zatudan_1"), Some(ActionResult::Done));
     }
