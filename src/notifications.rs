@@ -125,7 +125,11 @@ pub const TEXTURES: [&str; 8] = [
 
 
 pub fn slot_rects(count: usize) -> Vec<Rect> {
-    let parent = Rect { x: 242.0, y: 60.0, w: 1436.0, h: 1020.0 };
+    desktop_slots(count, 0.0)
+}
+
+pub fn desktop_slots(count: usize, extra: f32) -> Vec<Rect> {
+    let parent = Rect { x: 242.0 - extra, y: 60.0, w: 1436.0 + extra * 2.0, h: 1020.0 };
     let layout = Layout { vertical: true, pad: [0.0, 16.0, 0.0, 0.0], spacing: 8.0, align: 8, control_w: false, control_h: false, expand_w: false, expand_h: false };
     layout_slots(&layout, parent, &vec![[320.0, 52.0]; count])
 }

@@ -23,7 +23,7 @@ Current estimates are subjective planning ranges reviewed through the Jikka and 
 | Animation and visual effects | 65–75% | 71–78% | 90 / 100% | Compare interrupted window motion, Yugami displacement and Ideon timing against Unity |
 | Sound and music | 80–85% | 81–85% | 90 / 100% | Compare cue order, timing, loops and interruptions |
 | Android stability | 65–75% | 69–76% | 90 / 100% | Device runs for rotation, IME composition, touch, resume, fonts and sustained play |
-| Small details and original presentation | 60–70% | 64–72% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 65–72% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -100,6 +100,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `adaptive_notifications_follow_taskbar_and_accept_edge_taps`: the notification stack follows the adaptive desktop with the original 16-unit right inset and 8-unit gap. Four viewport sizes cover edge taps and rotation geometry. The plate and click handler share the animated rectangle. Nine adaptive and 14 notification tests passed; the lower estimate reflects the corrected alignment.
 - [x] `2ac98c7` retains JINE notices after blocked restore, maximizes and locks Uratter on Uraura click, and normalizes carriage returns as in Notification.cs. Poketter updates retain position and animation time.
 - [x] `ee70dc6` localizes NetaChoose guidance and the start button even without a dynamic view, plus four labels in the result and debug task managers. The 17 localization tests support the revised estimate; localized device captures remain open.
 - [x] Notification prefab: preserve size and fit ellipsis — `notification_preserves_size_and_reserves_ellipsis_width`.

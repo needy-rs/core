@@ -266,6 +266,26 @@ fn adaptive_tooltip_and_press_bounds_exclude_letterbox() {
 }
 
 #[test]
+fn adaptive_notifications_follow_taskbar_and_accept_edge_taps() {
+    let mut roots = scene::main_scene();
+    for (width, height) in [(3200., 1080.), (1024., 768.), (2400., 1080.), (3440., 1440.)] {
+        let view = viewport_for(width, height);
+        let extra = desktop_extension(view);
+        adapt_shell(&mut roots, extra);
+        let list = scene::draw_list_ex(&roots, Some("MainPanel"), false);
+        let bar = list[scene::taskbar_index(&list)].rect;
+        let slots = needy::notifications::desktop_slots(3, extra);
+        for (i, slot) in slots.iter().enumerate() {
+            assert!((bar.x + bar.w - slot.x - slot.w - 16.0).abs() < 0.01);
+            assert_eq!(slot.y, 180.0 - i as f32 * 60.0);
+            let (x, y) = view.to_screen(slot.x + slot.w - 1.0, slot.y + 1.0);
+            assert!(slot.contains(view.to_canvas(x, y)));
+            assert!(!slot.contains(view.to_canvas(x + 2.0 * view.k, y)));
+        }
+    }
+}
+
+#[test]
 fn adaptive_maximized_window_tracks_taskbar_after_rotation() {
     let titles = needy::windows::app_data();
     let mut roots = scene::main_scene();

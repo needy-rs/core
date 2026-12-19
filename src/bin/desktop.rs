@@ -3765,21 +3765,21 @@ async fn main() {
         g.notifications.sync_windows(&g.windows);
         let notes: Vec<_> = g.notifications.list().iter()
             .map(|n| (n.id, n.icon.clone(), n.text.clone(), n.animation(n.born.elapsed().as_secs_f32()))).collect();
-        let slots = needy::notifications::slot_rects(notes.len());
+        let slots = needy::notifications::desktop_slots(notes.len(), shell_extra);
         let notif_size = if shell_lang == needy::stream::Lang::Ko { 19.0 } else { notif_size };
         for (i, (id, icon, t, (offset, plate_color))) in notes.iter().enumerate() {
-            let slot = slots[i];
-            let x = slot.x + *offset;
+            let slot = SRect { x: slots[i].x + *offset, ..slots[i] };
+            let x = slot.x;
             let mut items: Vec<scene::Item> = Vec::with_capacity(3);
             if let Some(plate) = &notif_plate {
-                items.push(scene::Item { path: "notif/plate".into(), rect: SRect { x, y: slot.y, w: 320.0, h: 52.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(plate.clone()), color: *plate_color, sliced: true } });
+                items.push(scene::Item { path: "notif/plate".into(), rect: slot, alpha: 1.0, kind: Kind::Image { sprite: Some(plate.clone()), color: *plate_color, sliced: true } });
             }
             if let Some(icon) = icon {
                 items.push(scene::Item { path: "notif/icon".into(), rect: SRect { x: x + 8.0, y: slot.y + 10.0, w: 32.0, h: 32.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(icon.clone()), color: [1.0; 4], sliced: false } });
             }
             items.push(scene::Item { path: "notif/text".into(), rect: SRect { x: x + 48.0, y: slot.y + 11.0, w: 268.0, h: 30.0 }, alpha: 1.0, kind: Kind::Text { text: t.clone(), size: notif_size, color: notif_color, align: 3 } });
             draw_items(&items, &tex, k);
-            let hit = click.is_some_and(|(cx, cy)| cx >= x && cx <= x + 320.0 && cy >= slot.y && cy <= slot.y + 52.0);
+            let hit = click.is_some_and(|point| slot.contains(point));
             if hit || forced_note == Some(i) {
                 let mut tmp = std::mem::take(&mut g.notifications);
                 let c = tmp.click(*id, &mut g);
