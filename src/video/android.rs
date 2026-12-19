@@ -246,6 +246,11 @@ impl Video {
         Some(&self.rgba)
     }
 
+    pub fn reset_prepare_timeout(&mut self, now: f64) {
+        self.started = now;
+        self.last_frame_at = now;
+    }
+
     pub fn stalled(&mut self, now: f64) -> bool {
         now - self.last_frame_at > 6.0 || self.shown < 0 && self.finished()
     }

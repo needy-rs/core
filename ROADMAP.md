@@ -2,7 +2,7 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** measure MV audio onset against decoded video timestamps. Compare hover transitions and pitch-shift artifacts on music, check rapid window switching and verify desktop focus on hardware.
+**Next:** compare physical MV output latency and drift on desktop and Android. Compare hover transitions and pitch-shift artifacts on music, check rapid window switching and verify desktop focus on hardware.
 
 ## Progress and evidence
 
@@ -28,6 +28,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 | Needy focus | `054cfdd` and desktop integration handle Linux and Windows focus returns while the final question is pending. | `Ending_Needy.cs::OnUnFocusedGameAsync`: simulated return events before and after input opens. Real Alt+Tab and macOS remain unverified. |
 
 ## P2 — Unverified presentation and platform behavior
+
+Linux release measurement: `cargo test --release --locked --bin desktop decoded_movie_onset -- --ignored --nocapture` runs the local 30 fps MV decoder and offline stereo mixer. With synchronous decoding, the normal 2000 ms cue and simulated 500 ms click produced signal at 2695.1 and 1285.1 ms. Preparing PCM before frame zero reduced these to 2000.6 ms (frame 60) and 500.9 ms (frame 15). The test checks a one-frame tolerance and a zero-frame PCM offset. Run separately from the default suite. This measures software scheduling, not speaker or display latency. Android preparation and stall recovery still need hardware verification.
 
 `328e18a` covers live cue scheduling. MV playback now stops previous music on the first frame, accepts an intro skip separately from movie stop, and measures 224 seconds from the main music request. `movie_clock` tests cover the 2000 ms intro, delayed readiness, early skip and second click. Compare actual speaker output against decoder timestamps next.
 

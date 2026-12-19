@@ -167,17 +167,6 @@ pub(super) fn fx_params(fx: needy::audio::AudioFx) -> quad_snd::AudioFxParams {
 }
 
 impl Audio {
-    #[cfg(target_os = "android")]
-    pub(super) fn prepare_movie_music(&mut self) -> Option<std::sync::mpsc::Receiver<Vec<f32>>> {
-        let id = "BGM_InternetOverdose";
-        if self.loaded.contains_key(id) { return None; }
-        let sound = needy::audio::find(&self.catalog, id)?;
-        let bytes = read_asset(&needy::audio::path(sound)).ok()?;
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.bgm_decoder.get_or_insert_with(|| BgmDecoder::new(quad_snd::load_samples_from_file)).submit(bytes, tx);
-        Some(rx)
-    }
-
     fn cancel_bgm_decode(&mut self) {
         self.pending_bgm = None;
         if let Some(decoder) = &self.bgm_decoder { decoder.cancel(); }

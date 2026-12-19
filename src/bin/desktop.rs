@@ -694,7 +694,6 @@ async fn main() {
     let mut video: Option<needy::video::Video> = None;
     let mut video_inside = false;
     let mut mv_clock = movie_clock::Clock::default();
-    #[cfg(target_os = "android")]
     let mut movie_music: Option<std::sync::mpsc::Receiver<Vec<f32>>> = None;
     let mut video_tex = Texture2D::empty();
     let mut mh = Manual { history: settings.manual_animation_history.clone(), ..Default::default() };
@@ -1011,28 +1010,23 @@ async fn main() {
 
         let mv_shown = video_inside && video.is_some();
         if mv_shown {
+            if let Some(rx) = movie_music.take() {
+                match rx.try_recv() {
+                    Ok(samples) => {
+                        let sound = quad_snd::Sound::from_samples(audio.ensure_ctx(), samples);
+                        audio.loaded.insert("BGM_InternetOverdose".into(), sound);
+                        #[cfg(target_os = "android")]
+                        if let Some(v) = video.as_mut() { v.reset_prepare_timeout(get_time()); }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => movie_music = Some(rx),
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => video = None,
+                }
+            }
             let stop = is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Back);
             match mv_clock.update(now_ms, pointer_press.is_some(), stop) {
                 movie_clock::Cue::Start => {
-                    #[cfg(target_os = "android")]
-                    if let Some(rx) = movie_music.take() {
-                        match rx.try_recv() {
-                            Ok(samples) => {
-                                let sound = quad_snd::Sound::from_samples(audio.ensure_ctx(), samples);
-                                audio.loaded.insert("BGM_InternetOverdose".into(), sound);
-                            }
-                            Err(std::sync::mpsc::TryRecvError::Empty) => movie_music = Some(rx),
-                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
-                        }
-                    }
-                    #[cfg(target_os = "android")]
-                    let ready = movie_music.is_none();
-                    #[cfg(not(target_os = "android"))]
-                    let ready = true;
-                    if ready {
-                        want_bgm = Some(("BGM_InternetOverdose".into(), false));
-                        mv_clock.music_started(now_ms);
-                    }
+                    want_bgm = Some(("BGM_InternetOverdose".into(), false));
+                    mv_clock.music_started(now_ms);
                 }
                 movie_clock::Cue::End => {
                     video = None;
@@ -1042,7 +1036,7 @@ async fn main() {
             }
         }
         #[cfg(target_os = "android")]
-        if video_inside && video.as_mut().is_some_and(|v| v.stalled(get_time())) {
+        if video_inside && movie_music.is_none() && video.as_mut().is_some_and(|v| v.stalled(get_time())) {
             video = None;
             if mv_clock.prepared() { want_bgm = Some(("BGM_InternetOverdose8bit".into(), true)); }
         }
@@ -3496,8 +3490,13 @@ async fn main() {
                     if !name.is_empty() {
                         let file = if name == "Psyche" { format!("psyche{}", macroquad::rand::gen_range(1, 33)) } else { name };
                         video = needy::video::Video::open(&format!("assets/videos/{file}.m4v"), 960, get_time()).map(|v| { video_tex = Texture2D::from_rgba8(v.w as u16, v.h as u16, &vec![0u8; v.w * v.h * 4]); v });
-                        #[cfg(target_os = "android")]
-                        if video_inside && video.is_some() { movie_music = audio.prepare_movie_music(); }
+                        movie_music = None;
+                        if video_inside && video.is_some() && !audio.loaded.contains_key("BGM_InternetOverdose") {
+                            movie_music = needy::audio::find(&audio.catalog, "BGM_InternetOverdose")
+                                .and_then(|sound| read_asset(&needy::audio::path(sound)).ok())
+                                .map(movie_clock::prepare_music);
+                            if movie_music.is_none() { video = None; }
+                        }
                     }
                 }
                 needy::actionfx::Fx::Shader { op, kind, weight, dur, ease, cond, .. } if needy::actionfx::shader_cond_ok(cond.as_deref(), g.flags.alpha.as_deref()) => match op.as_str() {
@@ -4686,7 +4685,7 @@ async fn main() {
 
 
 
-        if let Some(v) = video.as_mut() {
+        if let Some(v) = video.as_mut().filter(|_| movie_music.is_none()) {
             let (width, height) = (v.w as u32, v.h as u32);
             let frame_time = if video_inside && !mv_clock.prepared() { v.started } else { get_time() };
             if let Some(f) = v.frame(frame_time) {
@@ -4703,7 +4702,6 @@ async fn main() {
             draw_texture_ex(&video_tex, (cw - v.w as f32 * sc) / 2.0, (ch - v.h as f32 * sc) / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(v.w as f32 * sc, v.h as f32 * sc)), ..Default::default() });
         }
         if video.is_none() && video_tex.width() > 1.0 { video_tex = Texture2D::empty(); }
-        #[cfg(target_os = "android")]
         if !video_inside || video.is_none() { movie_music = None; }
         if let Some(tw) = shader_tween {
             let (v, done) = tw.sample(get_time());
