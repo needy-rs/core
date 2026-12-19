@@ -146,6 +146,7 @@ if boot_stage < 3 {
             let pcv = (app == "MyPicture").then(|| pic_view(&settings, pic_open, pic_scroll));
             if app == "ManualHaishin" { input::manual_keys(&mut mh, anim_tick); }
             let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
+            if mhv.as_ref().is_some_and(|v| mh.typing_sound(&v.subtitle)) { audio.se("SE_per").await; }
             let scroll = if app == "HintTextAfterEnding" {
                 let e = text_scroll.entry(app.clone()).or_default();
                 e.0 = (e.0 - scroll_delta(app, rect)).clamp(0.0, e.1);
@@ -442,8 +443,7 @@ if boot_stage < 3 {
             }
         }
     }
-    if settings.manual_animation_history != mh.history {
-        settings.manual_animation_history.clone_from(&mh.history);
+    if mh.sync_settings(&mut settings) {
         let _ = settings.save(&settings_path);
     }
     if let Some(f) = &viewer { draw_viewer(&tex, f); }

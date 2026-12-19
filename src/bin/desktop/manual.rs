@@ -24,6 +24,37 @@ pub(super) fn manual_anims() -> &'static ManualAnims {
     T.get_or_init(|| serde_json::from_str(include_str!("../../../data/manual_anims.json")).expect("data/manual_anims.json invalid"))
 }
 
+#[test]
+fn manual_window_shares_speed_and_history_but_not_drafts() {
+    let mut settings = needy::settings::Settings::default();
+    settings.haishin_speed = 1;
+    let mut windows = needy::windows::Windows::new();
+    let mut m = Manual::default();
+    windows.new_window("ManualHaishin", false);
+    m.sync_window(true, &windows, &settings);
+    m.act("mh:t=a b", 0);
+    m.act("mh:next", 0);
+    m.act("mh:speed", 0);
+    assert_eq!(m.subtitle(1), "a");
+    assert!(m.typing_sound(&m.subtitle(1)));
+    assert!(!m.typing_sound(&m.subtitle(1)));
+    assert!(!m.typing_sound(&m.subtitle(2)));
+    assert!(m.typing_sound(&m.subtitle(4)));
+    m.add_history("test");
+    assert!(m.sync_settings(&mut settings));
+    assert_eq!(settings.haishin_speed, 2);
+    assert!(!m.sync_settings(&mut settings));
+    windows.close_app("ManualHaishin");
+    windows.new_window("ManualHaishin", false);
+    m.sync_window(true, &windows, &settings);
+    assert!(m.field().text.is_empty());
+    assert_eq!(m.history, ["test"]);
+    m.act("mh:t=instant", 10);
+    m.act("mh:next", 10);
+    assert_eq!(m.subtitle(10), "instant");
+    assert!(!m.typing_sound(&m.subtitle(10)));
+}
+
 
 #[derive(Default, Clone)]
 pub(super) struct MhField {
@@ -39,6 +70,9 @@ pub(super) struct Manual {
     pub(super) full: String,
     pub(super) t0: u64,
     pub(super) speed: i32,
+    line_speed: Option<i32>,
+    shown_bytes: usize,
+    window: Option<(bool, u64)>,
     pub(super) gb: bool,
     pub(super) ended: bool,
 
@@ -61,6 +95,9 @@ impl Default for Manual {
             full: String::new(),
             t0: 0,
             speed: 0,
+            line_speed: None,
+            shown_bytes: 0,
+            window: None,
             gb: false,
             ended: false,
             pane: scene::ManualPane::Choten,
@@ -73,6 +110,31 @@ impl Default for Manual {
 }
 
 impl Manual {
+    pub(super) fn sync_window(&mut self, boot: bool, windows: &needy::windows::Windows, settings: &needy::settings::Settings) {
+        let current = windows.get("ManualHaishin").map(|w| (boot, w.id));
+        if self.window != current {
+            self.window = current;
+            self.reset();
+            self.speed = settings.haishin_speed;
+        }
+    }
+
+    pub(super) fn sync_settings(&self, settings: &mut needy::settings::Settings) -> bool {
+        if self.window.is_none() || (settings.haishin_speed == self.speed && settings.manual_animation_history == self.history) {
+            return false;
+        }
+        settings.haishin_speed = self.speed;
+        settings.manual_animation_history.clone_from(&self.history);
+        true
+    }
+
+    pub(super) fn typing_sound(&mut self, subtitle: &str) -> bool {
+        let changed = self.shown_bytes != subtitle.len();
+        self.shown_bytes = subtitle.len();
+        changed && self.line_speed != Some(2) && !self.ended
+            && subtitle.ends_with(|ch| !matches!(ch, '\n' | ' ' | '\u{3000}'))
+    }
+
     pub(super) fn clamp_selected(&mut self) {
         if self.fields.is_empty() { self.fields.push(MhField::default()); }
         self.selected = self.selected.min(self.fields.len() - 1);
@@ -132,6 +194,8 @@ impl Manual {
                 let f = &self.fields[i];
                 self.full = f.text.replace('_', "\n").replace("<br>", "\n");
                 self.t0 = frame;
+                self.line_speed = Some(self.speed);
+                self.shown_bytes = 0;
                 self.ended = false;
                 if !f.anim.is_empty() {
                     self.playing_anim = f.anim.clone();
@@ -149,6 +213,8 @@ impl Manual {
     pub(super) fn rewind(&mut self, frame: u64) {
         self.now = -1;
         self.full.clear();
+        self.line_speed = None;
+        self.shown_bytes = 0;
         self.ended = false;
         self.playing_anim.clear();
         self.anim_t0 = frame as f32 / 60.0;
@@ -158,7 +224,7 @@ impl Manual {
     pub(super) fn reset(&mut self) {
         let speed = self.speed;
         let history = std::mem::take(&mut self.history);
-        *self = Manual { speed, history, ..Default::default() };
+        *self = Manual { speed, history, window: self.window, ..Default::default() };
     }
 
 
@@ -236,7 +302,7 @@ impl Manual {
 
 
     pub(super) fn subtitle(&self, frame: u64) -> String {
-        let per = match self.speed { 0 => 3.0, 1 => 1.2, _ => 0.0 };
+        let per = match self.line_speed.unwrap_or(self.speed) { 0 => 3.0, 2 => 0.0, _ => 1.2 };
         if per == 0.0 { return self.full.clone(); }
 
         let n = ((frame.saturating_sub(self.t0)) as f32 / per).ceil() as usize;

@@ -696,7 +696,8 @@ async fn main() {
     let mut mv_clock = movie_clock::Clock::default();
     let mut movie_music: Option<std::sync::mpsc::Receiver<Vec<f32>>> = None;
     let mut video_tex = Texture2D::empty();
-    let mut mh = Manual { history: settings.manual_animation_history.clone(), ..Default::default() };
+    let mut mh = Manual::default();
+    mh.history.clone_from(&settings.manual_animation_history);
     let mut pic_scroll = 0.0f32;
 
     let mut pic_open: Option<usize> = std::env::var("NEEDY_PICS_OPEN").ok().and_then(|v| v.parse().ok());
@@ -798,6 +799,8 @@ async fn main() {
         g.notifications.lang = Some(needy::settings::current_lang());
         #[cfg(target_os = "android")]
         if boot_stage < 3 && data_dir().join("daypass_demo").exists() { boot_stage = 3; }
+        let in_boot = boot_stage < 3;
+        mh.sync_window(in_boot, if in_boot { &boot_win } else { &g.windows }, &settings);
         include!("desktop/boot_frame.rs");
         include!("desktop/gallery_frame.rs");
         include!("desktop/ending_frame.rs");
@@ -1738,6 +1741,7 @@ async fn main() {
             if app == "MyPicture" { pic_scroll = (pic_scroll - scroll_delta(app, rect)).max(0.0); }
             let pcv = (app == "MyPicture").then(|| pic_view(&settings, pic_open, pic_scroll));
             let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
+            if mhv.as_ref().is_some_and(|v| mh.typing_sound(&v.subtitle)) { want_se.push("SE_per".into()); }
             let ldv = (app == "LoadData").then(|| scene::LoadView { slots: [1u32, 2, 3].map(|n| { let d: Vec<u32> = (1..=30).rev().filter(|d| boot_slots.exists(n, *d)).collect(); let has1 = d.contains(&1); (d, has1) }) });
             let lgv = (app == "Login").then(|| scene::LoginView { text: login_text.clone(), caret: anim_tick / 30 % 2 == 0 });
             let dv = (app == "Dinder").then(|| deck.as_mut().map(|d| d.frame(now_ms, &mut roll))).flatten();
@@ -2500,7 +2504,10 @@ async fn main() {
                 }
             } else if act == "input:focus" || act.starts_with("mh:") {
                 do_action = None;
-                if act.starts_with("mh:") { mh.act(&act, anim_tick); }
+                if act.starts_with("mh:") {
+                    mh.act(&act, anim_tick);
+                    if mh.sync_settings(&mut settings) { let _ = settings.save(&settings_path); }
+                }
                 input::focus_field(&act);
             } else if act == "login:go" {
 

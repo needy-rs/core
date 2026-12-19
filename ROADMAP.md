@@ -2,7 +2,7 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** compare physical MV output latency and drift on desktop and Android. Compare hover transitions and pitch-shift artifacts on music, check rapid window switching and verify desktop focus on hardware.
+**Next:** finish gameplay integration for JINE, Dinder, the forum, outings and the Start menu. Check window switching and desktop focus on hardware.
 
 ## Progress and evidence
 
@@ -55,6 +55,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+Manual streams: `Live_gen.cs` shares the stream speed setting, preserves the current line's typing rate and plays `SE_per` on new non-space text. Both desktop and login restore speed/history and clear drafts on reopen. `cargo test --locked --bin desktop manual` passed 35 tests.
 
 | System | Verified scope | Code and evidence |
 |---|---|---|
