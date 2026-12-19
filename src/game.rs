@@ -751,6 +751,7 @@ impl Game {
     
     pub fn next_morning(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
         self.moved = false;
+        self.shortcuts_enabled = false;
         self.kitune_jien.clear();
         self.status.is_today_gangimari = false;
         if !self.status.is_today_haishined {
@@ -759,22 +760,20 @@ impl Game {
         self.status.is_today_haishined = false;
         self.status.set(StatusType::SnsZizenKokutiBonus, 0);
         let mut queue: Vec<String> = vec![];
-        let mut had_event = false;
         if self.flags.kyuusi_count > 0 {
             self.flags.kyuusi_count -= 1;
             if self.flags.kyuusi_count == 0 {
-                had_event = true;
                 queue.push("Event_hukkatu".into());
             }
         }
-        if self.in_night_bonus {
-            had_event = false;
+        let had_event = if self.in_night_bonus {
             self.in_night_bonus = false;
+            false
         } else {
             let (ev, q) = crate::scenario::fetch_scenario_event(&mut self.flags, &self.status, &self.neta, roll);
-            had_event = ev || had_event;
             queue.extend(q);
-        }
+            ev
+        };
         
         if had_event {
             self.pending_day_notifier = true;
@@ -1442,6 +1441,19 @@ mod tests {
         assert_eq!(seen.len(), 18); 
         assert_eq!(g.tweet_history.len(), 18);
         assert!(g.command_tweet(&tweets, "Zatudan_1", &mut |_| 0).is_none());
+    }
+
+    #[test]
+    fn overnight_recovery_without_scenario_queues_day_passing_immediately() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 12);
+        g.status.set(StatusType::DayPart, 2);
+        g.flags.kyuusi_count = 1;
+        assert_eq!(g.run_time_passing_event(1), ["Event_hukkatu", "DayPassing"]);
+        assert!(!g.pending_day_notifier);
+        assert!(!g.shortcuts_enabled);
+        g.pass_day();
+        assert!(g.shortcuts_enabled);
     }
 
     #[test]
