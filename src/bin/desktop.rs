@@ -299,7 +299,7 @@ async fn main() {
     let mut egosa_start: Option<u64> = None;
     let mut egosa_ready = false;
     let mut egosa_pr5 = false;
-    let mut thread_start: Option<u64> = None;
+    let mut thread_start: Option<needy::keijiban::PostScroll> = None;
     let tweets_t = needy::master::tweet();
     let krep_t = needy::master::krep();
     let kpools = needy::poketter::pools();
@@ -1820,7 +1820,13 @@ async fn main() {
             } else { 0.0 };
 
             let end_id = g.flags.now_ending_name.as_ref().map(|n| if n.starts_with("Ending_") { n.clone() } else { format!("Ending_{n}") });
-            let thread_progress = if app == "Keijiban" { thread_start.map(|start| now_ms.saturating_sub(start) as f32 / 4000.0) } else { None };
+            let (page_scroll, thread_progress) = match (app.as_str(), thread_start) {
+                ("Keijiban", Some(scroll)) => {
+                    let (from, progress) = scroll.frame(now_ms);
+                    (from, Some(progress))
+                }
+                _ => (page_scroll, None),
+            };
 
             let train_pose = train_t0.get(app).and_then(|t0| needy::goout::odekake_pose(app, (real_now - t0) as f32));
             let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { egosa_ms, thread_progress, scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), blocked_poketter: blocked_poketter && g.flags.now_ending, deleted_poketter: deleted_poketter && g.flags.now_ending, panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
@@ -3400,7 +3406,8 @@ async fn main() {
                         if let Some(thread) = kthread.as_mut().filter(|thread| !thread.read_only) {
                             thread.submit_jien(sys_text, &kitune_t, shell_lang, &mut roll);
                             want_se.push("SE_status_up".into());
-                            thread_start = Some(now_ms);
+                            let from = text_scroll.get("Keijiban").map_or(0.0, |e| e.0);
+                            thread_start = Some(needy::keijiban::PostScroll::new(now_ms, from));
                         }
                     }
                     if r == Some(ActionResult::Done) {

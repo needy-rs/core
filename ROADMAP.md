@@ -77,6 +77,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 
 ## Implemented and checked
 
+Forum and Dinder: desktop uses the captured scroll origin for the four-second post animation (`a325de2`). Dinder starts the Nope lock with the swipe at 10 ms (`fca30ec`). Timing tests cover both; touch playback is still unverified.
+
 Desktop now applies sticker localization and LongLINE scroll preservation (`f5bfd9d`, `d37dbbe`). `eb7fd28` extracts the fallback JINE message from local sources; regenerate event_meta on existing installs. Fifth-ignore regressions use notification clicks and time advancement after the command lock changes (`4847442`, `c579cdf`). `5d49fac` covers both tweet-drain orders from prepared day 4 through gallery registration. `6eb0a7a` handles orphaned legacy morning locks only; the reported day-18 save remains unavailable. `d360a98` splits localized stream replies and `9fd98cc` checks window sounds against task button presence.
 
 Desktop stream exit: EndHaishin and HaishinClean consume unread state once and defer the reaction by FAST (1100 ms, skippable). Cleanup-only casts skip ordinary stream rewards. Prepared tests cover the first ignore, a skipped fifth ignore entering JINE without a time notification, and cleanup without time advancement. The port holds time advancement until the reaction resolves; the original starts MidokuMushiTweet concurrently with Action_HaishinEnd. Exact timing still needs a live comparison.
