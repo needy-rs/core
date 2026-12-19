@@ -287,6 +287,24 @@ pub(super) fn click_on_window(click: Option<(f32, f32)>, rects: &[(String, SRect
 }
 
 #[test]
+fn taskbar_minimize_keeps_focus_until_background_click_or_restore() {
+    let mut windows = Windows::new();
+    let id = windows.new_window("Jine", false).unwrap().id;
+    windows.toggle_task_button(id);
+    assert!(!windows.is_app_active("Jine"));
+    windows.cycle_task(false);
+    assert!(windows.is_app_active("Jine"));
+    let other = windows.new_window("TaskManager", false).unwrap().id;
+    windows.toggle_task_button(other);
+    assert!(!windows.is_app_active("Jine"));
+    let rect = SRect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 };
+    raise_clicked_window(&mut windows, Some((50.0, 50.0)), &[("Jine".into(), rect, needy::windows::WinKind::Normal)]);
+    assert!(windows.is_app_active("Jine"));
+    windows.toggle_task_button(other);
+    assert!(windows.is_app_active("TaskManager"));
+}
+
+#[test]
 fn taskbar_buttons_keep_their_slots_when_a_window_is_restored() {
     let roots = scene::main_scene();
     let list = scene::draw_list_ex(&roots, Some("MainPanel"), false);

@@ -390,7 +390,7 @@ impl Windows {
         for w in &mut self.list {
             w.active = false;
         }
-        if let Some(w) = self.list.iter_mut().rfind(|w| w.state == State::Opened) {
+        if let Some(w) = self.list.last_mut() {
             w.active = true;
         }
     }
@@ -827,14 +827,13 @@ impl Windows {
         if self.list[i].task_button {
             self.sounds.push("SE_pirodown");
         }
-        self.activate_first();
     }
 
     pub fn cycle_task(&mut self, backwards: bool) {
         let mut tasks: Vec<_> = self.list.iter().enumerate()
             .filter(|(_, w)| w.task_button && w.state != State::Closed).collect();
         tasks.sort_unstable_by_key(|(_, w)| w.id);
-        let count = tasks.len();
+        let count = self.list.len();
         if count == 0 { return; }
         let next = match tasks.iter().position(|(_, w)| w.active) {
             Some(i) if backwards => (i + count - 1) % count,
@@ -842,8 +841,9 @@ impl Windows {
             None if backwards => count - 1,
             None => 0,
         };
-        let (index, window) = tasks[next];
-        if !window.active { self.touch_at(index); }
+        if let Some(&(index, _)) = tasks.get(next) {
+            self.touch_at(index);
+        }
     }
 
     pub fn toggle_task_button(&mut self, id: u64) {
@@ -869,6 +869,9 @@ impl Windows {
         if let Some(i) = self.idx(app) {
             self.maximized.remove(&self.list[i].id);
             self.restore_at(i);
+            if self.list[i].task_button {
+                self.touch_at(i);
+            }
         }
     }
 
@@ -1495,10 +1498,15 @@ mod tests {
         for app in ["Webcam", "Jine", "TaskManager"] { w.new_window(app, false).unwrap(); }
         w.minimize("Jine");
         w.new_window_compact("Asobu", false, false).unwrap();
-        for (backwards, app) in [(false, "Webcam"), (true, "TaskManager"), (true, "Jine"), (false, "TaskManager"), (false, "Webcam")] {
+        for (backwards, app) in [(false, "Webcam"), (true, "Webcam"), (false, "Jine"), (false, "TaskManager"), (false, "TaskManager")] {
             w.cycle_task(backwards);
             assert!(w.is_app_active(app), "{app}");
         }
+        w.close("Asobu");
+        w.cycle_task(false);
+        assert!(w.is_app_active("Webcam"));
+        w.cycle_task(true);
+        assert!(w.is_app_active("TaskManager"));
         w.new_window("EndingDialog", false).unwrap();
         w.cycle_task(false);
         assert!(w.is_app_active("EndingDialog"));
@@ -1520,9 +1528,24 @@ mod tests {
         assert_eq!(windows.list().last().unwrap().id, second);
         assert!(windows.list().last().unwrap().active);
         windows.toggle_task_button(second);
-        assert_eq!(windows.list().iter().find(|w| w.active).unwrap().id, hidden);
+        assert_eq!(windows.list().iter().find(|w| w.active).unwrap().id, second);
+        assert!(!windows.is_app_active("Asobu"));
         assert_eq!(windows.list()[0].id, first);
         assert_eq!(windows.take_sounds(), ["SE_pirodown", "SE_kari", "SE_pirodown"]);
+    }
+
+    #[test]
+    fn pop_raises_only_windows_with_task_buttons() {
+        for button in [true, false] {
+            let mut windows = Windows::new();
+            windows.new_window_compact("Asobu", false, button).unwrap();
+            windows.minimize("Asobu");
+            windows.new_window("Jine", false).unwrap();
+            windows.pop("Asobu");
+            assert!(windows.is_app_open("Asobu"));
+            assert_eq!(windows.is_app_active("Asobu"), button);
+            assert_eq!(windows.is_app_active("Jine"), !button);
+        }
     }
 
     #[test]
