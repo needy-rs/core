@@ -8,16 +8,16 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through the Jikka and window motion checks. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `c4ffbf1`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 88–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
 | Actions and day transitions | 85% | 88–89% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
 | Endings and conditions | 85–90% | 89–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
-| JINE, chats and stickers | 80% | 83–85% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
+| JINE, chats and stickers | 80% | 84–86% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 82–84% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
-| Poketter, forum and Dinder | 75–80% | 78–81% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
+| Poketter, forum and Dinder | 75–80% | 79–83% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
 | Desktop and apps | 80–85% | 84–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 72–79% | 90 / 100% | Compare calendar frames, interrupted window motion and Yugami against Unity |
@@ -52,6 +52,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
 
 **JINE, chats and stickers**
+- [x] `fresh_jine_to_gallery` (`18288bd`): both tutorial choices and five generated unread notices from days 3–7, with no counter or stat overrides. Both last-post publication orders reach the gallery. Tutorial handoffs and finale time are simulated. This is the third distinct fresh logical route.
 - [x] JineView2D: keep the scroll position for LongLINE — `jine_longline_preserves_position_even_near_bottom`.
 - [x] JineCell2D: switch visible stickers without rewriting history — `jine_view_relocalizes_stamps_without_rewriting_history`.
 - [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
@@ -63,6 +64,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `01c4ff6` checks progressive post height and newest-first replies in `poke_feed_expands_and_inserts_each_reply_first`, plus eased counts in `poke_buzz_counts_up_one_second_like_favrtmove`.
 - [x] PoketterManager: retain photo-only posts and publication day — `image_only_grand_post_survives_restore_with_original_day`.
 - [x] KitsuneView: use a fixed scroll origin during posting — `post_scroll_keeps_its_origin_and_restarts_from_the_new_position`.
 - [x] TinderView: lock Nope during movement — `nope_button_locks_with_motion_and_unlocks_on_return`.
@@ -111,7 +113,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`cargo test --locked --no-fail-fast` passed **923 tests** (748 library, 174 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **932 tests** (753 library, 178 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
