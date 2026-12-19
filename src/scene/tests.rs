@@ -1418,6 +1418,50 @@ fn closed_start_menu_is_not_drawn() {
 }
 
 #[test]
+fn start_menu_awake_restores_visible_rows_and_taskbar_actions() {
+    let mut roots = main_scene();
+    for name in ["NewGameButton", "LoadGame", "shutdown"] {
+        set_active(&mut roots, name, false);
+    }
+    set_active(&mut roots, "ControllerGuide", true);
+    init_start_menu(&mut roots);
+    let items = draw_list_ex(&roots, None, true);
+    assert!(!items.iter().any(|i| i.path.contains("/StartMenu/ControllerGuide")));
+    let hits = shortcuts_ex(&roots, true);
+    let menu = items.iter().find(|i| i.path.ends_with("/StartMenu")).unwrap().rect;
+    let mut y = menu.y;
+    for app in ["ShutDownDialog", "RebootDialog", "ControlPanel", "MyPicture", "LoadData", "@newgame"] {
+        let hit = hits.iter().find(|h| h.on_taskbar && h.app == app && h.name != "DayButton").unwrap();
+        assert!(hit.enabled(false), "{app}");
+        assert_eq!(hit.rect.y, y);
+        y += hit.rect.h;
+    }
+    assert!(hits.iter().find(|h| h.app == "@start").unwrap().enabled(false));
+    assert!(!hits.iter().find(|h| h.name == "DayButton").unwrap().enabled(false));
+    assert!(!hits.iter().find(|h| h.name == "PoketterShortcut").unwrap().enabled(false));
+}
+
+#[test]
+fn start_menu_localizes_button_and_open_menu() {
+    let roots = main_scene();
+    for open in [false, true] {
+        let items = draw_list_ex(&roots, None, open);
+        for (suffix, id) in [
+            ("/StartButton/Text (TMP)", "Start_Menu_Open"),
+            ("/StartMenu/logo", "Common_NGO"),
+            ("/StartMenu/NewGameButton/ButtonText", "Start_Menu_Newgame00"),
+            ("/StartMenu/LoadGame/ButtonText", "Start_Menu_Continue"),
+        ] {
+            if !open && suffix.starts_with("/StartMenu/") {
+                continue;
+            }
+            let expected = sys_text(id).unwrap();
+            assert!(items.iter().any(|i| i.path.ends_with(suffix) && matches!(&i.kind, Kind::Text { text, .. } if text == &expected)), "{suffix}");
+        }
+    }
+}
+
+#[test]
 fn start_menu_opens_with_items() {
     let roots = main_scene();
     assert!(draw_list_ex(&roots, None, true).iter().any(|i| i.path.contains("/StartMenu/")));

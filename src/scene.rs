@@ -372,7 +372,25 @@ pub struct Node {
 }
 
 pub fn main_scene() -> Vec<Node> {
-    serde_json::from_str(MAIN_SCENE_JSON).expect("data/scene_main.json invalid")
+    let mut roots: Vec<Node> = serde_json::from_str(MAIN_SCENE_JSON).expect("data/scene_main.json invalid");
+    init_start_menu(&mut roots);
+    roots
+}
+
+fn init_start_menu(nodes: &mut [Node]) {
+    for node in nodes {
+        if node.name == "StartMenu" {
+            for child in &mut node.children {
+                match child.name.as_str() {
+                    "NewGameButton" | "LoadGame" | "shutdown" => child.active = true,
+                    "ControllerGuide" => child.active = false,
+                    _ => {}
+                }
+            }
+        } else {
+            init_start_menu(&mut node.children);
+        }
+    }
 }
 
 
@@ -695,23 +713,16 @@ fn set_diff_texts(root: &Node, d: &DiffRowView, o: &mut Over) {
 }
 
 
-fn start_menu_text(parent_name: &str) -> Option<String> {
-    let id = match parent_name {
-        "NewGameButton" => "Start_Menu_Newgame00",
-        "LoadGame" => "Start_Menu_Continue",
-        "MyPicture" => "Start_Menu_MyPicture",
-        "ControllPanel" => "Start_Menu_Config",
-        "Reboot" => "Start_Menu_Restart",
-        "shutdown" => "Start_Menu_Shutdown",
-        "logo" => "Common_NGO",
+fn start_menu_entry(name: &str) -> Option<(&'static str, &'static str)> {
+    Some(match name {
+        "NewGameButton" => ("@newgame", "Start_Menu_Newgame00"),
+        "LoadGame" => ("LoadData", "Start_Menu_Continue"),
+        "MyPicture" => ("MyPicture", "Start_Menu_MyPicture"),
+        "ControllPanel" => ("ControlPanel", "Start_Menu_Config"),
+        "Reboot" => ("RebootDialog", "Start_Menu_Restart"),
+        "shutdown" => ("ShutDownDialog", "Start_Menu_Shutdown"),
         _ => return None,
-    };
-    sys_text(id)
-}
-
-
-fn in_menu_label(parent: &Node, child: &Node) -> bool {
-    child.name == "ButtonText" && start_menu_text(&parent.name).is_some() || child.name == "logo" && parent.name == "StartMenu"
+    })
 }
 
 fn hidden(n: &Node, start_open: bool) -> bool {
@@ -760,14 +771,17 @@ fn collect(n: &Node, parent: Rect, alpha: f32, path: &str, out: &mut Vec<Item>, 
             _ => None,
         };
         
-        let label = if in_menu_label(n, c) {
-            start_menu_text(&n.name).or_else(|| start_menu_text(&c.name))
+        let label = if n.name == "StartButton" && c.name == "Text (TMP)" {
+            sys_text("Start_Menu_Open")
+        } else if n.name == "StartMenu" && c.name == "logo" {
+            sys_text("Common_NGO")
+        } else if path.contains("/StartMenu/") && c.name == "ButtonText" {
+            start_menu_entry(&n.name).and_then(|(_, id)| sys_text(id))
         } else if let Some(s) = n.shortcut.as_ref().filter(|s| s.app != "None" && s.app != "-1") {
             app_title(&s.app)
         } else {
             None
         };
-        let _ = &label;
         collect(c, rect, a, &path, out, only, in_only, under_canvas, start_open, own, label.as_deref());
     }
 }
@@ -799,6 +813,14 @@ pub struct Hit {
     pub on_taskbar: bool,
 }
 
+impl Hit {
+    pub fn enabled(&self, shortcuts_enabled: bool) -> bool {
+        shortcuts_enabled || self.app == "Login" || self.on_taskbar && (
+            self.app == "@start" || start_menu_entry(&self.name).is_some_and(|(app, _)| app == self.app)
+        )
+    }
+}
+
 fn collect_hits(n: &Node, parent: Rect, path: &str, under_canvas: bool, out: &mut Vec<Hit>, start_open: bool, own: Option<Rect>, alpha: f32) {
     if hidden(n, start_open) {
         return;
@@ -814,12 +836,7 @@ fn collect_hits(n: &Node, parent: Rect, path: &str, under_canvas: bool, out: &mu
     let menu_app = match n.name.as_str() {
         "StartButton" => Some("@start"),
         
-        "NewGameButton" if start_open => Some("@newgame"),
-        "LoadGame" if start_open => Some("LoadData"),
-        "MyPicture" if start_open => Some("MyPicture"),
-        "ControllPanel" if start_open => Some("ControlPanel"),
-        "Reboot" if start_open => Some("RebootDialog"),
-        "shutdown" if start_open => Some("ShutDownDialog"),
+        name if start_open && path.ends_with("/StartMenu") => start_menu_entry(name).map(|(app, _)| app),
         _ => None,
     };
     if let Some(app) = menu_app {
