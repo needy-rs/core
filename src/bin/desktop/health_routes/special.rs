@@ -7,7 +7,43 @@ mod fresh_route;
 
 #[test]
 fn fresh_bad_to_gallery() {
-    let (mut runner, mut g) = fresh_route::fresh(0);
+    struct TempDir(std::path::PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let dir = std::env::temp_dir().join(format!("needy-bad-{}-{nonce}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let dir = TempDir(dir);
+    let path = dir.0.join("settings.json");
+    let mut settings = Settings::default();
+    assert!(!path.exists());
+    for choice in 0..2 {
+        assert_eq!(settings.has_seen("Ending_Bad"), choice == 1);
+        play_fresh_bad(choice, &mut settings);
+        settings.save(&path).unwrap();
+        drop(settings);
+        settings = Settings::load(&path).unwrap();
+        assert_eq!(settings.mita_end, vec!["Ending_Bad"; choice + 1]);
+        assert_eq!(settings.distinct_seen(), 1);
+        let prefabs = scene::prefabs();
+        let (items, blocks) = scene::ending_screen_items(&prefabs, "Ending_None", &settings.mita_end);
+        assert_eq!(blocks.iter().filter(|b| b.id == "Ending_Bad").count(), 1);
+        let color = |id: &str| {
+            let path = format!("ending/block/{id}");
+            let mut matching = items.iter().filter(|item| item.path == path);
+            let Kind::Image { color, .. } = &matching.next().unwrap().kind else { panic!() };
+            assert!(matching.next().is_none());
+            *color
+        };
+        assert_ne!(color("Ending_Bad"), color("Ending_Work"));
+    }
+}
+
+fn play_fresh_bad(choice: usize, settings: &mut Settings) {
+    let (mut runner, mut g) = fresh_route::fresh(choice);
     fresh_route::through_day_30(&mut runner, &mut g);
     assert!(!g.is_gedatsu && g.status.get(Follower) < 500_000);
     assert!(g.status.get(Love) < 60 && g.status.get(Yami) < 60);
@@ -19,7 +55,6 @@ fn fresh_bad_to_gallery() {
     assert_eq!(queue, ["Ending_Bad"]);
     let id = queue.remove(0);
     let mut pb = Playback::start(&id).unwrap();
-    let mut settings = Settings::default();
     let mut lines = vec![];
     let mut posts = vec![];
     let mut night = false;
@@ -28,7 +63,7 @@ fn fresh_bad_to_gallery() {
         match pb.next(&mut g, &mut |_| 0).unwrap() {
             Cue::WaitNight => {
                 assert!(!night && lines.len() == 7);
-                assert!(submit_ending(&mut g, &mut settings).is_none());
+                assert!(submit_ending(&mut g, settings).is_none());
                 click_note(&mut g, needy::notifications::Kind::Maturo);
                 assert_eq!(g.status.get(DayPart), 3);
                 night = true;
@@ -48,7 +83,12 @@ fn fresh_bad_to_gallery() {
     assert_eq!(lines, expected);
     assert_eq!(posts, ["Ending_bad_ura", "Ending_bad_omote"]);
     assert!(runner.queued().is_empty());
-    check_gallery(&mut g, &mut settings, id, "Ending_Bad");
+    if choice == 0 {
+        check_gallery(&mut g, settings, id, "Ending_Bad");
+    } else {
+        assert_eq!(submit_ending(&mut g, settings), Some(id));
+        assert!(submit_ending(&mut g, settings).is_none());
+    }
 }
 
 #[test]
