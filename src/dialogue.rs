@@ -109,7 +109,15 @@ impl Dialogue {
     
     pub fn single(line_id: &str, lines: &Table, en: bool) -> Option<Self> {
         let row = lines.find(line_id)?;
-        Some(Self { steps: vec![Step::Say(line_of(row, en))], pos: 0, event: line_id.to_string(), skip_ids: vec![], shown_since_choice: vec![] })
+        Some(Self::one_line(line_of(row, en)))
+    }
+
+    pub(crate) fn ame_message(event: &str, text: String) -> Self {
+        Self::one_line(Line { id: event.into(), speaker: "ame".into(), text })
+    }
+
+    fn one_line(line: Line) -> Self {
+        Self { event: line.id.clone(), steps: vec![Step::Say(line)], pos: 0, skip_ids: vec![], shown_since_choice: vec![] }
     }
 
     

@@ -24,6 +24,7 @@ pub struct EventMeta {
     pub bgm: Vec<String>,
     pub tooltips: Vec<String>,
     pub day_passing: bool,
+    pub jine_text: Option<String>,
     #[serde(default)]
     pub love_ending_flags: Vec<(String, String)>,
     #[serde(default)]
@@ -340,7 +341,12 @@ impl Runner {
             pc_chat: chat.is_some(),
             pc_stress: 0,
             pc_before_line: None,
-            dialogue: if cast { None } else { chat.or_else(|| Dialogue::for_event(&name, &self.lines, self.en)) },
+            dialogue: if cast {
+                None
+            } else {
+                chat.or_else(|| meta.jine_text.map(|text| Dialogue::ame_message(&name, text)))
+                    .or_else(|| Dialogue::for_event(&name, &self.lines, self.en))
+            },
             event: name,
             tooltip,
             bgm: meta.bgm,
@@ -1121,6 +1127,29 @@ mod tests {
                 let ok = apply_flag(&mut g, k, v);
                 assert!(ok || k == "Trauma" || k == "KituneJien", "{name}: {k} = {v}");
             }
+        }
+    }
+
+    #[test]
+    fn teki_talk_sends_one_literal_ame_message() {
+        let source = std::fs::read_to_string("decomp/ngov3/Event_tekiTalk.cs").unwrap();
+        let expected = source.split_once("AddJineHistoryFromString(\"").unwrap().1.split_once("\")").unwrap().0;
+        assert!(!expected.is_empty());
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        for en in [true, false] {
+            r.en = en;
+            r.enqueue("Event_tekiTalk");
+            let active = r.start_next(&mut g).unwrap();
+            let dialogue = active.dialogue.as_ref().unwrap();
+            let Some(Step::Say(line)) = dialogue.current() else { panic!("expected a JINE message") };
+            assert_eq!(line.id, "Event_tekiTalk");
+            assert_eq!(line.speaker, "ame");
+            assert_eq!(line.text, expected);
+            assert!(r.lines.find("Event_tekiTalk").is_none());
+            assert!(r.advance());
+            assert_eq!(r.finish(&mut g).as_deref(), Some("Event_tekiTalk"));
+            assert!(r.queued().is_empty());
         }
     }
 

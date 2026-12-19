@@ -78,6 +78,11 @@ for p in sorted(glob.glob("decomp/ngov3/*.cs")):
         "tooltips": list(dict.fromkeys(tip_re.findall(t))),
         "day_passing": "DayPassing" in t and "AddEvent" in t,
     }
+    if name == "Event_tekiTalk":
+        literals = re.findall(r'AddJineHistoryFromString\(\s*("(?:[^"\\]|\\.)*")\s*\)', t)
+        if len(literals) != 1:
+            raise ValueError(f"{name}: expected one literal JINE message")
+        meta["jine_text"] = json.loads(literals[0])
     if name in ("Action_PlayMakeLove", "Action_PlayKimeLove"):
         conditional_flags = [f for f in flags if f == ["nowEnding", "EndingType.Ending_Lust"]]
         conditional_next = [n for n in nx if n == "Ending_Lust"]
