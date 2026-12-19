@@ -56,6 +56,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 
 ## Implemented and checked
 
+Desktop integration: staged sleep and travel rewards (`7b07eff`), per-button sticker cooldown (`6986405`), Dinder swipe sound at 10 ms (`865c74d`), forum draft submission (`db5afd0`, `b123ebd`), gallery folders (`9654055`, `c5371d0`) and Start menu command access (`6305f5e`). The initial integration run passed 857 tests. Windowed resolution follows `Settings.cs` at 1920×1080; closing boot settings cancels volume preview.
+
 Manual streams: `Live_gen.cs` shares the stream speed setting, preserves the current line's typing rate and plays `SE_per` on new non-space text. Both desktop and login restore speed/history and clear drafts on reopen. `cargo test --locked --bin desktop manual` passed 35 tests.
 
 | System | Verified scope | Code and evidence |

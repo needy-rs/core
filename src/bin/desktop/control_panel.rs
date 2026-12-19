@@ -35,7 +35,7 @@ pub(super) fn apply_resolution(r: &str) {
             "FullScreen" => { set_fullscreen(true); }
 
 
-            "Window" => { set_fullscreen(false); request_new_screen_size(1600.0, 900.0); }
+            "Window" => { set_fullscreen(false); request_new_screen_size(1920.0, 1080.0); }
             _ => { set_fullscreen(false); request_new_screen_size(960.0, 540.0); }
         }
     }

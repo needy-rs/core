@@ -250,6 +250,7 @@ if boot_stage < 3 {
     }
     if let Some(st) = pressed.as_deref().filter(|p| p.starts_with("mh:")) { mh.act(st, anim_tick); }
     if let Some(st) = pressed.as_deref().filter(|p| p.starts_with("pic:")) {
+        if st.starts_with("pic:folder:") { audio.se("SE_piporo").await; }
         if let Some(f) = pic_action(st, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(f); }
     }
     let mut click_b = if viewer.is_some() && click_b.is_some() { viewer = None; None } else { click_b };
@@ -259,11 +260,19 @@ if boot_stage < 3 {
             boot_win.touched(app);
             click_b = None;
         } else if let Some(h) = front.and_then(|(_, _, hits)| hits.iter().rfind(|h| h.rect.contains((cx, cy)))) {
-            if let Some(app) = h.action.strip_prefix("win:close:") { boot_win.close_app(app); if app == "ManualHaishin" { audio.bgm("BGM_OP_PV", false).await; } }
+            if let Some(app) = h.action.strip_prefix("win:close:") {
+                boot_win.close_app(app);
+                if app == "ManualHaishin" { audio.bgm("BGM_OP_PV", false).await; }
+                if app == "ControlPanel" {
+                    cp = None;
+                    audio.set_volumes(needy::audio::channel_gain(settings.bgm_volume), needy::audio::channel_gain(settings.se_volume));
+                }
+            }
             else if let Some(app) = h.action.strip_prefix("win:min:") { boot_win.minify_app(app); }
             else if let Some(app) = h.action.strip_prefix("win:max:") { boot_win.toggle_maximize(app); }
             else if h.action.starts_with("mh:") { mh.act(&h.action, anim_tick); input::focus_field(&h.action); }
             else if h.action.starts_with("pic:") {
+                if h.action.starts_with("pic:folder:") { audio.se("SE_piporo").await; }
                 if let Some(f) = pic_action(&h.action, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(f); }
             }
             else if h.action.starts_with("cp:") {

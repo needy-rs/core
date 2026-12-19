@@ -14,6 +14,7 @@
     uraura_view.take();
     happy_probe = HappyProbe::default();
     pending_goout = None;
+    pending_rest = None;
     pending_action_post = None;
     pending_timepass = None;
     pending_haishin = None;
@@ -26,7 +27,6 @@
     pinojien_reply = None;
     jine_input.take();
     jine_send = false;
-    jine_stamp_lock = 0;
     jine_option_touched = false;
     chat_history = ChatHistory::default();
     result_view.clear();

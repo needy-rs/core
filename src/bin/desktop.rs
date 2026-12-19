@@ -478,7 +478,6 @@ async fn main() {
     let mut jine_scroll = 0.0f32;
     let mut chat_history = ChatHistory::default();
 
-    let mut jine_stamp_lock = 0u64;
 
     let mut jine_content_h = 0.0f32;
 
@@ -512,7 +511,14 @@ async fn main() {
 
     let mut pending_timepass: Option<String> = None;
 
-    struct GoOutPost { action: String, id: String, due: u64, train: &'static str }
+    struct GoOutPost { id: String, due: u64, train: &'static str }
+    enum RestStage {
+        Body(needy::game::PendingRest, String),
+        Rewards(needy::game::RestRewards, String),
+        Chips,
+        Time(u64),
+    }
+    let mut pending_rest: Option<RestStage> = None;
     let mut pending_goout: Option<GoOutPost> = None;
 
     let mut train_t0: HashMap<String, f64> = HashMap::new();
@@ -1715,9 +1721,9 @@ async fn main() {
                 }
             }
             let kv = if app == "Keijiban" {
-                kthread.as_ref().map(|t| scene::KeijibanView { title: t.title.clone(), replies: t.replies.iter().map(|r| (r.no, r.handle.clone(), r.text.clone())).collect(), read_only: t.read_only })
+                kthread.as_ref().map(|t| scene::KeijibanView { title: t.title.clone(), input: t.input.clone(), replies: t.replies.iter().map(|r| (r.no, r.handle.clone(), r.text.clone())).collect(), read_only: t.read_only })
             } else {
-                mini_num.and_then(|n| kmini.get(&n)).map(|t| scene::KeijibanView { title: t.title.clone(), replies: t.replies.iter().map(|r| (r.no, r.handle.clone(), r.text.clone())).collect(), read_only: t.read_only })
+                mini_num.and_then(|n| kmini.get(&n)).map(|t| scene::KeijibanView { title: t.title.clone(), input: t.input.clone(), replies: t.replies.iter().map(|r| (r.no, r.handle.clone(), r.text.clone())).collect(), read_only: t.read_only })
             };
             let drug = match app.as_str() { "PillDypass" => Some("dypass"), "PillPuron" | "PillPuron_Horror" => Some("puron"), "PillHipron" => Some("hyporon"), "PillHappa" => Some("happa"), "PillPsyche" => Some("psyche"), _ => None };
             let pillv = drug.map(|d| {
@@ -2491,7 +2497,9 @@ async fn main() {
             } else if act == "dinder:nope" || act == "dinder:like" {
                 do_action = None;
                 if act == "dinder:nope" {
-                    if deck.as_mut().is_some_and(|d| d.reject_at(now_ms)) { want_se.push("SE_kuraiSelect".into()); }
+                    if deck.as_mut().is_some_and(|d| d.reject_at(now_ms)) {
+                        fx_queue.push((now_ms + 10, needy::actionfx::Fx::Se("SE_kuraiSelect".into())));
+                    }
                 } else {
 
 
@@ -2530,6 +2538,7 @@ async fn main() {
             } else if act.starts_with("pic:") {
 
                 do_action = None;
+                if act.starts_with("pic:folder:") { want_se.push("SE_piporo".into()); }
                 if let Some(f) = pic_action(&act, &mut pic_open, &mut pic_scroll) {
                     ensure_tex(&mut tex, &format!("pics/{f}.png")).await;
                     viewer = Some(f.to_string());
@@ -2630,16 +2639,11 @@ async fn main() {
                 if let Some(t) = jine_opts.get(i).cloned() { let jine_day = g.status.get(StatusType::DayPart); push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, t); want_se.push("SE_jine_send_stamp".into()); forced_pick = Some(i); }
             } else if let Some(i) = act.strip_prefix("jine:stamp:").and_then(|i| i.parse::<usize>().ok()) {
                 do_action = None;
-                if now_ms >= jine_stamp_lock && pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea") {
-                    if let Some(f) = scene::stamp_file(i, needy::settings::current_lang()) {
+                if pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea") {
+                    if let Some(f) = scene::stamp_file(i, needy::settings::current_lang()).filter(|_| tekitou.try_stamp(i, now_ms, get_time())) {
                         let jine_day = g.status.get(StatusType::DayPart);
                         push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, format!("\u{1}stamp:{f}"));
                         want_se.push("SE_jine_send_stamp".into());
-                        jine_stamp_lock = now_ms + 500;
-
-                        if let Some(kind) = scene::USER_STAMPS.get(i) {
-                            tekitou.on_stamp(get_time(), kind);
-                        }
 
 
                         if day1_wait_stamp && day <= 2 {
@@ -3328,7 +3332,18 @@ async fn main() {
                     let from_dialog = std::mem::take(&mut confirm_now);
 
                     let stress_before = g.status.get(StatusType::Stress);
-                    let r = if from_dialog {
+                    let r = if id.starts_with("SleepTo") || needy::goout::returns_home(&id) {
+                        if pending_rest.is_some() || g.moved || g.awaiting_notification() || !g.commands_enabled {
+                            None
+                        } else if !from_dialog && g.action_fits(&id) == Some(false) {
+                            Some(ActionResult::NeedsTimePassConfirm)
+                        } else {
+                            g.begin_rest(&id, from_dialog, false).map(|body| {
+                                pending_rest = Some(RestStage::Body(body, act.clone()));
+                                ActionResult::Done
+                            })
+                        }
+                    } else if from_dialog {
 
                         if g.confirm_action(&id) { Some(ActionResult::Done) } else { None }
                     } else {
@@ -3360,7 +3375,7 @@ async fn main() {
                     }
                     if r == Some(ActionResult::Done) && id.starts_with("Internet2ch") {
                         if let Some(thread) = kthread.as_mut().filter(|thread| !thread.read_only) {
-                            thread.replies.push(needy::keijiban::jien(sys_text, &kitune_t, shell_lang, &mut roll));
+                            thread.submit_jien(sys_text, &kitune_t, shell_lang, &mut roll);
                             want_se.push("SE_status_up".into());
                             thread_start = Some(now_ms);
                         }
@@ -3377,7 +3392,6 @@ async fn main() {
 
 
                             pending_goout = Some(GoOutPost {
-                                action: act.clone(),
                                 id: id.clone(),
                                 due: now_ms + 15_000,
                                 train: needy::goout::train_app(&id, g.status.get(StatusType::DayPart)),
@@ -3405,10 +3419,10 @@ async fn main() {
                                     post.tweet = g.love_tweet(&tweets_t, &id, &mut roll).unwrap_or_default();
                                 }
                                 post.love_step = true;
-                            } else {
+                            } else if !id.starts_with("SleepTo") {
                                 post.tweet = g.command_tweet(&tweets_t, &id, &mut roll).or_else(|| g.cmds.iter().find(|c| c.id == id).map(|c| c.tweet_id.clone())).unwrap_or_default();
                             }
-                            post.hinted = g.get_hinted_chip(&act);
+                            if !id.starts_with("SleepTo") { post.hinted = g.get_hinted_chip(&act); }
                             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("ACTION post {id} due={} tweet={:?} ending={:?}", post.due, post.tweet, post.ending); }
                             pending_action_post = Some(post);
                         }
@@ -3615,8 +3629,6 @@ async fn main() {
                         if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT jine {line} total {}", jine_msgs.len()); }
                     }
                 }
-                for e in g.get_hinted_chip(&p.action) { enq(&mut runner, &mut ending_q, &e); }
-                if !g.tweet_queue.is_empty() { g.windows.new_window("Result", true); }
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT back {} tweet {tid:?} queue {}", p.id, g.tweet_queue.len()); }
             }
         }
@@ -3632,8 +3644,7 @@ async fn main() {
             if !p.tweet.is_empty() {
                 g.add_tweet(&tweets_t, &p.tweet);
             }
-            if !g.tweet_queue.is_empty() {
-
+            if pending_rest.is_none() && !g.tweet_queue.is_empty() {
                 g.windows.new_window("Result", true);
             }
             if p.timepass {
@@ -3648,6 +3659,28 @@ async fn main() {
             }
         }
 
+
+        pending_rest = match pending_rest.take() {
+            Some(RestStage::Body(body, act)) if pending_goout.is_none() && pending_action_post.is_none() => {
+                g.finish_rest_body(body).map(|rewards| RestStage::Rewards(rewards, act))
+            }
+            Some(RestStage::Rewards(rewards, act)) if g.tweet_queue.is_empty() => {
+                if g.finish_rest_rewards(rewards) {
+                    for e in g.get_hinted_chip(&act) { enq(&mut runner, &mut ending_q, &e); }
+                    Some(RestStage::Chips)
+                } else {
+                    None
+                }
+            }
+            Some(RestStage::Chips) if runner.current.is_none() && runner.queued().is_empty() && g.tweet_queue.is_empty() => {
+                Some(RestStage::Time(now_ms + 1100))
+            }
+            Some(RestStage::Time(due)) if now_ms >= due => {
+                g.time_pass();
+                None
+            }
+            stage => stage,
+        };
 
         ame.tick(&clips, now_s);
 
@@ -3789,10 +3822,10 @@ async fn main() {
                     needy::events::DayEvent::ForceOdekakeZikka => {
 
 
-                        if g.execute_event_command("OdekakeZikka") {
+                        if let Some(body) = g.begin_rest("OdekakeZikka", true, true) {
+                            pending_rest = Some(RestStage::Body(body, "OdekakeZikka".into()));
                             for (ms, fx) in needy::actionfx::effects("OdekakeZikka", &g.status, g.flags.is_horror, &mut roll) { fx_queue.push((now_ms + u64::from(ms), fx)); }
                             pending_goout = Some(GoOutPost {
-                                action: "OdekakeZikka".into(),
                                 id: "OdekakeZikka".into(),
                                 due: now_ms + 15_000,
                                 train: needy::goout::train_app("OdekakeZikka", g.status.get(StatusType::DayPart)),
@@ -4488,7 +4521,7 @@ async fn main() {
         let day_now = g.status.get(StatusType::DayIndex);
         let quicksave = is_key_pressed(KeyCode::F5) && !is_key_pressed(KeyCode::F9);
         let busy = quicksave && (runner.current.is_some() || !runner.queued().is_empty()
-            || pending_goout.is_some() || pending_action_post.is_some() || pending_timepass.is_some()
+            || pending_goout.is_some() || pending_action_post.is_some() || pending_rest.is_some() || pending_timepass.is_some()
             || pending_haishin.is_some() || pending_chip.is_some() || chip_get.is_some()
             || nade_task.is_some() || !fx_queue.is_empty() || fx_drain_gate.is_some()
             || event_hold_until > now_ms || daypass.is_some() || yearspass.is_some()
@@ -4573,7 +4606,7 @@ async fn main() {
                 let hit = if on_taskbar && taskbar_locked {
                     None
                 } else if on_taskbar {
-                    hits.iter().rev().find(|h| h.on_taskbar && inside(h) && (g.shortcuts_enabled || h.app == "Login" || h.app == "@start"))
+                    hits.iter().rev().find(|h| h.on_taskbar && inside(h) && h.enabled(g.shortcuts_enabled))
                 } else {
 
                     hits.iter().rev().find(|h| inside(h) && ending_alpha.is_none() && (g.shortcuts_enabled || h.app == "Login"))
