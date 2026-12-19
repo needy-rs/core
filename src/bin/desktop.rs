@@ -89,6 +89,8 @@ use tips::*;
 
 #[path = "desktop/actions.rs"]
 mod actions;
+#[path = "desktop/status_reveal.rs"]
+mod status_reveal;
 use actions::*;
 
 #[path = "desktop/calendar.rs"]
@@ -523,6 +525,7 @@ async fn main() {
     enum RestStage {
         Body(needy::game::PendingRest, String),
         Rewards(needy::game::RestRewards, String),
+        Reveal(status_reveal::Reveal, String),
         Nade(String),
         Penalty(u64, String),
         FindIdea(u64, String),
@@ -3716,7 +3719,12 @@ async fn main() {
                 g.finish_rest_body(body).map(|rewards| RestStage::Rewards(rewards, act))
             }
             Some(RestStage::Rewards(rewards, act)) if g.tweet_queue.is_empty() => {
-                if !g.apply_staged_rewards(rewards) {
+                Some(RestStage::Reveal(status_reveal::Reveal::start(&mut g, rewards, now_ms, &mut want_se), act))
+            }
+            Some(RestStage::Reveal(mut reveal, act)) => {
+                if !reveal.tick(&mut g, now_ms, &mut want_se) {
+                    Some(RestStage::Reveal(reveal, act))
+                } else if !g.apply_staged_rewards(reveal.rewards) {
                     None
                 } else if g.this_turn_midoku {
                     Some(RestStage::Penalty(now_ms + u64::from(live::FAST), act))

@@ -21,7 +21,7 @@ Current estimates are subjective planning ranges reviewed through `c4ffbf1`. Rev
 | Desktop and apps | 80–85% | 84–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 72–79% | 90 / 100% | Compare calendar frames, interrupted window motion and Yugami against Unity |
-| Sound and music | 80–85% | 81–85% | 90 / 100% | Compare cue order, timing, loops and interruptions |
+| Sound and music | 80–85% | 83–86% | 90 / 100% | Compare stream and scripted status cues, timing, loops and interruptions |
 | Android stability | 65–75% | 70–77% | 90 / 100% | Device runs for rotation, IME composition, touch, resume, fonts and sustained play |
 | Small details and original presentation | 60–70% | 65–72% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
@@ -34,6 +34,7 @@ Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least on
 Run `python3 tools/python/check_parity.py` to execute the suite and validate each checked row against uniquely named passing tests. Reference names refer to local C# classes or exported prefabs. Unchecked lines require runtime comparisons. This is a starting sample, not the full denominator for any system.
 
 **Core logic and stats**
+- [x] `trip_reveals_clamped_stats_before_unread_penalty` checks staged Akihabara rewards at 1250 ms and 800 ms intervals, clamping stress and love to 0/100 before an unread penalty produces 4/95.
 - [x] CommandManager: select the correct Poketter variant at intersecting follower and mental health thresholds — `command_thresholds_and_poketter_intersections`.
 - [x] StatusManager: compute follower growth — `follower_gain_formula`.
 - [ ] Compare clamping and displayed totals for a command and an unread penalty reaching the same stat limit.
@@ -91,6 +92,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager. `d73b2aa` corrects UV sampling; shader tests do not compare rendered frames.
 
 **Sound and music**
+- [x] `status_sound_tiers_match_original_and_catalog` checks StatusManager.StatusSound thresholds and clip IDs. Staged ordinary commands now play renewal and reveal each changed stat in source order. Scripted and live reward paths still need separate verification.
 - [x] Sound.mixer: preserve CLICK gain when changing the SE slider — `slider_gain_replaces_bank_snapshot_and_leaves_click_on_master`.
 - [x] AudioManager: stop only the requested group — `stop_by_type_uses_the_exact_mixer_group_even_when_the_named_clip_is_idle`.
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
