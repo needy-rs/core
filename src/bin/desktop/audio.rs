@@ -167,6 +167,11 @@ pub(super) fn fx_params(fx: needy::audio::AudioFx) -> quad_snd::AudioFxParams {
 }
 
 impl Audio {
+    fn playback_gain(&self, id: &str) -> f32 {
+        needy::audio::find(&self.catalog, id)
+            .map_or(0.0, |sound| sound.playback_gain(self.bgm_vol, self.se_vol))
+    }
+
     fn cancel_bgm_decode(&mut self) {
         self.pending_bgm = None;
         if let Some(decoder) = &self.bgm_decoder { decoder.cancel(); }
@@ -220,9 +225,7 @@ impl Audio {
 
     pub(super) async fn se_looped(&mut self, id: &str, looped: bool) {
 
-        let vol = needy::audio::find(&self.catalog, id)
-            .map_or(needy::audio::mixer_gain("SE_REGULAR"), |s| s.volume())
-            * self.se_vol;
+        let vol = self.playback_gain(id);
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO se {id} vol {vol} loop {looped}"); }
         self.load(id).await;
         let (Some(ctx), Some(s)) = (&self.ctx, self.loaded.get(id)) else { return; };
@@ -256,9 +259,7 @@ impl Audio {
         };
         self.cancel_bgm_decode();
 
-        let volume = needy::audio::find(&self.catalog, id)
-            .map_or(needy::audio::mixer_gain("BGM_REGULAR"), |s| s.volume())
-            * self.bgm_vol;
+        let volume = self.playback_gain(id);
 
         if let Some(old) = previous {
             self.release(&old);
@@ -328,9 +329,7 @@ impl Audio {
             }
         };
         if self.channels.bgm.as_deref() == Some(id.as_str()) {
-            let volume = needy::audio::find(&self.catalog, id)
-                .map_or(needy::audio::mixer_gain("BGM_REGULAR"), |s| s.volume())
-                * self.bgm_vol;
+            let volume = self.playback_gain(id);
             if let Some(ctx) = self.ctx.as_ref() {
                 let sound = quad_snd::Sound::from_samples(ctx, samples);
                 sound.play(ctx, quad_snd::PlaySoundParams { looped: *looped, volume });
@@ -346,17 +345,9 @@ impl Audio {
         self.bgm_vol = bgm;
         self.se_vol = se;
 
-        let bgm_id = self.channels.bgm.clone();
         if let Some(ctx) = &self.ctx {
-            if let Some(id) = bgm_id.as_ref() {
-                let cat = needy::audio::find(&self.catalog, id).map_or(needy::audio::mixer_gain("BGM_REGULAR"), |s| s.volume());
-                if let Some(s) = self.loaded.get(id) { s.set_volume(ctx, bgm * cat); }
-            }
-
             for (id, s) in &self.loaded {
-                if Some(id) == bgm_id.as_ref() { continue; }
-                let cat = needy::audio::find(&self.catalog, id).map_or(needy::audio::mixer_gain("SE_REGULAR"), |x| x.volume());
-                s.set_volume(ctx, se * cat);
+                s.set_volume(ctx, self.playback_gain(id));
             }
         }
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO volumes bgm {bgm:.3} se {se:.3}"); }

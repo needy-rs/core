@@ -23,6 +23,15 @@ impl Sound {
     pub fn volume(&self) -> f32 {
         mixer_gain(&self.category)
     }
+
+    pub fn playback_gain(&self, bgm: f32, se: f32) -> f32 {
+        match self.category.as_str() {
+            "BANK" => MASTER_GAIN * bgm,
+            "CLICK" => self.volume(),
+            _ if self.is_bgm() => self.volume() * bgm,
+            _ => self.volume() * se,
+        }
+    }
 }
 
 
@@ -159,7 +168,7 @@ pub const SE_VOLUME_DEFAULT: i32 = 80;
 
 
 pub fn channel_gain(percent: i32) -> f32 {
-    (percent.clamp(0, 100) as f32 / 100.0).clamp(0.0, 1.0)
+    if percent <= 0 { db_to_gain(-96.0) } else { percent.min(100) as f32 / 100.0 }
 }
 
 
@@ -366,6 +375,17 @@ mod tests {
 
     
     
+    #[test]
+    fn slider_gain_replaces_bank_snapshot_and_leaves_click_on_master() {
+        let sounds = catalog();
+        let gain = |id| find(&sounds, id).unwrap().playback_gain(0.6, 0.2);
+        assert_eq!(gain("BANK_bank"), MASTER_GAIN * 0.6);
+        assert_eq!(gain("CLICK_Click"), MASTER_GAIN);
+        assert_eq!(gain("BGM_mainloop_kenjo"), mixer_gain("BGM_LOUD") * 0.6);
+        assert_eq!(gain("SE_Boot"), find(&sounds, "SE_Boot").unwrap().volume() * 0.2);
+        assert!((channel_gain(0) - 0.000015849).abs() < 1e-9);
+    }
+
     #[test]
     fn mixer_gains_match_sound_mixer_asset() {
         let approx = |a: f32, b: f32| (a - b).abs() < 1e-4;
