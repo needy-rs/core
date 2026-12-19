@@ -6,7 +6,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **841 tests** (697 library, 143 desktop, 1 autoplay). The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **842 tests** (698 library, 143 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -28,6 +28,19 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 | Needy focus | `054cfdd` and desktop integration handle Linux and Windows focus returns while the final question is pending. | `Ending_Needy.cs::OnUnFocusedGameAsync`: simulated return events before and after input opens. Real Alt+Tab and macOS remain unverified. |
 
 ## P2 — Unverified presentation and platform behavior
+
+Linux full MV regression: `cargo test --release --locked --bin desktop decoded_movie_full_timeline -- --ignored --nocapture` passed in 53.06 s. The test decodes all 6,683 frames twice, checks each stereo sample against 9,741,661 decoded PCM frames, then checks silence and the held last image through the 226,000/224,500 ms deadlines. The old float conversion rounded 98 exact frame boundaries down by one at origin zero. The new boundary test also checks 1 µs before each frame and nonzero origins.
+
+| Video PTS (s) | PCM frames consumed, 2 s intro | PCM frames consumed, 0.5 s intro |
+|---:|---:|---:|
+| 30 | 1,234,800 | 1,300,950 |
+| 60 | 2,557,800 | 2,623,950 |
+| 120 | 5,203,800 | 5,269,950 |
+| 180 | 7,849,800 | 7,915,950 |
+| 220 | 9,613,800 | 9,679,950 |
+| 222.733333 | 9,734,340 | 9,741,661 (audio exhausted) |
+
+The simulated 30 fps clock drives both decoders. Maximum difference from six-decimal packet timestamps during overlap was 0.333 µs in both runs. This measures timeline arithmetic, not drift between independent device clocks, frame drops or hardware latency.
 
 Linux release measurement: `cargo test --release --locked --bin desktop decoded_movie_onset -- --ignored --nocapture` runs the local 30 fps MV decoder and offline stereo mixer. With synchronous decoding, the normal 2000 ms cue and simulated 500 ms click produced signal at 2695.1 and 1285.1 ms. Preparing PCM before frame zero reduced these to 2000.6 ms (frame 60) and 500.9 ms (frame 15). The test checks a one-frame tolerance and a zero-frame PCM offset. Run separately from the default suite. This measures software scheduling, not speaker or display latency. Android preparation and stall recovery still need hardware verification.
 

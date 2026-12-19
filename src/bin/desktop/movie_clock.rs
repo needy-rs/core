@@ -59,6 +59,84 @@ fn decoded_movie_onset() {
     }
 }
 
+#[cfg(all(test, not(target_os = "android")))]
+#[test]
+#[ignore = "decodes the complete local movie twice; run in release mode"]
+fn decoded_movie_full_timeline() {
+    use std::time::{Duration, Instant};
+    let path = "assets/videos/INTERNETOVERDOSE.m4v";
+    let probe = std::process::Command::new("ffprobe").args([
+        "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",
+        "-of", "csv=p=0", path,
+    ]).output().unwrap();
+    assert!(probe.status.success());
+    let mut pts: Vec<f64> = std::str::from_utf8(&probe.stdout).unwrap().lines()
+        .map(|s| s.parse().unwrap()).collect();
+    pts.sort_by(f64::total_cmp);
+    assert_eq!(pts.len(), 6683);
+    let pcm = prepare_music(std::fs::read("assets/audio/InternetOverdose.ogg").unwrap())
+        .recv_timeout(Duration::from_secs(30)).unwrap();
+    let rate = 44100usize;
+    let mut block = [0.0; 512];
+    for cue in [2000usize, 500] {
+        let mut video = needy::video::Video::open(path, 960, 0.0).unwrap();
+        let (builder, control) = quad_snd::Mixer::new();
+        let mut mixer = builder.build();
+        let id = control.load_samples(pcm.clone());
+        let mut clock = Clock::default();
+        let mut cursor = 0;
+        let mut started = false;
+        let mut max_error = 0.0f64;
+        let end = cue + 224000;
+        for frame in 0..=end * 30 / 1000 {
+            let seconds = frame as f64 / 30.0;
+            let now_ms = (frame * 1000 / 30) as u64;
+            if frame < pts.len() {
+                let timeout = Instant::now() + Duration::from_secs(10);
+                while video.frame(seconds).is_none() {
+                    assert!(Instant::now() < timeout, "decoder stalled at {frame}");
+                    std::thread::sleep(Duration::from_micros(250));
+                }
+                assert_eq!(video.shown, frame as i64);
+            } else {
+                assert!(video.frame(seconds).is_none());
+                assert_eq!(video.shown, 6682);
+            }
+            if frame == 0 { clock.first_frame(0); }
+            let target = (frame * rate / 30).saturating_sub(cue * rate / 1000);
+            while cursor < target {
+                let count = (target - cursor).min(block.len() / 2);
+                mixer.fill_audio_buffer(&mut block, count);
+                for (i, sample) in block[..count * 2].iter().enumerate() {
+                    let expected = pcm.get(cursor * 2 + i).copied().unwrap_or_default();
+                    assert_eq!(*sample, expected, "cue={cue} frame={frame} sample={cursor}");
+                }
+                cursor += count;
+            }
+            match clock.update(now_ms, cue == 500 && now_ms == 500, false) {
+                Cue::Start => {
+                    assert_eq!(now_ms, cue as u64);
+                    control.play(id, quad_snd::PlaySoundParams::default());
+                    clock.music_started(now_ms);
+                    started = true;
+                }
+                Cue::End => assert_eq!(now_ms, end as u64),
+                Cue::Wait => assert!(now_ms < end as u64),
+            }
+            if started && frame < pts.len() && cursor < pcm.len() / 2 {
+                let error = (pts[video.shown as usize] - cue as f64 / 1000.0 - cursor as f64 / rate as f64).abs();
+                max_error = max_error.max(error);
+                assert!(error < 1.0 / rate as f64);
+            }
+            if matches!(frame, 900 | 1800 | 3600 | 5400 | 6600 | 6682) {
+                println!("cue={cue} frame={frame} pts={:.6} pcm_frames={}", pts[frame], cursor.min(pcm.len() / 2));
+            }
+        }
+        assert!(started && cursor >= pcm.len() / 2);
+        println!("cue={cue} end={end} audio_frames={} max_error_us={:.3}", pcm.len() / 2, max_error * 1e6);
+    }
+}
+
 #[derive(Default)]
 pub(super) enum Clock {
     #[default]

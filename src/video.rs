@@ -39,6 +39,12 @@ pub fn probe(path: &str) -> Option<(usize, usize, f32)> {
     Some((w, h, a.parse::<f32>().ok()? / b.parse::<f32>().ok()?.max(1.0)))
 }
 
+fn frame_index(now: f64, started: f64, fps: f32) -> i64 {
+    let frames = (now - started).max(0.0) * f64::from(fps);
+    let tolerance = 2.0 * f64::EPSILON * now.abs().max(started.abs()) * f64::from(fps);
+    (frames + tolerance).floor() as i64
+}
+
 impl Video {
     
     pub fn open(path: &str, max_w: usize, now: f64) -> Option<Self> {
@@ -58,7 +64,7 @@ impl Video {
 
     
     pub fn frame(&mut self, now: f64) -> Option<&[u8]> {
-        let want = ((now - self.started) * self.fps as f64) as i64;
+        let want = frame_index(now, self.started, self.fps);
         let mut got = false;
         while self.shown < want {
             match self.rx.try_recv() {
@@ -84,6 +90,17 @@ impl Drop for Video {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn movie_frame_boundaries_do_not_round_down_or_advance_early() {
+        for start in [0.0, 1000.0, 86400.0] {
+            for frame in 1..6683 {
+                let at = start + frame as f64 / 30.0;
+                assert_eq!(frame_index(at, start, 30.0), frame);
+                assert_eq!(frame_index(at - 0.000001, start, 30.0), frame - 1);
+            }
+        }
+    }
 
     #[test]
     fn plays_psyche_clip_frames() {
