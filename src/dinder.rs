@@ -56,7 +56,7 @@ impl Deck {
         let ease = |ms: u64, duration: f32| 1.0 - (1.0 - (ms as f32 / duration).min(1.0)).powi(2);
         let mut view = crate::scene::DinderView {
             front: self.front().into(), back: self.shown[usize::from(self.front_is_first)].clone(),
-            chosen: self.chosen, busy: self.swipe.is_some() || self.lift.is_some(), ..Default::default()
+            chosen: self.chosen, busy: (self.swipe.is_some() && elapsed >= 10) || self.lift.is_some(), ..Default::default()
         };
         if let Some(start) = self.lift {
             view.y = 1080.0 * ease(now.saturating_sub(start), 500.0);
@@ -197,6 +197,24 @@ mod tests {
         let v = reopened.frame(1020, &mut |_| 0);
         assert!(!v.chosen && !v.busy);
         assert_eq!((v.front.as_str(), v.y), ("c0", 0.0));
+    }
+
+    #[test]
+    fn nope_button_locks_with_motion_and_unlocks_on_return() {
+        let mut d = Deck::new(cards(4), &mut |_| 0).unwrap();
+        assert!(d.reject_at(100));
+        for now in [100, 109] {
+            let view = d.frame(now, &mut |_| 0);
+            assert!(!view.busy);
+            assert_eq!(view.front_x, 0.0);
+        }
+        assert!(d.frame(110, &mut |_| 0).busy);
+        assert!(!d.reject_at(110));
+        assert!(d.frame(1009, &mut |_| 0).busy);
+        assert!(!d.frame(1010, &mut |_| 0).busy);
+        assert!(d.reject_at(1010));
+        assert!(!d.frame(1019, &mut |_| 0).busy);
+        assert!(d.frame(1020, &mut |_| 0).busy);
     }
 
     #[test]
