@@ -797,12 +797,12 @@ async fn main() {
         let scroll_delta = |app: &str, rect| pointer.delta(app) + if mouse_in_canvas_rect(rect) { mouse_wheel().1 * 40.0 } else { 0.0 };
         #[cfg(target_os = "android")]
         {
-            let want_kb = if boot_stage < 3 { boot_stage == 2 && boot_win.is_app_open("ManualHaishin") } else {
-                omake.is_none() && ending_screen.is_none() && (g.windows.is_app_open("Login")
-                    || g.windows.is_app_open("ManualHaishin")
-                    || runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).is_some_and(|d| d.awaiting_freeform())
-                    || matches!(needy_prompt, Some(needy::needy_end::Prompt::Text)))
-            } || (SOFT_KB.load(std::sync::atomic::Ordering::Relaxed) && g.windows.is_app_open("Jine"));
+            let want_kb = if boot_stage < 3 {
+                boot_stage == 2 && boot_win.is_app_active("ManualHaishin")
+            } else {
+                input::wants_keyboard(&g.windows, jine_input.is_some(),
+                    viewer.is_some() || omake.is_some() || ending_screen.is_some())
+            };
             let prev = SOFT_KB.swap(want_kb, std::sync::atomic::Ordering::Relaxed);
             if prev != want_kb { macroquad::miniquad::window::show_keyboard(want_kb); }
             if !want_kb && keyboard_bottom != 0 {
@@ -1390,11 +1390,11 @@ async fn main() {
             wrist_label = None;
         }
 
-        if g.windows.is_app_open("ManualHaishin") && !g.windows.is_app_open("Login") { input::manual_keys(&mut mh, anim_tick); }
-        if g.windows.is_app_open("Login") {
+        if g.windows.is_app_active("ManualHaishin") { input::manual_keys(&mut mh, anim_tick); }
+        if g.windows.is_app_active("Login") {
             input::read_text(&mut login_text);
             if is_key_pressed(KeyCode::Backspace) { login_text.pop(); }
-        } else if !login_text.is_empty() {
+        } else if !g.windows.is_app_open("Login") && !login_text.is_empty() {
             login_text.clear();
         }
 
