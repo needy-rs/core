@@ -4,6 +4,27 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 **Next:** reproduce the day-18 lock with an affected save and verify fonts after two gaming streams on Android. Check live stream exit timing with unread messages, window switching and desktop focus on hardware.
 
+## Per-system parity goals
+
+Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
+
+| System | Initial estimate | Minimum / target | Next evidence required |
+|---|---:|---:|---|
+| Core logic and stats | 85–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
+| Actions and day transitions | 85% | 90 / 100% | Exercise command variants, cancellation, time slots and overnight handoffs |
+| Endings and conditions | 85–90% | 90 / 100% | Check boundary conditions and fresh-slot routes separately from prepared states |
+| JINE, chats and stickers | 80% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
+| Streams and comments | 80% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
+| Poketter, forum and Dinder | 75–80% | 90 / 100% | Compare publication, replies, posting rules and card interactions |
+| Desktop and apps | 80–85% | 90 / 100% | Exercise reachable windows, controls, focus and hit targets |
+| Saves and loading | 80% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
+| Animation and visual effects | 65–75% | 90 / 100% | Compare key frames, easing, interruptions and shader transitions |
+| Sound and music | 80–85% | 90 / 100% | Compare cue order, timing, loops and interruptions |
+| Android stability | 65–75% | 90 / 100% | Device runs for rotation, touch, resume, fonts and sustained play |
+| Small details and original presentation | 60–70% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+
+Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
+
 ## Progress and evidence
 
 `cargo test --locked --no-fail-fast` passed **874 tests** (716 library, 157 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
