@@ -355,7 +355,10 @@ pub struct PanelView {
 const LANG_NODES: [&str; 11] = ["Japanese", "English", "Chinese", "Korean", "Taiwan", "Viet", "French", "Italian", "Germany", "Spanish", "Russia"];
 
 pub(super) fn panel_overrides(root: &Node, v: &PanelView, o: &mut Over) {
+    panel_layout(root, v, o, cfg!(target_os = "android"));
+}
 
+pub(super) fn panel_layout(root: &Node, v: &PanelView, o: &mut Over, android: bool) {
     for (id, node) in [("Config_BGM", "BGMText"), ("Config_SE", "SEText"), ("Config_Language", "LanguageText")] {
         if let (Some(t), Some(txt)) = (find_by_name(root, node), sys_text(id)) { o.text.insert(t.id.clone(), txt); }
     }
@@ -382,11 +385,23 @@ pub(super) fn panel_overrides(root: &Node, v: &PanelView, o: &mut Over) {
     }
 
 
-    for (i, name) in ["max", "equal", "window"].into_iter().enumerate() {
-        if let Some(n) = find_by_name(root, name) {
-            o.hit.insert(n.id.clone(), format!("cp:res:{i}"));
-            if let Some(c) = find_by_name(n, "Checkmark") {
-                if i != v.res { o.off.insert(c.id.clone()); } else { o.on.insert(c.id.clone()); }
+    if let Some(row) = find_by_name(root, "WindowSize") {
+        if android {
+            o.off.insert(row.id.clone());
+            let gap = row.xf.size.unwrap_or_default()[1] / 5.0;
+            for (name, steps) in [("BGM", 1.0), ("SE", 2.0), ("Language", 3.0), ("ButtonRoot", -1.0)] {
+                if let Some(node) = find_by_name(root, name) {
+                    o.shift.insert(node.id.clone(), (0.0, -gap * steps));
+                }
+            }
+        } else {
+            for (i, name) in ["max", "equal", "window"].into_iter().enumerate() {
+                if let Some(n) = find_by_name(row, name) {
+                    o.hit.insert(n.id.clone(), format!("cp:res:{i}"));
+                    if let Some(c) = find_by_name(n, "Checkmark") {
+                        if i != v.res { o.off.insert(c.id.clone()); } else { o.on.insert(c.id.clone()); }
+                    }
+                }
             }
         }
     }

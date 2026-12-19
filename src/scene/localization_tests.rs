@@ -28,6 +28,39 @@ fn russian_act_and_app_titles_come_from_tables() {
 }
 
 #[test]
+fn control_panel_android_reflows_without_window_size() {
+    let p = prefabs();
+    let root = &p.apps["ControlPanel"].tree[0];
+    let view = PanelView { bgm: 70, se: 30, lang: 10, res: 2 };
+    let render = |android| {
+        let mut over = Over::default();
+        panel_layout(root, &view, &mut over, android);
+        let mut items = vec![];
+        let mut hits = vec![];
+        let bounds = Rect { x: 0.0, y: 0.0, w: 640.0, h: 600.0 };
+        collect_window(root, bounds, None, &[], "", 1.0, "", &mut items, &mut hits, &over, &over);
+        assert!(!items.iter().any(|i| i.path.contains("/Vibration/")));
+        assert_eq!(items.iter().any(|i| i.path.contains("/WindowSize/")), !android);
+        assert_eq!(hits.iter().filter(|h| h.action.starts_with("cp:res:")).count(), if android { 0 } else { 3 });
+        hits
+    };
+    let desktop = render(false);
+    let mobile = render(true);
+    let rect = |hits: &[ActionHit], action: &str| hits.iter().find(|h| h.action == action).unwrap().rect;
+    let bgm = rect(&mobile, "cp:bgm");
+    let se = rect(&mobile, "cp:se");
+    assert!(bgm.y < rect(&desktop, "cp:bgm").y && se.y + se.h <= bgm.y);
+    for action in ["cp:ok", "cp:cancel"] {
+        let button = rect(&mobile, action);
+        assert!(button.y > rect(&desktop, action).y && button.y >= 0.0);
+        for i in 0..11 {
+            let lang = rect(&mobile, &format!("cp:lang:{i}"));
+            assert!(lang.y + lang.h <= se.y && button.y + button.h <= lang.y);
+        }
+    }
+}
+
+#[test]
 fn control_panel_res_labels_are_localized_and_resroot_stretches() {
     let p = prefabs();
     let root = &p.apps["ControlPanel"].tree[0];
