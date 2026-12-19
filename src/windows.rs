@@ -179,6 +179,7 @@ pub enum WinKind {
 #[derive(Debug, Clone)]
 pub struct Window {
     pub id: u64,
+    pub(crate) added_at: u64,
     pub app: String,
     pub state: State,
     pub order: i32,
@@ -413,7 +414,7 @@ impl Windows {
                 self.touched(app);
                 return self.get(app);
             }
-            self.list.push(Window { id: self.events, app: app.into(), state: State::Opened, order: FOREGROUND_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x: 0.0, y: 0.0, w: 0.0, h: 0.0, tag: None });
+            self.list.push(Window { id: self.events, added_at: self.events, app: app.into(), state: State::Opened, order: FOREGROUND_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x: 0.0, y: 0.0, w: 0.0, h: 0.0, tag: None });
             self.events = self.events.wrapping_add(1);
             self.activate_first();
             return self.list.last();
@@ -428,7 +429,7 @@ impl Windows {
         let x = if d.is2d { d.x } else { d.x.clamp(0.0, (BORDER_W - d.w).max(0.0)) };
         let x = x + Self::anchor_offset(app, self.margin_extension);
         let y = if app == "Jine" { d.y + Self::jine_offset(self.margin_extension) } else { d.y };
-        self.list.push(Window { id: self.events, app: app.into(), state: State::Opened, order: MAX_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x, y, w: d.w, h: d.h, tag: None });
+        self.list.push(Window { id: self.events, added_at: self.events, app: app.into(), state: State::Opened, order: MAX_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x, y, w: d.w, h: d.h, tag: None });
         if app == "ManualHaishin" {
             let w = self.list.last_mut().unwrap();
             w.movable = false;
@@ -457,6 +458,7 @@ impl Windows {
         self.stored.remove(app);
         self.list.push(Window {
             id: self.events,
+            added_at: self.events,
             app: app.into(),
             state: State::Opened,
             order: MAX_ORDER,
@@ -595,7 +597,8 @@ impl Windows {
             self.list[i].state = State::Opened;
             self.sounds.push("SE_kari");
         }
-        let w = self.list.remove(i);
+        let mut w = self.list.remove(i);
+        w.added_at = self.events;
         self.list.push(w);
         self.events = self.events.wrapping_add(1);
         let last = self.list.len() - 1;

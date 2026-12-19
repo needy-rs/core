@@ -3278,6 +3278,7 @@ async fn main() {
             g.windows.close_app("Darkness");
             do_action = Some("Darkness".into());
         }
+        let mut interrupt_dialogue = false;
         if let Some(act) = do_action {
 
             if act != "timepass:ok" { tips.hide("action"); }
@@ -3298,6 +3299,7 @@ async fn main() {
                     match fits {
                         Some(true) => {
                             if g.begin_nade_action(&id) {
+                                interrupt_dialogue = true;
 
                                 g.windows.clean_on_command(false, false);
                                 if id == "PlayIchatukuKizu" {
@@ -3358,7 +3360,7 @@ async fn main() {
                         if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("TIMEPASS dialog for {act} → {id}"); }
                     }
                     if r == Some(ActionResult::Done) {
-
+                        interrupt_dialogue = true;
                         for (ms, fx) in needy::actionfx::effects(&id, &g.status, g.flags.is_horror, &mut roll).into_iter().chain(needy::actionfx::shader_ops(&format!("Action_{id}"))).chain(needy::actionfx::video_ops(&format!("Action_{id}"))) { fx_queue.push((now_ms + u64::from(ms), fx)); }
 
                         if is_badtrip_od(&id) && stress_before > 80 {
@@ -3434,6 +3436,16 @@ async fn main() {
             }
         }
 
+        if interrupt_dialogue && runner.current.as_ref().is_some_and(|a| a.dialogue.is_some()) {
+            runner.clear();
+            event_hold_until = 0;
+            fx_drain_gate = None;
+            jine_opts.clear();
+            jine_shown = None;
+            jine_option_touched = false;
+            pinojien_input.clear();
+            pinojien_reply = None;
+        }
         if pending_timepass.is_some() && !g.windows.is_app_open("TimePassDialog") { pending_timepass = None; }
 
 
@@ -3690,8 +3702,7 @@ async fn main() {
         }
 
 
-        let open_apps: Vec<String> = g.windows.list().iter().filter(|w| g.windows.is_app_open(&w.app)).map(|w| w.app.clone()).collect();
-        for app in &open_apps { g.notifications.on_window_added(app); }
+        g.notifications.sync_windows(&g.windows);
         let notes: Vec<_> = g.notifications.list().iter()
             .map(|n| (n.id, n.icon.clone(), n.text.clone(), n.animation(n.born.elapsed().as_secs_f32()))).collect();
         let slots = needy::notifications::slot_rects(notes.len());
@@ -4083,7 +4094,6 @@ async fn main() {
                             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE say {} [{}]", l.id, l.speaker); }
                             line_fire = Some(l.id.clone());
                             jine_since = now_ms;
-                            if !g.windows.is_app_open("Jine") && !g.windows.is_app_open("Broadcast") { g.windows.new_window("Jine", false); }
                         }
                         if clicked || now_ms.saturating_sub(jine_since) >= u64::from(jine_hold) { adv = true; webcam_reset = true; }
                     }
@@ -4102,7 +4112,6 @@ async fn main() {
                         }
 
                         if !jine_option_touched { g.windows.touched("Jine"); jine_option_touched = true; }
-                        if !g.windows.is_app_open("Jine") && !g.windows.is_app_open("Broadcast") { g.windows.new_window("Jine", false); }
                     }
                     None => { jine_option_touched = false; }
                 }

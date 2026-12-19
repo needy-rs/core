@@ -2,7 +2,7 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** finish gameplay integration for JINE, Dinder, the forum, outings and the Start menu. Check window switching and desktop focus on hardware.
+**Next:** finish PC freeform chat integration and compare the timing of unread penalties after action completion. Check window switching and desktop focus on hardware.
 
 ## Progress and evidence
 
@@ -55,6 +55,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+Unread messages: ordinary dialogue no longer opens closed JINE on delivery or at a choice. Notifications track window additions and refocusing instead of disappearing whenever an app exists. Linux desktop day 4, `Event_Hairstyle` → `InternetYoutube`: the unread run produced `Tweet_Midokumushi001`; clicking the notification first did not. `unread_jine_survives_frames_and_fifth_ignored_turn_ends_the_route` starts at zero, checks two messages per turn and reaches Jine at five. This is a prepared sequence, not a full playthrough. See `NotificationManager.cs::AddNotifier` and `EventManager.cs::MidokuMushiTweet`.
 
 Desktop integration: staged sleep and travel rewards (`7b07eff`), per-button sticker cooldown (`6986405`), Dinder swipe sound at 10 ms (`865c74d`), forum draft submission (`db5afd0`, `b123ebd`), gallery folders (`9654055`, `c5371d0`) and Start menu command access (`6305f5e`). The initial integration run passed 857 tests. Windowed resolution follows `Settings.cs` at 1920×1080; closing boot settings cancels volume preview.
 

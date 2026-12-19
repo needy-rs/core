@@ -917,6 +917,39 @@ mod jine_notify_tests {
     use super::*;
 
     #[test]
+    fn unread_jine_survives_frames_and_fifth_ignored_turn_ends_the_route() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 4);
+        let (mut msgs, mut births, mut part) = (vec![], vec![], None);
+        for turn in 0..=5 {
+            for id in ["Day0_JINE026", "Day0_JINE027"] {
+                push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, format!("\u{1}line:{id}"), turn as f64);
+            }
+            g.windows.new_window("TaskManager", false);
+            for _ in 0..60 { g.notifications.sync_windows(&g.windows); }
+            assert_eq!(g.notifications.len(), 2);
+            if turn == 0 {
+                g.windows.new_window("Jine", false);
+                g.notifications.sync_windows(&g.windows);
+                assert!(g.notifications.is_empty());
+            }
+            assert!(g.confirm_action("InternetYoutube"));
+            assert_eq!(g.midokumushi, turn);
+            if turn > 0 {
+                assert!(g.tweet_queue.iter().any(|t| t.0 == format!("Tweet_Midokumushi{turn:03}")));
+            }
+            assert_eq!(g.flags.now_ending, turn == 5);
+            if turn < 5 {
+                g.shoot_all_tweets();
+                g.notifications.clean();
+                g.day_passing();
+                g.moved = false;
+            }
+        }
+        assert_eq!(g.flags.now_ending_name.as_deref(), Some("Jine"));
+    }
+
+    #[test]
     fn ame_message_notifies_only_when_jine_closed() {
         let mut g = Game::new();
         let (mut msgs, mut births) = (vec![], vec![]);

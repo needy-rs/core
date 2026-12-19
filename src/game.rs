@@ -774,8 +774,6 @@ impl Game {
             return None;
         }
         self.moved = true;
-        self.this_turn_midoku = !self.notifications.is_empty();
-        self.notifications.clean();
         self.flags.alpha = Some(alpha.to_string());
         self.flags.alpha_level = level;
         self.neta.used_alpha.insert((alpha, level));
@@ -788,6 +786,8 @@ impl Game {
             ("Yamihaishin", 5) => return Some(vec!["Ending_Yami".into()]),
             _ => {}
         }
+        self.this_turn_midoku = !self.notifications.is_empty();
+        self.notifications.clean();
         self.status.set(StatusType::Tension, 20);
         
         self.shortcuts_enabled = false;

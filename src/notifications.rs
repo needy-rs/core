@@ -19,6 +19,7 @@ pub enum Kind {
 
 #[derive(Debug, Clone)]
 pub struct Notification {
+    window_epoch: u64,
     pub id: u32,
     pub kind: Kind,
     
@@ -149,6 +150,7 @@ impl SavedNotifications {
         let born = std::time::Instant::now();
         Notifications {
             list: self.list.iter().map(|n| Notification {
+                window_epoch: 0,
                 id: n.id,
                 kind: n.kind.clone(),
                 app: n.app.clone(),
@@ -195,7 +197,7 @@ impl Notifications {
 
     fn push(&mut self, kind: Kind, app: &str, text: String) -> u32 {
         self.next_id += 1;
-        self.list.push(Notification { id: self.next_id, kind, app: app.into(), icon: app_icon(app), text, born: std::time::Instant::now() });
+        self.list.push(Notification { window_epoch: 0, id: self.next_id, kind, app: app.into(), icon: app_icon(app), text, born: std::time::Instant::now() });
         self.next_id
     }
 
@@ -277,6 +279,7 @@ impl Notifications {
         self.sounds.push("SE_jine_recieve");
         if !g.windows.is_app_open("Jine") {
             self.add_app("Jine", text.to_string());
+            self.list.last_mut().unwrap().window_epoch = g.windows.events;
         }
         g.windows.touched("Jine");
     }
@@ -302,6 +305,7 @@ impl Notifications {
             } else {
                 self.sounds.push("SE_result_start");
                 self.push(Kind::Poketter, "Poketter", text);
+                self.list.last_mut().unwrap().window_epoch = g.windows.events;
             }
             false
         } else {
@@ -317,6 +321,13 @@ impl Notifications {
 
     
     
+    pub fn sync_windows(&mut self, windows: &crate::windows::Windows) {
+        self.list.retain(|n| {
+            !matches!(n.kind, Kind::App(_) | Kind::Poketter)
+                || !windows.list().iter().any(|w| w.app == n.app && w.added_at >= n.window_epoch)
+        });
+    }
+
     pub fn on_window_added(&mut self, app: &str) {
         self.list.retain(|n| match &n.kind {
             Kind::App(a) => a != app,
