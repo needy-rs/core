@@ -46,6 +46,19 @@ pub(super) struct ChatHistory {
 }
 
 impl ChatHistory {
+    pub(super) fn follow_new_message(
+        messages: &[(bool, String)],
+        completed: bool,
+        scroll: f32,
+        limit: f32,
+    ) -> bool {
+        let Some((ame, raw)) = messages.last() else { return true };
+        if matches!(raw.strip_prefix("\u{1}line:Event_LongLINE"), Some("001" | "002" | "003" | "004" | "005")) {
+            return false;
+        }
+        completed || !ame || messages.len() <= 20 || scroll <= limit * 0.15
+    }
+
     pub(super) fn visible_start(&mut self, len: usize, older: bool) -> usize {
         let first = self.first.get_or_insert_with(|| len.saturating_sub(25));
         *first = (*first).min(len.saturating_sub(25));
@@ -71,6 +84,23 @@ impl ChatHistory {
         let t = elapsed as f32 / 150.0;
         from * (1.0 - t * t)
     }
+}
+
+#[test]
+fn jine_longline_preserves_position_even_near_bottom() {
+    let mut messages = vec![(true, String::new()); 20];
+    let follow = ChatHistory::follow_new_message;
+    assert!(follow(&messages, false, 90.0, 100.0));
+    for i in 1..=5 {
+        messages.push((true, format!("\u{1}line:Event_LongLINE{i:03}")));
+        assert!(!follow(&messages, false, 0.0, 100.0));
+    }
+    messages.push((true, "\u{1}line:Event_LongLINE006".into()));
+    assert!(follow(&messages, false, 15.0, 100.0));
+    assert!(!follow(&messages, false, 16.0, 100.0));
+    assert!(follow(&messages, true, 90.0, 100.0));
+    messages.push((false, "\u{1}stamp:ok.png".into()));
+    assert!(follow(&messages, false, 90.0, 100.0));
 }
 
 #[test]
