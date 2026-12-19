@@ -4053,7 +4053,7 @@ async fn main() {
             && (now_ms < event_hold_until || fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::SeaReturn { .. })));
         let horror_wait = horror_dialogue && now_ms < horror_wait_until;
         let tutorial_reply_wait = runner.current.as_ref().is_some_and(|a| {
-            a.event == "Scenario_loop1_day0_night_AfterHaisin" && now_ms < event_hold_until
+            (a.event == "Scenario_loop1_day0_night_AfterHaisin" || a.is_pc_chat()) && now_ms < event_hold_until
         });
         if tutorial_reply_wait && (any_click || forced_adv) {
             event_hold_until = now_ms;
@@ -4063,11 +4063,14 @@ async fn main() {
         let mut pc_sent = None;
         let pc_wait = pc_chat.frame(&mut runner, &mut timeline, now_ms, false, &mut pinojien_input, &mut pc_sent);
         if pc_wait {
+            if any_click || forced_adv { pc_chat.skip_delay(now_ms); }
             adv = false;
             pick = None;
             jine_send = false;
         }
-        if let Some(act) = runner.current.as_ref().filter(|_| !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait && !pc_wait) {
+        let dialogue_ready = !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait && !pc_wait;
+        if dialogue_ready { runner.begin_pc_line(&mut g); }
+        if let Some(act) = runner.current.as_ref().filter(|_| dialogue_ready) {
             if let Some(d) = act.dialogue.as_ref() {
 
 
@@ -4107,7 +4110,6 @@ async fn main() {
                                 push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, from_ame, tok);
                             }
                             if let Some(i) = line_image(&line_t, &l.id) { img_new.push(i); }
-                            if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE say {} [{}]", l.id, l.speaker); }
                             line_fire = Some(l.id.clone());
                             jine_since = now_ms;
                         }
@@ -4164,6 +4166,9 @@ async fn main() {
         }
 
         if let Some(id) = line_fire {
+            if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                eprintln!("CUE say {id} at={now_ms} stress={}", g.status.get(StatusType::Stress));
+            }
             if id != "Ending_KowaiInternet_Day5_LINE023_pi" && runner.fire_line_branch(&mut g, &id) {
                 if let Some(a) = runner.current.as_ref() {
                     event_hold_until = event_hold_until.max(now_ms + u64::from(a.branch_duration_ms()));
@@ -4432,7 +4437,7 @@ async fn main() {
         }
         if now_ms >= event_hold_until
             && runner.current.as_ref().is_some_and(|a| a.finished()) { if let Some(done) = runner.finish(&mut g) {
-            if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE finish {done}"); }
+            if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE finish {done} at={now_ms} stress={}", g.status.get(StatusType::Stress)); }
             status_line = format!("событие закончено: {done}");
             if done == "Scenario_loop1_day0_night" {
 
@@ -4748,6 +4753,9 @@ async fn main() {
         }
         if !opts_now.is_empty() && opts_now != jine_opts { jine_options_since = get_time(); }
         jine_opts = opts_now;
+        if jine_input.is_some() != input_now.is_some() && std::env::var_os("NEEDY_CUE_LOG").is_some() {
+            eprintln!("JINE input={} at={now_ms}", input_now.is_some());
+        }
         jine_input = input_now;
 
         if g.windows.is_app_open("TextEditor") && !settings.has_image("auto_ending") { img_new.push("auto_ending".into()); }

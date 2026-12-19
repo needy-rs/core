@@ -2,7 +2,7 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** compare the timing of unread penalties after action completion and test the seven freeform chats with live keyboard input. Check window switching and desktop focus on hardware.
+**Next:** compare the timing of unread penalties after action completion. Check window switching and desktop focus on hardware.
 
 ## Progress and evidence
 
@@ -55,6 +55,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+Linux desktop JINE: nine prepared day-4 runs on Xvfb with keyboard input, starting Stress 50. Compared response IDs and final Stress against each local PC event handler. Fetish 49, Haiku 48, Instead 48, Kurorekishi 49 (two inputs and first choice), StressHi_FollowHi_1 49, YamiSuki 48 on reply or 52 after 6035 ms of silence. Yandeiru with choices 0/0/0 gave 50 for `i love you` and 52 for `abc`. Fixed early choice penalties and late final penalties; reruns showed 50/52 on lines 014/015 before event completion, while Kurorekishi and YamiSuki timeout applied their deltas after the last reply. Alternative Yandeiru choices 2/1/2 gave 46/48. These runs cover all seven freeform handlers, not full routes or Android IME.
 
 `7885755`, `d0bbe88` and desktop integration: seven PC chat events accept free text, including two Kurorekishi inputs and the six-second YamiSuki timeout. Three freeform desktop tests passed. Rechecked the unread Hairstyle route after integration. Bootstrap copies the 280×155 gallery placeholder from the local texture export; decoded RGBA pixels match the bundle.
 

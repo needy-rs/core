@@ -10,6 +10,10 @@ pub(super) struct Chat {
 }
 
 impl Chat {
+    pub(super) fn skip_delay(&mut self, now: u64) {
+        if self.due > now { self.due = now; }
+    }
+
     pub(super) fn frame(&mut self, runner: &mut Runner, timeline: &mut Timeline, now: u64,
         send: bool, input: &mut String, sent: &mut Option<String>) -> bool {
         let Some(active) = runner.current.as_ref() else {
@@ -123,16 +127,27 @@ mod tests {
         ] {
             let (mut g, mut r, mut chat, mut t) = start(name);
             if name == "Event_Yandeiru" {
-                for (idx, expected) in [(2, "004"), (1, "007"), (2, "012")] {
+                for (idx, expected, trigger, before) in [(2, "004", "004", 50), (1, "007", "009", 49), (2, "012", "013", 48)] {
                     r.choose(&mut g, idx).unwrap();
-                    let ids = say(&mut r);
-                    assert_eq!(ids.len(), 2);
-                    assert!(ids[0].ends_with(expected));
+                    assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), 1100);
+                    assert_eq!(g.status.get(Stress), before);
+                    let mut expected_stress = before;
+                    for i in 0..2 {
+                        let Some(Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() else { panic!() };
+                        if i == 0 { assert!(line.id.ends_with(expected)); }
+                        if line.id.ends_with(trigger) { expected_stress -= 1; }
+                        r.begin_pc_line(&mut g);
+                        r.begin_pc_line(&mut g);
+                        assert_eq!(g.status.get(Stress), expected_stress);
+                        assert!(r.advance());
+                    }
                 }
             }
             let mut body = "I LOVE YOU!".to_string();
             chat.frame(&mut r, &mut t, 0, false, &mut body, &mut None);
             assert!(chat.frame(&mut r, &mut t, 2200, true, &mut body, &mut None));
+            r.begin_pc_line(&mut g);
+            if name == "Event_Yandeiru" { assert_eq!(g.status.get(Stress), stress); }
             assert_eq!(say(&mut r), [id]);
             let mut hold = 0;
             chat.advanced(&r, 5000, &mut hold);

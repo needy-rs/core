@@ -96,6 +96,7 @@ pub fn apply_flag(g: &mut Game, key: &str, value: &str) -> bool {
 pub struct Active {
     pc_chat: bool,
     pc_stress: i32,
+    pc_before_line: Option<(String, i32)>,
     pub event: String,
     pub dialogue: Option<Dialogue>,
     pub tooltip: Option<String>,
@@ -124,6 +125,8 @@ impl Active {
     pub fn branch_duration_ms(&self) -> u32 {
         self.branch_duration_ms
     }
+
+    pub fn is_pc_chat(&self) -> bool { self.pc_chat }
 
     pub fn finished(&self) -> bool {
         self.dialogue.as_ref().is_none_or(Dialogue::finished)
@@ -242,8 +245,20 @@ impl Runner {
     pub fn resolve_pc(&mut self, elapsed: u64, body: Option<&str>) -> Option<crate::jine::FreeformReply> {
         let a = self.current.as_mut().filter(|a| a.pc_chat)?;
         let reply = a.dialogue.as_mut()?.resolve_pc(elapsed, body, &self.lines, self.en)?;
-        a.pc_stress += reply.stress;
+        if a.event == "Event_Yandeiru" {
+            a.pc_before_line = Some((reply.lines[0].into(), reply.stress));
+        } else {
+            a.pc_stress += reply.stress;
+        }
         Some(reply)
+    }
+
+    pub fn begin_pc_line(&mut self, g: &mut Game) {
+        let Some(a) = self.current.as_mut().filter(|a| a.pc_before_line.is_some()) else { return };
+        let Some(crate::dialogue::Step::Say(line)) = a.dialogue.as_ref().and_then(Dialogue::current) else { return };
+        if let Some((_, delta)) = a.pc_before_line.take_if(|(id, _)| *id == line.id) {
+            g.status.update(crate::status::StatusType::Stress, delta);
+        }
     }
 
     fn start_next_mode(&mut self, g: &mut Game, pc: bool) -> Option<&Active> {
@@ -324,6 +339,7 @@ impl Runner {
         self.current = Some(Active {
             pc_chat: chat.is_some(),
             pc_stress: 0,
+            pc_before_line: None,
             dialogue: if cast { None } else { chat.or_else(|| Dialogue::for_event(&name, &self.lines, self.en)) },
             event: name,
             tooltip,
@@ -362,7 +378,12 @@ impl Runner {
                 for op in ops.iter().filter(|op| op[0] == "stat" && op[1] == "Stress") {
                     let delta = op[2].as_i64().unwrap_or_default() as i32;
                     if a.event == "Event_Kurorekishi" { a.pc_stress += delta; }
-                    else { g.status.update(crate::status::StatusType::Stress, delta); }
+                    else if let Some(id) = ops.iter().find(|op| op[0] == "jine").and_then(|op| op[1].as_str()) {
+                        let at = if picked.id.starts_with("Event_Yandeiru001_") { id }
+                            else if picked.id.starts_with("Event_Yandeiru005_") { "Event_Yandeiru009" }
+                            else { "Event_Yandeiru013" };
+                        a.pc_before_line = Some((at.into(), delta));
+                    }
                 }
             }
         } else if a.event == "Event_MV_shuroku" {
@@ -373,6 +394,10 @@ impl Runner {
         let Some(branches) = self.branches.get(&a.event) else { return Some(picked) };
         let Some(ops) = branches.get(&picked.id) else { return Some(picked) };
         d.set_skip_ids(other_branch_lines(branches, group.as_deref().unwrap_or_default(), &picked.id, ops));
+        if a.pc_chat {
+            a.branch_duration_ms = branch_elapsed(ops, Some("jine"));
+            return Some(picked);
+        }
         if a.event != "Event_Sea" {
             defer_branch_state(ops, g, &mut self.queue, &mut a.pending_state);
         }
@@ -485,6 +510,7 @@ impl Runner {
             return None;
         }
         let a = self.current.take()?;
+        if let Some((_, delta)) = a.pc_before_line { g.status.update(crate::status::StatusType::Stress, delta); }
         if a.pc_stress != 0 { g.status.update(crate::status::StatusType::Stress, a.pc_stress); }
         apply_branch_state(&a.pending_state, g, &mut self.queue);
         if let Some(app) = &a.pending_unclose {
