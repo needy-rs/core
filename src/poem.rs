@@ -30,9 +30,6 @@ pub const TEXT_MARGIN: f32 = 150.0;
 pub const TEXT_SIZE: f32 = 64.0;
 
 
-const INVALID_CHARS: [char; 16] = [' ', '\u{3000}', '\n', '!', '?', '！', '？', '"', '\'', '\\', '.', ',', '、', '。', '…', '・'];
-
-
 pub fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
@@ -69,7 +66,7 @@ pub fn last_char(s: &str, n: usize) -> Option<char> {
 
 
 pub fn typing_sound(s: &str, n: usize) -> bool {
-    last_char(s, n).is_some_and(|c| !INVALID_CHARS.contains(&c))
+    last_char(s, n).is_some_and(|c| !matches!(c, ' ' | '\u{3000}' | '\n'))
 }
 
 
@@ -127,14 +124,19 @@ pub fn frame(poem: &str, t: f32) -> Frame {
         return f;
     }
     f.canvas = 1.0;
-    let tt = t - FADE_IN;
-    if tt < typing_s {
+    let typing_end = FADE_IN + typing_s;
+    if t < typing_end {
         f.typing = true;
-        f.chars = ((tt / CHAR_SECS).floor() as usize).min(total);
+        let nearest = ((t - FADE_IN) / CHAR_SECS).round() as usize;
+        f.chars = if t < FADE_IN + nearest as f32 * CHAR_SECS {
+            nearest.saturating_sub(1)
+        } else {
+            nearest
+        };
         return f;
     }
     f.chars = total;
-    let nt = tt - typing_s;
+    let nt = t - typing_end;
     if nt < NOISE_RAMP {
         f.noise = NOISE_START + (1.0 - NOISE_START) * in_expo(nt / NOISE_RAMP);
     } else {
@@ -202,13 +204,24 @@ mod tests {
     }
 
     #[test]
-    fn typing_sound_skips_spaces_and_punctuation() {
+    fn typing_sound_skips_only_spaces_and_line_feeds() {
         assert!(typing_sound("abc", 3));
         assert!(!typing_sound("ab ", 3));
-        assert!(!typing_sound("ab.", 3));
+        assert!(typing_sound("ab.", 3));
+        assert!(typing_sound("ab…", 3));
         assert!(!typing_sound("ab\n", 3));
         assert!(!typing_sound("ab\u{3000}", 3));
         assert!(!typing_sound("abc", 0));
+    }
+
+    #[test]
+    fn reveal_advances_at_each_scheduled_boundary() {
+        let poem = "а.бвгд";
+        for n in 1..=units(poem) {
+            let t = FADE_IN + n as f32 * CHAR_SECS;
+            assert_eq!(frame(poem, t - 0.0001).chars, n - 1);
+            assert_eq!(frame(poem, t).chars, n);
+        }
     }
 
     #[test]
