@@ -2,6 +2,46 @@ use super::*;
 use crate::stream::Lang;
 
 #[test]
+fn prefab_labels_match_original_japanese_and_localized_tables() {
+    let p = prefabs();
+    for app in ["NetaChoose", "TaskManagerforResult", "TaskManagerForDebug"] {
+        let root = &p.apps[app].tree[0];
+        let labels = if app == "NetaChoose" {
+            vec![("Body", "Guide", "System_CollectNeta"), ("OnStart", "ButtonText", "haisin_start_button")]
+        } else {
+            vec![("Sliders", "Label", "Follower"), ("Sliders (1)", "Label", "Status_Stress"),
+                 ("Sliders (2)", "Label", "Love"), ("Sliders (3)", "Label", "Yami")]
+        };
+        for lang in [Lang::Jp, Lang::Ru, Lang::En] {
+            let mut over = Over::default();
+            localize_prefab_labels(root, lang, &mut over);
+            assert!(over.on.is_empty() && over.off.is_empty());
+            for &(parent, name, key) in &labels {
+                let node = find_by_name(find_by_name(root, parent).unwrap(), name).unwrap();
+                assert_eq!(node.tmp.as_ref().unwrap().text, sys_text_lang(key, Lang::Jp).unwrap());
+                assert_eq!(over.text[&node.id], sys_text_lang(key, lang).unwrap());
+            }
+        }
+    }
+}
+
+#[test]
+fn neta_hidden_beta_tip_does_not_leak_into_hover_targets() {
+    let p = prefabs();
+    let root = &p.apps["NetaChoose"].tree[0];
+    let beta = find_by_name(root, "Beta").unwrap();
+    let tip = &tooltip_defs()["NetaChoose"][&beta.id];
+    assert!(!beta.active && !tip.text.is_empty());
+    let rect = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+    assert!(window_hovers(&p, "NetaChoose", rect, &[]).iter().all(|h| h.body != tip.text));
+    for (app, key) in [("Internet", "System_DoubleClickme"), ("Asobu", "System_DoubleClickme"),
+                       ("AsobuLust", "System_DoubleClickme"), ("PillPuron", "System_Clickme")] {
+        let tip = tooltip_defs()[app].values().find(|d| d.kind == "None" && !d.text.is_empty()).unwrap();
+        assert_eq!(literal_tip(&tip.text, Lang::Ru), sys_text_lang(key, Lang::Ru).unwrap());
+    }
+}
+
+#[test]
 fn russian_systemtext_labels_come_from_tables() {
     assert_eq!(sys_text_lang("Config_BGM", Lang::Ru).as_deref(), Some("Музыка"));
     assert_eq!(sys_text_lang("Config_SE", Lang::Ru).as_deref(), Some("Звук"));

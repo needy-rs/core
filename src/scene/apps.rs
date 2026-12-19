@@ -443,7 +443,40 @@ pub(super) fn badge_overrides(n: &Node, hinted: &[String], o: &mut Over) {
 
 
 
+pub(super) fn localize_prefab_labels(root: &Node, lang: crate::stream::Lang, o: &mut Over) {
+    let mut apply = |node: &Node, id: &str| {
+        if node.sys.is_none() {
+            if let Some(text) = sys_text_lang(id, lang).filter(|s| !s.is_empty()) {
+                o.text.entry(node.id.clone()).or_insert(text);
+            }
+        }
+    };
+    match root.name.as_str() {
+        "App_NetaChoose" => {
+            if let Some(guide) = find_by_name(root, "Guide") {
+                apply(guide, "System_CollectNeta");
+            }
+            if let Some(start) = find_by_name(root, "OnStart").and_then(|n| find_by_name(n, "ButtonText")) {
+                apply(start, "haisin_start_button");
+            }
+        }
+        "App_ResultManager" | "App_TaskManagerForDebug" => {
+            for (name, id) in [("Sliders", "Follower"), ("Sliders (1)", "Status_Stress"), ("Sliders (2)", "Love"), ("Sliders (3)", "Yami")] {
+                if let Some(label) = find_by_name(root, name).and_then(|n| find_by_name(n, "Label")) {
+                    apply(label, id);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 pub(super) fn localize_action_labels(n: &Node, o: &mut Over) {
+    localize_prefab_labels(n, crate::settings::current_lang(), o);
+    localize_buttons(n, o);
+}
+
+fn localize_buttons(n: &Node, o: &mut Over) {
     if let Some(ab) = &n.action_button {
         let target = n.children.iter().find(|c| c.name == "ButtonText" && c.sys.is_none())
             .or_else(|| n.children.iter().find(|c| (c.tmp.is_some() || c.text.is_some()) && c.sys.is_none()));
@@ -452,7 +485,7 @@ pub(super) fn localize_action_labels(n: &Node, o: &mut Over) {
         }
     }
     for c in &n.children {
-        localize_action_labels(c, o);
+        localize_buttons(c, o);
     }
 }
 
