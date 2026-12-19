@@ -695,6 +695,9 @@ impl Game {
         self.flags.is_gedatsu = self.is_gedatsu;
         let mut ctx = events::NightCtx { mita_end_distinct, roll };
         let raw = events::fetch_night_event(&mut self.flags, &mut self.status, &mut ctx);
+        if raw.first().is_some_and(|id| id == "Ending_Meta") {
+            self.flags.now_ending_name = Some("Meta".into());
+        }
         raw.iter().filter_map(|name| self.resolve_jine_event(name, roll)).collect()
     }
 
@@ -936,6 +939,9 @@ impl Game {
         (self.choose_ending(), vec!["EndingSeparator".to_string()])
     }
 }
+
+#[cfg(test)]
+mod ending_matrix;
 
 #[cfg(test)]
 mod tests {
