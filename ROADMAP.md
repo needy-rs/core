@@ -8,21 +8,21 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `d873267`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `a169d04` and the Android resume integration. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 88–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
 | Actions and day transitions | 85% | 87–89% | 90 / 100% | Exercise command variants, cancellation, time slots and overnight handoffs |
-| Endings and conditions | 85–90% | 88–90% | 90 / 100% | Compare fresh-slot routes against the prepared selection matrix |
+| Endings and conditions | 85–90% | 89–91% | 90 / 100% | Verify gallery persistence and additional fresh-slot routes |
 | JINE, chats and stickers | 80% | 83–85% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 81–83% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 78–81% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
-| Desktop and apps | 80–85% | 82–85% | 90 / 100% | Exercise reachable windows, controls, focus and hit targets |
+| Desktop and apps | 80–85% | 83–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
-| Animation and visual effects | 65–75% | 68–75% | 90 / 100% | Compare key frames, easing, interruptions and shader transitions |
+| Animation and visual effects | 65–75% | 70–77% | 90 / 100% | Compare Yugami displacement and Ideon timing against Unity |
 | Sound and music | 80–85% | 81–85% | 90 / 100% | Compare cue order, timing, loops and interruptions |
-| Android stability | 65–75% | 65–75% | 90 / 100% | Device runs for rotation, touch, resume, fonts and sustained play |
+| Android stability | 65–75% | 66–75% | 90 / 100% | Device runs for rotation, touch, resume, fonts and sustained play |
 | Small details and original presentation | 60–70% | 62–70% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
@@ -143,6 +143,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+Estimate review: `a169d04` extends a fresh logic run to Bad gallery registration (tutorial cast simulated). `73cfc02` covers minimize focus, restore and cycling. `d551257` cancels gestures on viewport changes and suppresses simulated drags; desktop drains queued events on Android generation changes. Only the lower Android estimate moved because no device was connected. Visual effects now include Ideon graph cadence and `d73b2aa`: two Linux Xvfb ControlPanel captures at frame 24 differed by zero pixels in the central 192 x 108 crop, while enabling Yugami changed 3,249 pixels. This confirms visible displacement in the port; Unity matching is outstanding.
 
 GraphManager.Update: Task Manager samples each frame during Ideon, retains the ordinary timer and resets it to zero after a normal two-second interval. `graph_ideon_samples_every_frame_without_advancing_normal_timer` checks 31 frames, a rolling 30-sample history, follower exclusion and return to normal cadence. Twelve graph tests and desktop compilation passed. Visual comparison remains open.
 

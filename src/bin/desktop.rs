@@ -764,7 +764,7 @@ async fn main() {
                 question_interrupted = question_until.is_some();
                 generation = epoch;
                 SOFT_KB.store(false, std::sync::atomic::Ordering::Relaxed);
-                pointer_input = input::PointerInput::default();
+                pointer_input.discard_pending(pointer_subscriber);
                 drag = None;
                 resize = None;
                 cp_drag = None;
