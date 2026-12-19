@@ -302,12 +302,11 @@ async fn main() {
     let mut live_jimaku = String::new();
     let mut live_jimaku_shown = 0usize;
 
-    let mut live_typing: Option<(f32, f32)> = None;
+    let mut live_typing: Option<(u64, u32)> = None;
     let mut live_anti_at = None;
     let mut live_tutorial_tip = None;
     let mut live_speed_flash = None;
 
-    let mut live_next_at = 0f32;
 
     let mut live_paused = false;
 
@@ -610,7 +609,6 @@ async fn main() {
             sess.init_watcher(g.status.get(StatusType::Follower));
             sess.update_detail(&mut roll);
             live_title = sess.title.clone();
-            live_next_at = 0.0;
             live_s = Some(sess);
 
 
@@ -1278,7 +1276,6 @@ async fn main() {
         }
         if broadcast_after_bank && pill_preroll_until.is_none() && missing_wig.is_none() && !g.windows.is_app_open("Bank") {
             broadcast_after_bank = false;
-            live_next_at = now_s;
 
 
             g.windows.clean_on_command(false, false);
@@ -1323,7 +1320,6 @@ async fn main() {
                 live_scroll = 0.0;
                 live_end = None;
                 live_end_card = false;
-                live_next_at = now_s;
                 live_s = Some(sess);
                 tutorial_stream = true;
 
@@ -2923,7 +2919,6 @@ async fn main() {
                                 live_scroll = 0.0;
                                 live_end = None;
                                 live_end_card = false;
-                                live_next_at = now_s;
 
 
                                 ten_clip = needy::webcam::STREAM_DEFAULT_CLIP.into();
@@ -3015,18 +3010,17 @@ async fn main() {
                 }
                 live_hover = None;
             }
-            let hovering = live_hover.is_some();
-            if live_paused && !hovering {
-                live_next_at = live_next_at.max(now_s + 3.5);
-            }
-            live_paused = hovering;
+            live_paused = live_hover.is_some();
         }
         let now = now_s;
         live_deletions.retain(|_, at| now - *at < 0.4);
 
-        if let Some((t0, per)) = live_typing {
+        if let Some((t0, duration)) = live_typing {
             let len = live_jimaku.chars().count();
-            live_jimaku_shown = ((now - t0) / per).floor().max(0.0) as usize;
+            let elapsed = now_ms.saturating_sub(t0);
+            live_jimaku_shown = if elapsed >= u64::from(duration) { len } else {
+                (elapsed * len as u64 / u64::from(duration)) as usize
+            };
             if live_jimaku_shown >= len {
                 live_jimaku_shown = len;
                 live_typing = None;
@@ -3064,7 +3058,6 @@ async fn main() {
                 live_scroll = 0.0;
                 live_end = None;
                 live_end_card = false;
-                live_next_at = now;
 
                 if !dark_playing {
                     g.windows.uncloseable("Broadcast");
@@ -3118,7 +3111,7 @@ async fn main() {
                     LiveEnd::Tutorial => stream_finish = live_tutorial_tip.is_none(),
                     LiveEnd::Card { .. } => {}
                 }
-            } else if !live_paused && !bank_ad && now >= live_next_at {
+            } else if !bank_ad && sess.cue_ready(now_ms, live_paused, false) {
 
 
 
@@ -3145,9 +3138,12 @@ async fn main() {
                     None
                 };
                 if let Some(step) = step {
-                    live_next_at = now + step.delay_ms as f32 / 1000.0;
+                    sess.schedule_cue(now_ms, &step);
+                    if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                        eprintln!("LIVE {} speed={} at={now_ms} typing={} delay={}", sess.name, sess.speed, step.typing.map_or(0, |t| t.duration_ms()), step.delay_ms);
+                    }
                     if let Some(t) = step.typing {
-                        live_typing = Some((now, t.per_char_ms as f32 / 1000.0));
+                        live_typing = Some((now_ms, t.duration_ms()));
                         live_jimaku_shown = 0;
                     }
                     for o in step.outs {
@@ -3199,7 +3195,7 @@ async fn main() {
                         }
                     }
                 }
-                if sess.finished() {
+                if sess.finished() && (live_anti_at.is_none() || horror_playing) {
 
 
                     let ending = g.flags.now_ending_name.as_deref();

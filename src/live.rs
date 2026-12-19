@@ -19,6 +19,8 @@ pub const SLOW: u32 = 4400;
 
 pub const TOGGLED_BASE_SPEED: i32 = 3000;
 
+mod timing;
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Typing {
@@ -325,6 +327,7 @@ pub struct Session {
     hayakuti: bool,
     
     base_speed: i32,
+    clock: timing::CueClock,
     
     scenario_len: usize,
     
@@ -534,6 +537,7 @@ impl Session {
             start_speed: TOGGLED_BASE_SPEED,
             hayakuti: false,
             base_speed: TOGGLED_BASE_SPEED,
+            clock: timing::CueClock::default(),
             scenario_len: s.items.len(),
             watcher: 0,
             progress: 0.0,
