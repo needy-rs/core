@@ -133,6 +133,18 @@ pub struct StartInfo {
 }
 
 
+const BIOS_HDD_MS: u32 = 1400;
+const BIOS_TEXT_MS: u32 = 8000;
+
+pub fn bios_text(elapsed_ms: u32) -> &'static str {
+    const INITIAL: &str = "Booting Windose20";
+    const TARGET: &str = "Booting Windose20.............................";
+    let elapsed = elapsed_ms.saturating_sub(BIOS_HDD_MS).min(BIOS_TEXT_MS);
+    let t = elapsed as f32 / BIOS_TEXT_MS as f32;
+    let revealed = (TARGET.len() as f32 * t * (2.0 - t)).round_ties_even() as usize;
+    &TARGET[..revealed.max(INITIAL.len())]
+}
+
 pub fn boot_timeline(app_data_cached: bool) -> Vec<(u32, &'static str)> {
     let mut t = vec![];
     let mut at = 0u32;
@@ -140,9 +152,9 @@ pub fn boot_timeline(app_data_cached: bool) -> Vec<(u32, &'static str)> {
         at += 3000; 
     }
     t.push((at, "SE_BIOS_piko"));
-    at += 1400;
+    at += BIOS_HDD_MS;
     t.push((at, "SE_BIOS_HDD"));
-    at += 8000; 
+    at += BIOS_TEXT_MS;
     t.push((at, "splash"));
     t.push((at, "SE_Boot"));
     at += 2200 + 7000 + 200; 
@@ -463,6 +475,17 @@ mod tests {
         b.accept();
         assert!(b.cancel().is_none());
         std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn bios_text_reveals_the_target_over_the_existing_label() {
+        let initial = "Booting Windose20";
+        assert_eq!(bios_text(0), initial);
+        assert_eq!(bios_text(1400), initial);
+        assert_eq!(bios_text(2400), initial);
+        assert_eq!(bios_text(5400), format!("{initial}{}", ".".repeat(17)));
+        assert_eq!(bios_text(9400), format!("{initial}{}", ".".repeat(29)));
+        assert_eq!(bios_text(u32::MAX), bios_text(9400));
     }
 
     #[test]
