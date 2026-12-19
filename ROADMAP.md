@@ -8,19 +8,19 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `a169d04` and the Android resume integration. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through the Jikka and window motion checks. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 88–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
 | Actions and day transitions | 85% | 88–89% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
-| Endings and conditions | 85–90% | 89–91% | 90 / 100% | Verify gallery persistence and additional fresh-slot routes |
+| Endings and conditions | 85–90% | 89–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
 | JINE, chats and stickers | 80% | 83–85% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 82–84% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 78–81% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
 | Desktop and apps | 80–85% | 84–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
-| Animation and visual effects | 65–75% | 70–77% | 90 / 100% | Compare Yugami displacement and Ideon timing against Unity |
+| Animation and visual effects | 65–75% | 71–78% | 90 / 100% | Compare interrupted window motion, Yugami displacement and Ideon timing against Unity |
 | Sound and music | 80–85% | 81–85% | 90 / 100% | Compare cue order, timing, loops and interruptions |
 | Android stability | 65–75% | 68–75% | 90 / 100% | Device runs for rotation, IME composition, touch, resume, fonts and sustained play |
 | Small details and original presentation | 60–70% | 63–71% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
@@ -45,6 +45,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- [x] `fresh_jikka_to_gallery` (`d31bc02`): both tutorial choices, three broadcasts and 4,385 followers at the day-10 rent check lead to Jikka without stat overrides. Two distinct endings now have fresh logical routes. Login and cast handoffs are simulated. Jikka disk persistence remains open.
 - [x] Both tutorial branches through Bad, disk reload and one unique gallery tile after two runs — `fresh_bad_to_gallery` (`eee10b7`, simulated restart in one process).
 - [x] EventManager: resolve overlapping day-30 conditions — `day30_thresholds_and_priority`.
 - [x] Resolve competing night triggers — `night_thresholds_and_priority`.
@@ -79,6 +80,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `126e8a0`: `minimize_visibility_uses_elapsed_time_even_when_easing_rounds_to_one` keeps the window visible until 200 ms. `nointeractive_reversal_starts_at_current_scale` checks the relative 1500-unit restore. All five window motion tests passed; interrupted playback still needs visual comparison.
 - [x] GraphManager: critical values shake on a 200 ms loop and pause when safe — `graph_warning_shakes_only_critical_values_and_pauses_when_safe`. The port uses a deterministic path with rounded offsets and five-pixel strength; Unity's random directions remain approximate.
 - [x] GraphManager: update the last 30 samples every frame during Ideon — `graph_ideon_samples_every_frame_without_advancing_normal_timer`.
 - [x] StartMenuView: close from the interrupted position over 100 ms — `start_closes_from_current_position_for_a_full_duration`.
