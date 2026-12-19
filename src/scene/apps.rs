@@ -281,8 +281,10 @@ pub fn picture_folder_cells(n: usize, seen: &dyn Fn(&str, &str) -> bool) -> Vec<
     let folders = scen.len().div_ceil(PER_FOLDER);
     if n < folders {
         scen.iter().skip(n * PER_FOLDER).take(PER_FOLDER).map(|(i, f)| (i.clone(), f.clone(), seen(i, f))).collect()
-    } else {
+    } else if n < folders + ZIP_COUNT {
         fan.iter().skip(n - folders).step_by(ZIP_COUNT).map(|(i, f)| (i.clone(), f.clone(), true)).collect()
+    } else {
+        vec![]
     }
 }
 

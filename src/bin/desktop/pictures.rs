@@ -12,8 +12,8 @@ pub(super) fn pic_view(settings: &needy::settings::Settings, open: Option<usize>
     let folders = scene::picture_folders(&settings.unlocked_zip);
     let open_n = std::env::var("NEEDY_PICS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
     let list = scene::picture_list();
-    let seen = |id: &str, file: &str| list.iter().position(|(i, _)| i == id).is_some_and(|p| p < open_n) || settings.image_history.iter().any(|i| i == file);
-    let open = open.filter(|n| *n < folders.len()).map(|n| (folders[n].0.clone(), scene::picture_folder_cells(n, &seen)));
+    let seen = |_: &str, file: &str| list.iter().take(open_n).any(|(_, f)| f == file) || settings.image_history.iter().any(|i| i == file);
+    let open = open.filter(|n| folders.get(*n).is_some_and(|(_, locked)| !locked)).map(|n| (folders[n].0.clone(), scene::picture_folder_cells(n, &seen)));
     scene::PicView { folders, open, scroll }
 }
 
@@ -31,6 +31,20 @@ pub(super) fn pic_action(act: &str, open: &mut Option<usize>, scroll: &mut f32) 
     if let Some(n) = rest.strip_prefix("folder:").and_then(|n| n.parse().ok()) { *open = Some(n); *scroll = 0.0; return None; }
     let file = rest.strip_prefix("file:");
     scene::picture_list().into_iter().find(|(i, f)| file.map_or(i == rest, |name| f == name)).map(|(_, f)| f)
+}
+
+#[test]
+fn zip_selection_requires_unlock_and_preserves_master_order() {
+    let mut settings = needy::settings::Settings::default();
+    let first = scene::picture_folders(&[]).len() - scene::ZIP_COUNT;
+    settings.unlocked_zip.push(30);
+    assert!(pic_view(&settings, Some(first), 0.0).open.is_none());
+    assert!(pic_view(&settings, Some(first + 30), 0.0).open.is_none());
+    let (label, cells) = pic_view(&settings, Some(first + 29), 0.0).open.unwrap();
+    assert_eq!(label, "30");
+    assert_eq!(cells.len(), 14);
+    assert!(cells.iter().all(|c| c.2));
+    assert_eq!(cells.into_iter().map(|(id, f, _)| (id, f)).collect::<Vec<_>>(), scene::omake_pics(30));
 }
 
 #[test]
