@@ -13,6 +13,7 @@ pub struct Res {
 pub struct Thread {
     pub title: String,
     pub replies: Vec<Res>,
+    pub input: String,
     
     pub read_only: bool,
 }
@@ -109,15 +110,30 @@ pub fn update_contents(c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lan
         let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
         replies.push(Res { handle, no: 11, text: c.jien.to_string() });
     }
-    Some(Thread { title, replies, read_only })
+    let input = jien_text(kitune, lang);
+    Some(Thread { title, replies, input, read_only })
 }
 
+impl Thread {
+    pub fn submit_jien(&mut self, sys: &Table, kitune: &Table, lang: Lang, roll: &mut dyn FnMut(u32) -> u32) -> bool {
+        if self.read_only {
+            return false;
+        }
+        self.replies.push(jien(sys, kitune, lang, roll));
+        self.input.clear();
+        true
+    }
+}
+
+fn jien_text(kitune: &Table, lang: Lang) -> String {
+    let mut text = text_of(kitune, "Kitune_Ending_Charisma_12", lang);
+    text.push_str(include_str!("../data/jien.txt"));
+    text
+}
 
 pub fn jien(sys: &Table, kitune: &Table, lang: Lang, roll: &mut dyn FnMut(u32) -> u32) -> Res {
     let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
-    let mut text = text_of(kitune, "Kitune_Ending_Charisma_12", lang);
-    text.push_str(include_str!("../data/jien.txt"));
-    Res { handle, no: roll(900) as i64 + 11, text }
+    Res { handle, no: roll(900) as i64 + 11, text: jien_text(kitune, lang) }
 }
 
 #[cfg(test)]
@@ -190,6 +206,26 @@ mod tests {
             assert_eq!(t.title, title);
             assert_eq!(t.replies.len(), 5);
         }
+    }
+
+    #[test]
+    fn posting_clears_input_until_reopen_and_preserves_event_reply() {
+        let (sys, k) = (master::system_text(), master::kitune());
+        let mut c = ctx(1000);
+        c.jien = "event";
+        let open = |c: &Ctx| update_contents(c, -1, &sys, &k, Lang::Ru).unwrap();
+        let mut t = open(&c);
+        let initial = t.clone();
+        assert!(t.submit_jien(&sys, &k, Lang::Ru, &mut |_| 42));
+        assert_eq!(t.replies[11].no, 53);
+        assert_eq!(t.replies[11].text, initial.input);
+        assert!(t.input.is_empty());
+        assert_eq!(open(&c), initial);
+        c.horror = true;
+        c.day = 26;
+        let mut locked = open(&c);
+        assert!(!locked.submit_jien(&sys, &k, Lang::Ru, &mut |_| unreachable!()));
+        assert_eq!(locked, open(&c));
     }
 
     #[test]

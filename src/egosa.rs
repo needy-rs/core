@@ -126,6 +126,23 @@ mod tests {
     }
 
     #[test]
+    fn reopening_search_rerolls_filtered_results_without_carrying_over_hint() {
+        let t = master::egosa();
+        let mut c = ctx(10_000);
+        c.hint_pr5 = true;
+        let first = page(&t, Lang::Ru, &c, &mut |_| 0);
+        assert_eq!(first[2], ordered_line(&t, Lang::Ru, 0, "NetaGet_PR5", "NetaGet_PR5"));
+        c.hint_pr5 = false;
+        let next = page(&t, Lang::Ru, &c, &mut |n| n - 1);
+        assert_eq!(next.len(), 2);
+        for (i, ty, condition) in [(0, "follower", "middle"), (1, "random", "random")] {
+            let last = t.0.iter().rfind(|r| r.str("Type") == ty && r.str("Jouken") == condition).unwrap();
+            assert_eq!(next[i], body(last, Lang::Ru));
+        }
+        assert_ne!(first[1], next[1]);
+    }
+
+    #[test]
     fn horror_pages_use_group_sizes() {
         let t = master::egosa();
         let mut roll = |_n: u32| 0;
