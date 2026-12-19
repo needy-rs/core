@@ -1,7 +1,11 @@
 use macroquad::prelude::*;
 use super::get_time;
 use needy::{game::Game, scene::{self, CANVAS_W}, status::StatusType};
-use super::{fonts::{FONT, measure_advance, text}, textures::TexCache};
+use super::{fonts::FONT, textures::TexCache};
+#[cfg(not(target_os = "android"))]
+use super::fonts::{measure_advance, text};
+#[cfg(target_os = "android")]
+use super::fonts::{calendar_text as text, calendar_width as measure_advance};
 #[cfg(target_os = "android")]
 use super::data_dir;
 

@@ -6,6 +6,8 @@ pub(super) struct FontCoverage {
     advances: Vec<(char, f32)>,
     missing_advance: f32,
     units_per_em: f32,
+    #[cfg(any(target_os = "android", test))]
+    calendar: HashMap<char, CalendarGlyph>,
 }
 
 impl FontCoverage {
@@ -15,7 +17,11 @@ impl FontCoverage {
             (ch, font.metrics(ch, units_per_em).advance_width)
         }).collect();
         advances.sort_unstable_by_key(|&(ch, _)| ch);
-        Self { advances, missing_advance: font.metrics_indexed(0, units_per_em).advance_width, units_per_em }
+        Self {
+            advances, missing_advance: font.metrics_indexed(0, units_per_em).advance_width, units_per_em,
+            #[cfg(any(target_os = "android", test))]
+            calendar: calendar_masks(font),
+        }
     }
 
     fn has(&self, ch: char) -> bool {
@@ -32,6 +38,88 @@ impl FontCoverage {
             width += scale * advance;
         }
         width / dpi
+    }
+}
+
+#[cfg(any(target_os = "android", test))]
+const CALENDAR_PX: f32 = 96.0;
+
+#[cfg(any(target_os = "android", test))]
+struct CalendarGlyph {
+    metrics: fontdue::Metrics,
+    alpha: Vec<u8>,
+    #[cfg(target_os = "android")]
+    texture: Option<Texture2D>,
+}
+
+#[cfg(any(target_os = "android", test))]
+fn calendar_masks(font: &fontdue::Font) -> HashMap<char, CalendarGlyph> {
+    let mut chars = String::from("0123456789-? ▶▲");
+    for lang in super::CP_LANGS {
+        if let Some(label) = needy::scene::sys_text_lang("Day", lang) {
+            chars.push_str(&needy::scene::strip_rich(&label));
+        }
+    }
+    for bake in needy::daypass::BAKES { chars.push_str(bake); }
+    let mut masks = HashMap::new();
+    for ch in needy::scene::normalize_spaces(&chars).chars() {
+        masks.entry(ch).or_insert_with(|| {
+            let (metrics, alpha) = font.rasterize(ch, CALENDAR_PX);
+            CalendarGlyph {
+                metrics, alpha,
+                #[cfg(target_os = "android")]
+                texture: None,
+            }
+        });
+    }
+    masks
+}
+
+#[cfg(any(target_os = "android", test))]
+fn calendar_scale(size: f32, dpi: f32) -> f32 {
+    (emoji_px(size) as u16 as f32 * dpi).ceil() / dpi / CALENDAR_PX
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn calendar_width(t: &str, _: Option<&Font>, size: f32) -> f32 {
+    let t = needy::scene::normalize_spaces(t);
+    let dpi = screen_dpi_scale();
+    text_runs(&t, FONT_KEY.get()).into_iter().map(|(key, run)| {
+        COVERAGE.with(|fonts| fonts.borrow().get(key).map_or(0.0, |font| {
+            font.width(run, emoji_px(size) as u16, dpi)
+        }))
+    }).sum()
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn calendar_text(t: &str, x: f32, y: f32, size: f32, c: Color) {
+    let t = needy::scene::normalize_spaces(t);
+    let dpi = screen_dpi_scale();
+    let scale = calendar_scale(size, dpi);
+    let mut cx = x;
+    for (key, run) in text_runs(&t, FONT_KEY.get()) {
+        COVERAGE.with(|fonts| {
+            let mut fonts = fonts.borrow_mut();
+            let Some(font) = fonts.get_mut(key) else { return };
+            for ch in run.chars() {
+                if let Some(glyph) = font.calendar.get_mut(&ch) {
+                    let m = &glyph.metrics;
+                    if !glyph.alpha.is_empty() {
+                        let tex = glyph.texture.get_or_insert_with(|| {
+                            let rgba: Vec<_> = glyph.alpha.iter().flat_map(|&a| [255, 255, 255, a]).collect();
+                            let tex = Texture2D::from_rgba8(m.width as u16, m.height as u16, &rgba);
+                            tex.set_filter(FilterMode::Linear);
+                            tex
+                        });
+                        draw_texture_ex(tex, cx + m.xmin as f32 * scale, y - (m.height as f32 + m.ymin as f32) * scale, c, DrawTextureParams {
+                            dest_size: Some(vec2(m.width as f32 * scale, m.height as f32 * scale)),
+                            ..Default::default()
+                        });
+                    }
+                    cx += m.advance_width * scale;
+                }
+            }
+        });
     }
 }
 
@@ -399,6 +487,30 @@ pub(super) fn retain_current_font() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calendar_masks_preserve_advances_at_physical_sizes() {
+        for key in ["jp", "zh", "ko", "latin"] {
+            let bytes = read_asset(font_path(key)).unwrap();
+            let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).unwrap();
+            let coverage = FontCoverage::from_font(&font);
+            let masks = &coverage.calendar;
+            for ch in "0123456789? ▶▲".chars().chain(needy::daypass::BAKES.iter().flat_map(|s| s.chars())) {
+                assert!(masks.contains_key(&ch));
+            }
+            assert!(masks.values().map(|g| g.alpha.len()).sum::<usize>() < 1024 * 1024);
+            for (&ch, glyph) in masks {
+                assert_eq!(glyph.alpha.len(), glyph.metrics.width * glyph.metrics.height);
+                for dpi in [1.0, 1.25, 2.0, 3.5] {
+                    for size in [28.0, 60.5, 90.0, 170.0, 246.8] {
+                        let width = coverage.width(&ch.to_string(), size as u16, dpi);
+                        let drawn = glyph.metrics.advance_width * calendar_scale(size, dpi);
+                        assert!((width - drawn).abs() < 0.001, "{key} {ch} {width} {drawn}");
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn compact_advances_match_fontdue_at_integer_sizes_and_fractional_dpi() {
