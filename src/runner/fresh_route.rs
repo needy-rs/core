@@ -162,13 +162,19 @@ pub(super) fn advance_slots(r: &mut Runner, g: &mut Game, slots: i32) {
 }
 
 pub(super) fn through_day_30(r: &mut Runner, g: &mut Game) {
+    play_days(r, g, 10);
+    assert_eq!(g.day_event(), DayEvent::ChooseEnding);
+}
+
+pub(super) fn play_days(r: &mut Runner, g: &mut Game, last_stream_day: i32) {
+    assert!(matches!(last_stream_day, 8 | 10));
     let tweets = api::master::tweet();
     for day in 3..30 {
         if day != 3 {
             let fixed = match day {
                 5 => Some("Event_Wishlist_day1"),
                 6 => Some("Event_Wishlist_day2_1"),
-                10 => Some("Scenario_Angel1"),
+                10 if last_stream_day == 10 => Some("Scenario_Angel1"),
                 20 => Some("Event_Day20"),
                 _ => None,
             };
@@ -181,7 +187,7 @@ pub(super) fn through_day_30(r: &mut Runner, g: &mut Game) {
             };
             r.enqueue(&name);
             play(r, g, &name, 0);
-            if day == 10 {
+            if day == 10 && last_stream_day == 10 {
                 let expected = ["SetJineSeparator", "ChipGet_Angel_1", "ChipGet_Show", "BlurWatchingSp"];
                 assert_eq!(r.queued(), expected);
                 for next in expected {
@@ -216,6 +222,7 @@ pub(super) fn through_day_30(r: &mut Runner, g: &mut Game) {
             play(r, g, &name, 0);
         }
         let stream = match day {
+            d if d > last_stream_day => None,
             6 => Some(("Gamejikkyou", 1)),
             7 => Some(("Imbouron", 1)),
             8 => Some(("Imbouron", 2)),
@@ -233,6 +240,10 @@ pub(super) fn through_day_30(r: &mut Runner, g: &mut Game) {
             command(r, g, if day <= 5 { "SleepToTomorrow" } else { "InternetYoutube" });
         }
         advance_slots(r, g, 1);
+        if day == 10 && last_stream_day == 8 {
+            assert_eq!(r.queued(), ["Ending_Jikka"], "followers: {}", g.status.get(Follower));
+            return;
+        }
         let expected = match day {
             8 => &["Scenario_Yachin_Aseri"][..],
             10 => &["NightKaiwaSeparator", "Scenario_Achieved_Aim"],
@@ -246,5 +257,4 @@ pub(super) fn through_day_30(r: &mut Runner, g: &mut Game) {
         };
         finish_night(r, g, day, expected);
     }
-    assert_eq!(g.day_event(), DayEvent::ChooseEnding);
 }

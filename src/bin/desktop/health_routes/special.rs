@@ -6,6 +6,32 @@ use needy as api;
 mod fresh_route;
 
 #[test]
+fn fresh_jikka_to_gallery() {
+    for choice in 0..2 {
+        let (mut runner, mut g) = fresh_route::fresh(choice);
+        fresh_route::play_days(&mut runner, &mut g, 8);
+        assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (10, 4));
+        assert!(g.status.get(Follower) < 10_000);
+        assert!(!g.neta.got_alpha.contains(&("Angel", 1)));
+        assert!(g.pending_day_notifier);
+        eprintln!("Jikka: tutorial choice {choice}, day 10 followers {}", g.status.get(Follower));
+        let id = runner.take_scripted_ending().unwrap();
+        assert_eq!(id, "Ending_Jikka");
+        assert!(runner.queued().is_empty());
+        let mut queue = vec![];
+        let cues = play(&mut g, &mut runner, &mut queue, Playback::start(&id).unwrap());
+        let lines: Vec<_> = cues.iter().filter_map(|cue| match cue {
+            Cue::Jine(line) => Some(line.as_str()),
+            _ => None,
+        }).collect();
+        assert_eq!(lines, ["Event_Aim_NotAchieved_Day14_LINE001", "Event_Aim_NotAchieved_Day14_LINE002"]);
+        assert!(cues.contains(&Cue::Anim("stream_ame_out_a".into())));
+        assert!(queue.is_empty() && runner.queued().is_empty());
+        check_gallery(&mut g, &mut Settings::default(), id, "Ending_Common");
+    }
+}
+
+#[test]
 fn fresh_bad_to_gallery() {
     struct TempDir(std::path::PathBuf);
     impl Drop for TempDir {
