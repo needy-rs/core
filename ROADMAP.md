@@ -29,6 +29,71 @@ Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least on
 
 ## Progress and evidence
 
+### Reproducible behavior checklist
+
+Each checked line names a focused regression. Run `cargo test --locked FILTER` with the final identifier and verify a nonzero test count. Reference names refer to local C# classes or exported prefabs. Unchecked lines require runtime comparisons. This is a starting sample, not the full denominator for any system.
+
+**Core logic and stats**
+- [x] CommandManager: select the correct Poketter variant at intersecting follower and mental health thresholds — `command_thresholds_and_poketter_intersections`.
+- [x] StatusManager: compute follower growth — `follower_gain_formula`.
+- [ ] Compare clamping and displayed totals for a command and an unread penalty reaching the same stat limit.
+
+**Actions and day transitions**
+- [x] EventManager: apply sleep rewards before the time notification — `staged_sleep_waits_for_body_rewards_and_time_pass`.
+- [x] Tutorial, rent and day 30 in one logical route — `fresh_tutorial_through_rent_and_day_30`.
+- [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
+
+**Endings and conditions**
+- [x] EventManager: resolve overlapping day-30 conditions — `day30_thresholds_and_priority`.
+- [x] Resolve competing night triggers — `night_thresholds_and_priority`.
+- [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
+
+**JINE, chats and stickers**
+- [x] JineView2D: keep the scroll position for LongLINE — `jine_longline_preserves_position_even_near_bottom`.
+- [x] JineCell2D: switch visible stickers without rewriting history — `jine_view_relocalizes_stamps_without_rewriting_history`.
+- [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
+
+**Streams and comments**
+- [x] Live: reuse the last reaction clip for longer replies — `reading_uses_one_clip_per_reply_and_reuses_the_last_when_needed`.
+- [x] EventManager: first and fifth unread reactions on stream exit — `stream_unread_delay_skip_and_cleanup`.
+- [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
+
+**Poketter, forum and Dinder**
+- [x] PoketterManager: retain photo-only posts and publication day — `image_only_grand_post_survives_restore_with_original_day`.
+- [x] KitsuneView: use a fixed scroll origin during posting — `post_scroll_keeps_its_origin_and_restarts_from_the_new_position`.
+- [x] TinderView: lock Nope during movement — `nope_button_locks_with_motion_and_unlocks_on_return`.
+- [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
+
+**Desktop and apps**
+- [x] TaskButton: preserve taskbar slots on restore — `taskbar_buttons_keep_their_slots_when_a_window_is_restored`.
+- [x] StartMenuView: expose all six commands — `start_menu_awake_restores_visible_rows_and_taskbar_actions`.
+- [ ] Compare z-order and active title after minimizing, restoring and closing three overlapping windows.
+
+**Saves and loading**
+- [x] SlotData and EventManager: consume a pending time notification once after reload — `reload_time_click_continues_same_turn_and_rng_once`.
+- [x] Port compatibility: recover only stale legacy morning locks — `day18_stale_morning_lock_in_legacy_slot`.
+- [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
+
+**Animation and visual effects**
+- [x] GraphManager: update the last 30 samples every frame during Ideon — `graph_ideon_samples_every_frame_without_advancing_normal_timer`.
+- [x] StartMenuView: close from the interrupted position over 100 ms — `start_closes_from_current_position_for_a_full_duration`.
+- [ ] Compare Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager. `d73b2aa` corrects UV sampling; shader tests do not compare rendered frames.
+
+**Sound and music**
+- [x] Sound.mixer: preserve CLICK gain when changing the SE slider — `slider_gain_replaces_bank_snapshot_and_leaves_click_on_master`.
+- [x] AudioManager: stop only the requested group — `stop_by_type_uses_the_exact_mixer_group_even_when_the_named_clip_is_idle`.
+- [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
+
+**Android stability**
+- [x] Host simulation: release a cancelled drag without transferring it to a second finger — `drag_ignores_second_finger_and_stops_on_cancel`.
+- [x] Host simulation: preserve calendar glyph advances at physical sizes — `calendar_masks_preserve_advances_at_physical_sizes`.
+- [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
+
+**Small details and original presentation**
+- [x] Notification prefab: preserve size and fit ellipsis — `notification_preserves_size_and_reserves_ellipsis_width`.
+- [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
+- [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
+
 `cargo test --locked --no-fail-fast` passed **898 tests** (735 library, 162 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
