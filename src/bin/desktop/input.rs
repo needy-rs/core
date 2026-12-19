@@ -61,6 +61,8 @@ impl Frame {
 
 #[derive(Default)]
 pub(super) struct PointerInput {
+    transform: Option<[f32; 4]>,
+    suppress_mouse: bool,
     mouse: Option<Point>,
     events: Vec<(TouchPhase, u64, Point)>,
     contact: Option<Contact>,
@@ -68,10 +70,25 @@ pub(super) struct PointerInput {
 }
 
 impl PointerInput {
+    #[cfg(target_os = "android")]
+    pub(super) fn discard_pending(&mut self, subscriber: usize) {
+        macroquad::input::utils::repeat_all_miniquad_input(self, subscriber);
+        self.window_minimized_event();
+    }
+
     pub(super) fn next_frame(&mut self, subscriber: usize, view: Viewport, blocked: bool) -> Frame {
         macroquad::input::utils::repeat_all_miniquad_input(self, subscriber);
         if blocked { self.regions.clear(); }
         let dpi = macroquad::miniquad::window::dpi_scale();
+        self.project(view, dpi)
+    }
+
+    fn project(&mut self, view: Viewport, dpi: f32) -> Frame {
+        let transform = [view.k, view.ox, view.oy, dpi];
+        if self.transform.replace(transform).is_some_and(|old| old != transform) {
+            self.contact = None;
+            self.regions.clear();
+        }
         self.consume(|(x, y)| view.to_canvas(x / dpi, y / dpi))
     }
 
@@ -95,7 +112,12 @@ impl PointerInput {
 
     fn consume(&mut self, canvas: impl Fn(Point) -> Point) -> Frame {
         let mut frame = Frame::default();
-        frame.touch = !self.events.is_empty() || self.contact.is_some();
+        if !self.events.is_empty() || self.contact.is_some() {
+            self.suppress_mouse = true;
+        } else if self.mouse.is_some() {
+            self.suppress_mouse = false;
+        }
+        frame.touch = self.suppress_mouse;
         if !frame.touch {
             frame.press = self.mouse.map(&canvas);
         }
@@ -160,7 +182,7 @@ impl EventHandler for PointerInput {
     }
 
     fn window_minimized_event(&mut self) {
-        *self = Self::default();
+        *self = Self { suppress_mouse: true, ..Self::default() };
     }
 }
 
@@ -207,6 +229,50 @@ mod tests {
     }
 
     const AREA: SRect = SRect { x: 0.0, y: 0.0, w: 200.0, h: 200.0 };
+
+    #[test]
+    fn cancelled_simulated_mouse_stays_blocked_until_fresh_mouse_down() {
+        let mut input = PointerInput::default();
+        let view = super::super::viewport_for(2400.0, 1080.0);
+        let (x, y) = view.to_screen(60.0, 80.0);
+        input.regions.push((AREA, Target::Drag));
+        input.mouse_button_down_event(MouseButton::Left, x, y);
+        input.touch_event(TouchPhase::Started, 0, x, y);
+        assert!(input.project(view, 1.0).drag.is_some());
+        input.touch_event(TouchPhase::Cancelled, 0, x, y);
+        for _ in 0..3 {
+            let frame = input.project(view, 1.0);
+            assert!(frame.touch);
+            assert_eq!((frame.press, frame.drag), (None, None));
+        }
+        input.mouse_button_down_event(MouseButton::Left, x, y);
+        let frame = input.project(view, 1.0);
+        assert!(!frame.touch && frame.press.is_some());
+    }
+
+    #[test]
+    fn transform_change_cancels_scroll_and_maps_next_tap() {
+        let mut input = PointerInput::default();
+        let mut previous = super::super::viewport_for(2400.0, 1080.0);
+        for (w, h, dpi) in [(1080.0, 2400.0, 1.0), (2400.0, 1080.0, 1.0), (2400.0, 1080.0, 2.5)] {
+            let (x, y) = previous.to_screen(60.0, 80.0);
+            input.list(AREA, "Jine");
+            input.touch_event(TouchPhase::Started, 0, x, y);
+            input.project(previous, 1.0);
+            let view = super::super::viewport_for(w, h);
+            input.touch_event(TouchPhase::Ended, 0, x, y);
+            let frame = input.project(view, dpi);
+            assert_eq!(frame.delta("Jine"), 0.0);
+            assert_eq!(frame.press, None);
+            let (x, y) = view.to_screen(117.0, 345.0);
+            for phase in [TouchPhase::Started, TouchPhase::Ended] {
+                input.touch_event(phase, 0, x * dpi, y * dpi);
+            }
+            let (cx, cy) = input.project(view, dpi).press.unwrap();
+            assert!((cx - 117.0).abs() < 0.001 && (cy - 345.0).abs() < 0.001);
+            previous = view;
+        }
+    }
 
     #[test]
     fn touch_waits_for_release_and_ignores_mouse_duplicate() {
@@ -304,7 +370,12 @@ mod tests {
     fn backgrounding_discards_pending_presses() {
         let mut input = PointerInput::default();
         input.mouse_button_down_event(MouseButton::Left, 10.0, 20.0);
+        input.touch_event(TouchPhase::Started, 0, 10.0, 20.0);
         input.window_minimized_event();
+        let frame = input.consume(|p| p);
+        assert!(frame.touch && input.contact.is_none());
+        assert_eq!(frame.press, None);
+        input.touch_event(TouchPhase::Ended, 0, 10.0, 20.0);
         assert_eq!(input.take_press(), None);
     }
 }
