@@ -89,6 +89,8 @@ use actions::*;
 
 #[path = "desktop/calendar.rs"]
 mod calendar;
+#[path = "desktop/movie_clock.rs"]
+mod movie_clock;
 use calendar::*;
 #[path = "desktop/fx_timing.rs"]
 mod fx_timing;
@@ -691,8 +693,7 @@ async fn main() {
     let mut img_new: Vec<String> = vec![];
     let mut video: Option<needy::video::Video> = None;
     let mut video_inside = false;
-    let mut mv_started: Option<f64> = None;
-    let mut mv_music_started = false;
+    let mut mv_clock = movie_clock::Clock::default();
     #[cfg(target_os = "android")]
     let mut movie_music: Option<std::sync::mpsc::Receiver<Vec<f32>>> = None;
     let mut video_tex = Texture2D::empty();
@@ -1008,10 +1009,11 @@ async fn main() {
         }
 
 
-        if video_inside && video.is_some() {
-            if let Some(started) = mv_started {
-                let elapsed = get_time() - started;
-                if !mv_music_started && elapsed >= f64::from(needy::audio::MV_BGM_DELAY_MS) / 1000.0 {
+        let mv_shown = video_inside && video.is_some();
+        if mv_shown {
+            let stop = is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Back);
+            match mv_clock.update(now_ms, pointer_press.is_some(), stop) {
+                movie_clock::Cue::Start => {
                     #[cfg(target_os = "android")]
                     if let Some(rx) = movie_music.take() {
                         match rx.try_recv() {
@@ -1029,31 +1031,20 @@ async fn main() {
                     let ready = true;
                     if ready {
                         want_bgm = Some(("BGM_InternetOverdose".into(), false));
-                        mv_music_started = true;
-                    } else {
-                        let origin = get_time() - f64::from(needy::audio::MV_BGM_DELAY_MS) / 1000.0;
-                        mv_started = Some(origin);
-                        if let Some(v) = &mut video { v.started = origin; }
+                        mv_clock.music_started(now_ms);
                     }
                 }
-                if elapsed >= f64::from(needy::audio::MV_BGM_DELAY_MS + needy::audio::MV_DURATION_MS) / 1000.0 {
+                movie_clock::Cue::End => {
                     video = None;
-                    mv_started = None;
                     want_bgm = Some(("BGM_InternetOverdose8bit".into(), true));
                 }
+                movie_clock::Cue::Wait => {}
             }
         }
         #[cfg(target_os = "android")]
         if video_inside && video.as_mut().is_some_and(|v| v.stalled(get_time())) {
             video = None;
-            mv_started = None;
-            want_bgm = Some(("BGM_InternetOverdose8bit".into(), true));
-        }
-        let mv_shown = video_inside && video.is_some();
-        if mv_shown && (is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Back)) {
-            video = None;
-            fx_queue.retain(|(_, f)| !matches!(f, needy::actionfx::Fx::Video(_) | needy::actionfx::Fx::Bgm(_)));
-            want_bgm = Some(("BGM_InternetOverdose8bit".into(), true));
+            if mv_clock.prepared() { want_bgm = Some(("BGM_InternetOverdose8bit".into(), true)); }
         }
 
 
@@ -2112,7 +2103,7 @@ async fn main() {
             draw_items(&items, &tex, k);
         }
 
-        let mut click = if dark_cast && !g.windows.is_app_open("EndingDialog") { None } else { pointer_press };
+        let mut click = if mv_shown || dark_cast && !g.windows.is_app_open("EndingDialog") { None } else { pointer_press };
         let mut forced_action: Option<String> = None;
         let mut forced_note: Option<usize> = None;
         if !taskbar_locked && !start_open && viewer.is_none() && meta.is_none()
@@ -2256,12 +2247,7 @@ async fn main() {
         }
 
 
-        if mv_shown && click.is_some() {
-            video = None;
-            fx_queue.retain(|(_, f)| !matches!(f, needy::actionfx::Fx::Video(_) | needy::actionfx::Fx::Bgm(_)));
-            want_bgm = Some(("BGM_InternetOverdose8bit".into(), true));
-            click = None;
-        }
+        if mv_shown { click = None; }
         if daypass.is_some() || yearspass.is_some() { click = None; }
 
 
@@ -2557,7 +2543,6 @@ async fn main() {
                 do_action = None;
                 fx_queue.retain(|(_, f)| !matches!(f, needy::actionfx::Fx::Video(_) | needy::actionfx::Fx::Bgm(_)));
                 fx_queue.push((now_ms, needy::actionfx::Fx::Video("INTERNETOVERDOSE".into())));
-                want_stop = true;
             } else if let Some(p) = act.strip_prefix("pill:dose:") {
 
                 do_action = None;
@@ -3506,8 +3491,7 @@ async fn main() {
                 }
                 needy::actionfx::Fx::Video(name) => {
                     video = None;
-                    mv_started = None;
-                    mv_music_started = false;
+                    mv_clock = movie_clock::Clock::default();
                     video_inside = name == "INTERNETOVERDOSE";
                     if !name.is_empty() {
                         let file = if name == "Psyche" { format!("psyche{}", macroquad::rand::gen_range(1, 33)) } else { name };
@@ -4704,11 +4688,13 @@ async fn main() {
 
         if let Some(v) = video.as_mut() {
             let (width, height) = (v.w as u32, v.h as u32);
-            if let Some(f) = v.frame(get_time()) {
+            let frame_time = if video_inside && !mv_clock.prepared() { v.started } else { get_time() };
+            if let Some(f) = v.frame(frame_time) {
                 video_tex.update_from_bytes(width, height, f);
-                if video_inside && mv_started.is_none() {
+                if video_inside && !mv_clock.prepared() {
+                    audio.stop();
                     let now = get_time();
-                    mv_started = Some(now);
+                    mv_clock.first_frame((now * 1000.0) as u64);
                     v.started = now;
                 }
             }

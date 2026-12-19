@@ -6,7 +6,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **838 tests** (697 library, 140 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **840 tests** (697 library, 142 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -28,6 +28,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 | Needy focus | `054cfdd` and desktop integration handle Linux and Windows focus returns while the final question is pending. | `Ending_Needy.cs::OnUnFocusedGameAsync`: simulated return events before and after input opens. Real Alt+Tab and macOS remain unverified. |
 
 ## P2 — Unverified presentation and platform behavior
+
+`328e18a` covers live cue scheduling. MV playback now stops previous music on the first frame, accepts an intro skip separately from movie stop, and measures 224 seconds from the main music request. `movie_clock` tests cover the 2000 ms intro, delayed readiness, early skip and second click. Compare actual speaker output against decoder timestamps next. The hover pitch shift still changes playback tempo in the Rust mixer.
 
 - [ ] Compare matching screenshots of the desktop, JINE, Poketter, webcam, Bank, broadcasts and ending screen. Check geometry, clipping, layers, translated text and hit targets. Start with Russian and Japanese.
 - [ ] On Android, test both landscape orientations, keyboard, background/resume, audio and touch alignment. Repeat Gothic on a Pixel 7a: themed panels should replace the ordinary sidebars at both edges.
