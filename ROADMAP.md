@@ -13,7 +13,7 @@ Current estimates are subjective planning ranges reviewed through `a169d04` and 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 88–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
-| Actions and day transitions | 85% | 87–89% | 90 / 100% | Exercise command variants, cancellation, time slots and overnight handoffs |
+| Actions and day transitions | 85% | 88–89% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
 | Endings and conditions | 85–90% | 89–91% | 90 / 100% | Verify gallery persistence and additional fresh-slot routes |
 | JINE, chats and stickers | 80% | 83–85% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 81–83% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
@@ -23,7 +23,7 @@ Current estimates are subjective planning ranges reviewed through `a169d04` and 
 | Animation and visual effects | 65–75% | 70–77% | 90 / 100% | Compare Yugami displacement and Ideon timing against Unity |
 | Sound and music | 80–85% | 81–85% | 90 / 100% | Compare cue order, timing, loops and interruptions |
 | Android stability | 65–75% | 66–75% | 90 / 100% | Device runs for rotation, touch, resume, fonts and sustained play |
-| Small details and original presentation | 60–70% | 62–70% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 63–71% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -39,6 +39,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] Compare clamping and displayed totals for a command and an unread penalty reaching the same stat limit.
 
 **Actions and day transitions**
+- [x] NgoEvent: compare WatchSp behavior against 23 local outing and stream classes — `outing_and_stream_watch_sp_flags_match_action_sources`. `3aa24fe` restores startup cues for Zikka, Ginga and HaishinDark, raising the lower planning estimate.
 - [x] EventManager: apply sleep rewards before the time notification — `staged_sleep_waits_for_body_rewards_and_time_pass`.
 - [x] Tutorial, rent and day 30 in one logical route — `fresh_tutorial_through_rent_and_day_30`.
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
@@ -92,11 +93,12 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `ee70dc6` localizes NetaChoose guidance and the start button even without a dynamic view, plus four labels in the result and debug task managers. The 17 localization tests support the revised estimate; localized device captures remain open.
 - [x] Notification prefab: preserve size and fit ellipsis — `notification_preserves_size_and_reserves_ellipsis_width`.
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`cargo test --locked --no-fail-fast` passed **898 tests** (735 library, 162 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **912 tests** (744 library, 167 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
