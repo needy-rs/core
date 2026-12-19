@@ -17,6 +17,9 @@
 
 use std::collections::HashMap;
 
+mod freeform;
+pub use freeform::{FreeformPrompt, FreeformReply};
+
 
 
 pub const AMERESPONSEPERCENTAGE: u32 = 20;
