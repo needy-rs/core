@@ -54,6 +54,9 @@ if boot_stage < 3 {
     for it in list_b.iter_mut() {
         if let Kind::Text { text, .. } = &mut it.kind {
             let p = it.path.as_str();
+            if boot_stage == 0 && p.ends_with("/booting") {
+                *text = needy::boot::bios_text((bt * 1000.0) as u32).into();
+            }
             let id = if p.ends_with("/Caution/WindowBase/Nakami/Text (TMP) (1)") { Some("System_caution") }
                 else if p.ends_with("/Caution/WindowBase/Nakami/Text (TMP)") { Some("System_caution_title") }
                 else if p.ends_with("/Caution/WindowBase/Nakami/OK/ButtonText") { Some("Dialog_OK") }
