@@ -2,11 +2,11 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** finish PC freeform chat integration and compare the timing of unread penalties after action completion. Check window switching and desktop focus on hardware.
+**Next:** compare the timing of unread penalties after action completion and test the seven freeform chats with live keyboard input. Check window switching and desktop focus on hardware.
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **842 tests** (698 library, 143 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **861 tests** (711 library, 149 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -55,6 +55,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+`7885755`, `d0bbe88` and desktop integration: seven PC chat events accept free text, including two Kurorekishi inputs and the six-second YamiSuki timeout. Three freeform desktop tests passed. Rechecked the unread Hairstyle route after integration. Bootstrap copies the 280×155 gallery placeholder from the local texture export; decoded RGBA pixels match the bundle.
 
 Unread messages: ordinary dialogue no longer opens closed JINE on delivery or at a choice. Notifications track window additions and refocusing instead of disappearing whenever an app exists. Linux desktop day 4, `Event_Hairstyle` → `InternetYoutube`: the unread run produced `Tweet_Midokumushi001`; clicking the notification first did not. `unread_jine_survives_frames_and_fifth_ignored_turn_ends_the_route` starts at zero, checks two messages per turn and reaches Jine at five. This is a prepared sequence, not a full playthrough. See `NotificationManager.cs::AddNotifier` and `EventManager.cs::MidokuMushiTweet`.
 

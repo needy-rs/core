@@ -58,6 +58,8 @@ use boot_menu::*;
 
 #[path = "desktop/jine.rs"]
 mod jine;
+#[path = "desktop/freeform.rs"]
+mod freeform;
 use jine::*;
 
 #[path = "desktop/control_panel.rs"]
@@ -464,6 +466,7 @@ async fn main() {
     let mut jine_input: Option<String> = None;
     let mut pinojien_reply: Option<(f64, String)> = None;
     let mut pinojien_input = String::new();
+    let mut pc_chat = freeform::Chat::default();
     let water_frames: Vec<scene::SpriteRef> = serde_json::from_str(include_str!("../../data/water.json")).expect("data/water.json invalid");
     let mut horror_water = false;
     let mut horror_panel = HorrorPanel::default();
@@ -1141,7 +1144,12 @@ async fn main() {
             horror_water = true;
             horror_water_at = None;
         }
-        if !runner.current.as_ref().is_some_and(|a| a.event == "Event_Pinojien") { pinojien_reply = None; pinojien_input.clear(); }
+        if !runner.current.as_ref().is_some_and(|a| a.event == "Event_Pinojien") {
+            pinojien_reply = None;
+            if !runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).is_some_and(|d| d.awaiting_freeform()) {
+                pinojien_input.clear();
+            }
+        }
         if pinojien_reply.as_ref().is_some_and(|(at, _)| real_now >= *at) {
             if let Some((_, body)) = pinojien_reply.take() {
                 g.kitune_jien = body.clone();
@@ -3877,7 +3885,8 @@ async fn main() {
             bank_short = false;
             broadcast_after_bank = true;
         } else if dispatch && runner.current.is_none() && !runner.queued().is_empty() {
-            if let Some(a) = runner.start_next(&mut g) {
+            if let Some(a) = runner.start_next_pc(&mut g) {
+                pc_chat = freeform::Chat::default();
                 let ev = a.event.clone();
                 if ev == "Status_Stress1_Day" {
                     wrist_red_since = Some(get_time());
@@ -4051,7 +4060,14 @@ async fn main() {
             click = None;
             adv = false;
         }
-        if let Some(act) = runner.current.as_ref().filter(|_| !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait) {
+        let mut pc_sent = None;
+        let pc_wait = pc_chat.frame(&mut runner, &mut timeline, now_ms, false, &mut pinojien_input, &mut pc_sent);
+        if pc_wait {
+            adv = false;
+            pick = None;
+            jine_send = false;
+        }
+        if let Some(act) = runner.current.as_ref().filter(|_| !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait && !pc_wait) {
             if let Some(d) = act.dialogue.as_ref() {
 
 
@@ -4098,7 +4114,7 @@ async fn main() {
                         if clicked || now_ms.saturating_sub(jine_since) >= u64::from(jine_hold) { adv = true; webcam_reset = true; }
                     }
                     Some(needy::dialogue::Step::Choice(opts)) => {
-                        if d.awaiting_freeform() {
+                        if d.awaiting_freeform() && g.windows.is_app_active("Jine") {
                             input::read_text(&mut pinojien_input);
                             if is_key_pressed(KeyCode::Backspace) { pinojien_input.pop(); }
                             input_now = Some(pinojien_input.clone());
@@ -4120,6 +4136,17 @@ async fn main() {
         }
 
         if input_now.is_some() && (is_key_pressed(KeyCode::Enter) || jine_send) && !pinojien_input.is_empty() {
+            if runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).is_some_and(|d| d.pc_prompt().is_some()) {
+                pc_chat.frame(&mut runner, &mut timeline, now_ms, true, &mut pinojien_input, &mut pc_sent);
+                if let Some(body) = pc_sent {
+                    push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, false, body);
+                    want_se.push("SE_jine_send_stamp".into());
+                    input_now = None;
+                    adv = false;
+                    click = None;
+                }
+                jine_send = false;
+            } else
             if let Some(d) = runner.current.as_mut().and_then(|a| a.dialogue.as_mut()).filter(|d| d.awaiting_freeform()) {
                 let body = pinojien_input.clone();
                 if d.submit_freeform(&body).is_some() {
@@ -4388,6 +4415,7 @@ async fn main() {
                 }
             }
             runner.advance();
+            pc_chat.advanced(&runner, now_ms, &mut event_hold_until);
         }
 
 

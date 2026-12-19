@@ -50,6 +50,7 @@ def bootstrap():
     for step in steps:
         script, *args = step.split()
         subprocess.run([sys.executable, '-X', 'utf8', TOOLS / 'python' / f'{script}.py', *args], check=True)
+    shutil.copy2(EXPORT / 'Texture2D' / 'placeholder_no_image.png', 'assets/scene/pics/NoImagePicture.png')
     for source in (TOOLS / 'data_src').glob('*.json'):
         shutil.copy2(source, 'data')
     for source in (EXPORT / 'Texture2D').glob('*.png'):
