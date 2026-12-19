@@ -18,7 +18,7 @@ Current estimates are subjective planning ranges reviewed through `a169d04` and 
 | JINE, chats and stickers | 80% | 83–85% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 82–84% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 78–81% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
-| Desktop and apps | 80–85% | 83–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
+| Desktop and apps | 80–85% | 84–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 70–77% | 90 / 100% | Compare Yugami displacement and Ideon timing against Unity |
 | Sound and music | 80–85% | 81–85% | 90 / 100% | Compare cue order, timing, loops and interruptions |
@@ -68,6 +68,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `adaptive_maximized_window_tracks_taskbar_after_rotation` reproduced a width of 2720 against a 2716 taskbar at 3200 x 1080. Normal maximized windows now match adaptive taskbar bounds across five viewport changes. Original desktop width 1440 remains unchanged per WindowTweens.cs. Six adaptive and five maximize tests passed; the lower estimate reflects the geometry fix.
 - [x] TaskButton: preserve taskbar slots on restore — `taskbar_buttons_keep_their_slots_when_a_window_is_restored`.
 - [x] StartMenuView: expose all six commands — `start_menu_awake_restores_visible_rows_and_taskbar_actions`.
 - [ ] Compare z-order and active title after minimizing, restoring and closing three overlapping windows.

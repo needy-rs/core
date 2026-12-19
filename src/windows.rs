@@ -309,6 +309,10 @@ impl Windows {
         }
     }
 
+    fn maximized_width(extra: f32) -> f32 {
+        if extra > 0.0 { BORDER_W + 2.0 * extra } else { 1440.0 }
+    }
+
     pub fn extend_desktop(&mut self, extra: f32) {
         let extra = extra.max(0.0);
         if self.margin_extension == extra { return; }
@@ -322,7 +326,7 @@ impl Windows {
                     win.w = 1440.0 + 2.0 * extra / 0.926;
                 } else {
                     win.x = -extra;
-                    win.w = 1440.0 + 2.0 * extra;
+                    win.w = Self::maximized_width(extra);
                 }
                 continue;
             }
@@ -647,7 +651,7 @@ impl Windows {
             if is2d {
                 (win.x, win.y, win.w, win.h) = (0.0, 0.0, 1440.0 + 2.0 * self.margin_extension / 0.926, 1030.0);
             } else {
-                (win.x, win.y, win.w, win.h) = (-self.margin_extension, CANVAS.1, 1440.0 + 2.0 * self.margin_extension, 1030.0);
+                (win.x, win.y, win.w, win.h) = (-self.margin_extension, CANVAS.1, Self::maximized_width(self.margin_extension), 1030.0);
             }
         }
         true

@@ -266,6 +266,29 @@ fn adaptive_tooltip_and_press_bounds_exclude_letterbox() {
 }
 
 #[test]
+fn adaptive_maximized_window_tracks_taskbar_after_rotation() {
+    let titles = needy::windows::app_data();
+    let mut roots = scene::main_scene();
+    let mut windows = needy::windows::Windows::new();
+    windows.new_window("Asobu", false);
+    for (width, height) in [(3200., 1080.), (1024., 768.), (2520., 1080.), (3440., 1440.), (1280., 720.)] {
+        let extra = desktop_extension(viewport_for(width, height));
+        adapt_shell(&mut roots, extra);
+        windows.extend_desktop(extra);
+        windows.maximize("Asobu");
+        let list = scene::draw_list_ex(&roots, Some("MainPanel"), false);
+        let bar = list[scene::taskbar_index(&list)].rect;
+        let win = windows.get("Asobu").unwrap();
+        let rect = window_screen_rect(&titles, "Asobu", win.x, win.y, win.w, win.h);
+        assert!((rect.x - bar.x).abs() < 0.01);
+        assert!((rect.w - bar.w).abs() < 0.01, "{width}: {rect:?} vs {bar:?}");
+        assert!(!rect.contains((bar.x + bar.w + 2.0, 500.0)));
+    }
+    windows.extend_desktop(0.0);
+    assert_eq!(windows.get("Asobu").unwrap().w, 1440.0);
+}
+
+#[test]
 fn adaptive_desktop_anchors_windows_and_taskbar() {
     let mut roots = scene::main_scene();
     let titles = needy::windows::app_data();
