@@ -6,6 +6,10 @@
 
 
 
+pub fn returns_home(id: &str) -> bool {
+    id.starts_with("Odekake") && id != "OdekakeGinga"
+}
+
 pub fn ginga_visible(is_today_gangimari: bool, used_kaidan5: bool) -> bool {
     is_today_gangimari && used_kaidan5
 }

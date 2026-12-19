@@ -2,6 +2,12 @@ use crate::cmd::{self, Cmd};
 use crate::events::{self, DayEvent, EventFlags, Neta};
 use crate::status::{StatusManager, StatusType};
 
+#[derive(Debug)]
+pub struct PendingRest(Cmd);
+
+#[derive(Debug)]
+pub struct RestRewards(Cmd);
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ending {
@@ -367,6 +373,44 @@ impl Game {
     }
 
     fn execute_confirmed_with(&mut self, c: &Cmd, event_command: bool) {
+        self.begin_command(c, event_command);
+        self.status.apply_cmd(c, self.has_angel5);
+        if self.commit_command(c) {
+            self.time_pass();
+        }
+    }
+
+    pub fn begin_rest(&mut self, id: &str, confirmed: bool, event_command: bool) -> Option<PendingRest> {
+        if !event_command && (self.moved || self.awaiting_notification() || !self.commands_enabled
+            || (!confirmed && !self.action_fits(id)?)) {
+            return None;
+        }
+        let c = cmd::find(&self.cmds, id)?.clone();
+        if !c.id.starts_with("SleepTo") && !crate::goout::returns_home(id) {
+            return None;
+        }
+        self.begin_command(&c, event_command);
+        Some(PendingRest(c))
+    }
+
+    pub fn finish_rest_body(&mut self, pending: PendingRest) -> Option<RestRewards> {
+        let PendingRest(c) = pending;
+        if !self.moved || self.executing_action.as_deref() != Some(c.id.as_str()) {
+            return None;
+        }
+        self.status.apply_cmd(&c, self.has_angel5);
+        if !self.tweet_queue.is_empty() {
+            self.windows.new_window("Result", true);
+        }
+        Some(RestRewards(c))
+    }
+
+    pub fn finish_rest_rewards(&mut self, rewards: RestRewards) -> bool {
+        let RestRewards(c) = rewards;
+        self.moved && self.executing_action.as_deref() == Some(c.id.as_str()) && self.commit_command(&c)
+    }
+
+    fn begin_command(&mut self, c: &Cmd, event_command: bool) {
         self.capture_hint_followers();
         self.moved = true;
         self.executing_action = Some(c.id.clone());
@@ -381,7 +425,9 @@ impl Game {
         
         self.windows.clean_on_command(c.parent_act == "Internet2ch", c.parent_act == "InternetDeai");
         
-        self.status.apply_cmd(c, self.has_angel5);
+    }
+
+    fn commit_command(&mut self, c: &Cmd) -> bool {
         self.time_delta(c.passing_time);
         self.status.delta_to_status();
         if c.id == "OkusuriPsyche" {
@@ -395,11 +441,11 @@ impl Game {
             self.midokumushi += 1;
             self.midoku_tweet();
             if self.midokumushi >= 5 {
-                return; 
+                return false;
             }
         }
         self.this_turn_midoku = false;
-        self.time_pass();
+        true
     }
 
     
@@ -1381,6 +1427,65 @@ mod tests {
 
     
     
+    #[test]
+    fn staged_sleep_waits_for_body_rewards_and_time_pass() {
+        use StatusType::*;
+        for (id, part, pass, stress, yami) in [
+            ("SleepToTwilight1", 0, 1, 3, 1),
+            ("SleepToNight2", 0, 2, 9, 2),
+            ("SleepToNight1", 1, 1, 3, 1),
+            ("SleepToTomorrow3", 0, 3, 18, 4),
+            ("SleepToTomorrow2", 1, 2, 9, 2),
+            ("SleepToTomorrow1", 2, 1, 6, 2),
+        ] {
+            let mut g = Game::new();
+            g.status.set(DayPart, part);
+            g.status.set(Stress, 40);
+            if part + pass > 2 {
+                assert!(g.begin_rest(id, false, false).is_none());
+                assert!(!g.moved);
+            }
+            let pending = g.begin_rest(id, true, false).unwrap();
+            assert!(g.begin_rest(id, true, false).is_none());
+            assert_eq!(g.status.todays_delta(Stress), 0);
+            let rewards = g.finish_rest_body(pending).unwrap();
+            assert_eq!(g.status.todays_delta(Stress), -stress);
+            assert_eq!(g.status.get(Stress), 40);
+            assert_eq!(g.status.day_part_delta, 0);
+            assert!(g.finish_rest_rewards(rewards));
+            assert_eq!(g.status.get(Stress), 40 - stress);
+            assert_eq!(g.status.get(Yami), 15 - yami);
+            assert_eq!(g.status.day_part_delta, pass);
+            assert!(!g.awaiting_notification());
+            g.time_pass();
+            assert!(g.awaiting_notification());
+            assert_eq!(g.status.get(DayPart), part);
+        }
+    }
+
+    #[test]
+    fn staged_trip_applies_unread_penalty_after_return_and_clamping() {
+        use StatusType::*;
+        let mut g = Game::new();
+        g.status.set(Stress, 3);
+        g.status.set(Love, 98);
+        unread_notification(&mut g);
+        let pending = g.begin_rest("OdekakeAkihabara", true, false).unwrap();
+        assert_eq!(g.first_date.as_deref(), Some("OdekakeAkihabara"));
+        assert_eq!(g.midokumushi, 0);
+        g.add_tweet(&crate::master::tweet(), "Event_Hometown_Tweet001");
+        let rewards = g.finish_rest_body(pending).unwrap();
+        let posts = g.shoot_all_tweets();
+        assert!(!posts.is_empty());
+        assert!(posts.iter().all(|(id, _, _)| id == "Event_Hometown_Tweet001"));
+        assert_eq!(g.status.get(Stress), 3);
+        assert!(g.finish_rest_rewards(rewards));
+        assert_eq!(g.midokumushi, 1);
+        assert_eq!((g.status.get(Stress), g.status.get(Love)), (4, 95));
+        assert_eq!(g.status.day_part_delta, 2);
+        assert!(!g.awaiting_notification());
+    }
+
     #[test]
     fn sleep_commands_advance_day_part_or_morning() {
         let mut g = Game::new();
