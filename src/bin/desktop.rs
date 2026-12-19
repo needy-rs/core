@@ -520,6 +520,7 @@ async fn main() {
         Rewards(needy::game::RestRewards, String),
         Nade(String),
         Penalty(u64, String),
+        FindIdea(u64, String),
         Chips,
         Time(u64),
     }
@@ -1060,6 +1061,9 @@ async fn main() {
                 want_se.push(se.into());
             }
             if cg.finished() {
+                if let Some(at) = cg.pending_sound_at() {
+                    fx_queue.push(((at * 1000.0).ceil() as u64, needy::actionfx::Fx::Se(needy::chipget::SE_FADE_IN.into())));
+                }
                 chip_get = None;
                 event_hold_until = 0;
             }
@@ -3677,16 +3681,14 @@ async fn main() {
                 } else if g.this_turn_midoku {
                     Some(RestStage::Penalty(now_ms + u64::from(live::FAST), act))
                 } else {
-                    for e in g.get_hinted_chip(&act) { enq(&mut runner, &mut ending_q, &e); }
-                    Some(RestStage::Chips)
+                    Some(RestStage::FindIdea(0, act))
                 }
             }
             Some(RestStage::Nade(act)) if g.tweet_queue.is_empty() => {
                 if g.this_turn_midoku {
                     Some(RestStage::Penalty(now_ms + u64::from(live::FAST), act))
                 } else {
-                    for e in g.get_hinted_chip(&act) { enq(&mut runner, &mut ending_q, &e); }
-                    Some(RestStage::Chips)
+                    Some(RestStage::FindIdea(0, act))
                 }
             }
             Some(RestStage::Penalty(due, act)) if now_ms >= due || any_click => {
@@ -3695,17 +3697,24 @@ async fn main() {
                     eprintln!("UNREAD count={} at={now_ms} due={due} skipped={}", g.midokumushi, now_ms < due);
                 }
                 if proceed {
-                    for e in g.get_hinted_chip(&act) { enq(&mut runner, &mut ending_q, &e); }
-                    Some(RestStage::Chips)
+                    Some(RestStage::FindIdea(0, act))
                 } else {
                     None
                 }
             }
-            Some(RestStage::Chips) if runner.current.is_none() && runner.queued().is_empty() && g.tweet_queue.is_empty() => {
-                Some(RestStage::Time(now_ms + 1100))
+            Some(RestStage::FindIdea(0, act)) if g.prepare_hinted_chip(&act) => {
+                want_se.push("SE_tweet_change_top".into());
+                Some(RestStage::FindIdea(now_ms + u64::from(live::FAST), act))
+            }
+            Some(RestStage::FindIdea(due, act)) if now_ms >= due => {
+                for e in g.get_hinted_chip(&act) { enq(&mut runner, &mut ending_q, &e); }
+                Some(RestStage::Chips)
+            }
+            Some(RestStage::Chips) if chip_get.is_none() && runner.current.is_none() && runner.queued().is_empty() && g.tweet_queue.is_empty() => {
+                Some(RestStage::Time(now_ms + u64::from(live::FAST)))
             }
             Some(RestStage::Time(due)) if now_ms >= due => {
-                g.time_pass();
+                g.finish_action_turn();
                 None
             }
             stage => stage,
@@ -3969,7 +3978,7 @@ async fn main() {
                     event_hold_until = now_ms + u64::from(hold);
 
                     if ev == "ChipGet_Show" {
-                        let ch = pending_chip.clone().or_else(|| g.events_history.iter().rev().find_map(|e| needy::chipget::parse_chip_event(e)));
+                        let ch = pending_chip.take().or_else(|| g.events_history.iter().rev().find_map(|e| needy::chipget::parse_chip_event(e)));
                         if let Some((alpha, level)) = ch.filter(|(a, l)| needy::neta::discovered_chip(a, *l).is_some()) {
                             chip_get = Some(needy::chipget::ChipGet::start(alpha, level, get_time() as f32));
                             event_hold_until = u64::MAX;

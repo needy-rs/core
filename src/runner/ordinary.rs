@@ -190,6 +190,43 @@ fn advance_slots(r: &mut Runner, g: &mut Game, slots: i32) {
     play(r, g, &event, 0);
 }
 
+#[test]
+fn ignored_jine_otakutalk_card_then_next_action() {
+    let mut g = Game::new();
+    let mut r = Runner::new();
+    g.status.set(DayIndex, 4);
+    g.status.set(DayPart, 0);
+    let mut notes = std::mem::take(&mut g.notifications);
+    notes.on_jine_message(&mut g, false, "Event_Hairstyle_JINE001");
+    g.notifications = notes;
+    let action = "InternetYoutube";
+    let body = g.begin_staged_action(action, false, false).unwrap();
+    let rewards = g.finish_rest_body(body).unwrap();
+    assert!(g.apply_staged_rewards(rewards));
+    assert!(g.finish_unread_penalty());
+    assert_eq!(g.midokumushi, 1);
+    assert_eq!(g.shoot_all_tweets().len(), 1);
+    assert!(!g.windows.is_app_open("Jine"));
+    assert!(g.prepare_hinted_chip(action));
+    assert!(g.windows.is_app_open("Jine"));
+    assert!(!g.neta.got_alpha.contains(&("Otakutalk", 1)));
+    let events = g.get_hinted_chip(action);
+    assert_eq!(events, ["SetJineSeparator", "ChipGet_Otakutalk_1", "ChipGet_Show"]);
+    for event in &events { r.enqueue(event); }
+    for event in &events {
+        assert!(g.moved && !g.awaiting_notification());
+        play(&mut r, &mut g, event, 0);
+    }
+    assert!(g.neta.got_alpha.contains(&("Otakutalk", 1)));
+    g.finish_action_turn();
+    assert!(!g.moved && g.awaiting_notification());
+    advance_slots(&mut r, &mut g, 1);
+    assert_eq!(g.status.get(DayPart), 1);
+    assert_eq!(g.action_block("EntameGame"), None);
+    assert_eq!(g.try_action("EntameGame"), Ok(crate::game::ActionResult::Done));
+    assert_eq!(g.midokumushi, 1);
+}
+
 fn through_day_30(r: &mut Runner, g: &mut Game) {
     let tweets = crate::master::tweet();
     for day in 3..30 {

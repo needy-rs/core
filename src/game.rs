@@ -483,6 +483,15 @@ impl Game {
         crate::neta::next_hints(&self.neta, followers)
     }
 
+    pub fn prepare_hinted_chip(&mut self, action: &str) -> bool {
+        if !self.action_hints().iter().any(|(a, _, _)| a == action) {
+            return false;
+        }
+        self.windows.new_window("Jine", true);
+        self.notifications.on_window_added("Jine");
+        true
+    }
+
     pub fn get_hinted_chip(&mut self, action: &str) -> Vec<String> {
         let hints = self.action_hints();
         let Some((_, alpha, level)) = hints.into_iter().find(|(a, _, _)| a == action) else { return vec![] };
@@ -558,6 +567,13 @@ impl Game {
     }
 
     
+    pub fn finish_action_turn(&mut self) {
+        self.time_pass();
+        if self.awaiting_notification() {
+            self.moved = false;
+        }
+    }
+
     pub fn time_pass(&mut self) {
         if self.flags.now_ending {
             return;

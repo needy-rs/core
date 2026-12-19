@@ -102,6 +102,10 @@ impl ChipGet {
     pub fn finished(&self) -> bool {
         self.phase == Phase::Done
     }
+
+    pub fn pending_sound_at(&self) -> Option<f32> {
+        self.sound_at
+    }
 }
 
 
@@ -159,7 +163,9 @@ mod tests {
         assert!((c.cover_alpha(0.2) - 0.109375).abs() < 1e-5);
         assert_eq!(c.update(0.3), None);
         assert!(c.finished());
+        assert_eq!(c.pending_sound_at(), Some(FADE_IN_S));
         assert_eq!(c.update(0.4), Some(SE_FADE_IN));
+        assert_eq!(c.pending_sound_at(), None);
         assert!(c.finished());
     }
 
