@@ -322,7 +322,10 @@ impl Notifications {
     
     
     pub fn sync_windows(&mut self, windows: &crate::windows::Windows) {
-        self.list.retain(|n| {
+        self.list.retain_mut(|n| {
+            if n.text.contains('\r') {
+                n.text = n.text.replace('\r', "\n");
+            }
             !matches!(n.kind, Kind::App(_) | Kind::Poketter)
                 || !windows.list().iter().any(|w| w.app == n.app && w.added_at >= n.window_epoch)
         });
@@ -356,11 +359,12 @@ impl Notifications {
             }
             Kind::App(app) => {
                 g.windows.new_window(&app, true);
-                self.on_window_added(&app);
+                self.sync_windows(&g.windows);
             }
             Kind::Poketter => c.shoot_tweets = true,
             Kind::Uraura => {
                 g.windows.new_window("Uratter", true);
+                g.windows.maximize("Uratter");
                 g.windows.uncloseable("Uratter");
                 c.stop_bgm = true;
                 self.list.remove(i);
@@ -560,6 +564,48 @@ mod tests {
     }
 
     #[test]
+    fn jine_removal_requires_an_actual_window_add() {
+        let mut g = Game::new();
+        let mut n = Notifications::new();
+        g.windows.new_window("Jine", false);
+        g.windows.minimize("Jine");
+        g.windows.new_window("EndingDialog", false);
+        n.on_jine_message(&mut g, false, "a\rb\r\nc");
+        n.sync_windows(&g.windows);
+        let id = n.list()[0].id;
+        assert_eq!(n.list()[0].text, "a\nb\n\nc");
+        n.click(id, &mut g).unwrap();
+        assert_eq!(n.list()[0].id, id);
+        g.windows.close("EndingDialog");
+        n.on_jine_message(&mut g, false, "next");
+        n.sync_windows(&g.windows);
+        assert!(g.windows.is_app_active("Jine"));
+        assert!(n.is_empty());
+    }
+
+    #[test]
+    fn tweet_replacement_keeps_slide_and_sibling_order_until_queue_removal() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 3);
+        let mut n = Notifications::new();
+        let sys = master::system_text();
+        n.add_uraura("first");
+        n.on_tweet_queued(&mut g, 1, &sys, true);
+        let id = n.list()[1].id;
+        let born = n.list()[1].born;
+        n.add_maturo(true);
+        n.on_tweet_queued(&mut g, 2, &sys, true);
+        let tweet = &n.list()[1];
+        assert_eq!((tweet.id, tweet.born), (id, born));
+        assert_eq!(tweet.text, "2 New Twits");
+        n.on_tweet_queue_removed();
+        assert_eq!(n.len(), 2);
+        assert_eq!(n.list()[0].kind, Kind::Uraura);
+        assert_eq!(n.list()[1].kind, Kind::Maturo);
+        assert!(n.click(id, &mut g).is_none());
+    }
+
+    #[test]
     fn uraura_notifier_slides_in_and_click_opens_uratter() {
         let mut g = Game::new();
         let mut n = Notifications::new();
@@ -573,6 +619,7 @@ mod tests {
         let id = n.list()[0].id;
         let c = n.click(id, &mut g).unwrap();
         assert!(c.stop_bgm && c.events.is_empty());
+        assert!(g.windows.is_maximized(g.windows.get("Uratter").unwrap().id));
         assert!(g.windows.is_app_open("Uratter"), "клик открывает `AppType.Uratter`");
         assert!(!g.windows.get("Uratter").unwrap().closeable, "`Uncloseable()`");
         assert!(n.is_empty(), "плашка исчезает после клика");
