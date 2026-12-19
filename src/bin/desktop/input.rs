@@ -6,6 +6,13 @@ use needy::{scene, windows::Edge};
 type Point = (f32, f32);
 
 #[cfg(any(test, target_os = "android"))]
+pub(super) fn wants_keyboard(windows: &needy::windows::Windows, jine_field: bool, blocked: bool) -> bool {
+    !blocked && (windows.is_app_active("Login")
+        || windows.is_app_active("ManualHaishin")
+        || (jine_field && windows.is_app_active("Jine")))
+}
+
+#[cfg(any(test, target_os = "android"))]
 pub(super) fn field_bottom(view: Viewport, hits: &[scene::ActionHit], selected: usize, dpi: f32) -> Option<i32> {
     let field = hits.iter().find(|h| h.action == "input:focus" || h.action.strip_prefix("mh:sel:").and_then(|s| s.parse().ok()) == Some(selected))?;
     Some((view.to_screen(0.0, field.rect.y - 12.0).1 * dpi).ceil() as i32)
@@ -227,6 +234,36 @@ pub(super) fn manual_keys(mh: &mut Manual, tick: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keyboard_tracks_active_editor_and_overlay() {
+        for app in ["Login", "ManualHaishin"] {
+            let mut windows = needy::windows::Windows::new();
+            windows.new_window(app, false);
+            assert!(wants_keyboard(&windows, false, false));
+            assert!(!wants_keyboard(&windows, false, true));
+            windows.new_window("Webcam", false);
+            assert!(windows.is_app_open(app));
+            assert!(!wants_keyboard(&windows, false, false));
+            windows.touched(app);
+            assert!(wants_keyboard(&windows, false, false));
+            windows.minimize(app);
+            assert!(!wants_keyboard(&windows, false, false));
+        }
+    }
+
+    #[test]
+    fn keyboard_dismisses_after_jine_submission_or_window_switch() {
+        let mut windows = needy::windows::Windows::new();
+        windows.new_window("Jine", false);
+        assert!(wants_keyboard(&windows, true, false));
+        assert!(!wants_keyboard(&windows, false, false));
+        assert!(!wants_keyboard(&windows, true, true));
+        windows.new_window("Webcam", false);
+        assert!(!wants_keyboard(&windows, true, false));
+        windows.touched("Jine");
+        assert!(wants_keyboard(&windows, true, false));
+    }
 
     #[test]
     fn outer_edge_waits_for_motion_and_keeps_taps() {
