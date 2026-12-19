@@ -2723,7 +2723,12 @@ pub fn poke_buzz_text(value: i32, age: f32, start: f32, omote: bool) -> String {
         return giga_number(value);
     }
     let p = ((age - start) / POKE_BUZZ_S).clamp(0.0, 1.0);
-    if p >= 1.0 { giga_number(value) } else { ((value as f32 * p) as i32).to_string() }
+    if p >= 1.0 { return giga_number(value); }
+    let mut digits = ((value as f32 * out_quad(p)).round_ties_even() as i32).to_string();
+    for pos in (1..digits.len()).rev().skip(2).step_by(3) {
+        digits.insert(pos, ',');
+    }
+    digits
 }
 
 
@@ -3093,15 +3098,21 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
         y -= 30.0;
         let num = top - y;
         
-        if !t.replies.is_empty() {
+        let mut cell_h = num + 12.0;
+        if !t.replies.is_empty() && age >= show_done {
+            cell_h += 16.0 * (t.replies.len() - 1) as f32;
             let mut ry = top - num - 6.0;
             let rx = left + 28.0;
-            for (_i, reply) in t.replies.iter().enumerate() {
+            for (_i, reply) in t.replies.iter().enumerate().rev() {
                 let (txt, user, rico) = (&reply.text, &reply.user, &reply.icon);
                 let h = reply_height(reply, reply_w, pk.measure);
                 
-                let ra = anim.and_then(|a| a.reply_ages.get(_i)).copied().map_or(1.0, poke_reply_alpha);
-                if ra <= 0.0 { ry -= h + 16.0; continue; }
+                let reply_age = anim.and_then(|a| a.reply_ages.get(_i)).copied().unwrap_or(f32::INFINITY);
+                if reply_age < 0.0 { continue; }
+                let rise = h * out_quad(reply_age / POKE_REPLY_RISE_S);
+                cell_h += rise;
+                let ra = poke_reply_alpha(reply_age);
+                if ra <= 0.0 { ry -= rise + 16.0; continue; }
                 out.push(Item { path: "poke/reply_arrow".into(), rect: Rect { x: rx, y: ry - 33.0, w: 25.0, h: 33.0 }, alpha: ra, kind: Kind::Image { sprite: Some(arrow.clone()), color: [1.0; 4], sliced: false } });
                 
                 let rs = Some(SpriteRef { png: if rico.is_empty() { suteaka_icon(&format!("{user}{txt}{_i}")) } else { rico.clone() }, rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 });
@@ -3127,12 +3138,11 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
                 ry -= h + 16.0;
             }
         }
-        let cell_h = poke_cell_height_measured(t, clip.w, pk.measure);
         if let Some(sprite) = &sen {
             out.push(Item { path: "poke/sen".into(), rect: Rect { x: left, y: top - cell_h, w: (cell_w).max(1.0), h: 2.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite.clone()), color: sen_color, sliced: false } });
         }
         poke_animate_cell(&mut out[cell_start..], top, age);
-        top -= cell_h + 18.0;
+        top -= cell_h * poke_cell_show(age).1 + 18.0;
     }
 }
 

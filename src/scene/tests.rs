@@ -1722,7 +1722,10 @@ fn poke_buzz_counts_up_one_second_like_favrtmove() {
 
     let start = poke_cell_show_duration(10);
     assert_eq!(poke_buzz_text(40_000, start, start, true), "0");
-    assert_eq!(poke_buzz_text(40_000, start + 0.5, start, true), "20000", "DOCounter пишет целое число");
+    assert_eq!(poke_buzz_text(40_000, start + 0.5, start, true), "30,000");
+    assert_eq!(poke_buzz_text(2_000_000, 0.5, 0.0, true), "1,500,000");
+    assert_eq!(poke_buzz_text(2, 0.5, 0.0, true), "2");
+    assert_eq!(poke_buzz_text(6, 0.5, 0.0, true), "4");
     assert_eq!(poke_buzz_text(40_000, start + 1.0, start, true), "40K", "по завершении — ConvertGigaNumber");
     assert_eq!(poke_buzz_text(40_000, start + 0.5, start, false), "40K", "ура-аккаунт не считает");
     assert_eq!(poke_buzz_text(40_000, f32::INFINITY, start, true), "40K", "статическая ячейка");
@@ -1740,6 +1743,39 @@ fn poke_replies_fade_in_after_middle_like_kusorep() {
     assert_eq!(poke_reply_alpha(0.3), 0.0, "рост minHeight 0.6 с — `fader` = 0");
     assert!((poke_reply_alpha(0.75) - 0.75).abs() < 0.02, "fade 0.3 с (OutQuad)");
     assert_eq!(poke_reply_alpha(0.9), 1.0);
+}
+
+#[test]
+fn poke_feed_expands_and_inserts_each_reply_first() {
+    let p = prefabs();
+    let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 800.0 };
+    let tweet = PokeTweet {
+        text: "a".into(),
+        replies: ["first", "second"].map(|s| crate::poketter::ReplyView {
+            text: s.into(), ..Default::default()
+        }).to_vec(),
+        ..Default::default()
+    };
+    let frame = |age| {
+        let view = PokeView {
+            tweets: vec![tweet.clone(), PokeTweet { text: "older".into(), ..Default::default() }],
+            anims: vec![CellAnim::at(age, 1, 2)], day: 3, scroll: 0.0, extra: 0,
+            clip_bottom: 0.0, loading: None,
+        };
+        let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&view), None);
+        let y = |s: &str| items.iter().find(|i| matches!(&i.kind, Kind::Text { text, .. } if text == s)).map(|i| i.rect.y);
+        (y("older").unwrap(), y("first"), y("second"))
+    };
+    assert!(frame(0.1).0 > frame(0.3).0);
+    let start = poke_cell_show_duration(1) + POKE_REPLY_DELAY_S;
+    let before = frame(start);
+    let mid = frame(start + 0.3);
+    let one = frame(start + 0.8);
+    assert!(((before.0 - mid.0) / (before.0 - one.0) - 0.75).abs() < 0.001);
+    assert!(mid.1.is_none() && one.1.is_some() && one.2.is_none());
+    let both = frame(6.0);
+    assert!(both.2.unwrap() > both.1.unwrap());
+    assert_eq!(both, frame(f32::INFINITY));
 }
 
 #[test]
