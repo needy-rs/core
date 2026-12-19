@@ -46,7 +46,7 @@ pub(super) fn draw_poem(
         let now = get_time();
         if p.clean_t0.is_none() {
             let f = needy::poem::frame(&p.text, (now - p.t0) as f32);
-            if f.typing {
+            if !f.done {
                 if f.chars > p.last_chars && needy::poem::typing_sound(&p.text, f.chars) {
 
                     want_se.push("SE_per".into());
