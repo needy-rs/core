@@ -51,7 +51,8 @@ pub(super) fn status_tooltip(g: &Game, action_type: &str, cmd_id: &str) -> Optio
             bonuses,
         });
     }
-    let diffs = needy::status::StatusManager::diffs(Some(c), g.has_angel5);
+    let angel5_used = g.neta.used_alpha.contains(&("Angel", 5));
+    let diffs = needy::status::StatusManager::diffs(Some(c), angel5_used);
 
     for d in &diffs {
         if !matches!(d.ty, StatusType::Stress | StatusType::Love | StatusType::Yami) || d.delta == 0 { continue; }
@@ -112,6 +113,43 @@ pub(super) fn status_tooltip(g: &Game, action_type: &str, cmd_id: &str) -> Optio
 
 pub(super) fn chip_tooltip(g: &Game, alpha: &str, level: i32) -> Option<scene::StatusTooltipView> {
     status_tooltip(g, "Haishin", &format!("{alpha}_{level}"))
+}
+
+#[test]
+fn stream_preview_uses_angel_history_and_keeps_other_rows() {
+    let mut g = Game::new();
+    g.status.set(StatusType::Stress, 90);
+    g.status.set(StatusType::DayPart, 2);
+    g.has_angel5 = true;
+    g.neta.used_alpha.insert(("Angel", 4));
+    let before = chip_tooltip(&g, "ASMR", 1).unwrap();
+    let stress = &before.main_diffs[0];
+    assert_eq!(stress.icon.as_deref(), scene::status_icon(3));
+    assert_eq!(stress.delta, 24);
+    assert_eq!(stress.current, "90");
+    assert_eq!(stress.new, g.status.get_max(StatusType::Stress).to_string());
+    assert_eq!(stress.arrows, "↑↑↑↑↑↑");
+
+    g.has_angel5 = false;
+    g.neta.used_alpha.insert(("Angel", 5));
+    let after = chip_tooltip(&g, "ASMR", 1).unwrap();
+    assert_eq!(after.main_diffs.len(), 1);
+    assert_eq!(after.main_diffs[0].icon.as_deref(), scene::status_icon(5));
+    assert_eq!(after.main_diffs[0].delta, 1);
+    assert_eq!(after.follower.as_ref().unwrap().arrows, "↑↑");
+    let time = after.time.as_ref().unwrap();
+    assert_eq!(time.after, scene::sys_text("System_Daypart4").unwrap());
+    assert_eq!(time.pass, scene::sys_text("System_AttentionNextDay").unwrap());
+    let game = action_tooltip(&g, "EntameGame").unwrap();
+    assert_eq!(game.main_diffs[0].delta, -4);
+
+    let screen = scene::Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 };
+    for right in [false, true] {
+        let items = scene::status_tooltip_layout(&after, screen, right);
+        let icons: Vec<_> = items.iter().filter(|i| i.path.contains("/main/") && i.path.ends_with("/Icon")).collect();
+        assert_eq!(icons.len(), 1);
+        assert_eq!(icons[0].sprite().unwrap().png, scene::status_icon(5).unwrap());
+    }
 }
 
 pub(super) const NADE_FAST: f64 = 1.1;
