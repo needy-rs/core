@@ -6,7 +6,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **867 tests** (714 library, 152 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **868 tests** (714 library, 153 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -55,6 +55,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+Notification previews follow Notification.prefab's fixed 268 x 30 text area, single line, ellipsis and font sizes (24, Korean 19). Prepared Event_Hairstyle desktop captures at frame 48 in Russian and Japanese confirm readable truncation. Compared port builds against the exported prefab; direct Unity screenshot comparison remains open.
 
 Android follow-up: `85219a5` isolates large calendar glyphs from the shared font atlas. ARM64 compile check and font metrics tests passed; the black glyph report still needs device verification. Staged actions now drain queued posts when Result closes or only already-animated keys remain, and reset the feed on close. Day transitions and ordinary stream cleanup release the previous action lock. Regression tests cover repeated posts, minimizing Result and entering day 18; the exact reported sequence remains unknown.
 

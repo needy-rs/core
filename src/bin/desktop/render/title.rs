@@ -8,10 +8,12 @@ pub(super) enum Frame {
     TwoD,
     Compact,
     NoInteractive,
+    Notification,
 }
 
 impl Frame {
     pub(super) fn from_path(path: &str) -> Option<Self> {
+        if path == "notif/text" { return Some(Self::Notification); }
         let root = path.strip_suffix("/Header/Title")?;
         match root.strip_suffix("/Contents").unwrap_or(root) {
             "/WindowBase" => Some(Self::Normal),
@@ -24,6 +26,7 @@ impl Frame {
 
     fn spacing(self, lang: Lang, size: f32) -> f32 {
         match (self, lang) {
+            (Self::Notification, _) => 0.0,
             (Self::NoInteractive, _) => size * 0.06,
             (_, Lang::En | Lang::Cn | Lang::Tw | Lang::Ko) => 0.0,
             (Self::Normal | Self::Compact, Lang::Ru) => 0.0,
@@ -38,8 +41,10 @@ impl Frame {
         } else {
             width
         };
-        let line = title.lines().next().unwrap_or_default();
-        let glyphs = layout(line, limit, gap, |s| {
+        let line = title.split(['\r', '\n']).next().unwrap_or_default();
+        let preview = (self == Self::Notification && line.len() < title.trim_end_matches(['\r', '\n']).len())
+            .then(|| format!("{}…", line.trim_end()));
+        let glyphs = layout(preview.as_deref().unwrap_or(line), limit, gap, |s| {
             FONT.with(|f| measure_advance(s, f.borrow().as_ref(), size))
         });
         for (glyph, offset) in glyphs {
@@ -85,6 +90,17 @@ fn layout(line: &str, width: f32, gap: f32, measure: impl Fn(&str) -> f32) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notification_preserves_size_and_reserves_ellipsis_width() {
+        let frame = Frame::from_path("notif/text").unwrap();
+        for lang in [Lang::Ru, Lang::Jp, Lang::Ko] {
+            assert_eq!(frame.spacing(lang, 24.0), 0.0);
+        }
+        let glyphs = layout("я тут подумала сменить прическу", 268.0, 0.0, |_| 12.0);
+        assert_eq!(glyphs.last(), Some(&("…", 252.0)));
+        assert_eq!(layout("はい", 268.0, 0.0, |_| 24.0).len(), 2);
+    }
 
     #[test]
     fn frame_language_overrides() {

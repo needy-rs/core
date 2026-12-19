@@ -3723,6 +3723,7 @@ async fn main() {
         let notes: Vec<_> = g.notifications.list().iter()
             .map(|n| (n.id, n.icon.clone(), n.text.clone(), n.animation(n.born.elapsed().as_secs_f32()))).collect();
         let slots = needy::notifications::slot_rects(notes.len());
+        let notif_size = if shell_lang == needy::stream::Lang::Ko { 19.0 } else { notif_size };
         for (i, (id, icon, t, (offset, plate_color))) in notes.iter().enumerate() {
             let slot = slots[i];
             let x = slot.x + *offset;
