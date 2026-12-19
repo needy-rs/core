@@ -22,8 +22,8 @@ Current estimates are subjective planning ranges reviewed through the Jikka and 
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 71–78% | 90 / 100% | Compare interrupted window motion, Yugami displacement and Ideon timing against Unity |
 | Sound and music | 80–85% | 81–85% | 90 / 100% | Compare cue order, timing, loops and interruptions |
-| Android stability | 65–75% | 68–75% | 90 / 100% | Device runs for rotation, IME composition, touch, resume, fonts and sustained play |
-| Small details and original presentation | 60–70% | 63–71% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Android stability | 65–75% | 69–76% | 90 / 100% | Device runs for rotation, IME composition, touch, resume, fonts and sustained play |
+| Small details and original presentation | 60–70% | 64–72% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -92,6 +92,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `4002f34` and desktop integration expand header and taskbar touch regions while keeping the sprites unchanged. `adaptive_taskbar_targets_fill_visible_height_without_overlapping` and `adaptive_header_targets_leave_drag_and_icons_separate` check separation. Rust 1.87 ARM64 check passed. The smallest tested header target is still only 24 screen units high at 960 x 540.
 - [x] `adaptive_tooltip_and_press_bounds_exclude_letterbox` checks six viewport sizes from 1024 x 768 to 3440 x 1440. Adaptive tooltips can follow the extended desktop and press origins exclude vertical black bars. The estimate reflects host geometry checks only.
 - [x] `ce09c2d` preserves IME delete order between Unicode commits — `ime_backspaces_apply_before_the_next_commit_in_one_frame`. SDK 35 Java compilation, a stub JNI sequence and ARM64 Rust 1.87 check passed, including the resume integration. This raises the lower estimate only. Real keyboard composition and multi-codepoint deletion remain unverified.
 - [x] Host simulation: release a cancelled drag without transferring it to a second finger — `drag_ignores_second_finger_and_stops_on_cancel`.
@@ -99,12 +100,13 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `2ac98c7` retains JINE notices after blocked restore, maximizes and locks Uratter on Uraura click, and normalizes carriage returns as in Notification.cs. Poketter updates retain position and animation time.
 - [x] `ee70dc6` localizes NetaChoose guidance and the start button even without a dynamic view, plus four labels in the result and debug task managers. The 17 localization tests support the revised estimate; localized device captures remain open.
 - [x] Notification prefab: preserve size and fit ellipsis — `notification_preserves_size_and_reserves_ellipsis_width`.
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`cargo test --locked --no-fail-fast` passed **916 tests** (746 library, 169 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **923 tests** (748 library, 174 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.

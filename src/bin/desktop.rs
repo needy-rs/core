@@ -1986,13 +1986,18 @@ async fn main() {
         }
         draw_items(&list[split..taskbar_end], &tex, k);
         let task_buttons_enabled = !taskbar_locked && (g.shortcuts_enabled || day == 1 && g.executing_action.is_none());
-        let (task_items, task_hits) = taskbar_buttons(&roots, &list[split..], &g.windows, task_buttons_enabled);
+        let (task_items, mut task_hits) = taskbar_buttons(&roots, &list[split..], &g.windows, task_buttons_enabled);
         for it in &task_items {
             if let Some(sp) = it.sprite() { ensure_tex(&mut tex, &sp.png).await; }
         }
         draw_items(&task_items, &tex, k);
         draw_items(&list[taskbar_end..], &tex, k);
         let taskbar_rect = list.get(split).filter(|it| it.path.ends_with("/MainPanel/Taskbar")).map(|it| it.rect);
+        if ADAPTIVE {
+            if let Some(bar) = taskbar_rect {
+                adapt_taskbar_hits(bar, &mut hits, &mut task_hits);
+            }
+        }
         let start_menu_rect = list[split..].iter().find(|it| it.path.ends_with("/StartMenuParent/StartMenu")).map(|it| it.rect);
 
         if meta.is_some() {
