@@ -539,6 +539,10 @@ pub fn fragment_source(effect: &str) -> Option<String> {
         }
     }
 
+    if !geo.is_empty() {
+        geo.push_str("\ncol = texture2D(Texture, u).rgb;\n");
+    }
+
     let src = format!(
         "{FRAG_HEADER}\
 float h1(float n) {{ return fract(sin(n) * 43758.5453); }}\n\
@@ -705,6 +709,37 @@ mod tests {
         switch_enable(&mut active, "NetShut");
         assert_eq!(active, vec!["NetShut"]);
         assert!((default_weight("NetShut") - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn yugami_samples_displaced_uv_before_weight_blending() {
+        let d = profiles();
+        let effect = &d["Yugami"];
+        assert_eq!(effect["profile"], "PostEffectManager Profile 1");
+        let components = effect["components"].as_array().unwrap();
+        assert_eq!(components.len(), 1);
+        assert_eq!(components[0]["name"], "Dizziness");
+        assert_eq!(components[0]["params"]["intensity"].as_f64(), Some(0.126));
+        let mut active = vec!["OD", "horror"];
+        switch_enable(&mut active, "Yugami");
+        assert_eq!(active, ["Yugami"]);
+        let src = fragment_source("Yugami").unwrap();
+        let base = src.find("base = texture2D(Texture, uv).rgb").unwrap();
+        let warp = src.find("u += vec2").unwrap();
+        let sample = src.find("col = texture2D(Texture, u).rgb;").unwrap();
+        let blend = src.find("mix(base, col, clamp(weight").unwrap();
+        assert!(base < warp && warp < sample && sample < blend);
+    }
+
+    #[test]
+    fn displaced_color_feeds_blur_without_extra_fetch_for_plain_profiles() {
+        let sample = "col = texture2D(Texture, u).rgb;";
+        let src = fragment_source("OD").unwrap();
+        assert_eq!(src.matches(sample).count(), 1);
+        let fetch = src.find(sample).unwrap();
+        assert!(src.rfind("u.x +=").unwrap() < fetch);
+        assert!(fetch < src.find("vec3 b = col;").unwrap());
+        assert!(!fragment_source("Invert").unwrap().contains(sample));
     }
 
     #[test]
