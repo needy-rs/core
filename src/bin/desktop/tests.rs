@@ -920,6 +920,7 @@ mod jine_notify_tests {
     fn unread_jine_survives_frames_and_fifth_ignored_turn_ends_the_route() {
         let mut g = Game::new();
         g.status.set(StatusType::DayIndex, 4);
+        g.status.set(StatusType::DayPart, 0);
         let (mut msgs, mut births, mut part) = (vec![], vec![], None);
         for turn in 0..=5 {
             for id in ["Day0_JINE026", "Day0_JINE027"] {
@@ -941,9 +942,15 @@ mod jine_notify_tests {
             assert_eq!(g.flags.now_ending, turn == 5);
             if turn < 5 {
                 g.shoot_all_tweets();
-                g.notifications.clean();
-                g.day_passing();
-                g.moved = false;
+                let mut notes = std::mem::take(&mut g.notifications);
+                let id = notes.list()[0].id;
+                let click = notes.click(id, &mut g).unwrap();
+                g.notifications = notes;
+                assert_eq!(click.events, ["TimePassing1"]);
+                for event in g.run_time_passing_event(1) {
+                    if event == "DayPassing" { g.day_passing(); }
+                }
+                assert!(g.commands_enabled && !g.moved);
             }
         }
         assert_eq!(g.flags.now_ending_name.as_deref(), Some("Jine"));

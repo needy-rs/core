@@ -1726,7 +1726,7 @@ async fn main() {
 
 
                     let from_player = jine_msgs.last().is_some_and(|(ame, _)| !*ame);
-                    if g.flags.ending_completed || from_player || jine_msgs.len() <= 20 || jine_scroll <= old_limit * 0.15 {
+                    if ChatHistory::follow_new_message(&jine_msgs, g.flags.ending_completed, jine_scroll, old_limit) {
                         chat_history.to_latest(now_ms, jine_scroll);
                     } else {
 
@@ -1742,7 +1742,8 @@ async fn main() {
             let jv = (app == "Jine").then(|| scene::JineView {
                 options_age: get_time() - jine_options_since,
                 stamps_hidden: pinojien_reply.is_some() || (runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && now_ms < event_hold_until),
-                msgs: jine_msgs[first_message..].to_vec(), births: jine_births[first_message..].to_vec(),
+                msgs: jine_view_messages(&jine_msgs[first_message..], needy::settings::current_lang()),
+                births: jine_births[first_message..].to_vec(),
                 now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll,
                 read_last: !jine_last_from_player || now_ms.saturating_sub(jine_last_ms) >= 800,
             });

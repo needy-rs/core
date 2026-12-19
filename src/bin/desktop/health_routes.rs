@@ -253,6 +253,7 @@ fn fifth_unread_jine_waits_for_last_tweet_to_gallery() {
     let mut settings = needy::settings::Settings::default();
     g.status.set(DayIndex, 4);
     g.midokumushi = 3;
+    g.status.set(needy::status::StatusType::DayPart, 0);
     for count in 4..=5 {
         let mut notes = std::mem::take(&mut g.notifications);
         notes.on_jine_message(&mut g, false, "непрочитанное");
@@ -262,8 +263,13 @@ fn fifth_unread_jine_waits_for_last_tweet_to_gallery() {
         assert!(std::mem::take(&mut g.notifications.clear_event_queue));
         assert_eq!(g.awaiting_notification(), count == 4);
         if count == 4 {
-            g.notifications.clean();
-            g.moved = false;
+            let mut notes = std::mem::take(&mut g.notifications);
+            let id = notes.list()[0].id;
+            let click = notes.click(id, &mut g).unwrap();
+            g.notifications = notes;
+            assert_eq!(click.events, ["TimePassing1"]);
+            assert!(g.run_time_passing_event(1).is_empty());
+            assert!(g.commands_enabled && !g.moved);
         }
     }
     assert_eq!(g.flags.now_ending_name.as_deref(), Some("Jine"));

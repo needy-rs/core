@@ -27,7 +27,7 @@ Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least on
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **874 tests** (716 library, 157 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **887 tests** (725 library, 161 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -76,6 +76,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+Desktop now applies sticker localization and LongLINE scroll preservation (`f5bfd9d`, `d37dbbe`). `eb7fd28` extracts the fallback JINE message from local sources; regenerate event_meta on existing installs. Fifth-ignore regressions use notification clicks and time advancement after the command lock changes (`4847442`, `c579cdf`). `5d49fac` covers both tweet-drain orders from prepared day 4 through gallery registration. `6eb0a7a` handles orphaned legacy morning locks only; the reported day-18 save remains unavailable. `d360a98` splits localized stream replies and `9fd98cc` checks window sounds against task button presence.
 
 Desktop stream exit: EndHaishin and HaishinClean consume unread state once and defer the reaction by FAST (1100 ms, skippable). Cleanup-only casts skip ordinary stream rewards. Prepared tests cover the first ignore, a skipped fifth ignore entering JINE without a time notification, and cleanup without time advancement. The port holds time advancement until the reaction resolves; the original starts MidokuMushiTweet concurrently with Action_HaishinEnd. Exact timing still needs a live comparison.
 
