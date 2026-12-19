@@ -2,6 +2,74 @@ use super::*;
 use needy::settings::Settings;
 use needy::events::DayEvent;
 
+#[test]
+fn prepared_jine_early_result_to_gallery() {
+    jine_result_to_gallery(true);
+}
+
+#[test]
+fn prepared_jine_pending_result_to_gallery() {
+    jine_result_to_gallery(false);
+}
+
+fn jine_result_to_gallery(early: bool) {
+    use needy::actionfx::Fx;
+    use needy::notifications::Kind as Note;
+    let mut g = Game::new();
+    g.status.set(DayIndex, 4);
+    g.midokumushi = 3;
+    for count in 4..=5 {
+        let mut notes = std::mem::take(&mut g.notifications);
+        notes.on_jine_message(&mut g, false, "unread");
+        g.notifications = notes;
+        assert!(g.execute_action("Zatudan_1").is_some());
+        assert_eq!(g.midokumushi, count);
+        assert!(g.windows.is_app_open("Result"));
+        if count == 4 {
+            assert_eq!(g.shoot_all_tweets()[0].0, "Tweet_Midokumushi004");
+            assert!(g.execute_action("Zatudan_1").is_none());
+            let mut notes = std::mem::take(&mut g.notifications);
+            let note = notes.list().iter().find(|n| matches!(n.kind, Note::TimePassing(_))).unwrap();
+            let Note::TimePassing(pass) = note.kind else { unreachable!() };
+            let click = notes.click(note.id, &mut g).unwrap();
+            assert_eq!(click.events, [format!("TimePassing{pass}")]);
+            g.notifications = notes;
+            g.run_time_passing_event(pass);
+            assert!(g.commands_enabled && !g.moved);
+        }
+    }
+    let mut finale = JineFinale::default();
+    let mut runner = Runner::new();
+    let mut fx = vec![];
+    finale.tick(0, &mut g, &mut runner, &mut fx);
+    finale.tick(2199, &mut g, &mut runner, &mut fx);
+    assert!(fx.is_empty());
+    if early {
+        assert_eq!(g.shoot_all_tweets()[0].0, "Tweet_Midokumushi005");
+    }
+    finale.tick(2200, &mut g, &mut runner, &mut fx);
+    let departure = if early {
+        6600
+    } else {
+        assert!(matches!(fx.pop(), Some((2200, Fx::ShootTweets))));
+        finale.tick(2300, &mut g, &mut runner, &mut fx);
+        assert_eq!(g.shoot_all_tweets()[0].0, "Tweet_Midokumushi005");
+        finale.tick(2400, &mut g, &mut runner, &mut fx);
+        6800
+    };
+    finale.tick(departure - 1, &mut g, &mut runner, &mut fx);
+    assert!(fx.is_empty());
+    finale.tick(departure, &mut g, &mut runner, &mut fx);
+    assert!(matches!(fx.pop(), Some((at, Fx::Anim(_))) if at == departure));
+    finale.tick(departure + 2199, &mut g, &mut runner, &mut fx);
+    assert!(g.achievements.is_empty());
+    finale.tick(departure + 2200, &mut g, &mut runner, &mut fx);
+    check_gallery(&mut g, &mut Settings::default(), "Ending_Jine".into(), "Ending_Jine");
+    finale.tick(departure + 2300, &mut g, &mut runner, &mut fx);
+    assert!(!g.windows.is_app_open("EndingDialog"));
+    assert!(fx.is_empty());
+}
+
 #[derive(Default)]
 struct Dispatch {
     runner: Runner,

@@ -14,6 +14,7 @@ pub(super) enum JineFinale {
 impl JineFinale {
     pub(super) fn tick(&mut self, now: u64, game: &mut needy::game::Game, runner: &mut needy::runner::Runner, fx: &mut Vec<(u64, needy::actionfx::Fx)>) {
         use needy::actionfx::Fx;
+        use needy::live::{MIDDLE, SLOW};
         if game.flags.now_ending_name.as_deref() != Some("Jine") {
             *self = Self::Idle;
             return;
@@ -22,19 +23,23 @@ impl JineFinale {
             Self::Idle => {
                 runner.clear();
                 game.notifications.clear_event_queue = false;
-                *self = Self::Publish(now + 2200);
+                *self = Self::Publish(now + u64::from(MIDDLE));
             }
             Self::Publish(at) if now >= at => {
-                if !game.tweet_queue.is_empty() { fx.push((now, Fx::ShootTweets)); }
-                *self = Self::Drain;
+                if game.tweet_queue.is_empty() {
+                    *self = Self::Departure(now + u64::from(SLOW));
+                } else {
+                    fx.push((now, Fx::ShootTweets));
+                    *self = Self::Drain;
+                }
             }
-            Self::Drain if game.tweet_queue.is_empty() => *self = Self::Departure(now + 4400),
+            Self::Drain if game.tweet_queue.is_empty() => *self = Self::Departure(now + u64::from(SLOW)),
             Self::Departure(at) if now >= at => {
                 use needy::status::StatusType::{Love, Yami};
                 game.windows.new_window("Webcam", true);
                 let clip = needy::webcam::action_clip(needy::webcam::Action::GoOut, game.status.get(Yami), game.status.get(Love), game.flags.is_horror);
                 fx.push((now, Fx::Anim(clip)));
-                *self = Self::Dialog(now + 2200);
+                *self = Self::Dialog(now + u64::from(MIDDLE));
             }
             Self::Dialog(at) if now >= at => {
                 if game.finish_jine_ending() { *self = Self::Done; }
