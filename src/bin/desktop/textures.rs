@@ -6,6 +6,7 @@ use super::{audio::{Audio, sound_pcm_bytes}, fonts::{EMOJI_TEX, FONTS}};
 
 pub(super) const TEX_MAX_COUNT: usize = 128;
 pub(super) const TEX_MAX_BYTES: usize = 96 * 1024 * 1024;
+const RETRY_FRAMES: u64 = 120;
 
 
 
@@ -16,6 +17,7 @@ pub(super) struct TexCache {
     pub(super) last_used: HashMap<String, u64>,
 
     pub(super) sizes: HashMap<String, usize>,
+    failed_at: HashMap<String, u64>,
     pub(super) bytes: usize,
     pub(super) frame: u64,
 }
@@ -30,7 +32,7 @@ impl std::ops::DerefMut for TexCache {
 
 impl TexCache {
     pub(super) fn new() -> Self {
-        Self { map: HashMap::new(), last_used: HashMap::new(), sizes: HashMap::new(), bytes: 0, frame: 0 }
+        Self { map: HashMap::new(), last_used: HashMap::new(), sizes: HashMap::new(), failed_at: HashMap::new(), bytes: 0, frame: 0 }
     }
 
     pub(super) fn tick(&mut self) -> u64 { self.frame += 1; self.frame }
@@ -45,8 +47,20 @@ impl TexCache {
         self.insert_sized(png, t, bytes);
     }
 
+    fn needs_load(&self, png: &str) -> bool {
+        match self.failed_at.get(png) {
+            Some(frame) => self.frame.saturating_sub(*frame) >= RETRY_FRAMES,
+            None => !self.map.contains_key(png),
+        }
+    }
+
 
     pub(super) fn insert_sized(&mut self, png: String, t: Option<Texture2D>, bytes: usize) {
+        if t.is_none() && bytes == 0 {
+            self.failed_at.insert(png.clone(), self.frame);
+        } else {
+            self.failed_at.remove(&png);
+        }
         if let Some(old) = self.sizes.insert(png.clone(), bytes) { self.bytes = self.bytes.saturating_sub(old); }
         self.bytes += bytes;
         self.map.insert(png.clone(), t);
@@ -57,6 +71,7 @@ impl TexCache {
         if let Some(b) = self.sizes.remove(png) { self.bytes = self.bytes.saturating_sub(b); }
         self.map.remove(png);
         self.last_used.remove(png);
+        self.failed_at.remove(png);
     }
 
     pub(super) fn total_bytes(&self) -> usize { self.bytes }
@@ -78,7 +93,9 @@ impl TexCache {
             rest.sort_by_key(|(_, v)| *v);
             for (k, _) in rest {
                 if keep_count <= TEX_MAX_COUNT && keep_bytes <= TEX_MAX_BYTES { break; }
-                keep_bytes = keep_bytes.saturating_sub(*self.sizes.get(&k).unwrap_or(&0));
+                let bytes = self.sizes[&k];
+                if keep_count <= TEX_MAX_COUNT && bytes == 0 { continue; }
+                keep_bytes = keep_bytes.saturating_sub(bytes);
                 keep_count = keep_count.saturating_sub(1);
                 plan.push(k);
             }
@@ -107,7 +124,7 @@ pub(super) fn scene_asset_path(png: &str) -> String {
 
 pub(super) async fn ensure_tex(tex: &mut TexCache, png: &str) {
     if png == "__solid" { return; }
-    if tex.map.contains_key(png) {
+    if !tex.needs_load(png) {
         tex.touch(png);
         return;
     }
@@ -185,6 +202,39 @@ thread_local! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visible_failure_retries_without_resetting_backoff_on_draw() {
+        let mut cache = TexCache::new();
+        assert!(cache.needs_load("panel"));
+        cache.put("panel".into(), None);
+        for _ in 0..RETRY_FRAMES {
+            assert!(!cache.needs_load("panel"));
+            cache.touch("panel");
+            cache.finish_frame(HashSet::from(["panel".into()]), &HashSet::new());
+        }
+        assert!(cache.needs_load("panel"));
+        cache.put("panel".into(), None);
+        assert!(!cache.needs_load("panel"));
+        cache.insert_sized("panel".into(), None, 1024);
+        cache.frame += RETRY_FRAMES;
+        assert!(!cache.needs_load("panel"));
+        assert_eq!(cache.total_bytes(), 1024);
+    }
+
+    #[test]
+    fn byte_pressure_preserves_failed_load_backoff_until_count_eviction() {
+        let mut cache = TexCache::new();
+        cache.put("missing".into(), None);
+        cache.tick();
+        cache.insert_sized("large".into(), None, TEX_MAX_BYTES + 1);
+        assert_eq!(cache.finish_frame(HashSet::new(), &HashSet::new()), 1);
+        assert!(!cache.needs_load("missing"));
+        assert_eq!(cache.total_bytes(), 0);
+        for n in 0..TEX_MAX_COUNT { cache.insert_sized(n.to_string(), None, 4); }
+        assert_eq!(cache.finish_frame(HashSet::new(), &HashSet::new()), 1);
+        assert!(cache.needs_load("missing"));
+    }
 
     #[test]
     fn animation_frame_survives_between_poses() {
