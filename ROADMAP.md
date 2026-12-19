@@ -2,11 +2,11 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** compare matching original and port screens, test window motion under rapid clicks and verify desktop focus with actual window switching. Check the JINE response panel background and remaining audio/video timing.
+**Next:** measure MV audio onset against decoded video timestamps. Compare hover transitions and pitch-shift artifacts on music, check rapid window switching and verify desktop focus on hardware.
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **840 tests** (697 library, 142 desktop, 1 autoplay). **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **841 tests** (697 library, 143 desktop, 1 autoplay). The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -29,7 +29,9 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## P2 — Unverified presentation and platform behavior
 
-`328e18a` covers live cue scheduling. MV playback now stops previous music on the first frame, accepts an intro skip separately from movie stop, and measures 224 seconds from the main music request. `movie_clock` tests cover the 2000 ms intro, delayed readiness, early skip and second click. Compare actual speaker output against decoder timestamps next. The hover pitch shift still changes playback tempo in the Rust mixer.
+`328e18a` covers live cue scheduling. MV playback now stops previous music on the first frame, accepts an intro skip separately from movie stop, and measures 224 seconds from the main music request. `movie_clock` tests cover the 2000 ms intro, delayed readiness, early skip and second click. Compare actual speaker output against decoder timestamps next.
+
+`ShaderAudioFader.cs::MogoMogo`: hover uses master rate 1.0, pitch shift 0.8 and low-pass 1200 Hz/Q 1. `cargo test --manifest-path vendor/quad-snd/Cargo.toml --locked --lib -- --nocapture` measured 440 Hz → 352 Hz with the source ending at exactly 44,100 stereo frames. The desktop mapping test also checks reset and independent shader rates. This checks source duration and tone frequency, not sample-level equivalence to Unity or device latency.
 
 - [ ] Compare matching screenshots of the desktop, JINE, Poketter, webcam, Bank, broadcasts and ending screen. Check geometry, clipping, layers, translated text and hit targets. Start with Russian and Japanese.
 - [ ] On Android, test both landscape orientations, keyboard, background/resume, audio and touch alignment. Repeat Gothic on a Pixel 7a: themed panels should replace the ordinary sidebars at both edges.

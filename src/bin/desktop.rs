@@ -4715,7 +4715,7 @@ async fn main() {
             }
         }
         let audio_fx = if live_paused {
-            needy::audio::AudioFx { pitch: 0.8, lowpass_cutoff: 1200.0, lowpass_q: 1.0, ..Default::default() }
+            needy::audio::comment_hover_fx()
         } else if wrist_red_since.is_some() && wrist_fade_since.is_none() {
             needy::audio::shader_fx(Some("WristCut"), 1.0)
         } else {

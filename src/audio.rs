@@ -258,6 +258,7 @@ pub const SHADER_AUDIO_EFFECTS: [&str; 8] = ["Weed", "Psyche", "OD", "OD2", "OD3
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AudioFx {
     pub pitch: f32,
+    pub pitch_shift: f32,
     pub lowpass_cutoff: f32,
     pub lowpass_q: f32,
     pub echo_wet: f32,
@@ -270,6 +271,7 @@ impl Default for AudioFx {
     fn default() -> Self {
         Self {
             pitch: 1.0,
+            pitch_shift: 1.0,
             lowpass_cutoff: 22_000.0,
             lowpass_q: 1.0,
             echo_wet: 0.0,
@@ -282,6 +284,10 @@ impl Default for AudioFx {
 
 
 
+
+pub fn comment_hover_fx() -> AudioFx {
+    AudioFx { pitch_shift: 0.8, lowpass_cutoff: 1200.0, ..Default::default() }
+}
 
 pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
     let w = weight.clamp(0.0, 1.0);
@@ -298,6 +304,7 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
         }
         "Psyche" => {
             fx.pitch = 1.0 + w;
+            fx.pitch_shift = 1.0 + w * 2.0;
             fx.lowpass_cutoff = 2_000.0;
             fx.lowpass_q = 5.0 + w * 2.0;
             fx.highpass_cutoff = 1_000.0;
@@ -309,6 +316,7 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
         }
         "WristCut" => {
             fx.pitch = 1.0 - w * 0.9;
+            fx.pitch_shift = 1.0 + w;
             fx.highpass_cutoff = 10.0 + w * 3_000.0;
             fx.echo_wet = w;
             fx.echo_delay_ms = 150.0 - w * 10.0;
@@ -316,6 +324,7 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
         }
         "GoCrazy" | "Kyouizon" => {
             fx.pitch = 1.0 + w / 10.0;
+            fx.pitch_shift = 1.0 + w * 2.0;
             fx.highpass_cutoff = 10.0 + w * 5_000.0;
             fx.echo_wet = w;
             fx.echo_delay_ms = 150.0 - w * 10.0;

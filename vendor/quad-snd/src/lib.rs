@@ -55,6 +55,7 @@ impl Default for PlaySoundParams {
 #[derive(Debug, Clone, Copy)]
 pub struct AudioFxParams {
     pub pitch: f32,
+    pub pitch_shift: f32,
     pub lowpass_cutoff: f32,
     pub lowpass_q: f32,
     pub echo_wet: f32,
@@ -67,6 +68,7 @@ impl Default for AudioFxParams {
     fn default() -> Self {
         Self {
             pitch: 1.0,
+            pitch_shift: 1.0,
             lowpass_cutoff: 22_000.0,
             lowpass_q: 0.707,
             echo_wet: 0.0,

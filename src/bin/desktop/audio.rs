@@ -156,6 +156,7 @@ pub(super) fn stale_se(se_last: &HashMap<String, f64>, bgm: Option<&str>, loopin
 pub(super) fn fx_params(fx: needy::audio::AudioFx) -> quad_snd::AudioFxParams {
     quad_snd::AudioFxParams {
         pitch: fx.pitch,
+        pitch_shift: fx.pitch_shift,
         lowpass_cutoff: fx.lowpass_cutoff,
         lowpass_q: fx.lowpass_q,
         echo_wet: fx.echo_wet,
@@ -381,8 +382,8 @@ impl Audio {
             ctx.set_audio_fx(fx_params(fx));
         }
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() {
-            eprintln!("AUDIO fx pitch={:.3} lowpass={:.0} q={:.2} echo={:.2}/{:.0}ms/decay={:.2} highpass={:.0}",
-                fx.pitch, fx.lowpass_cutoff, fx.lowpass_q, fx.echo_wet, fx.echo_delay_ms, fx.echo_decay, fx.highpass_cutoff);
+            eprintln!("AUDIO fx pitch={:.3} shift={:.3} lowpass={:.0} q={:.2} echo={:.2}/{:.0}ms/decay={:.2} highpass={:.0}",
+                fx.pitch, fx.pitch_shift, fx.lowpass_cutoff, fx.lowpass_q, fx.echo_wet, fx.echo_delay_ms, fx.echo_decay, fx.highpass_cutoff);
         }
     }
 

@@ -1,6 +1,21 @@
 use super::*;
 use std::sync::mpsc;
 
+#[test]
+fn comment_hover_keeps_the_master_rate() {
+    let hover = fx_params(needy::audio::comment_hover_fx());
+    assert_eq!((hover.pitch, hover.pitch_shift), (1.0, 0.8));
+    assert_eq!((hover.lowpass_cutoff, hover.lowpass_q), (1200.0, 1.0));
+    let reset = fx_params(needy::audio::AudioFx::default());
+    assert_eq!((reset.pitch, reset.pitch_shift), (1.0, 1.0));
+    for (name, rate, shift) in [("Weed", 2.0 / 3.0, 1.0), ("Psyche", 1.5, 2.0),
+        ("WristCut", 0.55, 1.5), ("GoCrazy", 1.05, 2.0), ("Kyouizon", 1.05, 2.0)] {
+        let fx = fx_params(needy::audio::shader_fx(Some(name), 0.5));
+        assert!((fx.pitch - rate).abs() < 1e-6, "{name}");
+        assert_eq!(fx.pitch_shift, shift, "{name}");
+    }
+}
+
 fn audio() -> Audio {
     Audio {
         catalog: needy::audio::catalog(),

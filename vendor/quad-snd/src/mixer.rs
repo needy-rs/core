@@ -73,11 +73,57 @@ pub struct SoundState {
     volume: f32,
 }
 
+struct PitchShift {
+    history: Vec<[f32; 2]>,
+    write: usize,
+    phase: f64,
+    wet: f32,
+}
+
+impl PitchShift {
+    const WINDOW: usize = 4410;
+
+    fn new() -> Self {
+        Self { history: vec![[0.0; 2]; Self::WINDOW + 2], write: 0, phase: 0.0, wet: 0.0 }
+    }
+
+    fn tap(&self, phase: f64) -> [f32; 2] {
+        let delay = phase * Self::WINDOW as f64;
+        let len = self.history.len();
+        let i = (self.write + len - delay as usize) % len;
+        let a = self.history[i];
+        let b = self.history[(i + len - 1) % len];
+        let t = delay.fract() as f32;
+        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+    }
+
+    fn process(&mut self, input: [f32; 2], ratio: f32) -> [f32; 2] {
+        self.history[self.write] = input;
+        let mut output = input;
+        let target = if ratio == 1.0 { 0.0 } else { 1.0 };
+        self.wet += (target - self.wet).clamp(-1.0 / 220.0, 1.0 / 220.0);
+        if self.wet > 0.0 {
+            let a = self.tap(self.phase);
+            let b = self.tap((self.phase + 0.5).fract());
+            let t = (1.0 - (2.0 * self.phase - 1.0).abs()) as f32;
+            let weight = t * t * (3.0 - 2.0 * t);
+            for c in 0..2 {
+                let shifted = b[c] + (a[c] - b[c]) * weight;
+                output[c] += self.wet * (shifted - input[c]);
+            }
+            self.phase = (self.phase + (1.0 - ratio as f64) / Self::WINDOW as f64).rem_euclid(1.0);
+        }
+        self.write = (self.write + 1) % self.history.len();
+        output
+    }
+}
+
 pub struct Mixer {
     rx: mpsc::Receiver<AudioMessage>,
     sounds: HashMap<u32, Arc<Box<[f32]>>>,
     mixer_state: Vec<SoundState>,
     fx: AudioFxParams,
+    shifter: PitchShift,
     filter_l: Svf,
     filter_r: Svf,
     highpass_l: Svf,
@@ -178,6 +224,7 @@ impl MixerBuilder {
             sounds: HashMap::new(),
             mixer_state: vec![],
             fx: AudioFxParams::default(),
+            shifter: PitchShift::new(),
             filter_l: Svf::default(),
             filter_r: Svf::default(),
             highpass_l: Svf::default(),
@@ -296,8 +343,7 @@ impl Mixer {
         let delay_mask = self.delay_buf.len() / 2;
 
         for f in 0..frames {
-            let mut l = output[f * 2];
-            let mut r = output[f * 2 + 1];
+            let [mut l, mut r] = self.shifter.process([output[f * 2], output[f * 2 + 1]], fx.pitch_shift);
 
             if hp_active {
                 l = self.highpass_l.highpass(l, hp_g, hp_k);
@@ -503,6 +549,37 @@ mod tests {
             data.push(i as f32);
         }
         data
+    }
+
+    #[test]
+    fn hover_shifts_tone_without_extending_playback() {
+        let (mut m, c) = mixer();
+        let frames = SAMPLE_RATE as usize;
+        let data = (0..frames).flat_map(|i| {
+            let sample = (std::f32::consts::TAU * 440.0 * i as f32 / SAMPLE_RATE).sin();
+            [sample, -sample]
+        }).collect();
+        let id = c.load_samples(data);
+        c.play(id, PlaySoundParams::default());
+        c.set_audio_fx(AudioFxParams {
+            pitch_shift: 0.8,
+            lowpass_cutoff: 1200.0,
+            lowpass_q: 1.0,
+            ..Default::default()
+        });
+        let mut output = vec![0.0; frames * 2];
+        for block in output[..(frames - 1) * 2].chunks_mut(514) {
+            let count = block.len() / 2;
+            m.fill_audio_buffer(block, count);
+        }
+        assert_eq!(m.mixer_state[0].position, (frames - 1) as f64);
+        m.fill_audio_buffer(&mut output[(frames - 1) * 2..], 1);
+        assert!(m.mixer_state.is_empty());
+        let tail = &output[frames..];
+        assert!(tail.chunks_exact(2).all(|pair| (pair[0] + pair[1]).abs() < 1e-5));
+        let hz = tail.windows(3).step_by(2).filter(|p| p[0] <= 0.0 && p[2] > 0.0).count() * 2;
+        assert!((350..=354).contains(&hz), "{hz} Hz");
+        println!("440 Hz -> {hz} Hz, source finished at {frames} frames");
     }
 
     #[test]
