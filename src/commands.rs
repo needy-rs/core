@@ -102,6 +102,63 @@ mod tests {
     }
 
     #[test]
+    fn action_type_dispatch_and_global_availability() {
+        use crate::game::{ActionStatus, Game};
+        let source = std::fs::read_to_string("decomp/ngov3/ActionType.cs").unwrap();
+        let actions: Vec<_> = source.split_once('{').unwrap().1.split_once('}').unwrap().0
+            .split(',').map(str::trim).filter(|a| !a.is_empty()).collect();
+        assert_eq!(actions.len(), 43);
+        let mut game = Game::new();
+        game.status.set(StatusType::DayPart, 0);
+        let mut resolved = 0;
+        for action in actions {
+            game.commands_enabled = false;
+            assert_eq!(game.action_status(action), ActionStatus::Yada, "{action}");
+            game.commands_enabled = true;
+            assert_eq!(game.action_status(action), ActionStatus::Executable, "{action}");
+            let result = choose_command(action, &game.status, false);
+            if matches!(action, "Haishin" | "None") {
+                assert_eq!(result, None, "{action}");
+                continue;
+            }
+            let id = result.unwrap_or_else(|| panic!("{action}"));
+            assert!(cmd::find(cmd::all(), &id).is_some(), "{action}: {id}");
+            resolved += 1;
+        }
+        assert_eq!(resolved, 41);
+    }
+
+    #[test]
+    fn command_thresholds_and_poketter_intersections() {
+        for (yami, tier, board, low, middle) in [
+            (19, 1, "Y12", "F0Y12", "F1Y12"),
+            (20, 2, "Y12", "F0Y45", "F1Y12"),
+            (39, 2, "Y12", "F0Y45", "F1Y12"),
+            (40, 3, "Y3", "F0Y45", "F0Y45"),
+            (59, 3, "Y3", "F0Y45", "F0Y45"),
+            (60, 4, "Y45", "F0Y45", "F1Y45"),
+            (79, 4, "Y45", "F0Y45", "F1Y45"),
+            (80, 5, "Y45", "F0Y45", "F1Y45"),
+        ] {
+            let state = st(yami, 0, 0, 1);
+            for (action, minimum) in [
+                ("OkusuriDaypassOverdose", 1), ("OkusuriPuronOverdose", 2),
+                ("OkusuriHiPuronOverdose", 3), ("OkusuriHappa", 4),
+            ] {
+                assert_eq!(choose_command(action, &state, false), Some(format!("{action}Y{}", minimum.max(tier))), "{yami}");
+            }
+            assert_eq!(choose_command("Internet2ch", &state, false), Some(format!("Internet2ch{board}")));
+            for (followers, suffix) in [(9_999, low), (10_000, middle), (99_999, middle), (100_000, "Poem")] {
+                let state = st(yami, 0, 0, followers);
+                assert_eq!(choose_command("InternetPoketter", &state, false), Some(format!("InternetPoketter{suffix}")), "{yami}/{followers}");
+            }
+        }
+        for (love, suffix) in [(39, "Talk"), (40, "Ichatuku"), (79, "Ichatuku"), (80, "Kizu")] {
+            assert_eq!(choose_command("PlayIchatuku", &st(0, love, 0, 1), false), Some(format!("PlayIchatuku{suffix}")));
+        }
+    }
+
+    #[test]
     fn branches_by_status() {
         let c = |a: &str, s: &StatusManager| choose_command(a, s, false).unwrap();
         assert_eq!(c("PlayIchatuku", &st(0, 10, 0, 1)), "PlayIchatukuTalk");
@@ -150,6 +207,8 @@ mod tests {
         s.set(StatusType::Stress, 100);
         assert_eq!(choose_command("Darkness", &s, false).unwrap(), "DarknessS1");
         s.set_max(StatusType::Stress, 150);
+        s.set(StatusType::Stress, 119);
+        assert_eq!(choose_command("Darkness", &s, false).unwrap(), "DarknessS1");
         s.set(StatusType::Stress, 120);
         assert_eq!(choose_command("Darkness", &s, false).unwrap(), "DarknessS2");
     }
