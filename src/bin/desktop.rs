@@ -536,9 +536,6 @@ async fn main() {
 
     let mut tips = Tips::default();
 
-    let mut last_hover_key: Option<(String, f32, f32)> = None;
-
-    let mut last_tip_sound: Option<(bool, String)> = None;
 
     let mut tip_log = String::new();
 
@@ -2052,32 +2049,9 @@ async fn main() {
 
 
 
-        if let Some(t) = tips.nade.as_mut() {
-            t.tick(get_time());
-        }
-
-
-        let hover_key = hover_tip.as_ref().map(|t| (t.body.clone(), t.rect.x, t.rect.y));
-        if hover_key.is_some() && hover_key != last_hover_key {
-            if std::env::var("NEEDY_TIP_LOG").is_ok() { eprintln!("TIP hover edge {:?} (was {:?})", hover_key.as_ref().map(|k| k.0.chars().take(12).collect::<String>()), last_hover_key.as_ref().map(|k| k.0.chars().take(12).collect::<String>())); }
-            tips.hover_shown();
-        }
-        last_hover_key = hover_key;
-
-
-        let active_tip = live_tutorial_tip.as_ref().map(|(tip, _, _)| tip)
-            .filter(|_| live_s.is_some() && g.windows.is_app_open("Broadcast"))
-            .or_else(|| tips.active(hover_tip.as_ref()));
-
-
-
-        let tip_sound_key = active_tip.map(|t| (t.tutorial, t.body.clone()));
-        if tip_sound_key != last_tip_sound {
-            if let Some((tutorial, _)) = &tip_sound_key {
-                want_se.push(if *tutorial { "SE_pop_tutorial" } else { "SE_pop_tooltip" }.into());
-            }
-            last_tip_sound = tip_sound_key;
-        }
+        let live_tip = live_tutorial_tip.as_ref().map(|(tip, _, _)| tip)
+            .filter(|_| live_s.is_some() && g.windows.is_app_open("Broadcast"));
+        let active_tip = tips.frame(clock, hover_tip.as_ref(), live_tip, &mut want_se);
 
         if std::env::var("NEEDY_TIP_LOG").is_ok() {
             let now = if let Some(t) = active_tip {

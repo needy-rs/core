@@ -56,6 +56,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 
 ## Implemented and checked
 
+Android feedback: `87e95b2` removes inactive window size controls and their hit targets from both Android settings views. The Internet and Asobu hover prompts and the pill click prompt use localized system text instead of Japanese prefab literals. Checked RU and JP mappings, plus tooltip cancellation and one-shot sound. Android device verification pending.
+
 Unread timing: desktop stages ordinary unread actions, rest and petting so the penalty follows publication of command posts and a skippable 1100 ms delay. Linux `Event_Hairstyle` → `InternetYoutube`: second Tweet180 at 16.25 s, one penalty at 17.375 s (due 17.349 s), Tweet_Midokumushi001 at 19.74 s, then ChipGet_Otakutalk_1. `staged_unread_penalty_only_fires_once_after_rewards` checks stress +4 and love −5 exactly once. Special ending commands and stream cleanup use separate paths.
 
 Linux desktop JINE: nine prepared day-4 runs on Xvfb with keyboard input, starting Stress 50. Compared response IDs and final Stress against each local PC event handler. Fetish 49, Haiku 48, Instead 48, Kurorekishi 49 (two inputs and first choice), StressHi_FollowHi_1 49, YamiSuki 48 on reply or 52 after 6035 ms of silence. Yandeiru with choices 0/0/0 gave 50 for `i love you` and 52 for `abc`. Fixed early choice penalties and late final penalties; reruns showed 50/52 on lines 014/015 before event completion, while Kurorekishi and YamiSuki timeout applied their deltas after the last reply. Alternative Yandeiru choices 2/1/2 gave 46/48. These runs cover all seven freeform handlers, not full routes or Android IME.

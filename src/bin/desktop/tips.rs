@@ -168,15 +168,75 @@ impl NadeTip {
 
 #[derive(Default)]
 pub(super) struct Tips {
+    hover: Option<scene::HoverTip>,
+    pending: Option<(scene::HoverTip, f64)>,
+    popped: bool,
 
     pub(super) tutorial: Option<scene::HoverTip>,
 
     pub(super) nade: Option<NadeTip>,
 }
 
+#[test]
+fn hover_cancels_pending_sound_and_does_not_repeat() {
+    let mut tips = Tips::default();
+    let tip = scene::tooltip_by_id("System_Clickme").unwrap();
+    let mut sounds = vec![];
+    assert!(tips.frame(0.0, Some(&tip), None, &mut sounds).is_none());
+    assert!(tips.frame(0.05, None, None, &mut sounds).is_none());
+    assert!(tips.frame(1.0, Some(&tip), None, &mut sounds).is_none());
+    assert!(tips.frame(1.1, Some(&tip), None, &mut sounds).is_some());
+    assert!(tips.frame(2.0, Some(&tip), None, &mut sounds).is_some());
+    assert_eq!(sounds, ["SE_pop_tooltip"]);
+}
+
 impl Tips {
+    fn same_target(a: &scene::HoverTip, b: &scene::HoverTip) -> bool {
+        a.tutorial == b.tutorial && a.body == b.body && a.icon == b.icon
+            && a.speaker == b.speaker && a.rect.x == b.rect.x && a.rect.y == b.rect.y
+    }
+
+    pub(super) fn frame<'a>(
+        &'a mut self,
+        now: f64,
+        hover: Option<&'a scene::HoverTip>,
+        live: Option<&'a scene::HoverTip>,
+        sounds: &mut Vec<String>,
+    ) -> Option<&'a scene::HoverTip> {
+        if let Some(nade) = self.nade.as_mut() {
+            nade.tick(now);
+        }
+        match (self.hover.as_ref(), hover) {
+            (Some(old), Some(new)) if Self::same_target(old, new) => {}
+            (_, Some(new)) => {
+                self.hover_shown();
+                self.hover = Some(new.clone());
+            }
+            (_, None) => self.hover = None,
+        }
+        let candidate = live.or_else(|| self.active(hover));
+        let Some(tip) = candidate else {
+            self.pending = None;
+            return None;
+        };
+        if !self.pending.as_ref().is_some_and(|(old, _)| Self::same_target(old, tip)) {
+            let delay = if tip.tutorial { 0.250 } else { 0.100 };
+            self.pending = Some((tip.clone(), now + delay));
+            self.popped = false;
+        }
+        let (tip, deadline) = self.pending.as_ref()?;
+        if now < *deadline {
+            return None;
+        }
+        if !self.popped {
+            sounds.push(if tip.tutorial { "SE_pop_tutorial" } else { "SE_pop_tooltip" }.into());
+            self.popped = true;
+        }
+        Some(tip)
+    }
 
     pub(super) fn show_tutorial(&mut self, tip: Option<scene::HoverTip>) {
+        self.pending = None;
         if std::env::var("NEEDY_TIP_LOG").is_ok() {
             if let Some(t) = tip.as_ref() {
                 eprintln!("TIP show_tutorial {}", t.body.chars().take(20).collect::<String>());
@@ -190,6 +250,9 @@ impl Tips {
 
     pub(super) fn hover_shown(&mut self) {
         self.tutorial = None;
+        if let Some(nade) = self.nade.as_mut().filter(|n| n.visible) {
+            nade.hide();
+        }
     }
 
 
@@ -205,6 +268,7 @@ impl Tips {
 
 
     pub(super) fn hide(&mut self, why: &str) {
+        self.pending = None;
         let had = self.tutorial.is_some() || self.nade.as_ref().is_some_and(|n| n.visible);
         self.tutorial = None;
         if let Some(n) = self.nade.as_mut() {

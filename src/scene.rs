@@ -1424,6 +1424,15 @@ fn tooltip_row(id: &str) -> Option<(String, String, &'static str)> {
 }
 
 
+fn literal_tip(text: &str, lang: crate::stream::Lang) -> String {
+    for id in ["System_DoubleClickme", "System_Clickme"] {
+        if sys_text_lang(id, crate::stream::Lang::Jp).as_deref() == Some(text) {
+            return sys_text_lang(id, lang).unwrap_or_else(|| text.to_owned());
+        }
+    }
+    text.to_owned()
+}
+
 fn tooltip_content(d: &TooltipDef) -> Option<(String, String, &'static str)> {
     if d.kind != "None" {
         return tooltip_row(&d.kind);
@@ -1432,7 +1441,7 @@ fn tooltip_content(d: &TooltipDef) -> Option<(String, String, &'static str)> {
         return None;
     }
     let lang = crate::settings::current_lang();
-    Some((sys_text_lang("Tooltip_Ame", lang).unwrap_or_default(), d.text.clone(), TIP_ICON_AME))
+    Some((sys_text_lang("Tooltip_Ame", lang).unwrap_or_default(), literal_tip(&d.text, lang), TIP_ICON_AME))
 }
 
 

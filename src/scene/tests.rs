@@ -2589,7 +2589,18 @@ fn tooltips_follow_prefab_and_hints() {
     let r = Rect { x: 100.0, y: 50.0, w: 700.0, h: 500.0 };
 
     let all = window_hovers(&p, "Internet", r, &[]);
-    assert!(all.iter().any(|t| t.body == "ダブルクリックしてね"), "{:?}", all.iter().map(|t| &t.body).collect::<Vec<_>>());
+    let expected = sys_text("System_DoubleClickme").unwrap();
+    assert!(all.iter().any(|t| t.body == expected));
+    for app in ["Internet", "Asobu", "PillPuron"] {
+        let id = if app == "PillPuron" { "System_Clickme" } else { "System_DoubleClickme" };
+        let jp = sys_text_lang(id, crate::stream::Lang::Jp).unwrap();
+        let ru = sys_text_lang(id, crate::stream::Lang::Ru).unwrap();
+        assert_ne!(ru, jp);
+        let defs = &tooltip_defs()[app];
+        assert!(defs.values().any(|d| d.show && d.text == jp));
+        assert_eq!(literal_tip(&jp, crate::stream::Lang::Ru), ru);
+        assert_eq!(literal_tip(&jp, crate::stream::Lang::Jp), jp);
+    }
 
     let hinted = window_hovers(&p, "Internet", r, &["InternetPoketter".into()]);
     assert!(hinted.iter().any(|t| t.body.contains("идея") || t.body.contains("新しい") || t.body.contains("new idea") || t.body.contains("ネタ")), "{:?}", hinted.iter().map(|t| &t.body).collect::<Vec<_>>());
