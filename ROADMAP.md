@@ -8,16 +8,16 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges as of `b5fe6ec`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `d873267`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 88–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
 | Actions and day transitions | 85% | 87–89% | 90 / 100% | Exercise command variants, cancellation, time slots and overnight handoffs |
-| Endings and conditions | 85–90% | 88–90% | 90 / 100% | Check boundary conditions and fresh-slot routes separately from prepared states |
+| Endings and conditions | 85–90% | 88–90% | 90 / 100% | Compare fresh-slot routes against the prepared selection matrix |
 | JINE, chats and stickers | 80% | 83–85% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 81–83% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
-| Poketter, forum and Dinder | 75–80% | 78–81% | 90 / 100% | Compare publication, replies, posting rules and card interactions |
+| Poketter, forum and Dinder | 75–80% | 78–81% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
 | Desktop and apps | 80–85% | 82–85% | 90 / 100% | Exercise reachable windows, controls, focus and hit targets |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 68–75% | 90 / 100% | Compare key frames, easing, interruptions and shader transitions |
@@ -78,6 +78,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+`a4702f2` sets Meta at night selection. The prepared matrix covers 864 day-30 combinations, 192 night priority combinations and 27 Megaten boundary cases. `27daa0d` restores image-only posts and gallery images, Korean public text, private reply restrictions and original engagement rolls. RNG consumption changes can affect subsequent outcomes. Neither block establishes full playthrough parity.
 
 Task Manager: GraphManager.NewValue scrambles the signed change for 200 ms, then the value for 600 ms. The balloon moves from local X −140 to −38 during 800–1000 ms. Eleven graph tests pass. Scramble digits are deterministic; frame comparison remains open. `ab0fb90` checks global availability for 43/43 action types and command existence for 41 ordinary actions. `45ceda5` and `2365ffd` correct mixer gain and channel selection. Estimates held pending broader runtime checks.
 
