@@ -6,7 +6,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **870 tests** (716 library, 153 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **873 tests** (716 library, 156 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -55,6 +55,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+StartMenuView: 100 ms OutSine opening and closing over menu height plus 48, with moving hit targets during opening and disabled entries during closing. Tests cover interruption, outside-click timing and all six menu commands. Device animation comparison remains open.
 
 Prepared Linux desktop run, day 4: ignored Event_Hairstyle → InternetYoutube → one unread penalty → JINE opened for the hint → all four OtakuTalk messages → ChipGet_Show dismissed → TimePassing1 → LineWeekDay097 → EntameGame accepted in part 1. The runner regression checks the same turn boundary. EventManager.getHintedChip opens JINE and waits FAST before granting the idea. Desktop consumes the pending card on display so it no longer keeps F5 busy. `e30b30c` matches the cover fades; desktop schedules the remaining sound if dismissed early.
 

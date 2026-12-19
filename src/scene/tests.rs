@@ -1429,6 +1429,8 @@ fn start_menu_awake_restores_visible_rows_and_taskbar_actions() {
     assert!(!items.iter().any(|i| i.path.contains("/StartMenu/ControllerGuide")));
     let hits = shortcuts_ex(&roots, true);
     let menu = items.iter().find(|i| i.path.ends_with("/StartMenu")).unwrap().rect;
+    assert_eq!(hits.iter().filter(|h| h.is_start_entry()).count(), 6);
+    assert!(!shortcuts_ex(&roots, false).iter().any(Hit::is_start_entry));
     let mut y = menu.y;
     for app in ["ShutDownDialog", "RebootDialog", "ControlPanel", "MyPicture", "LoadData", "@newgame"] {
         let hit = hits.iter().find(|h| h.on_taskbar && h.app == app && h.name != "DayButton").unwrap();

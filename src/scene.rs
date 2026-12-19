@@ -814,10 +814,12 @@ pub struct Hit {
 }
 
 impl Hit {
+    pub fn is_start_entry(&self) -> bool {
+        self.on_taskbar && start_menu_entry(&self.name).is_some_and(|(app, _)| app == self.app)
+    }
+
     pub fn enabled(&self, shortcuts_enabled: bool) -> bool {
-        shortcuts_enabled || self.app == "Login" || self.on_taskbar && (
-            self.app == "@start" || start_menu_entry(&self.name).is_some_and(|(app, _)| app == self.app)
-        )
+        shortcuts_enabled || self.app == "Login" || self.on_taskbar && self.app == "@start" || self.is_start_entry()
     }
 }
 

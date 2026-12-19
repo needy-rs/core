@@ -80,6 +80,8 @@ use windows::*;
 
 #[path = "desktop/window_motion.rs"]
 mod window_motion;
+#[path = "desktop/start_motion.rs"]
+mod start_motion;
 
 #[path = "desktop/tips.rs"]
 mod tips;
@@ -231,6 +233,8 @@ async fn main() {
     let mut shell_extra = 0.0;
     let only = std::env::var("NEEDY_ROOT").unwrap_or_else(|_| "MainPanel".into());
     let mut start_open = false;
+    let mut start_motion = start_motion::StartMotion::default();
+    let mut start_shifted = false;
     let mut list = scene::draw_list_ex(&roots, Some(&only), start_open);
 
 
@@ -964,6 +968,22 @@ async fn main() {
                 list = scene::draw_list_ex(&roots, Some(&only), false);
                 hits = scene::shortcuts_ex(&roots, false);
             }
+        }
+        start_motion.update(start_open, now_ms);
+        let animating = start_motion.visible(now_ms) && !start_motion.accepts_outside_click(now_ms);
+        if animating || start_shifted {
+            list = scene::draw_list_ex(&roots, Some(&only), start_motion.visible(now_ms));
+            hits = scene::shortcuts_ex(&roots, start_open);
+            if let Some(menu) = list.iter().find(|it| it.path.ends_with("/StartMenuParent/StartMenu")) {
+                let dy = start_motion.offset_y(menu.rect.h, now_ms);
+                for it in list.iter_mut().filter(|it| it.path.contains("/StartMenuParent/StartMenu")) {
+                    it.rect.y += dy;
+                }
+                for hit in hits.iter_mut().filter(|h| h.is_start_entry()) {
+                    hit.rect.y += dy;
+                }
+            }
+            start_shifted = animating;
         }
         let split = scene::taskbar_index(&list);
         draw_items(&list[..split], &tex, k);
@@ -2274,7 +2294,7 @@ async fn main() {
         if let Some(pt) = click {
             if start_open {
                 let on_start = hits.iter().any(|h| h.app == "@start" && h.rect.contains(pt));
-                if !on_start && !start_menu_rect.is_some_and(|r| r.contains(pt)) {
+                if start_motion.accepts_outside_click(now_ms) && !on_start && !start_menu_rect.is_some_and(|r| r.contains(pt)) {
                     start_open = false;
                     list = scene::draw_list_ex(&roots, Some(&only), start_open);
                     hits = scene::shortcuts_ex(&roots, start_open);
@@ -4676,7 +4696,7 @@ async fn main() {
                     let app = h.app.clone();
                     last_click = format!("{} → {}", h.name, app);
                     let was_open = start_open;
-                    start_open = app == "@start" && !start_open;
+                    start_open = app == "@start" && !start_open && !start_motion.visible(now_ms);
                     if app == "@newgame" {
                         horror_water = false;
                         horror_water_at = None;
