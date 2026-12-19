@@ -4,6 +4,11 @@
 
 
 pub const RELEASE_AT: f32 = 2.5;
+
+pub fn blocks_input(now: f32, day_start: Option<f32>, years_start: Option<f32>) -> bool {
+    day_start.is_some_and(|start| now < start + RELEASE_AT)
+        || years_start.is_some_and(|start| now < start + YEARS_CALLBACK)
+}
 pub const TOTAL: f32 = 2.7;
 
 
@@ -238,6 +243,17 @@ pub fn horror_calendar(seed: u32) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calendar_releases_input_while_noise_fades() {
+        assert!(blocks_input(2.499, Some(0.0), None));
+        assert!(!blocks_input(2.5, Some(0.0), None));
+        assert!(frame(4, 5, 0, 2.6).noise > 0.0);
+        assert!(blocks_input(4.409, None, Some(0.0)));
+        assert!(!blocks_input(4.41, None, Some(0.0)));
+        assert!(years_frame(4.51).noise > 0.0);
+        assert!(blocks_input(5.0, Some(4.0), Some(0.0)));
+    }
 
     #[test]
     fn elapsed_timeline_is_independent_of_sample_rate() {

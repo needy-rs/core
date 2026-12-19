@@ -785,7 +785,8 @@ async fn main() {
         let view = viewport();
         let pointer = pointer_input.next_frame(pointer_subscriber, view, viewer.is_some() || omake.is_some() || ending_screen.is_some());
         let playable = view.playable_bounds(ADAPTIVE);
-        let pointer_press = pointer.press.filter(|&point| playable.contains(point));
+        let calendar_locked = needy::daypass::blocks_input(now_s, daypass.map(|d| d.3), yearspass.map(|y| y.1));
+        let pointer_press = pointer.press.filter(|&point| !calendar_locked && playable.contains(point));
         let drag_point = pointer.drag.or_else(|| (!pointer.touch && is_mouse_button_down(MouseButton::Left)).then(|| {
             let (x, y) = mouse_position();
             view.to_canvas(x, y)
@@ -2141,7 +2142,7 @@ async fn main() {
         let mut forced_action: Option<String> = None;
         let mut forced_note: Option<usize> = None;
         if !taskbar_locked && !start_open && viewer.is_none() && meta.is_none()
-            && daypass.is_none() && yearspass.is_none() && drag.is_none() && resize.is_none()
+            && !calendar_locked && drag.is_none() && resize.is_none()
             && !g.windows.is_app_open("EndingDialog") && !g.windows.is_app_open("TimePassDialog")
             && !g.windows.is_app_open("LoadDialog") && !g.windows.is_app_open("Login") {
             if task_buttons_enabled && !task_hits.is_empty() && is_key_pressed(KeyCode::Tab) {
@@ -2283,7 +2284,7 @@ async fn main() {
 
 
         if mv_shown { click = None; }
-        if daypass.is_some() || yearspass.is_some() { click = None; }
+        if calendar_locked { click = None; }
 
 
         if poem_show.is_some() {
@@ -4133,7 +4134,7 @@ async fn main() {
 
 
                 let clicked = if act.event == "Scenario_loop1_day0_night_AfterHaisin" {
-                    any_click && daypass.is_none() && yearspass.is_none()
+                    any_click && !calendar_locked
                 } else {
                     jine_click_skips(click.is_some(), ui_click)
                 };

@@ -20,7 +20,7 @@ Current estimates are subjective planning ranges reviewed through the Jikka and 
 | Poketter, forum and Dinder | 75–80% | 78–81% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
 | Desktop and apps | 80–85% | 84–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
-| Animation and visual effects | 65–75% | 71–78% | 90 / 100% | Compare interrupted window motion, Yugami displacement and Ideon timing against Unity |
+| Animation and visual effects | 65–75% | 72–79% | 90 / 100% | Compare calendar frames, interrupted window motion and Yugami against Unity |
 | Sound and music | 80–85% | 81–85% | 90 / 100% | Compare cue order, timing, loops and interruptions |
 | Android stability | 65–75% | 70–77% | 90 / 100% | Device runs for rotation, IME composition, touch, resume, fonts and sustained play |
 | Small details and original presentation | 60–70% | 65–72% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
@@ -80,6 +80,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `1a711ee` corrects calendar origin and rounding before scaling. `calendar_releases_input_while_noise_fades` verifies input resumes at 2.50 s for days and 4.41 s for years, before the final 200 ms of noise finishes.
 - [x] Compare webcam idle choices and ordinary outing animations with local sources — `every_idle_roll_matches_the_order_in_webcam_manager`, `ordinary_outings_match_go_out_and_scheduled_webcam_clip`.
 - [x] `126e8a0`: `minimize_visibility_uses_elapsed_time_even_when_easing_rounds_to_one` keeps the window visible until 200 ms. `nointeractive_reversal_starts_at_current_scale` checks the relative 1500-unit restore. All five window motion tests passed; interrupted playback still needs visual comparison.
 - [x] GraphManager: critical values shake on a 200 ms loop and pause when safe — `graph_warning_shakes_only_critical_values_and_pauses_when_safe`. The port uses a deterministic path with rounded offsets and five-pixel strength; Unity's random directions remain approximate.
