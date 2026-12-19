@@ -2142,11 +2142,15 @@ fn manual_window_shows_rows_anim_frame_and_panes() {
 fn keijiban_window_lists_replies() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 880.0 };
-    let v = KeijibanView { title: "Thread title".into(), replies: vec![(1, "anon".into(), "first reply".into()), (2, "anon".into(), "second reply".into())], read_only: false };
+    let mut v = KeijibanView { title: "Thread title".into(), input: "draft".into(), replies: vec![(1, "anon".into(), "first reply".into()), (2, "anon".into(), "second reply".into())], read_only: false };
     let (items, _) = window_layout_dyn(&p, "Keijiban", "K", r, &|_| None, &Dyn { keijiban: Some(&v), ..Default::default() });
     let y = |t: &str| items.iter().find(|i| matches!(&i.kind, Kind::Text { text, .. } if text == t)).unwrap_or_else(|| panic!("{t}")).rect.y;
     assert!(y("first reply") > y("second reply"), "ответы сверху вниз");
     y("Thread title");
+    assert!(items.iter().any(|i| i.path.contains("/InputText") && matches!(&i.kind, Kind::Text { text, .. } if text == "draft")));
+    v.input.clear();
+    let (sent, _) = window_layout_dyn(&p, "Keijiban", "K", r, &|_| None, &Dyn { keijiban: Some(&v), ..Default::default() });
+    assert!(!sent.iter().any(|i| i.path.contains("/InputText") && matches!(&i.kind, Kind::Text { text, .. } if !text.is_empty())));
     assert!(!items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text.contains("顔がいい"))), "плейсхолдер треда заменён");
 }
 
@@ -2182,7 +2186,7 @@ fn keijiban_post_layout_matches_prefab() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 880.0 };
     let long = "очень длинный ответ на пост ".repeat(12);
-    let v = KeijibanView { title: "Заголовок треда".into(), replies: vec![(1, "anon".into(), long), (2, "anon".into(), "короткий".into())], read_only: false };
+    let v = KeijibanView { title: "Заголовок треда".into(), input: String::new(), replies: vec![(1, "anon".into(), long), (2, "anon".into(), "короткий".into())], read_only: false };
     let (items, _) = window_layout_dyn(&p, "Keijiban", "K", r, &|_| None, &Dyn { keijiban: Some(&v), ..Default::default() });
     let get = |suffix: &str| items.iter().find(|i| i.path.ends_with(suffix)).unwrap_or_else(|| panic!("{suffix}"));
     let title = get("/title/0").rect;
@@ -2210,7 +2214,7 @@ fn keijiban_scroll_moves_content_and_clamps_to_end() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 880.0 };
     let replies: Vec<(i64, String, String)> = (1..=12).map(|n| (n as i64, "anon".into(), format!("ответ {n}"))).collect();
-    let v = KeijibanView { title: "Тред".into(), replies, read_only: false };
+    let v = KeijibanView { title: "Тред".into(), input: String::new(), replies, read_only: false };
     let layout = |scroll: f32| window_layout_dyn(&p, "Keijiban", "K", r, &|_| None, &Dyn { keijiban: Some(&v), scroll, ..Default::default() }).0;
     let base = layout(0.0);
     let title_y = |items: &[Item]| items.iter().find(|i| i.path.ends_with("/title/0")).unwrap().rect.y;
@@ -2232,7 +2236,7 @@ fn keijiban_title_and_endings_layout() {
     let r = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 880.0 };
 
     let long_title = "Очень длинный заголовок треда, который точно не помещается в одну строку и должен переноситься. ".repeat(3);
-    let v = KeijibanView { title: long_title, replies: vec![(1, "anon".into(), "ответ".into())], read_only: true };
+    let v = KeijibanView { title: long_title, input: "draft".into(), replies: vec![(1, "anon".into(), "ответ".into())], read_only: true };
     let (items, _) = window_layout_dyn(&p, "Keijiban", "K", r, &|_| None, &Dyn { keijiban: Some(&v), ..Default::default() });
     let title: Vec<&Item> = items.iter().filter(|i| i.path.contains("/title/")).collect();
     assert_eq!(title.len(), 2, "в высоту 60 px влезают две строки");

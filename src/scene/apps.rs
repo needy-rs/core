@@ -476,6 +476,7 @@ pub(super) fn pill_overrides(root: &Node, v: &PillView, o: &mut Over) {
 
 pub struct KeijibanView {
     pub title: String,
+    pub input: String,
     pub replies: Vec<(i64, String, String)>,
 
     pub read_only: bool,
@@ -494,6 +495,8 @@ pub(super) fn keijiban_overrides(root: &Node, v: &KeijibanView, o: &mut Over) {
         if let (Some(sv), Some(b)) = (find_by_name(root, "Scroll View"), o.bounds) {
             o.size.insert(sv.id.clone(), [(b.w - 20.0).max(1.0), b.h.max(1.0)]);
         }
+    } else if let Some(input) = find_by_name(root, "InputText") {
+        o.text.insert(input.id.clone(), v.input.clone());
     }
     o.kthread = Some(KThreadData { title: v.title.clone(), replies: v.replies.clone(), ..Default::default() });
 
