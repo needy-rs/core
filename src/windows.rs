@@ -594,8 +594,7 @@ impl Windows {
             return;
         }
         if self.list[i].state == State::Minimized {
-            self.list[i].state = State::Opened;
-            self.sounds.push("SE_kari");
+            self.restore_at(i);
         }
         let mut w = self.list.remove(i);
         w.added_at = self.events;
@@ -825,7 +824,9 @@ impl Windows {
     fn minimize_at(&mut self, i: usize) {
         self.maximized.remove(&self.list[i].id);
         self.list[i].state = State::Minimized;
-        self.sounds.push("SE_pirodown");
+        if self.list[i].task_button {
+            self.sounds.push("SE_pirodown");
+        }
         self.activate_first();
     }
 
@@ -867,7 +868,13 @@ impl Windows {
     pub fn pop(&mut self, app: &str) {
         if let Some(i) = self.idx(app) {
             self.maximized.remove(&self.list[i].id);
-            self.list[i].state = State::Opened;
+            self.restore_at(i);
+        }
+    }
+
+    fn restore_at(&mut self, i: usize) {
+        self.list[i].state = State::Opened;
+        if self.list[i].task_button {
             self.sounds.push("SE_kari");
         }
     }
@@ -1125,6 +1132,41 @@ mod tests {
         let d = &windows.data["Poketter"];
         let window = windows.get("Poketter").unwrap();
         assert_eq!((window.x, window.y, window.w, window.h), (d.x, d.y, d.w, d.h));
+    }
+
+    #[test]
+    fn compact_window_minimize_and_restore_sounds_require_task_button() {
+        for task_button in [false, true] {
+            let mut windows = Windows::new();
+            windows.new_window_compact("Poketter", true, task_button).unwrap();
+            assert_eq!(windows.take_sounds(), ["SE_kari"]);
+            windows.minimize("Poketter");
+            windows.pop("Poketter");
+            assert_eq!(windows.get("Poketter").unwrap().state, State::Opened);
+            windows.minimize("Poketter");
+            windows.touched("Poketter");
+            assert!(windows.is_app_active("Poketter"));
+            if task_button {
+                assert_eq!(windows.take_sounds(), ["SE_pirodown", "SE_kari", "SE_pirodown", "SE_kari"]);
+            } else {
+                assert!(windows.take_sounds().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn switching_open_windows_is_silent_and_close_plays_once() {
+        let mut windows = Windows::new();
+        windows.new_window("Poketter", true).unwrap();
+        windows.new_window("MediaPlayer", true).unwrap();
+        assert_eq!(windows.take_sounds(), ["SE_kari"]);
+        windows.cycle_task(false);
+        assert!(windows.is_app_active("Poketter"));
+        windows.touched("MediaPlayer");
+        assert!(windows.take_sounds().is_empty());
+        windows.close_app("MediaPlayer");
+        windows.close_app("MediaPlayer");
+        assert_eq!(windows.take_sounds(), ["SE_window_close"]);
     }
 
     #[test]
