@@ -1,6 +1,44 @@
 use super::get_time;
 use needy::game::Game;
 
+pub(super) fn jine_view_messages(messages: &[(bool, String)], lang: needy::stream::Lang) -> Vec<(bool, String)> {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static TYPES: OnceLock<HashMap<String, String>> = OnceLock::new();
+    messages.iter().map(|(ame, raw)| {
+        let localized = raw.strip_prefix("\u{1}stamp:").and_then(|file| {
+            let types = TYPES.get_or_init(|| {
+                let table: HashMap<String, HashMap<String, String>> =
+                    serde_json::from_str(include_str!("../../../data/stamps.json")).unwrap();
+                let mut types = HashMap::new();
+                for (kind, variants) in table {
+                    for file in variants.into_values() {
+                        types.insert(file, kind.clone());
+                    }
+                }
+                types
+            });
+            needy::scene::stamp_file_type(types.get(file)?, lang)
+        });
+        (*ame, localized.map_or_else(|| raw.clone(), |file| format!("\u{1}stamp:{file}")))
+    }).collect()
+}
+
+#[test]
+fn jine_view_relocalizes_stamps_without_rewriting_history() {
+    use needy::stream::Lang::{Jp, Ru};
+    let history = |lang| vec![
+        (false, format!("\u{1}stamp:{}", needy::scene::stamp_file(0, lang).unwrap())),
+        (true, format!("\u{1}stamp:{}", needy::scene::stamp_file_type("AmeStamp_zzz", lang).unwrap())),
+        (true, "\u{1}stamp:unknown.png".into()),
+        (false, "ok_5.png".into()),
+    ];
+    let saved = history(Jp);
+    assert_ne!(saved, history(Ru));
+    assert_eq!(jine_view_messages(&saved, Ru), history(Ru));
+    assert_eq!(jine_view_messages(&saved, Jp), saved);
+}
+
 #[derive(Default)]
 pub(super) struct ChatHistory {
     first: Option<usize>,
