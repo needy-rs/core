@@ -18,6 +18,7 @@
 use std::collections::HashMap;
 
 
+
 pub const AMERESPONSEPERCENTAGE: u32 = 20;
 
 pub const AMERESPONSESEC: f64 = 0.4;
@@ -232,6 +233,7 @@ enum Pending {
 
 #[derive(Debug, Default)]
 pub struct Tekitouhenji {
+    unlock_ms: [u64; crate::scene::USER_STAMPS.len()],
     
     count: u32,
     
@@ -245,6 +247,16 @@ pub struct Tekitouhenji {
 }
 
 impl Tekitouhenji {
+    pub fn try_stamp(&mut self, index: usize, now_ms: u64, now: f64) -> bool {
+        let Some(unlock) = self.unlock_ms.get_mut(index) else { return false };
+        if now_ms < *unlock {
+            return false;
+        }
+        *unlock = now_ms.saturating_add(500);
+        self.on_stamp(now, crate::scene::USER_STAMPS[index]);
+        true
+    }
+
     pub fn new() -> Self {
         Self { kind: "sorena", ..Default::default() }
     }
@@ -284,11 +296,11 @@ impl Tekitouhenji {
                     let pool = self.pools.entry(key).or_insert_with(|| base_pool(key));
                     
                     pool.extend(stamps(&AMESTAMPS));
-                    self.pending.push((now + AMERESPONSESEC, Pending::Reply(key)));
+                    self.pending.push((t + THROTTLE_SEC + AMERESPONSESEC, Pending::Reply(key)));
                 }
                 
                 if !ctx.now_ending && ctx.stress < 80 && counter >= RENDA_THRESHOLD {
-                    self.pending.push((now + RENDASURUNA_SEC, Pending::Renda));
+                    self.pending.push((t + THROTTLE_SEC + RENDASURUNA_SEC, Pending::Renda));
                 }
             }
         }
@@ -327,6 +339,18 @@ mod tests {
     
     fn mid(n: u32) -> u32 {
         n / 2
+    }
+
+    #[test]
+    fn alternating_buttons_can_trigger_renda_without_waiting_for_unlock() {
+        let mut t = Tekitouhenji::new();
+        assert!(!t.try_stamp(8, 0, 0.0));
+        assert!(t.try_stamp(0, 0, 0.0));
+        assert!(t.try_stamp(1, 100, 0.1));
+        assert!(!t.try_stamp(0, 499, 0.499));
+        assert!(t.try_stamp(0, 500, 0.5));
+        assert!(t.try_stamp(2, 600, 0.6));
+        assert_eq!(t.tick(3.2, &ok_ctx(), |_| 0), [Reply::Line("renda_add1")]);
     }
 
     #[test]
