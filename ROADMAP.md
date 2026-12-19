@@ -22,7 +22,7 @@ Current estimates are subjective planning ranges reviewed through the Jikka and 
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 71–78% | 90 / 100% | Compare interrupted window motion, Yugami displacement and Ideon timing against Unity |
 | Sound and music | 80–85% | 81–85% | 90 / 100% | Compare cue order, timing, loops and interruptions |
-| Android stability | 65–75% | 69–76% | 90 / 100% | Device runs for rotation, IME composition, touch, resume, fonts and sustained play |
+| Android stability | 65–75% | 70–77% | 90 / 100% | Device runs for rotation, IME composition, touch, resume, fonts and sustained play |
 | Small details and original presentation | 60–70% | 65–72% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
@@ -31,7 +31,7 @@ Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least on
 
 ### Reproducible behavior checklist
 
-Each checked line names a focused regression. Run `cargo test --locked FILTER` with the final identifier and verify a nonzero test count. Reference names refer to local C# classes or exported prefabs. Unchecked lines require runtime comparisons. This is a starting sample, not the full denominator for any system.
+Run `python3 tools/python/check_parity.py` to execute the suite and validate each checked row against uniquely named passing tests. Reference names refer to local C# classes or exported prefabs. Unchecked lines require runtime comparisons. This is a starting sample, not the full denominator for any system.
 
 **Core logic and stats**
 - [x] CommandManager: select the correct Poketter variant at intersecting follower and mental health thresholds — `command_thresholds_and_poketter_intersections`.
@@ -80,6 +80,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] Compare webcam idle choices and ordinary outing animations with local sources — `every_idle_roll_matches_the_order_in_webcam_manager`, `ordinary_outings_match_go_out_and_scheduled_webcam_clip`.
 - [x] `126e8a0`: `minimize_visibility_uses_elapsed_time_even_when_easing_rounds_to_one` keeps the window visible until 200 ms. `nointeractive_reversal_starts_at_current_scale` checks the relative 1500-unit restore. All five window motion tests passed; interrupted playback still needs visual comparison.
 - [x] GraphManager: critical values shake on a 200 ms loop and pause when safe — `graph_warning_shakes_only_critical_values_and_pauses_when_safe`. The port uses a deterministic path with rounded offsets and five-pixel strength; Unity's random directions remain approximate.
 - [x] GraphManager: update the last 30 samples every frame during Ideon — `graph_ideon_samples_every_frame_without_advancing_normal_timer`.
@@ -92,6 +93,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `fd4307c` and desktop integration: normal window edges accept touch up to 20 units outside after 10 units of motion. `outer_edge_waits_for_motion_and_keeps_taps` and `outer_edge_yields_to_another_windows_scroll_and_header` cover tap and gesture priority. All 13 input tests passed on Linux.
 - [x] `4002f34` and desktop integration expand header and taskbar touch regions while keeping the sprites unchanged. `adaptive_taskbar_targets_fill_visible_height_without_overlapping` and `adaptive_header_targets_leave_drag_and_icons_separate` check separation. Rust 1.87 ARM64 check passed. The smallest tested header target is still only 24 screen units high at 960 x 540.
 - [x] `adaptive_tooltip_and_press_bounds_exclude_letterbox` checks six viewport sizes from 1024 x 768 to 3440 x 1440. Adaptive tooltips can follow the extended desktop and press origins exclude vertical black bars. The estimate reflects host geometry checks only.
 - [x] `ce09c2d` preserves IME delete order between Unicode commits — `ime_backspaces_apply_before_the_next_commit_in_one_frame`. SDK 35 Java compilation, a stub JNI sequence and ARM64 Rust 1.87 check passed, including the resume integration. This raises the lower estimate only. Real keyboard composition and multi-codepoint deletion remain unverified.
@@ -101,8 +103,9 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 
 **Small details and original presentation**
 - [x] `adaptive_notifications_follow_taskbar_and_accept_edge_taps`: the notification stack follows the adaptive desktop with the original 16-unit right inset and 8-unit gap. Four viewport sizes cover edge taps and rotation geometry. The plate and click handler share the animated rectangle. Nine adaptive and 14 notification tests passed; the lower estimate reflects the corrected alignment.
-- [x] `2ac98c7` retains JINE notices after blocked restore, maximizes and locks Uratter on Uraura click, and normalizes carriage returns as in Notification.cs. Poketter updates retain position and animation time.
-- [x] `ee70dc6` localizes NetaChoose guidance and the start button even without a dynamic view, plus four labels in the result and debug task managers. The 17 localization tests support the revised estimate; localized device captures remain open.
+- [x] `2ac98c7` retains JINE notices after blocked restore and maximizes and locks Uratter on Uraura click — `jine_removal_requires_an_actual_window_add`, `uraura_notifier_slides_in_and_click_opens_uratter`.
+- [x] `tweet_replacement_keeps_slide_and_sibling_order_until_queue_removal` checks that Poketter updates retain position and animation time.
+- [x] `ee70dc6` localizes NetaChoose guidance and the start button even without a dynamic view, plus four labels in the result and debug task managers — `prefab_labels_match_original_japanese_and_localized_tables`.
 - [x] Notification prefab: preserve size and fit ellipsis — `notification_preserves_size_and_reserves_ellipsis_width`.
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.

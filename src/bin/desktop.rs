@@ -2332,6 +2332,11 @@ async fn main() {
 
                 if *kind == needy::windows::WinKind::Normal {
                     if let Some(e) = needy::windows::Edge::hit(is2d, r.w / sc, r.h / sc, (cx - r.x) / sc, (cy - r.y) / sc) { return Some((app.clone(), e, is2d)); }
+                    if pointer.extended_resize && !is2d && pointer.press == Some((cx, cy)) {
+                        if let Some(e) = needy::windows::Edge::touch_extension(r.w, r.h, cx - r.x, cy - r.y) {
+                            return Some((app.clone(), e, is2d));
+                        }
+                    }
                 }
                 if cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h { return None; }
             }
