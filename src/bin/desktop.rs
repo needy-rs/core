@@ -1067,12 +1067,21 @@ async fn main() {
         chip_next_rect = None;
 
         let result_open = g.windows.is_app_open("Result");
+        if matches!(pending_rest, Some(RestStage::Rewards(..) | RestStage::Nade(_) | RestStage::Chips))
+            && result_queue_stalled(&g, poke_feeds.get("Result"))
+            && !fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::ShootTweets))
+        {
+            fx_queue.push((now_ms, needy::actionfx::Fx::ShootTweets));
+        }
         if !result_open {
+            poke_feeds.remove("Result");
+        }
+        if !result_open && g.tweet_queue.is_empty() {
             result_view.clear();
             result_posts = Default::default();
 
             poke_state.remove("Result");
-        } else {
+        } else if result_open {
             for q in &g.tweet_queue {
                 if !result_view.iter().any(|(id, om)| id == &q.0 && *om == q.1) {
 

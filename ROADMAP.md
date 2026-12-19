@@ -2,11 +2,11 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** check unread penalties during stream cleanup and verify the chip handoff after an ignored message. Check window switching and desktop focus on hardware.
+**Next:** reproduce the day-18 lock with an affected save and verify fonts after two gaming streams on Android. Check the chip handoff after an ignored message, window switching and desktop focus on hardware.
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **862 tests** (712 library, 149 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **867 tests** (714 library, 152 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -55,6 +55,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+Android follow-up: `85219a5` isolates large calendar glyphs from the shared font atlas. ARM64 compile check and font metrics tests passed; the black glyph report still needs device verification. Staged actions now drain queued posts when Result closes or only already-animated keys remain, and reset the feed on close. Day transitions and ordinary stream cleanup release the previous action lock. Regression tests cover repeated posts, minimizing Result and entering day 18; the exact reported sequence remains unknown.
 
 Android feedback: `87e95b2` removes inactive window size controls and their hit targets from both Android settings views. The Internet and Asobu hover prompts and the pill click prompt use localized system text instead of Japanese prefab literals. Checked RU and JP mappings, plus tooltip cancellation and one-shot sound. Android device verification pending.
 

@@ -770,6 +770,7 @@ impl Game {
 
     
     pub fn day_passing(&mut self) {
+        self.moved = false;
         self.status.set(StatusType::DayPart, 0);
         self.hint_followers = None;
         self.capture_hint_followers();
@@ -833,12 +834,33 @@ impl Game {
     
     
     pub fn end_haishin(&mut self, tweets: &crate::master::Table, roll: &mut dyn FnMut(u32) -> u32) -> Result<Vec<String>, String> {
+        let _ = roll;
+        if self.begin_haishin_end(tweets)? {
+            self.midoku_tweet();
+        }
+        self.status.delta_to_status();
+        self.time_pass();
+        Ok(vec![])
+    }
+
+    pub fn haishin_clean(&mut self) -> bool {
+        self.windows.close_app("Broadcast");
+        self.moved = false;
+        if !std::mem::take(&mut self.this_turn_midoku) {
+            return false;
+        }
+        self.midokumushi += 1;
+        !self.flags.now_ending
+    }
+
+    pub fn begin_haishin_end(&mut self, tweets: &crate::master::Table) -> Result<bool, String> {
         let (alpha, level) = match (self.flags.alpha.clone(), self.flags.alpha_level) {
             (Some(a), l) => (a, l),
             _ => return Err("нет выбранного типа стрима".into()),
         };
         let id = format!("{alpha}_{level}");
         let c = cmd::find(&self.cmds, &id).ok_or_else(|| format!("нет команды {id}"))?.clone();
+        let pending_penalty = self.haishin_clean();
         for s in &mut self.status.statuses {
             s.todays_delta = 0;
         }
@@ -851,17 +873,7 @@ impl Game {
             self.add_tweet(tweets, tid);
         }
         self.day_action_history.push(id);
-        self.moved = true;
-        self.status.delta_to_status();
-        let _ = roll;
-        if self.this_turn_midoku {
-            
-            self.midokumushi += 1;
-            self.midoku_tweet();
-            self.this_turn_midoku = false;
-        }
-        self.time_pass();
-        Ok(vec![])
+        Ok(pending_penalty)
     }
 
     
@@ -1689,6 +1701,16 @@ mod tests {
         assert_eq!(g.status.get(StatusType::Follower), 1001);
         assert_eq!(g.status.get(StatusType::Stress), 15);
         assert_eq!(g.tweet_queue.first().map(|(id, _, _)| id.as_str()), Some("Day0_Poketter_001"));
+    }
+
+    #[test]
+    fn new_day_releases_previous_turn_lock() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 17);
+        g.moved = true;
+        g.day_passing();
+        assert_eq!(g.status.get(StatusType::DayIndex), 18);
+        assert_eq!(g.action_block("InternetYoutube"), None);
     }
 
     #[test]
