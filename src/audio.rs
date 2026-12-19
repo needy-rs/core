@@ -11,7 +11,7 @@ pub struct Sound {
 
 impl Sound {
     pub fn is_bgm(&self) -> bool {
-        self.category.starts_with("BGM")
+        stop_target(&self.category) == StopTarget::Bgm
     }
 
     
@@ -354,7 +354,8 @@ mod tests {
     fn catalog_matches_sound_master() {
         let c = catalog();
         assert_eq!(c.len(), 140);
-        assert_eq!(c.iter().filter(|s| s.is_bgm()).count(), 34);
+        assert_eq!(c.iter().filter(|s| s.is_bgm()).count(), 35);
+        assert!(find(&c, "BANK_bank").unwrap().is_bgm());
         let r = find(&c, "SE_Boot").unwrap();
         assert_eq!(r.file, "Boot.wav");
         assert_eq!(path(r), "assets/audio/Boot.wav");

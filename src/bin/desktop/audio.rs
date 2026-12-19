@@ -91,6 +91,18 @@ mod decoder_tests {
     use std::time::Duration;
 
     #[test]
+    fn playback_route_uses_catalog_category_before_switching_music() {
+        let catalog = needy::audio::catalog();
+        for id in ["BANK_bank", "BGM_event_emo"] {
+            assert_eq!(playback_route(&catalog, id), Some(needy::audio::StopTarget::Bgm));
+        }
+        for id in ["SE_Boot", "CLICK_Click"] {
+            assert_eq!(playback_route(&catalog, id), Some(needy::audio::StopTarget::Se));
+        }
+        assert_eq!(playback_route(&catalog, "BGM_unknown"), None);
+    }
+
+    #[test]
     fn one_worker_decodes_only_active_and_latest_request() {
         let (started_tx, started_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel();
@@ -166,6 +178,10 @@ pub(super) fn fx_params(fx: needy::audio::AudioFx) -> quad_snd::AudioFxParams {
     }
 }
 
+fn playback_route(catalog: &[needy::audio::Sound], id: &str) -> Option<needy::audio::StopTarget> {
+    needy::audio::find(catalog, id).map(|sound| needy::audio::stop_target(&sound.category))
+}
+
 impl Audio {
     fn playback_gain(&self, id: &str) -> f32 {
         needy::audio::find(&self.catalog, id)
@@ -224,7 +240,22 @@ impl Audio {
     }
 
     pub(super) async fn se_looped(&mut self, id: &str, looped: bool) {
+        self.play(id, looped).await;
+    }
 
+    pub(super) async fn bgm(&mut self, id: &str, looped: bool) {
+        self.play(id, looped).await;
+    }
+
+    async fn play(&mut self, id: &str, looped: bool) {
+        match playback_route(&self.catalog, id) {
+            Some(needy::audio::StopTarget::Bgm) => self.play_music(id, looped).await,
+            Some(needy::audio::StopTarget::Se) => self.play_effect(id, looped).await,
+            None => {}
+        }
+    }
+
+    async fn play_effect(&mut self, id: &str, looped: bool) {
         let vol = self.playback_gain(id);
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO se {id} vol {vol} loop {looped}"); }
         self.load(id).await;
@@ -252,7 +283,7 @@ impl Audio {
         }
     }
 
-    pub(super) async fn bgm(&mut self, id: &str, looped: bool) {
+    async fn play_music(&mut self, id: &str, looped: bool) {
         let previous = match self.channels.switch_bgm(id) {
             needy::audio::BgmUpdate::Unchanged => return,
             needy::audio::BgmUpdate::Switched { previous } => previous,
