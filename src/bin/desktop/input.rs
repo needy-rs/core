@@ -42,6 +42,7 @@ enum Target {
     Tap,
     Drag,
     Edge(bool),
+    OuterEdge,
     List(String),
 }
 
@@ -50,6 +51,7 @@ pub(super) struct Frame {
     pub press: Option<Point>,
     pub drag: Option<Point>,
     pub touch: bool,
+    pub extended_resize: bool,
     scroll: Option<(String, f32)>,
 }
 
@@ -134,7 +136,11 @@ impl PointerInput {
                         let sc = if *is2d { 0.926 } else { 1.0 };
                         Edge::hit(*is2d, r.w / sc, r.h / sc, (p.0 - r.x) / sc, (p.1 - r.y) / sc).map(|_| Target::Drag)
                     } else { r.contains(p).then(|| target.clone()) }
-                }).unwrap_or(Target::Tap);
+                }).unwrap_or_else(|| {
+                    if self.regions.iter().rev().any(|(r, target)| {
+                        matches!(target, Target::Edge(false)) && Edge::touch_extension(r.w, r.h, p.0 - r.x, p.1 - r.y).is_some()
+                    }) { Target::OuterEdge } else { Target::Tap }
+                });
                 if matches!(target, Target::Drag) { frame.press.get_or_insert(p); }
                 self.contact = Some(Contact { id, start: p, last: p, target, moved: false });
                 continue;
@@ -147,6 +153,11 @@ impl PointerInput {
             }
             c.moved |= (p.0 - c.start.0).hypot(p.1 - c.start.1) >= 10.0;
             if c.moved {
+                if matches!(c.target, Target::OuterEdge) && frame.press.is_none() {
+                    frame.press = Some(c.start);
+                    frame.extended_resize = true;
+                    c.target = Target::Drag;
+                }
                 if let Target::List(app) = &c.target {
                     let (name, dy) = frame.scroll.get_or_insert_with(|| (app.clone(), 0.0));
                     if name == app { *dy += c.last.1 - p.1; }
@@ -216,6 +227,38 @@ pub(super) fn manual_keys(mh: &mut Manual, tick: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outer_edge_waits_for_motion_and_keeps_taps() {
+        let mut input = PointerInput::default();
+        for dx in [3.0, 20.0] {
+            input.window("Jine", AREA, &[], Some(false));
+            input.touch_event(TouchPhase::Started, 1, 215.0, 100.0);
+            assert_eq!(input.consume(|p| p).press, None);
+            input.touch_event(TouchPhase::Ended, 1, 215.0 + dx, 100.0);
+            let frame = input.consume(|p| p);
+            assert_eq!(frame.press, Some((215.0, 100.0)));
+            assert_eq!(frame.extended_resize, dx >= 10.0);
+            assert_eq!(frame.drag, (dx >= 10.0).then_some((235.0, 100.0)));
+        }
+    }
+
+    #[test]
+    fn outer_edge_yields_to_another_windows_scroll_and_header() {
+        for grab in [false, true] {
+            let mut input = PointerInput::default();
+            let rect = SRect { x: 150.0, ..AREA };
+            let header = scene::ActionHit { action: "win:grab:Jine".into(), rect };
+            input.window("Jine", rect, if grab { std::slice::from_ref(&header) } else { &[] }, Some(false));
+            input.window("Poketter", AREA, &[], Some(false));
+            input.touch_event(TouchPhase::Started, 1, 215.0, 100.0);
+            input.touch_event(TouchPhase::Moved, 1, 215.0, 140.0);
+            let frame = input.consume(|p| p);
+            assert!(!frame.extended_resize);
+            assert_eq!(frame.drag.is_some(), grab);
+            assert_eq!(frame.delta("Jine"), if grab { 0.0 } else { -40.0 });
+        }
+    }
 
     #[test]
     fn ime_batch_preserves_unicode_and_delete_order() {

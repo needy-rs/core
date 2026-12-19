@@ -82,6 +82,13 @@ pub struct Edge {
 }
 
 impl Edge {
+    pub fn touch_extension(w: f32, h: f32, x: f32, y: f32) -> Option<Edge> {
+        let px = x.clamp(0.0, w);
+        let py = y.clamp(0.0, h);
+        let distance = (x - px).hypot(y - py);
+        if distance == 0.0 || distance > 20.0 { return None; }
+        Self::hit(false, w, h, px, py)
+    }
     
     
     
@@ -1246,6 +1253,17 @@ mod tests {
         assert_eq!((x + w / 2.0, y + h / 2.0), (200.0, 100.0), "правый верхний угол не сдвинулся");
         
         assert_eq!(edge(false, true, false, false).apply(o, 0.0, 0.0, false), o);
+    }
+
+    #[test]
+    fn touch_extension_only_reaches_outside_normal_windows() {
+        let hit = |x, y| Edge::touch_extension(300.0, 200.0, x, y);
+        assert_eq!(hit(-20.0, 100.0), Some(edge(true, false, false, false)));
+        assert_eq!(hit(312.0, -12.0), Some(edge(false, true, false, true)));
+        assert_eq!(hit(150.0, 215.0), Some(edge(false, false, true, false)));
+        assert_eq!(hit(315.0, 215.0), None);
+        assert_eq!(hit(8.0, 100.0), None);
+        assert_eq!(Edge::hit(false, 300.0, 200.0, -20.0, 100.0), None);
     }
 
     #[test]
