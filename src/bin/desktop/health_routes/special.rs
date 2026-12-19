@@ -6,6 +6,50 @@ use needy as api;
 mod fresh_route;
 
 #[test]
+fn fresh_healthy_to_gallery() {
+    for choice in 0..2 {
+        let (mut runner, mut g) = fresh_route::fresh(choice);
+        let tweets = needy::master::tweet();
+        for (day, before, after) in [(3, 15, 5), (4, 1, 0)] {
+            if day == 4 {
+                assert_eq!(g.day_event(), DayEvent::Dialog);
+                let event = g.morning_dialog(&mut |_| 0).unwrap();
+                runner.enqueue(&event);
+                fresh_route::play(&mut runner, &mut g, &event, 0);
+            }
+            fresh_route::morning(&mut runner, &mut g, day);
+            assert_eq!(g.status.get(Yami), before);
+            fresh_route::command(&mut runner, &mut g, "OdekakeHospital");
+            let post = g.command_tweet(&tweets, "OdekakeHospital", &mut |_| 0).unwrap();
+            g.add_tweet(&tweets, &post);
+            assert_eq!(g.shoot_all_tweets()[0].0, post);
+            fresh_route::advance_slots(&mut runner, &mut g, 2);
+            assert_eq!(g.status.get(DayPart), 2);
+            assert_eq!(g.status.get(Yami), after);
+            if day == 3 {
+                let night = g.enter_night(&mut |_| 0);
+                assert_eq!(night, ["LineWeekDay003"]);
+                runner.enqueue(&night[0]);
+                fresh_route::play(&mut runner, &mut g, &night[0], 0);
+                fresh_route::command(&mut runner, &mut g, "SleepToTomorrow");
+                fresh_route::advance_slots(&mut runner, &mut g, 1);
+                fresh_route::finish_night(&mut runner, &mut g, day, &["DayPassing"]);
+            }
+        }
+        assert!(runner.queued().is_empty() && g.tweet_queue.is_empty());
+        let night = g.enter_night(&mut |_| 0);
+        assert_eq!(night, ["Ending_Healthy"]);
+        let cues = through_gallery(&mut g, night, "Healthy", "Ending_Healthy");
+        let posts: Vec<_> = cues.iter().filter_map(|cue| match cue {
+            Cue::Tweet { id, .. } => Some(id.as_str()),
+            _ => None,
+        }).collect();
+        assert_eq!(posts, ["Ending_Kenjou_Tweet001", "Ending_Kenjou_Tweet002", "Ending_Kenjou_Tweet003"]);
+        assert!(cues.iter().any(|cue| matches!(cue, Cue::Bgm { id, .. } if id == "BGM_ending_kenjo")));
+    }
+}
+
+#[test]
 fn fresh_jikka_to_gallery() {
     for choice in 0..2 {
         let (mut runner, mut g) = fresh_route::fresh(choice);
