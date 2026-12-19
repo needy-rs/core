@@ -16,7 +16,7 @@ Current estimates are subjective planning ranges reviewed through `a169d04` and 
 | Actions and day transitions | 85% | 88–89% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
 | Endings and conditions | 85–90% | 89–91% | 90 / 100% | Verify gallery persistence and additional fresh-slot routes |
 | JINE, chats and stickers | 80% | 83–85% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
-| Streams and comments | 80% | 81–83% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
+| Streams and comments | 80% | 82–84% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 78–81% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
 | Desktop and apps | 80–85% | 83–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
@@ -56,6 +56,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
 
 **Streams and comments**
+- [x] `stream_preview_uses_angel_history_and_keeps_other_rows` checks Angel 5 history (`ca594ad`) and rendered follower arrows on both sides. `c4bad8b` separately verifies all 13 webcam idle pools and 18 ordinary trips; the desktop outing path already selected GoOut.
 - [x] Live: reuse the last reaction clip for longer replies — `reading_uses_one_clip_per_reply_and_reuses_the_last_when_needed`.
 - [x] EventManager: first and fifth unread reactions on stream exit — `stream_unread_delay_skip_and_cleanup`.
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
@@ -100,7 +101,7 @@ Each checked line names a focused regression. Run `cargo test --locked FILTER` w
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`cargo test --locked --no-fail-fast` passed **912 tests** (744 library, 167 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **916 tests** (746 library, 169 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.

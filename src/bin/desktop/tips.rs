@@ -146,6 +146,8 @@ fn stream_preview_uses_angel_history_and_keeps_other_rows() {
     let screen = scene::Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 };
     for right in [false, true] {
         let items = scene::status_tooltip_layout(&after, screen, right);
+        assert!(items.iter().any(|i| i.path.contains("/follower/") && i.path.ends_with("/arrows")
+            && matches!(&i.kind, scene::Kind::Text { text, .. } if text == "↑↑")));
         let icons: Vec<_> = items.iter().filter(|i| i.path.contains("/main/") && i.path.ends_with("/Icon")).collect();
         assert_eq!(icons.len(), 1);
         assert_eq!(icons[0].sprite().unwrap().png, scene::status_icon(5).unwrap());

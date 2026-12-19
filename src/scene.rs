@@ -635,7 +635,7 @@ pub fn status_tooltip_layout(v: &StatusTooltipView, screen: Rect, cursor_on_righ
             o.text.insert(n.id.clone(), f.arrows.clone());
             if f.arrows.is_empty() { o.off.insert(n.id.clone()); }
         }
-        for name in ["Icon", "StatusName"] {
+        for name in ["Icon", "StatusName", "arrows"] {
             if let Some(n) = find_by_name(fr, name) {
                 collect_tooltip_node(n, row, None, &format!("/StatusTooltip2D/follower/{name}"), &o, &mut out);
             }
