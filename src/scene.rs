@@ -2170,13 +2170,13 @@ fn graph_overrides(n: &Node, stat: &dyn Fn(i32) -> Option<(i32, i32, String)>, h
                     out.on.insert(b.id.clone());
                     
                     
-                    out.local_x.insert(b.id.clone(), (-38.0, parent_pivot_x));
+                    out.local_x.insert(b.id.clone(), (graph_balloon_x(gv.since), parent_pivot_x));
                 } else {
                     out.off.insert(b.id.clone());
                 }
             }
             if let Some(id) = &g.diff {
-                let t = if diff_on { if gv.delta > 0 { format!("+{}", gv.delta) } else { gv.delta.to_string() } } else { String::new() };
+                let t = if diff_on { graph_delta_text(gv.delta, gv.since) } else { String::new() };
                 out.text.insert(id.clone(), t);
             }
             if let Some(id) = &g.topic {
@@ -2248,6 +2248,18 @@ impl GraphValue {
 
 
 
+fn graph_balloon_x(since: f32) -> f32 {
+    let progress = ((since - 0.8) / 0.2).clamp(0.0, 1.0);
+    (-140.0 + 102.0 * crate::postfx::Ease::OutQuad.eval(progress)).round_ties_even()
+}
+
+fn graph_delta_text(delta: i32, since: f32) -> String {
+    if since <= 0.0 { return String::new(); }
+    let target = format!("{delta:+}");
+    if since >= 0.2 { return target; }
+    graph_digits(&target, since / 0.2, since)
+}
+
 pub fn graph_value_text(gv: &GraphValue) -> String {
     if gv.delta == 0 || gv.since >= 0.8 {
         return gv.value.to_string();
@@ -2255,12 +2267,14 @@ pub fn graph_value_text(gv: &GraphValue) -> String {
     if gv.since < 0.2 {
         return (gv.value - gv.delta).to_string();
     }
-    let target: Vec<char> = gv.value.to_string().chars().collect();
-    let progress = ((gv.since - 0.2) / 0.6).clamp(0.0, 1.0);
+    graph_digits(&gv.value.to_string(), (gv.since - 0.2) / 0.6, gv.since)
+}
+
+fn graph_digits(target: &str, progress: f32, since: f32) -> String {
     let shown = (progress * target.len() as f32).floor() as usize;
-    let tick = (gv.since * 60.0) as usize;
-    target.iter().enumerate().map(|(i, c)| {
-        if i < shown || !c.is_ascii_digit() { *c } else { (b'0' + ((tick + i * 3) % 10) as u8) as char }
+    let tick = (since * 60.0) as usize;
+    target.chars().enumerate().map(|(i, c)| {
+        if i < shown || !c.is_ascii_digit() { c } else { (b'0' + ((tick + i * 3) % 10) as u8) as char }
     }).collect()
 }
 

@@ -529,6 +529,18 @@ fn graph_balloon_shows_delta_then_topic() {
 }
 
 #[test]
+fn graph_delta_scrambles_before_balloon_slides() {
+    assert_eq!(graph_delta_text(42, 0.0), "");
+    assert_ne!(graph_delta_text(42, 0.1), "+42");
+    assert_eq!(graph_delta_text(42, 0.2), "+42");
+    assert_eq!(graph_delta_text(-12, 0.2), "-12");
+    assert_eq!(graph_balloon_x(0.8), -140.0);
+    assert!((-64.0..=-63.0).contains(&graph_balloon_x(0.9)));
+    assert_eq!(graph_balloon_x(1.0), -38.0);
+    assert_eq!(graph_balloon_x(5.79), -38.0);
+}
+
+#[test]
 fn graph_value_typing_shows_old_then_new() {
     let mut g = GraphValue::new(90, 100, "L".into());
     g.delta = 85;

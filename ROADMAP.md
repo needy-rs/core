@@ -29,7 +29,7 @@ Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least on
 
 ## Progress and evidence
 
-`cargo test --locked --no-fail-fast` passed **887 tests** (725 library, 161 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`cargo test --locked --no-fail-fast` passed **898 tests** (735 library, 162 desktop, 1 autoplay), with two opt-in movie tests. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -78,6 +78,8 @@ Linux release measurement: `cargo test --release --locked --bin desktop decoded_
 - [ ] Compare music transitions, pauses, loops, scene-change audio cleanup, video and subtitle timing at different broadcast speeds.
 
 ## Implemented and checked
+
+Task Manager: GraphManager.NewValue scrambles the signed change for 200 ms, then the value for 600 ms. The balloon moves from local X −140 to −38 during 800–1000 ms. Eleven graph tests pass. Scramble digits are deterministic; frame comparison remains open. `ab0fb90` checks global availability for 43/43 action types and command existence for 41 ordinary actions. `45ceda5` and `2365ffd` correct mixer gain and channel selection. Estimates held pending broader runtime checks.
 
 Forum and Dinder: desktop uses the captured scroll origin for the four-second post animation (`a325de2`). Dinder starts the Nope lock with the swipe at 10 ms (`fca30ec`). Timing tests cover both; touch playback is still unverified.
 
