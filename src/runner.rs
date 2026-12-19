@@ -94,6 +94,8 @@ pub fn apply_flag(g: &mut Game, key: &str, value: &str) -> bool {
 
 
 pub struct Active {
+    pc_chat: bool,
+    pc_stress: i32,
     pub event: String,
     pub dialogue: Option<Dialogue>,
     pub tooltip: Option<String>,
@@ -230,10 +232,26 @@ impl Runner {
     }
 
     pub fn start_next(&mut self, g: &mut Game) -> Option<&Active> {
+        self.start_next_mode(g, false)
+    }
+
+    pub fn start_next_pc(&mut self, g: &mut Game) -> Option<&Active> {
+        self.start_next_mode(g, true)
+    }
+
+    pub fn resolve_pc(&mut self, elapsed: u64, body: Option<&str>) -> Option<crate::jine::FreeformReply> {
+        let a = self.current.as_mut().filter(|a| a.pc_chat)?;
+        let reply = a.dialogue.as_mut()?.resolve_pc(elapsed, body, &self.lines, self.en)?;
+        a.pc_stress += reply.stress;
+        Some(reply)
+    }
+
+    fn start_next_mode(&mut self, g: &mut Game, pc: bool) -> Option<&Active> {
         let name = self.queue.pop_front()?;
         let love_action = matches!(name.as_str(), "Action_PlayMakeLove" | "Action_PlayKimeLove");
         let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
-        effects::on_event_start(&self.effects, &name, &mut g.status);
+        let chat = pc.then(|| Dialogue::pc_chat(&name, &self.lines, self.en)).flatten();
+        if chat.is_none() { effects::on_event_start(&self.effects, &name, &mut g.status); }
         let meta = self.meta.get(&name).cloned().unwrap_or_default();
         for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
             if k == "nowEnding" && (name == "Scenario_horror_day5_day" || love_action && !love_ending) {
@@ -304,7 +322,9 @@ impl Runner {
             .filter(|n| !cast || *n != "Ending_Yami" || yami_final)
             .cloned().collect();
         self.current = Some(Active {
-            dialogue: if cast { None } else { Dialogue::for_event(&name, &self.lines, self.en) },
+            pc_chat: chat.is_some(),
+            pc_stress: 0,
+            dialogue: if cast { None } else { chat.or_else(|| Dialogue::for_event(&name, &self.lines, self.en)) },
             event: name,
             tooltip,
             bgm: meta.bgm,
@@ -337,7 +357,15 @@ impl Runner {
         let d = a.dialogue.as_mut()?;
         let group = d.choice_ids();
         let picked = d.choose(idx)?;
-        if a.event == "Event_MV_shuroku" {
+        if a.pc_chat {
+            if let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(&picked.id)) {
+                for op in ops.iter().filter(|op| op[0] == "stat" && op[1] == "Stress") {
+                    let delta = op[2].as_i64().unwrap_or_default() as i32;
+                    if a.event == "Event_Kurorekishi" { a.pc_stress += delta; }
+                    else { g.status.update(crate::status::StatusType::Stress, delta); }
+                }
+            }
+        } else if a.event == "Event_MV_shuroku" {
             effects::option_stats(&self.effects, &a.event, &picked.id, &mut g.status);
         } else if a.event != "Event_Sea" {
             effects::on_option(&self.effects, &a.event, &picked.id, &mut g.status);
@@ -453,10 +481,11 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| a.event == "Event_Sea" && !a.finished()) {
+        if self.current.as_ref().is_some_and(|a| (a.pc_chat || a.event == "Event_Sea") && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
+        if a.pc_stress != 0 { g.status.update(crate::status::StatusType::Stress, a.pc_stress); }
         apply_branch_state(&a.pending_state, g, &mut self.queue);
         if let Some(app) = &a.pending_unclose {
             g.windows.new_window(app, false);

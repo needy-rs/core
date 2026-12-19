@@ -57,6 +57,40 @@ pub struct Dialogue {
 }
 
 impl Dialogue {
+    pub(crate) fn pc_chat(event: &str, lines: &Table, en: bool) -> Option<Self> {
+        if !matches!(event, "Event_Fetish" | "Event_Haikuwoyome" | "Event_Instead" | "Event_Kurorekishi"
+            | "StressHi_FollowHi_1" | "YamiHi_SukiHi_4" | "Event_Yandeiru") {
+            return None;
+        }
+        let mut ids = scenario_ids().remove(event)?;
+        ids.truncate(ids.iter().position(|id| id == "None")?);
+        let mut steps = build_steps(&ids, lines, en);
+        crate::jine::FreeformPrompt::after_line(ids.last()?)?;
+        steps.push(Step::Choice(vec![]));
+        Some(Self { steps, pos: 0, event: event.into(), skip_ids: vec![], shown_since_choice: vec![] })
+    }
+
+    pub fn pc_prompt(&self) -> Option<crate::jine::FreeformPrompt> {
+        if !matches!(self.current(), Some(Step::Choice(opts)) if opts.is_empty()) { return None; }
+        let Step::Say(line) = self.steps.get(self.pos.checked_sub(1)?)? else { return None };
+        crate::jine::FreeformPrompt::after_line(&line.id)
+    }
+
+    pub(crate) fn resolve_pc(&mut self, elapsed: u64, body: Option<&str>, lines: &Table, en: bool) -> Option<crate::jine::FreeformReply> {
+        use crate::jine::FreeformPrompt::*;
+        let prompt = self.pc_prompt()?;
+        let reply = prompt.poll(elapsed, body)?;
+        let mut ids: Vec<String> = reply.lines.iter().map(|id| id.to_string()).collect();
+        if prompt == KuroSecond {
+            let scenario = scenario_ids().remove(&self.event)?;
+            let start = scenario.iter().position(|id| id == "Event_Kurorekisi009_Option001")?;
+            ids.extend(scenario[start..].iter().take_while(|id| *id != "Jine_Label_days").cloned());
+        }
+        self.steps.truncate(self.pos);
+        self.steps.extend(build_steps(&ids, lines, en));
+        if prompt == KuroFirst { self.steps.push(Step::Choice(vec![])); }
+        Some(reply)
+    }
     
     pub fn start(event: &str, lines: &Table, en: bool) -> Option<Self> {
         let ids = scenario_ids().remove(event)?;
@@ -134,11 +168,11 @@ impl Dialogue {
     }
 
     pub fn awaiting_freeform(&self) -> bool {
-        self.event == "Event_Pinojien" && matches!(self.current(), Some(Step::Choice(_)))
+        matches!(self.current(), Some(Step::Choice(opts)) if opts.is_empty())
     }
 
     pub fn submit_freeform(&mut self, body: &str) -> Option<Line> {
-        if !self.awaiting_freeform() || body.is_empty() {
+        if self.event != "Event_Pinojien" || !self.awaiting_freeform() || body.is_empty() {
             return None;
         }
         self.pos = self.steps.len();
@@ -170,7 +204,7 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
     for id in ids {
         let Some(row) = lines.find(id) else { continue };
         let l = line_of(row, en);
-        if id.contains("_Option") || id.starts_with("Day0_JINE023_Oprtion") || id == "Event_Song_LINE004_pi" {
+        if id.contains("_Option") || id.starts_with("Event_Yandeiru001_Optuion") || id.starts_with("Day0_JINE023_Oprtion") || id == "Event_Song_LINE004_pi" {
             if seen_opts.contains(id) {
                 continue; 
             }
