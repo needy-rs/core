@@ -7,7 +7,7 @@ def check():
     root = Path(__file__).resolve().parents[2]
     roadmap = (root / "ROADMAP.md").read_text()
     systems = [line.split("|")[1].strip() for line in roadmap.splitlines() if "90 / 100%" in line]
-    checklist = roadmap.split("### Reproducible behavior checklist", 1)[1].split("\n`cargo test --locked --no-fail-fast`", 1)[0]
+    checklist = roadmap.split("### Reproducible behavior checklist", 1)[1].split("\n## ", 1)[0]
     sections = re.split(r"^\*\*(.+?)\*\*$", checklist, flags=re.M)
     if len(systems) != 12 or sections[1::2] != systems:
         raise SystemExit("The checklist must match all twelve roadmap rows in order")
