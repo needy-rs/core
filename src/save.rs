@@ -64,7 +64,7 @@ pub struct SaveData {
     #[serde(default)]
     executing_action: Option<String>,
     #[serde(default)]
-    notifications: crate::notifications::SavedNotifications,
+    notifications: Option<crate::notifications::SavedNotifications>,
     #[serde(default)]
     day_action_history: Vec<String>,
     #[serde(default)]
@@ -90,6 +90,9 @@ pub struct SaveData {
 }
 
 const VERSION: u32 = 1;
+
+#[cfg(test)]
+mod morning_tests;
 
 fn sorted(set: &std::collections::HashSet<Alpha>) -> Vec<(String, i32)> {
     let mut v: Vec<_> = set.iter().map(|(t, l)| (t.to_string(), *l)).collect();
@@ -131,7 +134,7 @@ impl SaveData {
             this_turn_midoku: g.this_turn_midoku,
             pending_day_notifier: g.pending_day_notifier,
             executing_action: g.executing_action.clone(),
-            notifications: g.notifications.capture(),
+            notifications: Some(g.notifications.capture()),
             day_action_history: g.day_action_history.clone(),
             events_history: g.events_history.clone(),
             tweet_history: g.tweet_history.clone(),
@@ -178,12 +181,13 @@ impl SaveData {
         g.has_angel5 = g.neta.used_alpha.contains(&("Angel", 5));
         
         
-        g.moved = self.moved;
         g.rng = self.rng.unwrap_or(g.rng);
         g.this_turn_midoku = self.this_turn_midoku;
         g.pending_day_notifier = self.pending_day_notifier;
         g.executing_action = self.executing_action.clone();
-        g.notifications = self.notifications.restore();
+        if let Some(notifications) = &self.notifications {
+            g.notifications = notifications.restore();
+        }
         g.day_action_history = self.day_action_history.clone();
         g.events_history = self.events_history.clone();
         g.tweet_history = self.tweet_history.clone();
@@ -193,6 +197,14 @@ impl SaveData {
         g.achievements = self.achievements.clone();
         g.midokumushi = self.midokumushi;
         let day = g.status.get(StatusType::DayIndex);
+        let legacy_idle_morning = self.notifications.is_none()
+            && day > 1
+            && g.status.get(StatusType::DayPart) == 0
+            && g.executing_action.is_none()
+            && !g.pending_day_notifier
+            && !g.flags.now_ending
+            && !g.wrist_event_pending();
+        g.moved = self.moved && !legacy_idle_morning;
         g.tweet_queue = self.tweet_queue.iter().enumerate().map(|(i, (id, public))| {
             let posted = self.tweet_days.get(i).copied().unwrap_or(day);
             (id.clone(), *public, crate::poketter::publication_day(id, posted))
