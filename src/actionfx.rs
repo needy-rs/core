@@ -95,7 +95,14 @@ fn odekake_effects(cmd_id: &str, st: &StatusManager, horror: bool) -> Vec<(u32, 
     let (yami, love) = (st.get(StatusType::Yami), st.get(StatusType::Love));
     let part = st.get(StatusType::DayPart);
     let train = crate::goout::train_app(cmd_id, part);
-    let mut out = vec![
+    let mut out = Vec::new();
+    if !action_skips_watch_sp(cmd_id) {
+        out.push((0, Fx::Anim(webcam::action_clip(Action::WatchSp, yami, love, horror))));
+    }
+    if cmd_id == "OdekakeZikka" {
+        out.push((0, Fx::Bgm("BGM_event_emo".into())));
+    }
+    out.extend([
         (0, Fx::Se("SE_Odekake_zazaza".into())),
         (0, Fx::Anim(webcam::action_clip(Action::GoOut, yami, love, horror))),
         (2000, Fx::Close("Webcam".into())),
@@ -105,9 +112,8 @@ fn odekake_effects(cmd_id: &str, st: &StatusManager, horror: bool) -> Vec<(u32, 
         
         (15000, Fx::Stop("BGM_Train".into())),
         (15000, Fx::Close(train.into())),
-    ];
+    ]);
     if cmd_id == "OdekakeGinga" {
-        out.insert(2, (0, Fx::Window("Webcam".into())));
         out.push((15000, Fx::Bgm("BGM_ending_ginga".into())));
         out.push((15000, Fx::Window("LiveDark".into())));
     } else {
@@ -115,9 +121,6 @@ fn odekake_effects(cmd_id: &str, st: &StatusManager, horror: bool) -> Vec<(u32, 
         
         out.push((15000, Fx::Bgm(crate::goout::mainloop_after_goout(st.get(StatusType::DayIndex), st.get(StatusType::Follower)).into())));
         out.push((15000, Fx::Window("Webcam".into())));
-    }
-    if cmd_id == "OdekakeZikka" {
-        out.push((0, Fx::Bgm("BGM_event_emo".into())));
     }
     out
 }
@@ -148,8 +151,8 @@ pub fn action_skips_watch_sp(id: &str) -> bool {
             | "InternetPoketterF1Y45"
             | "InternetPoketterPoem"
     ) || id.starts_with("SleepTo")
-        || id.starts_with("Odekake")
-        || id.starts_with("Haishin")
+        || (id.starts_with("Odekake") && !matches!(id, "OdekakeZikka" | "OdekakeGinga"))
+        || id == "HaishinStart"
 }
 
 
@@ -547,6 +550,40 @@ mod tests {
         
         assert!(effects("OdekakeGinga", &st, false, &mut roll).iter().any(|(_, f)| matches!(f, Fx::Window(w) if w == "Train_Ginga")));
         assert!(effects("OdekakeGinga", &st, false, &mut roll).iter().any(|(_, f)| matches!(f, Fx::Window(w) if w == "LiveDark")));
+    }
+
+    #[test]
+    fn outing_and_stream_watch_sp_flags_match_action_sources() {
+        let mut checked = 0;
+        for entry in std::fs::read_dir("decomp/ngov3").unwrap() {
+            let path = entry.unwrap().path();
+            let Some(id) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("Action_")) else { continue };
+            if !id.starts_with("Odekake") && !id.starts_with("Haishin") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            assert!(source.contains("base.startEvent("), "{id}");
+            assert_eq!(action_skips_watch_sp(id), source.contains("skipWatchSp: true"), "{id}");
+            checked += 1;
+        }
+        assert!(checked >= 21);
+    }
+
+    #[test]
+    fn special_departures_preserve_start_event_and_go_out_order() {
+        let st = StatusManager::new();
+        let watch = (0, Fx::Anim("stream_ame_talk_c".into()));
+        let sound = (0, Fx::Se("SE_Odekake_zazaza".into()));
+        let home = effects("OdekakeZikka", &st, true, &mut |_| 0);
+        assert_eq!(home[0], watch);
+        assert_eq!(home[1], (0, Fx::Bgm("BGM_event_emo".into())));
+        assert_eq!(home[2], sound);
+        assert!(home.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+        let ginga = effects("OdekakeGinga", &st, true, &mut |_| 0);
+        assert_eq!(ginga[0], watch);
+        assert_eq!(ginga[1], sound);
+        assert!(!ginga.contains(&(0, Fx::Window("Webcam".into()))));
+        assert_eq!(effects("HaishinDark", &st, true, &mut |_| 0)[0], watch);
     }
 
     #[test]
