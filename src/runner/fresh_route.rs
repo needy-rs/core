@@ -1,0 +1,250 @@
+use super::api;
+use api::{game::Game, runner::Runner};
+use api::events::DayEvent;
+use api::game::ActionStatus::{Executable, Invisible, Yada};
+use api::status::StatusType::*;
+
+pub(super) fn play(r: &mut Runner, g: &mut Game, name: &str, choice: usize) {
+    assert_eq!(r.start_next(g).unwrap().event, name);
+    while !r.current.as_ref().unwrap().finished() {
+        if !r.advance() {
+            let dialogue = r.current.as_mut().unwrap().dialogue.as_mut().unwrap();
+            if dialogue.awaiting_freeform() {
+                dialogue.submit_freeform("OK").unwrap();
+            } else {
+                r.choose(g, choice).expect(name);
+                if name == "Event_MV_shuroku" {
+                    for (_, fx) in r.take_branch_fx() {
+                        match fx {
+                            api::actionfx::Fx::BranchState(op) => r.apply_scheduled_state(g, &op),
+                            api::actionfx::Fx::NotifyTime(n) => g.notifications.add_time_passing(
+                                n, g.status.get(DayPart), api::master::system_text_cached(), true,
+                            ),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(r.finish(g).as_deref(), Some(name));
+}
+
+pub(super) fn morning(r: &mut Runner, g: &mut Game, day: i32) {
+    assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (day, 0));
+    assert!(r.queued().is_empty());
+    assert!(g.shortcuts_enabled && !g.neta_choose_enabled());
+    assert_eq!(g.action_status("SleepToTwilight"), Executable, "day {day}");
+    assert_eq!(g.action_status("SleepToNight"), Executable);
+    assert!(!g.pending_day_notifier && g.notifications.is_empty());
+}
+
+pub(super) fn overnight(r: &mut Runner, g: &mut Game, expected: &[&str]) {
+    let day = g.status.get(DayIndex);
+    for event in g.time_passing(3 - g.status.get(DayPart), &mut |_| 99) {
+        r.enqueue(&event);
+    }
+    finish_night(r, g, day, expected);
+}
+
+pub(super) fn finish_night(r: &mut Runner, g: &mut Game, day: i32, expected: &[&str]) {
+    assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (day, 4));
+    assert_eq!(g.pending_day_notifier, !expected.contains(&"DayPassing"));
+    assert_eq!(r.queued(), expected);
+    for event in expected {
+        g.day_notifier_tick(r.queued().is_empty(), g.tweet_queue.is_empty());
+        assert!(g.notifications.is_empty());
+        play(r, g, event, 0);
+    }
+    if !expected.contains(&"DayPassing") {
+        assert_eq!(g.status.get(DayIndex), day);
+        for _ in 0..2 {
+            g.day_notifier_tick(r.queued().is_empty(), g.tweet_queue.is_empty());
+        }
+        let mut notes = std::mem::take(&mut g.notifications);
+        assert_eq!(notes.len(), 1);
+        let id = notes.list()[0].id;
+        for event in notes.click(id, g).unwrap().events {
+            r.enqueue(&event);
+        }
+        assert!(notes.click(id, g).is_none());
+        g.notifications = notes;
+        assert_eq!(r.queued(), ["DayPassing"]);
+        play(r, g, "DayPassing", 0);
+    }
+    morning(r, g, day + 1);
+}
+
+
+pub(super) fn fresh(choice: usize) -> (Runner, Game) {
+    let mut g = Game::new();
+    let mut r = Runner::new();
+    assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (1, 2));
+    assert_eq!(g.day_event(), DayEvent::None);
+    for event in g.enter_night(&mut |_| 99) {
+        r.enqueue(&event);
+    }
+    play(&mut r, &mut g, "Scenario_loop1_day0_night", 0);
+    assert!(r.queued().is_empty());
+    r.enqueue("Scenario_loop1_day0_night_AfterLogin");
+    play(&mut r, &mut g, "Scenario_loop1_day0_night_AfterLogin", choice);
+    assert_eq!(r.queued(), ["Action_HaishinStart"]);
+    r.remove_queued("Action_HaishinStart");
+    r.enqueue("Scenario_loop1_day0_night_AfterHaisin");
+    let followers = g.status.get(Follower);
+    let stress = g.status.get(Stress);
+    for (_, fx) in api::actionfx::event_effects("Scenario_loop1_day0_night_AfterHaisin", &g.status, false) {
+        if let api::actionfx::Fx::Tweet(id) = fx {
+            g.add_tweet(&api::master::tweet(), &id);
+        }
+    }
+    g.shoot_all_tweets();
+    assert_eq!(g.tweet_history, ["Day0_Poketter_001"]);
+    play(&mut r, &mut g, "Scenario_loop1_day0_night_AfterHaisin", choice);
+    assert_eq!(g.status.get(Follower), followers + 1000);
+    assert_eq!(g.status.get(Stress), stress + 10);
+    assert_eq!(r.queued(), ["DayPassing"]);
+    assert_eq!(g.status.get(DayIndex), 1);
+    play(&mut r, &mut g, "DayPassing", 0);
+    morning(&mut r, &mut g, 2);
+    let DayEvent::Event(name) = g.day_event() else { panic!() };
+    r.enqueue(&name);
+    play(&mut r, &mut g, "Scenario_loop1_day1_day", 0);
+    assert!(g.time_passing(2, &mut |_| 99).is_empty());
+    assert!(g.neta_choose_enabled());
+    for event in g.enter_night(&mut |_| 99) {
+        r.enqueue(&event);
+    }
+    assert_eq!(r.queued().last(), Some(&"Scenario_loop1_day1_night"));
+    while let Some(name) = r.queued().first().map(|n| n.to_string()) {
+        play(&mut r, &mut g, &name, 0);
+    }
+    overnight(&mut r, &mut g, &["DayPassing"]);
+    let DayEvent::Event(name) = g.day_event() else { panic!() };
+    r.enqueue(&name);
+    play(&mut r, &mut g, "Scenario_Yachin", 0);
+    assert!(g.windows.is_app_open("YachinMail"));
+    morning(&mut r, &mut g, 3);
+    (r, g)
+}
+
+pub(super) fn command(r: &mut Runner, g: &mut Game, action: &str) {
+    use api::game::ActionResult;
+    assert!(g.commands_enabled && g.shortcuts_enabled && !g.moved);
+    assert!(r.queued().is_empty() && g.notifications.is_empty());
+    assert_eq!(g.action_status(action), Executable);
+    if g.status.get(DayPart) == 2 {
+        assert_eq!(g.try_action(action), Ok(ActionResult::NeedsTimePassConfirm));
+        let id = api::commands::choose_command(action, &g.status, g.status.is_today_gangimari).unwrap();
+        assert!(g.confirm_action(&id));
+    } else {
+        assert_eq!(g.try_action(action), Ok(ActionResult::Done));
+    }
+    for event in g.get_hinted_chip(action) {
+        r.enqueue(&event);
+        play(r, g, &event, 0);
+    }
+}
+
+pub(super) fn advance_slots(r: &mut Runner, g: &mut Game, slots: i32) {
+    assert_eq!(g.action_status("InternetYoutube"), Yada);
+    assert!(r.queued().is_empty());
+    let mut notes = std::mem::take(&mut g.notifications);
+    assert_eq!(notes.len(), 1);
+    let id = notes.list()[0].id;
+    let click = notes.click(id, g).unwrap();
+    let event = format!("TimePassing{slots}");
+    assert_eq!(click.events, [event.as_str()]);
+    assert!(notes.click(id, g).is_none());
+    g.notifications = notes;
+    r.enqueue(&click.events[0]);
+    play(r, g, &event, 0);
+}
+
+pub(super) fn through_day_30(r: &mut Runner, g: &mut Game) {
+    let tweets = api::master::tweet();
+    for day in 3..30 {
+        if day != 3 {
+            let fixed = match day {
+                5 => Some("Event_Wishlist_day1"),
+                6 => Some("Event_Wishlist_day2_1"),
+                10 => Some("Scenario_Angel1"),
+                20 => Some("Event_Day20"),
+                _ => None,
+            };
+            let name = if let Some(name) = fixed {
+                assert_eq!(g.day_event(), DayEvent::Event(name.into()));
+                name.to_owned()
+            } else {
+                assert_eq!(g.day_event(), DayEvent::Dialog, "day {day}");
+                g.morning_dialog(&mut |_| 0).unwrap()
+            };
+            r.enqueue(&name);
+            play(r, g, &name, 0);
+            if day == 10 {
+                let expected = ["SetJineSeparator", "ChipGet_Angel_1", "ChipGet_Show", "BlurWatchingSp"];
+                assert_eq!(r.queued(), expected);
+                for next in expected {
+                    play(r, g, next, 0);
+                }
+            }
+        }
+        morning(r, g, day);
+        for part in 0..2 {
+            let action = match (day, part) {
+                (3, 0) | (8, 0) => "EntameGame",
+                (4, 0) => "InternetPoketter",
+                (5, 0) => "PlayIchatuku",
+                _ => "InternetYoutube",
+            };
+            command(r, g, action);
+            advance_slots(r, g, 1);
+            assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (day, part + 1));
+            assert_eq!(g.neta_choose_enabled(), part == 1);
+            assert_eq!(g.action_status("SleepToTwilight"), Invisible);
+            assert_eq!(g.action_status("SleepToNight"), if part == 0 { Executable } else { Invisible });
+            if part == 0 {
+                let name = g.afternoon_dialog(&mut |_| 0).unwrap();
+                r.enqueue(&name);
+                play(r, g, &name, 0);
+            }
+        }
+        let night = g.enter_night(&mut |_| 0);
+        assert_eq!(night.len(), 1, "day {day}");
+        for name in night {
+            r.enqueue(&name);
+            play(r, g, &name, 0);
+        }
+        let stream = match day {
+            6 => Some(("Gamejikkyou", 1)),
+            7 => Some(("Imbouron", 1)),
+            8 => Some(("Imbouron", 2)),
+            9 => Some(("Hnahaisin", 1)),
+            10 => Some(("ASMR", 1)),
+            _ => None,
+        };
+        if let Some((alpha, level)) = stream {
+            assert!(g.neta.got_alpha.contains(&(alpha, level)));
+            assert_eq!(g.start_haishin(alpha, level).unwrap(), ["Action_HaishinStart"]);
+            g.stream_started();
+            assert!(g.end_haishin(&tweets, &mut |_| 0).unwrap().is_empty());
+            g.shoot_all_tweets();
+        } else {
+            command(r, g, if day <= 5 { "SleepToTomorrow" } else { "InternetYoutube" });
+        }
+        advance_slots(r, g, 1);
+        let expected = match day {
+            8 => &["Scenario_Yachin_Aseri"][..],
+            10 => &["NightKaiwaSeparator", "Scenario_Achieved_Aim"],
+            11 => &["Event_jinsei2"],
+            14 => &["Scenario_start_follower_low", "DayPassing"],
+            15 => &["Event_Dialog", "DayPassing"],
+            17 => &["NightKaiwaSeparator", "Scenario_happa_kenhate"],
+            22 => &["NightKaiwaSeparator", "Scenario_topstreamer_trakenjo"],
+            27 => &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjo"],
+            _ => &["DayPassing"],
+        };
+        finish_night(r, g, day, expected);
+    }
+    assert_eq!(g.day_event(), DayEvent::ChooseEnding);
+}

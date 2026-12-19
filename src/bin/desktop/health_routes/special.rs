@@ -1,6 +1,55 @@
 use super::*;
 use needy::settings::Settings;
 use needy::events::DayEvent;
+use needy as api;
+#[path = "../../../runner/fresh_route.rs"]
+mod fresh_route;
+
+#[test]
+fn fresh_bad_to_gallery() {
+    let (mut runner, mut g) = fresh_route::fresh(0);
+    fresh_route::through_day_30(&mut runner, &mut g);
+    assert!(!g.is_gedatsu && g.status.get(Follower) < 500_000);
+    assert!(g.status.get(Love) < 60 && g.status.get(Yami) < 60);
+    let (ending, before) = g.choose_ending_queue();
+    let mut queue = vec![];
+    for event in before { enq(&mut runner, &mut queue, &event); }
+    enq(&mut runner, &mut queue, needy::endings::class_id(ending));
+    fresh_route::play(&mut runner, &mut g, "EndingSeparator", 0);
+    assert_eq!(queue, ["Ending_Bad"]);
+    let id = queue.remove(0);
+    let mut pb = Playback::start(&id).unwrap();
+    let mut settings = Settings::default();
+    let mut lines = vec![];
+    let mut posts = vec![];
+    let mut night = false;
+    for _ in 0..100 {
+        if g.windows.is_app_open("EndingDialog") { break; }
+        match pb.next(&mut g, &mut |_| 0).unwrap() {
+            Cue::WaitNight => {
+                assert!(!night && lines.len() == 7);
+                assert!(submit_ending(&mut g, &mut settings).is_none());
+                click_note(&mut g, needy::notifications::Kind::Maturo);
+                assert_eq!(g.status.get(DayPart), 3);
+                night = true;
+            }
+            Cue::Jine(line) => lines.push(line),
+            Cue::Tweet { id, .. } => {
+                assert!(night && lines.len() == 10);
+                posts.push(id);
+            }
+            _ => {}
+        }
+        assert!(pb.take_events().is_empty());
+    }
+    let mut expected: Vec<_> = (0..7).map(|i| format!("Jine_BeforeEnding_Bad{i:03}")).collect();
+    expected.extend((0..3).map(|i| format!("Jine_Ending_bad{i:03}")));
+    expected.push("Ending_Work_Last".into());
+    assert_eq!(lines, expected);
+    assert_eq!(posts, ["Ending_bad_ura", "Ending_bad_omote"]);
+    assert!(runner.queued().is_empty());
+    check_gallery(&mut g, &mut settings, id, "Ending_Bad");
+}
 
 #[test]
 fn prepared_jine_early_result_to_gallery() {
