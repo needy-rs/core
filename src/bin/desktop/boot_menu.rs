@@ -64,6 +64,43 @@ pub(super) fn prepare_welcome(roots: &mut [needy::scene::Node], elapsed: u64, ne
 
 pub(super) const DD_ROW_H: f32 = 48.0;
 
+pub(super) fn dd_scroll(scroll: f32, delta: f32, wheel: f32, n: usize) -> f32 {
+    (scroll - delta - wheel * DD_ROW_H * 2.0).clamp(0.0, dd_max_scroll(n))
+}
+
+pub(super) fn dd_take_click(open: bool, click: &mut Option<(f32, f32)>) -> Option<(f32, f32)> {
+    if open { click.take() } else { None }
+}
+
+#[cfg(test)]
+mod dropdown_tests {
+    use super::*;
+
+    #[test]
+    fn dropdown_consumes_outside_tap_until_closed() {
+        let mut tap = Some((10.0, 20.0));
+        assert_eq!(dd_take_click(true, &mut tap), Some((10.0, 20.0)));
+        assert_eq!(tap, None);
+        tap = Some((10.0, 20.0));
+        assert_eq!(dd_take_click(false, &mut tap), None);
+        assert_eq!(tap, Some((10.0, 20.0)));
+    }
+
+    #[test]
+    fn dropdown_swipe_then_tap_selects_visible_day_only() {
+        let r = SRect { x: 100.0, y: 500.0, w: 300.0, h: 60.0 };
+        let days: Vec<_> = (1..=30).rev().collect();
+        let scroll = dd_scroll(0.0, -96.0, 0.0, days.len());
+        assert_eq!(dd_scroll(scroll, 120.0, 0.0, days.len()), 0.0);
+        let mut tap = None;
+        assert_eq!(dd_take_click(true, &mut tap), None);
+        tap = Some((150.0, 476.0));
+        let pt = dd_take_click(true, &mut tap).unwrap();
+        assert_eq!(dd_day_at(&days, scroll, r, pt), Some(28));
+        assert_eq!(tap, None);
+    }
+}
+
 
 
 pub(super) fn dd_visible_rows(n: usize) -> usize {

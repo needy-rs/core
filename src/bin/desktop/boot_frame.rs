@@ -109,21 +109,19 @@ if boot_stage < 3 {
     for it in &list_b { if let Kind::Image { sprite: Some(sp), .. } = &it.kind { ensure_tex(&mut tex, &sp.png).await; } }
 
     draw_items(&list_b, &tex, k);
+    let draw_dropdown = |boot_dd_scroll: &mut f32| {
     if let (2, Some(dm), Some(r)) = (boot_stage, boot_dm.as_ref(), list_b.iter().find(|i| i.path.ends_with("/Dropdown")).map(|i| i.rect)) {
         if boot_dd_open {
 
 
             let rows = dd_visible_rows(dm.days.len());
-            let max_scroll = dd_max_scroll(dm.days.len());
             let list = dd_list_rect(r, dm.days.len());
             let (mx, my) = mouse_position();
             let pt = view.to_canvas(mx, my);
             let over = pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= list.y && pt.1 <= r.y + r.h;
-            pointer_input.list(list, "Dropdown");
-            boot_dd_scroll -= pointer.delta("Dropdown");
-            if over { boot_dd_scroll -= mouse_wheel().1 * DD_ROW_H * 2.0; }
-            boot_dd_scroll = boot_dd_scroll.clamp(0.0, max_scroll);
-            let start = dd_start(boot_dd_scroll, dm.days.len());
+            let wheel = if over { mouse_wheel().1 } else { 0.0 };
+            *boot_dd_scroll = dd_scroll(*boot_dd_scroll, pointer.delta("Dropdown"), wheel, dm.days.len());
+            let start = dd_start(*boot_dd_scroll, dm.days.len());
             for (i, d) in dm.days.iter().enumerate().skip(start).take(rows) {
                 let rr = dd_row_rect(r, i - start);
                 let sel = *d == dm.chosen;
@@ -134,6 +132,8 @@ if boot_stage < 3 {
         }
     }
 
+    };
+    let scroll_delta = |app: &str, rect| if boot_dd_open { 0.0 } else { scroll_delta(app, rect) };
     let mut boot_rects = vec![];
     if boot_stage == 2 {
         boot_motion.sync(&boot_win, clock);
@@ -146,7 +146,7 @@ if boot_stage < 3 {
             let pnl = (app == "ControlPanel").then(|| cp.as_ref().map(|c| scene::PanelView { bgm: c.bgm, se: c.se, lang: c.lang, res: c.res })).flatten();
             if app == "MyPicture" { pic_scroll = (pic_scroll - scroll_delta(app, rect)).max(0.0); }
             let pcv = (app == "MyPicture").then(|| pic_view(&settings, pic_open, pic_scroll));
-            if app == "ManualHaishin" { input::manual_keys(&mut mh, anim_tick); }
+            if app == "ManualHaishin" && !boot_dd_open { input::manual_keys(&mut mh, anim_tick); }
             let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
             if mhv.as_ref().is_some_and(|v| mh.typing_sound(&v.subtitle)) { audio.se("SE_per").await; }
             let scroll = if app == "HintTextAfterEnding" {
@@ -181,6 +181,7 @@ if boot_stage < 3 {
     }
 
 
+    draw_dropdown(&mut boot_dd_scroll);
     let mut boot_gal_hover = false;
     if boot_stage == 2 && matches!(boot_menu.screen, needy::boot::Screen::ChooseUser) {
         let gal = needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang());
@@ -259,6 +260,7 @@ if boot_stage < 3 {
         if let Some(f) = pic_action(st, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(f); }
     }
     let mut click_b = if viewer.is_some() && click_b.is_some() { viewer = None; None } else { click_b };
+    let dd_click = dd_take_click(boot_dd_open, &mut click_b);
     if let Some((cx, cy)) = click_b {
         let front = boot_rects.iter().rev().find(|(_, r, _)| r.contains((cx, cy)));
         if let Some((app, _, _)) = front.filter(|(app, _, _)| !boot_win.is_app_active(app)) {
@@ -341,7 +343,7 @@ if boot_stage < 3 {
             use needy::boot::{Action, Screen};
             let is = |n: &str| pressed.as_deref() == Some(n) || hit(n);
 
-            if !matches!(boot_menu.screen, Screen::Caution) {
+            if !boot_dd_open && !matches!(boot_menu.screen, Screen::Caution) {
                 if boot_info.hint && is("hint") { boot_win.new_window("HintTextAfterEnding", false); }
                 for (btn, app) in [("button_setting", "ControlPanel"), ("button_picture", "MyPicture"), ("button_livestream_generator", "ManualHaishin")] {
 
@@ -364,22 +366,27 @@ if boot_stage < 3 {
                     for slot in 1..=3u32 { if is(&format!("data{slot}")) { audio.se("SE_piporo").await; boot_dm = boot_menu.choose_slot(slot); } }
                 }
                 Screen::ChooseDay { .. } => {
-                    let mut dd_used = false;
+                    let mut dd_used = boot_dd_open;
 
                     if let (Some(dm), Some(r)) = (boot_dm.as_ref(), area("Dropdown")) {
+                        let list = dd_list_rect(r, dm.days.len());
                         if boot_dd_open {
-                            if let Some(pt) = click_b {
+                            if let Some(pt) = dd_click {
                                 if let Some(d) = dd_day_at(&dm.days, boot_dd_scroll, r, pt) { boot_dm = boot_menu.choose_day(d); }
                                 boot_dd_open = false;
                                 boot_dd_scroll = 0.0;
-                                dd_used = true;
                             }
                         } else if is("Dropdown") {
 
 
                             boot_dd_open = true;
+                            dd_used = true;
                             let idx = dm.days.iter().position(|d| *d == dm.chosen).unwrap_or(0);
                             boot_dd_scroll = dd_scroll_to_show(idx, dm.days.len());
+                        }
+                        if boot_dd_open {
+                            pointer_input.list(playable, "DropdownBackdrop");
+                            pointer_input.list(list, "Dropdown");
                         }
                     }
                     if !dd_used && is("kettei") { act = boot_menu.press_start(); }
