@@ -24,25 +24,56 @@ def report(path, manifest):
         print(line, file=output)
 
 
-def bundle(binary, launcher, dist, manifest=None):
+def copy_pe(source, destination):
+    shutil.copyfile(source, destination)
+    with destination.open('r+b') as output:
+        header = output.read(64)
+        if len(header) != 64 or header[:2] != b'MZ':
+            raise SystemExit(f'Invalid DOS header: {source}')
+        offset = struct.unpack_from('<I', header, 60)[0]
+        output.seek(offset)
+        coff = output.read(24)
+        if offset < 64 or len(coff) != 24 or coff[:4] != b'PE\0\0':
+            raise SystemExit(f'Invalid PE header: {source}')
+        output.seek(offset + 8)
+        output.write(bytes(4))
+
+
+def add_file(portable, path, name, tar=None):
+    if len(name.encode('utf-8')) > 100:
+        raise SystemExit(f'Asset path exceeds the launcher limit of 100 bytes: {name}')
+    mode = 0o755 if name == 'needy.exe' else 0o644
+    entry = zipfile.ZipInfo(f'needy-win64/{name}', (1980, 1, 1, 0, 0, 0))
+    entry.create_system = 3
+    entry.external_attr = (0o100000 | mode) << 16
+    entry.compress_type = zipfile.ZIP_DEFLATED
+    entry.file_size = path.stat().st_size
+    with path.open('rb') as source:
+        if tar is not None:
+            member = tarfile.TarInfo(name)
+            member.mode = mode
+            member.size = entry.file_size
+            tar.addfile(member, source)
+            source.seek(0)
+        with portable.open(entry, 'w') as target:
+            shutil.copyfileobj(source, target)
+
+
+def bundle(binary, launcher, dist, manifest=None, readme=None):
     with tempfile.TemporaryDirectory(dir=dist) as temp:
         archive = Path(temp, 'needy-win64.zip')
         one = Path(temp, 'needy-win64-one.exe')
-        shutil.copyfile(launcher, one)
+        copy_pe(launcher, one)
         with one.open('r+b') as output:
             offset = output.seek(0, os.SEEK_END)
-            with tarfile.open(fileobj=output, mode='w', format=tarfile.USTAR_FORMAT, dereference=True) as tar, \
-                    zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as portable:
-                tar.add(binary, arcname='needy.exe')
-                portable.write(binary, 'needy-win64/needy.exe')
-                for path in sorted(Path('assets').rglob('*')):
-                    if not path.is_file():
-                        continue
-                    name = path.as_posix()
-                    if len(name.encode('utf-8')) > 100:
-                        raise SystemExit(f'Asset path exceeds the launcher limit of 100 bytes: {name}')
-                    tar.add(path, arcname=name)
-                    portable.write(path, f'needy-win64/{name}')
+            with tarfile.open(fileobj=output, mode='w', format=tarfile.USTAR_FORMAT, encoding='utf-8') as tar, \
+                    zipfile.ZipFile(archive, 'w') as portable:
+                add_file(portable, binary, 'needy.exe', tar)
+                if readme is not None:
+                    add_file(portable, readme, 'README.txt')
+                for path in sorted(Path('assets').rglob('*'), key=Path.as_posix):
+                    if path.is_file():
+                        add_file(portable, path, path.as_posix(), tar)
             output.seek(offset)
             digest = hashlib.sha256()
             for chunk in iter(lambda: output.read(1024 * 1024), b''):
@@ -70,8 +101,9 @@ def main():
     if manifest is not None:
         manifest.write_bytes(b'')
     subprocess.run(command, check=True)
-    binary = Path('target/release/desktop.exe')
-    report(Path(shutil.copy2(binary, dist / 'needy.exe')), manifest)
+    binary = dist / 'needy.exe'
+    copy_pe(Path('target/release/desktop.exe'), binary)
+    report(binary, manifest)
     if args.bundle:
         bundle(binary, Path('target/release/launcher_win.exe'), dist, manifest)
 
