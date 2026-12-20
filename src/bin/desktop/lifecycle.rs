@@ -83,6 +83,7 @@ pub use desktop_focus::DesktopFocus;
 #[cfg(any(test, target_os = "android"))]
 #[derive(Default)]
 struct Clock {
+    start: Option<Instant>,
     paused: Option<Instant>,
     excluded: Duration,
     generation: u64,
@@ -96,13 +97,18 @@ impl Clock {
             self.paused = Some(now);
             self.generation += 1;
         } else if let Some(start) = self.paused.take() {
-            self.excluded += now.saturating_duration_since(start);
+            if let Some(origin) = self.start {
+                self.excluded += now.saturating_duration_since(start.max(origin));
+            }
         }
         true
     }
 
-    fn offset(&self, now: Instant) -> Duration {
-        self.excluded + self.paused.map_or(Duration::ZERO, |start| now.saturating_duration_since(start))
+    fn elapsed(&mut self, now: Instant) -> Duration {
+        let start = *self.start.get_or_insert(now);
+        self.paused.unwrap_or(now)
+            .saturating_duration_since(start)
+            .saturating_sub(self.excluded)
     }
 }
 
@@ -140,11 +146,8 @@ mod android {
     }
 
     pub fn get_time() -> f64 {
-        static START: LazyLock<Instant> = LazyLock::new(Instant::now);
-        let state = STATE.lock().unwrap();
-        let start = *START;
-        let now = Instant::now();
-        now.saturating_duration_since(start).saturating_sub(state.clock.offset(now)).as_secs_f64()
+        let mut state = STATE.lock().unwrap();
+        state.clock.elapsed(Instant::now()).as_secs_f64()
     }
 }
 
@@ -156,14 +159,35 @@ fn pause_excludes_only_background_time() {
     let mut clock = Clock::default();
     let start = Instant::now();
     let at = |s| start + Duration::from_secs(s);
+    assert_eq!(clock.elapsed(start), Duration::ZERO);
     assert!(!clock.set(false, start));
     for t in [1, 90] {
         assert!(clock.set(true, at(t)));
+        let frozen = clock.elapsed(at(t));
         assert!(!clock.set(true, at(t + 1)));
-        assert_eq!(clock.offset(at(t + 10)), clock.excluded + Duration::from_secs(10));
+        assert_eq!(clock.elapsed(at(t + 10)), frozen);
         assert!(clock.set(false, at(t + 60)));
+        assert_eq!(clock.elapsed(at(t + 60)), frozen);
         assert!(!clock.set(false, at(t + 61)));
     }
-    assert_eq!(clock.offset(at(180)), Duration::from_secs(120));
+    assert_eq!(clock.elapsed(at(180)), Duration::from_secs(60));
     assert_eq!(clock.generation, 2);
+}
+
+#[test]
+fn startup_pause_does_not_delay_first_foreground_tick() {
+    let start = Instant::now();
+    let at = |s| start + Duration::from_secs(s);
+    for first_read in [30, 75] {
+        let mut clock = Clock::default();
+        assert!(clock.set(true, start));
+        if first_read < 60 {
+            assert_eq!(clock.elapsed(at(first_read)), Duration::ZERO);
+        }
+        assert!(clock.set(false, at(60)));
+        let origin = first_read.max(60);
+        assert_eq!(clock.elapsed(at(origin)), Duration::ZERO);
+        assert_eq!(clock.elapsed(at(origin + 1)), Duration::from_secs(1));
+        assert_eq!(clock.generation, 1);
+    }
 }
