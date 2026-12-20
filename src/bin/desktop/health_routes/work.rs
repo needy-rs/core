@@ -47,8 +47,10 @@ fn day30(choice: usize, route: Ending) -> (Runner, Game, Vec<String>) {
                     (4, 0) => "InternetPoketter",
                     (5, 0) => "PlayIchatuku",
                     (3..=5, 2) => "SleepToTomorrow",
+                    (18..=19, _) if route == Ending::Needy => "PlayIchatuku",
+                    (20..=24, _) if route == Ending::Needy && g.status.get(Yami) < 60 => "Internet2ch",
                     (25..=29, _) if route == Ending::Sucide && g.status.get(Yami) < 60 => "Internet2ch",
-                    (25..=29, _) if route == Ending::Work && g.status.get(Love) < 60 => "PlayIchatuku",
+                    (25..=29, _) if matches!(route, Ending::Needy | Ending::Work) && g.status.get(Love) < 60 => "PlayIchatuku",
                     _ => "InternetYoutube",
                 };
                 let yami = g.status.get(Yami);
@@ -84,6 +86,34 @@ fn day30(choice: usize, route: Ending) -> (Runner, Game, Vec<String>) {
     enq(&mut r, &mut queue, needy::endings::class_id(ending));
     fresh_route::play(&mut r, &mut g, "EndingSeparator", 0);
     (r, g, queue)
+}
+
+#[test]
+fn fresh_needy_to_gallery() {
+    use needy::needy_end::{NeedyEnding, Outcome, Phase};
+    for choice in 0..2 {
+        let (runner, mut g, queue) = day30(choice, Ending::Needy);
+        assert_eq!(queue, ["Ending_Needy"]);
+        assert_eq!((g.status.get(Follower), g.status.get(Love), g.status.get(Yami)), (28_942, 61, 60));
+        assert!(g.first_date.is_none());
+        assert_eq!(g.status.get(MadeLoveCounter), 0);
+        let mut d = Dispatch { runner, queue };
+        let id = d.queue.remove(0);
+        let (mut ending, first) = NeedyEnding::start(&mut g);
+        let intro: Vec<_> = (0..5).map(|i| format!("Jine_BeforeEnding_Needy{i:03}")).collect();
+        assert_eq!(first.lines, intro);
+        click_note(&mut g, needy::notifications::Kind::Maturo);
+        ending.on_day_part(&g).unwrap();
+        ending.choose(&g, 1, &mut |_| 0).unwrap();
+        assert_eq!(ending.phase, Phase::SexCount);
+        let result = ending.choose(&g, 0, &mut |_| 0).unwrap();
+        assert!(result.lines.starts_with(&["Ending_Kyouizon_JINE009".into(), "Ending_Kyouizon_JINE013".into()]));
+        assert_eq!(result.outcome, Some(Outcome::Dead { focused: true }));
+        assert!(g.achievements.is_empty());
+        d.drain(&mut g, Playback::needy_finale(false));
+        assert!(d.queue.is_empty() && d.runner.queued().is_empty());
+        direct(&mut g, &id, "Ending_Needy");
+    }
 }
 
 #[test]
