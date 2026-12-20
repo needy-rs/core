@@ -1741,6 +1741,7 @@ async fn main() {
                 jine_scroll = chat_history.update(now_ms, jine_scroll, delta).clamp(0.0, limit);
             }
             let jv = (app == "Jine").then(|| scene::JineView {
+                show_latest: chat_history.show_latest,
                 options_age: get_time() - jine_options_since,
                 stamps_hidden: pinojien_reply.is_some() || (runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && now_ms < event_hold_until),
                 msgs: jine_view_messages(&jine_msgs[first_message..], needy::settings::current_lang()),

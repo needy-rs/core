@@ -41,6 +41,7 @@ fn jine_view_relocalizes_stamps_without_rewriting_history() {
 
 #[derive(Default)]
 pub(super) struct ChatHistory {
+    pub(super) show_latest: bool,
     first: Option<usize>,
     bottom: Option<(u64, f32)>,
 }
@@ -60,6 +61,7 @@ impl ChatHistory {
         let first = self.first.unwrap_or(0);
         if previous_len == 0 || previous_len <= first || previous_len >= messages.len() {
             self.bottom = None;
+            self.show_latest = false;
             return 0.0;
         }
         if (previous_len + 1..=messages.len()).any(|end| {
@@ -68,8 +70,15 @@ impl ChatHistory {
             self.to_latest(now, scroll);
             return scroll;
         }
+        if messages[previous_len..].iter().any(|(_, raw)| !Self::long_line(raw)) {
+            self.show_latest = true;
+        }
         let previous_height = needy::scene::jine_content_height(&messages[first..previous_len], width);
         scroll + (content_height - previous_height).max(0.0)
+    }
+
+    fn long_line(raw: &str) -> bool {
+        matches!(raw.strip_prefix("\u{1}line:Event_LongLINE"), Some("001" | "002" | "003" | "004" | "005"))
     }
 
     pub(super) fn follow_new_message(
@@ -79,7 +88,7 @@ impl ChatHistory {
         limit: f32,
     ) -> bool {
         let Some((ame, raw)) = messages.last() else { return true };
-        if matches!(raw.strip_prefix("\u{1}line:Event_LongLINE"), Some("001" | "002" | "003" | "004" | "005")) {
+        if Self::long_line(raw) {
             return false;
         }
         completed || !ame || messages.len() <= 20 || scroll <= limit * 0.15
@@ -93,6 +102,7 @@ impl ChatHistory {
     }
 
     pub(super) fn to_latest(&mut self, now: u64, scroll: f32) {
+        self.show_latest = false;
         self.bottom = (scroll > 0.0).then_some((now, scroll));
     }
 
@@ -110,6 +120,23 @@ impl ChatHistory {
         let t = elapsed as f32 / 150.0;
         from * (1.0 - t * t)
     }
+}
+
+#[test]
+fn latest_button_requires_delivery_while_reading_older_messages() {
+    let mut chat = ChatHistory::default();
+    let mut messages = vec![(true, "old".to_owned()); 25];
+    chat.visible_start(messages.len(), false);
+    chat.update(100, 0.0, 500.0);
+    assert!(!chat.show_latest);
+    messages.push((true, "\u{1}line:Event_LongLINE001".into()));
+    chat.receive(&messages, 25, false, 200, 500.0, 1000.0, 400.0, 2000.0);
+    assert!(!chat.show_latest);
+    messages.push((true, "new".into()));
+    chat.receive(&messages, 26, false, 300, 500.0, 1000.0, 400.0, 2100.0);
+    assert!(chat.show_latest);
+    chat.to_latest(400, 500.0);
+    assert!(!chat.show_latest);
 }
 
 #[test]

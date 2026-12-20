@@ -2494,6 +2494,7 @@ pub struct PokeView {
 
 
 pub struct JineData {
+    show_latest: bool,
     pub stamps_hidden: bool,
     pub msgs: Vec<(bool, String)>,
     pub births: Vec<f64>,
@@ -3620,7 +3621,7 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits:
         y += ch + JINE_SPACING;
     }
     
-    if j.msgs.len() > 20 && scroll > limit * 0.15 {
+    if j.show_latest {
         let rect = Rect { x: bounds.x + bounds.w - 50.0, y: bounds.y + 255.0, w: 30.0, h: 30.0 };
         let pill = SpriteRef { png: "JINE_date.png".into(), rect: None, border: [7.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
         out.push(Item { path: "jine/latest".into(), rect, alpha: 1.0, kind: Kind::Image { sprite: Some(pill), color: JINE_SEPARATOR, sliced: true } });
@@ -3632,6 +3633,7 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits:
 
 #[derive(Default)]
 pub struct JineView {
+    pub show_latest: bool,
     pub stamps_hidden: bool,
     
     
@@ -4818,7 +4820,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             over.poke = Some(PokeData { tweets: v.tweets.clone(), day: v.day, cell: c.clone(), scroll: v.scroll, extra: v.extra, clip_bottom: v.clip_bottom, anims: v.anims.clone(), loading: v.loading.clone(), measure: d.poke_measure });
         }
         if let (Some(v), Some(a), Some(pi)) = (jine, p.extra.get("App_Jine_Ame_2D").and_then(|t| t.first()), p.extra.get("App_Jine_Pi_2D").and_then(|t| t.first())) {
-            over.jine = Some(JineData { stamps_hidden: v.stamps_hidden, msgs: v.msgs.clone(), births: v.births.clone(), now: v.now, options: v.options.clone(), options_age: v.options_age, input: v.input.clone(), scroll: v.scroll, read_last: v.read_last, ame: a.clone(), pi: pi.clone() });
+            over.jine = Some(JineData { show_latest: v.show_latest, stamps_hidden: v.stamps_hidden, msgs: v.msgs.clone(), births: v.births.clone(), now: v.now, options: v.options.clone(), options_age: v.options_age, input: v.input.clone(), scroll: v.scroll, read_last: v.read_last, ame: a.clone(), pi: pi.clone() });
         }
 
         action_state_overrides(n, d.disabled.unwrap_or(&[]), d.hidden.unwrap_or(&[]), &mut over);
