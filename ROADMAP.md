@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through the Stressful route and superchat integration. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through the Yami route and JINE button integration. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -23,7 +23,7 @@ Current estimates are subjective planning ranges reviewed through the Stressful 
 | Animation and visual effects | 65–75% | 80–84% | 90 / 100% | Compare superchat placement, CRT blur and Yugami against Unity |
 | Sound and music | 80–85% | 85–88% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 78–83% | 90 / 100% | Device runs for sliders, gallery scrolling, rotation, IME composition, resume and fonts |
-| Small details and original presentation | 60–70% | 70–77% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 71–78% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -50,6 +50,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- [x] `fresh_yami_to_gallery` (`14294f4`): both tutorial choices and five Yamihaishin levels through day 18 with 280,625 followers. Thirteenth fresh logical route. Intermediate stream and tutorial handoffs simulated.
 - [x] `fresh_stressful_to_gallery` (`583a316`): twelfth distinct fresh logical route. Both tutorial branches reach day 18 through both stress events and mandatory Darkness casts. Intermediate stream handoffs are simulated. This does not reproduce the reported day-18 lock.
 - [x] `fresh_jisatu_to_gallery` (`ab38be6`): eleventh fresh logical route, both tutorial branches. Day 23 uses deterministic morning selection at Yami 84. The third reply leads through the gallery to Event_Rentan_Comeback. Stream handoffs are simulated.
 - [x] `fresh_meta_to_gallery` (`75f76ce`): tenth distinct logical route. Both tutorial branches reach Meta on day 27 through five Psyche commands. Controlled RNG avoids Megaten. Earlier streams and tutorial handoffs are simulated.
@@ -153,6 +154,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `latest_button_uses_the_exported_sprite_and_hit_rect` verifies the original App_JINE_2D latest button sprite and its matching hit target instead of a text arrow.
 - [x] `crash_mail_windows_preserve_prefab_text_and_register_one_hit` (`1fc8476`) verifies one submit target and prefab fallback. The four Ayashii keys are absent from local SystemText; the original Japanese text and Button placeholders remain visible.
 - [x] `manual_end_card_survives_appended_lines_until_replay` (`5a653d5`): both boot and desktop request SE_endHaishin each time Next reaches the end. Appended readable lines keep the end card without firing another end cue. Source: Live_gen and TenchanView.ShowEndView.
 - [x] `splash_fades_follow_exported_easing_and_hold` checks BootOS against the exported DOTweenSettings asset. The splash now reaches 75% opacity at 1100 ms, holds for seven seconds and drops to 25% at 9300 ms. Ten boot tests and desktop compilation passed.
@@ -166,7 +168,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **995 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Twelve have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,004 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Thirteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 

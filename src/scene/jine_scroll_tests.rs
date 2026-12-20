@@ -10,6 +10,20 @@ fn has(items: &[Item], t: &str) -> bool {
 }
 
 #[test]
+fn latest_button_uses_the_exported_sprite_and_hit_rect() {
+    let p = prefabs();
+    for show_latest in [false, true] {
+        let v = JineView { show_latest, ..Default::default() };
+        let r = Rect { x: 120.0, y: 80.0, w: 574.0, h: 630.0 };
+        let (items, hits) = window_layout_dyn(&p, "Jine", "J", r, &|_| None, &Dyn { jine: Some(&v), ..Default::default() });
+        let button = items.iter().find(|i| i.sprite().is_some_and(|s| s.png == "JINE_button_tobottom_0.png"));
+        let target = hits.iter().find(|h| h.action == "jine:bottom");
+        assert_eq!(button.is_some(), show_latest);
+        assert_eq!(button.map(|i| i.rect), target.map(|h| h.rect));
+    }
+}
+
+#[test]
 fn jine_ru_nbsp_is_rendered_as_plain_space() {
 
 
