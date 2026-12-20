@@ -25,6 +25,18 @@ pub(super) fn manual_anims() -> &'static ManualAnims {
 }
 
 #[test]
+fn manual_subtitle_counts_utf16_units_without_splitting_emoji() {
+    let mut m = Manual::default();
+    m.speed = 0;
+    m.act("mh:t=あ😀b", 10);
+    m.act("mh:next", 10);
+    assert_eq!(m.subtitle(13), "あ");
+    assert_eq!(m.subtitle(16), "あ");
+    assert_eq!(m.subtitle(19), "あ😀");
+    assert_eq!(m.subtitle(22), "あ😀b");
+}
+
+#[test]
 fn manual_window_shares_speed_and_history_but_not_drafts() {
     let mut settings = needy::settings::Settings::default();
     settings.haishin_speed = 1;
@@ -331,8 +343,12 @@ impl Manual {
         let per = match self.line_speed.unwrap_or(self.speed) { 0 => 3.0, 2 => 0.0, _ => 1.2 };
         if per == 0.0 { return self.full.clone(); }
 
-        let n = ((frame.saturating_sub(self.t0)) as f32 / per).ceil() as usize;
-        self.full.chars().take(n).collect()
+        let mut units = (frame.saturating_sub(self.t0) as f32 / per).ceil() as usize;
+        self.full.chars().take_while(|ch| {
+            if units < ch.len_utf16() { return false; }
+            units -= ch.len_utf16();
+            true
+        }).collect()
     }
 
     pub(super) fn view(&self, frame: u64, clips: &HashMap<String, needy::anim::Clip>) -> scene::ManualView {
