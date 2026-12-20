@@ -6,6 +6,70 @@ use needy as api;
 mod fresh_route;
 
 #[test]
+fn fresh_sukisuki_to_gallery() {
+    for choice in 0..2 {
+        let (mut runner, mut g) = fresh_route::fresh(choice);
+        assert_eq!(g.status.get(Love), 40);
+        for (day, night_love) in [(3, 48), (4, 60), (5, 72), (6, 86), (7, 100)] {
+            if day > 3 {
+                let event = match g.day_event() {
+                    DayEvent::Event(name) => name,
+                    DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
+                    other => panic!("{other:?}"),
+                };
+                runner.enqueue(&event);
+                fresh_route::play(&mut runner, &mut g, &event, 0);
+            }
+            fresh_route::morning(&mut runner, &mut g, day);
+            for part in 0..2 {
+                play_ichatuku(&mut runner, &mut g);
+                assert_eq!(g.status.get(DayPart), part + 1);
+                if part == 0 {
+                    let event = g.afternoon_dialog(&mut |_| 0).unwrap();
+                    runner.enqueue(&event);
+                    fresh_route::play(&mut runner, &mut g, &event, 0);
+                }
+            }
+            assert_eq!(g.status.get(Love), night_love);
+            if day == 7 { break; }
+            let night = g.enter_night(&mut |_| 0);
+            assert!(!night.iter().any(|name| name.starts_with("Ending_")));
+            for event in night {
+                runner.enqueue(&event);
+                fresh_route::play(&mut runner, &mut g, &event, 0);
+            }
+            play_ichatuku(&mut runner, &mut g);
+            fresh_route::finish_night(&mut runner, &mut g, day, &["DayPassing"]);
+        }
+        assert_eq!(g.status.get(Love), g.status.get_max(Love));
+        assert!(runner.queued().is_empty() && g.status.get(Yami) > 0);
+        let night = g.enter_night(&mut |_| 0);
+        assert_eq!(night, ["Ending_Sukisuki"]);
+        let cues = through_gallery(&mut g, night, "Sukisuki", "Ending_Sukisuki");
+        let repeat = Cue::Jine("JINE_Ending_Sukisuki002".into());
+        let mut expected = vec![Cue::Jine("JINE_Ending_Sukisuki001".into())];
+        expected.extend(vec![repeat.clone(); 3]);
+        expected.push(Cue::LoveOut);
+        expected.extend(vec![repeat; 6]);
+        expected.extend([Cue::Achievement("Ending_Sukisuki".into()), Cue::Osimai]);
+        assert!(cues.ends_with(&expected));
+    }
+}
+
+fn play_ichatuku(runner: &mut Runner, g: &mut Game) {
+    let (id, delta) = if g.status.get(Love) < 80 {
+        ("PlayIchatukuIchatuku", 4)
+    } else {
+        ("PlayIchatukuKizu", 6)
+    };
+    let expected = (g.status.get(Love) + delta).min(g.status.get_max(Love));
+    fresh_route::command(runner, g, "PlayIchatuku");
+    assert_eq!(g.day_action_history.last().map(String::as_str), Some(id));
+    assert_eq!(g.status.get(Love), expected);
+    fresh_route::advance_slots(runner, g, 1);
+}
+
+#[test]
 fn fresh_healthy_to_gallery() {
     for choice in 0..2 {
         let (mut runner, mut g) = fresh_route::fresh(choice);
