@@ -5,6 +5,15 @@ use needy::{scene, windows::Edge};
 
 type Point = (f32, f32);
 
+pub(super) fn picture_area(items: &[scene::Item], view: &scene::PicView, scroll: &mut f32) -> Option<SRect> {
+    let area = items.iter().find(|i| i.path.ends_with("/ChooseFolderView/Viewport") || i.path.ends_with("/PictureVIew/Viewport"))?.rect;
+    let cols = (((area.w - 20.0) / 292.0).floor() as usize).max(1);
+    let count = view.open.as_ref().map_or(view.folders.len(), |(_, cells)| cells.len() + 1);
+    let height = count.div_ceil(cols) as f32 * 248.0 + 12.0;
+    *scroll = scroll.clamp(0.0, (height - area.h).max(0.0));
+    Some(area)
+}
+
 #[cfg(any(test, target_os = "android"))]
 pub(super) fn wants_keyboard(windows: &needy::windows::Windows, jine_field: bool, blocked: bool) -> bool {
     !blocked && (windows.is_app_active("Login")
@@ -92,6 +101,7 @@ pub(super) struct PointerInput {
     events: Vec<(TouchPhase, u64, Point)>,
     contact: Option<Contact>,
     regions: Vec<(SRect, Target)>,
+    gallery_scroll: f32,
 }
 
 impl PointerInput {
@@ -103,9 +113,18 @@ impl PointerInput {
 
     pub(super) fn next_frame(&mut self, subscriber: usize, view: Viewport, blocked: bool) -> Frame {
         macroquad::input::utils::repeat_all_miniquad_input(self, subscriber);
-        if blocked { self.regions.clear(); }
+        self.prepare_regions(blocked);
         let dpi = macroquad::miniquad::window::dpi_scale();
         self.project(view, dpi)
+    }
+
+    fn prepare_regions(&mut self, blocked: bool) {
+        if blocked { self.regions.clear(); }
+        if let Some(Contact { target: Target::List(app), .. }) = &self.contact {
+            if !self.regions.iter().any(|(_, t)| matches!(t, Target::List(name) if name == app)) {
+                self.contact = None;
+            }
+        }
     }
 
     fn project(&mut self, view: Viewport, dpi: f32) -> Frame {
@@ -121,15 +140,61 @@ impl PointerInput {
         self.regions.push((rect, Target::List(name.into())));
     }
 
+    pub(super) fn gallery(&mut self, area: SRect, delta: f32, pics: &[(String, String)], items: &mut Vec<scene::Item>, hits: &mut Vec<scene::ActionHit>) {
+        self.list(area, "Omake");
+        let cols = (area.w / 284.0).floor().max(1.0) as usize;
+        let limit = ((pics.len() + 1).div_ceil(cols) as f32 * 240.0 - area.h).max(0.0);
+        self.gallery_scroll = (self.gallery_scroll - delta).clamp(0.0, limit);
+        let dy = self.gallery_scroll;
+        if dy == 0.0 { return; }
+        let Some(image) = items.iter().find(|i| i.path.starts_with("omake/pic/")).cloned() else { return };
+        let Some(title) = items.iter().find(|i| i.path == "omake/pic_title").cloned() else { return };
+        items.retain_mut(|i| {
+            if i.path.starts_with("omake/open_") {
+                i.rect.y += dy;
+                return i.rect.y + i.rect.h <= area.y + area.h;
+            }
+            !i.path.starts_with("omake/pic/") && i.path != "omake/pic_title"
+        });
+        let buttons = std::mem::take(hits);
+        for (index, (id, file)) in pics.iter().enumerate() {
+            let slot = index + 1;
+            let x = area.x + (slot % cols) as f32 * 284.0;
+            let y = area.y + area.h - (slot / cols + 1) as f32 * 240.0 + dy;
+            let (rect, label) = scene::picture_cell(SRect { x, y, w: 284.0, h: 240.0 });
+            if label.y < area.y || rect.y + rect.h > area.y + area.h { continue; }
+            let mut img = image.clone();
+            img.path = format!("omake/pic/{file}");
+            img.rect = rect;
+            if let scene::Kind::ImageFit { sprite: Some(s), .. } = &mut img.kind { s.png = format!("pics/{file}.png"); }
+            let mut caption = title.clone();
+            caption.rect = label;
+            if let scene::Kind::Text { text, .. } = &mut caption.kind { text.clone_from(id); }
+            items.extend([img, caption]);
+            hits.push(scene::ActionHit { rect, action: format!("omake:pic:{file}") });
+        }
+        hits.extend(buttons.into_iter().filter(|h| !h.action.starts_with("omake:pic:")));
+    }
+
+    pub(super) fn reset_gallery(&mut self) { self.gallery_scroll = 0.0; }
+
     pub(super) fn window(&mut self, app: &str, r: SRect, hits: &[scene::ActionHit], resize: Option<bool>) {
+        self.window_area(app, r, hits, resize, None);
+    }
+
+    pub(super) fn window_area(&mut self, app: &str, r: SRect, hits: &[scene::ActionHit], resize: Option<bool>, area: Option<SRect>) {
         let list = scene::TEXT_PAGES.contains(&app) || matches!(app, "MyPicture" | "Jine" | "Poketter" | "Result" | "App_Ending_Grand" | "App_Ending_Netshut" | "EgosaResult" | "Keijiban");
-        self.regions.push((r, if list { Target::List(app.into()) } else { Target::Tap }));
+        self.regions.push((r, Target::Tap));
+        if list { self.list(area.unwrap_or(r), app); }
         if let Some(is2d) = resize { self.regions.push((r, Target::Edge(is2d))); }
         for h in hits {
             if h.action == "live:scroll" { self.list(h.rect, app); }
             if h.action.starts_with("win:grab:") || matches!(h.action.as_str(), "cp:bgm" | "cp:se") {
                 self.regions.push((h.rect, Target::Drag));
-            } else if h.action.starts_with("win:") {
+            }
+        }
+        for h in hits {
+            if h.action.starts_with("win:") && !h.action.starts_with("win:grab:") {
                 self.regions.push((h.rect, Target::Tap));
             }
         }
@@ -342,6 +407,68 @@ mod tests {
     }
 
     const AREA: SRect = SRect { x: 0.0, y: 0.0, w: 200.0, h: 200.0 };
+
+    #[test]
+    fn picture_viewport_and_close_take_priority_over_background() {
+        let p = scene::prefabs();
+        let v = scene::PicView { folders: scene::picture_folders(&[]), ..Default::default() };
+        let (items, hits) = scene::window_layout_dyn(&p, "MyPicture", "t", SRect { w: 1000., h: 560., ..AREA }, &|_| None, &scene::Dyn { pics: Some(&v), ..Default::default() });
+        let area = picture_area(&items, &v, &mut 0.0).unwrap();
+        let opened = scene::PicView { open: Some(("F".into(), vec![])), ..Default::default() };
+        let (opened_items, _) = scene::window_layout_dyn(&p, "MyPicture", "t", SRect { w: 1000., h: 560., ..AREA }, &|_| None, &scene::Dyn { pics: Some(&opened), ..Default::default() });
+        let mut scroll = 9999.;
+        assert!(picture_area(&opened_items, &opened, &mut scroll).is_some());
+        assert_eq!(scroll, 0.);
+        let mut hits = hits;
+        for h in &mut hits { if h.action.starts_with("win:") { h.action.push_str(":MyPicture"); } }
+        hits.reverse();
+        let close = hits.iter().find(|h| h.action.starts_with("win:close:")).unwrap().rect;
+        for (x, y, expected) in [(50., 100., -50.), (50., 15., 0.), (close.x + 10., close.y + 10., 0.)] {
+            let mut input = PointerInput::default();
+            let r = SRect { w: 1000., h: 560., ..AREA };
+            input.list(r, "Jine");
+            input.window_area("MyPicture", r, &hits, None, Some(area));
+            input.touch_event(TouchPhase::Started, 1, x, y);
+            input.touch_event(TouchPhase::Ended, 1, x, y + 50.);
+            let frame = input.consume(|p| p);
+            assert_eq!(frame.press, None);
+            assert_eq!(frame.delta("MyPicture"), expected);
+            assert_eq!(frame.delta("Jine"), 0.);
+        }
+    }
+
+    #[test]
+    fn closed_list_drops_pending_release() {
+        let mut input = PointerInput::default();
+        input.list(AREA, "Jine");
+        input.touch_event(TouchPhase::Started, 1, 50., 50.);
+        input.consume(|p| p);
+        input.prepare_regions(false);
+        input.touch_event(TouchPhase::Ended, 1, 50., 50.);
+        assert_eq!(input.take_press(), None);
+    }
+
+    #[test]
+    fn gallery_swipe_reaches_every_revealed_picture() {
+        let p = scene::prefabs();
+        for z in 1..=scene::ZIP_COUNT {
+            let pics = scene::omake_pics(z);
+            let (mut g, mut hits) = scene::omake_items(&p, Some(z), pics.len(), true, &[]);
+            let area = g.iter().find(|i| i.path.ends_with("/Contents/Nakami")).unwrap().rect;
+            let mut input = PointerInput::default();
+            input.gallery(area, 0., &pics, &mut g, &mut hits);
+            let first = hits.clone();
+            input.touch_event(TouchPhase::Started, 1, area.x + 100., area.y + 100.);
+            input.touch_event(TouchPhase::Ended, 1, area.x + 100., area.y + 900.);
+            let frame = input.consume(|p| p);
+            assert_eq!(frame.press, None);
+            input.gallery(area, frame.delta("Omake"), &pics, &mut g, &mut hits);
+            for (_, file) in &pics {
+                assert!(first.iter().chain(&hits).any(|h| h.action == format!("omake:pic:{file}")), "zip {z}: {file}");
+            }
+            assert_eq!(first.last().unwrap().rect, hits.last().unwrap().rect);
+        }
+    }
 
     #[test]
     fn cancelled_simulated_mouse_stays_blocked_until_fresh_mouse_down() {

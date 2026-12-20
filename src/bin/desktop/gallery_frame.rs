@@ -17,7 +17,17 @@ if let Some(om) = omake.as_mut() {
             let _ = settings.save(&settings_path);
         }
     }
-    let (mut items, hits) = scene::omake_items(&prefabs, om.open, om.revealed, om.show_continue, &settings.unlocked_zip);
+    let (mut items, mut hits) = scene::omake_items(&prefabs, om.open, om.revealed, om.show_continue, &settings.unlocked_zip);
+    if let Some(z) = om.open {
+        if let Some(area) = items.iter().find(|i| i.path.ends_with("/Contents/Nakami")).map(|i| i.rect) {
+            let mut pics = scene::omake_pics(z);
+            pics.truncate(om.revealed);
+            let delta = if viewer.is_none() { scroll_delta("Omake", area) } else { 0.0 };
+            pointer_input.gallery(area, delta, &pics, &mut items, &mut hits);
+        }
+    } else {
+        pointer_input.reset_gallery();
+    }
     if ADAPTIVE {
         if let Some(panel) = items.iter_mut().find(|i| i.path == "omake/panel") { panel.rect = screen_rect(view); }
     }
@@ -51,6 +61,7 @@ if let Some(om) = omake.as_mut() {
             } else if let Some(f) = act.strip_prefix("omake:pic:") {
                 viewer = Some(f.to_string());
             } else if act == "omake:continue" {
+                pointer_input.reset_gallery();
 
                 g = Game::new();
                 reset_wrist!(g);
