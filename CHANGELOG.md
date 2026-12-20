@@ -1,3 +1,29 @@
+Needy.rs - beta 5 (20.12.2026 commit from 7dd52fb3dee90d9536d2fdb892b2027de8a28268)
+
+
+- JINE: type your own replies in seven conversations. In YamiSuki, Ame reacts if you leave her waiting for six seconds.
+- To read a JINE message, open the chat. You don’t have to reply. Ignore a notification for five separate turns to trigger the JINE ending.
+- Read older messages without losing your place when Ame writes back. Tap the arrow to jump to the latest message.
+- JINE stickers: separate cooldowns for each button, avatars for incoming stickers and read receipts for yours. Switch languages to update stickers in your chat history.
+- Login: enter the password from Ame’s message. Use `angelikawaii2` in French and `angelkawaii2` in the other ten languages. You can also type it with a Russian keyboard layout or fullwidth Latin characters.
+- Fixed duplicate tutorial rewards and a delay before Day 2. You can skip the waits before the rent letter and the first JINE message separately.
+- Sleep and outings: see the results when you wake up or return home. Task Manager shows one change at a time, with sound cues and shaking numbers at critical values.
+- Fixed stuck turns after closing the results window, receiving a duplicate post or dismissing a new stream idea.
+- Streams: animated superchat icons, a gray panel while reading comments and separate reactions for each line of a reply. Comments you pick stay in the chat.
+- Fixed subtitle timing at different stream speeds and music video sync when skipping the intro. Hovering over comments changes the pitch without slowing down playback.
+- Manual streams: keep your speed and animation history between sessions. Fixed subtitle timing for emoji and the end card when adding more lines.
+- Poketter: photo-only posts, newest replies first and animated like and repost counters. Private posts no longer get replies. After loading a save, you’ll see posts and replies in your current language.
+- 2ch: see your draft as you type and scroll to your reply after posting. Egosa: restored result order, randomized avatars and the search animation.
+- Dinder: fixed card reshuffling and overlapping Like and Nope actions. MyPicture: return to the same spot in the folder list after browsing an album.
+- Desktop: animated Start menu and window transitions, active window borders, a clock icon for each time of day and readable previews for long notifications.
+- Restored webcam expressions, train scenery and screen distortion effects. Fixed calendar transitions, poem typing sounds and overlapping audio loops.
+- Quicksaves: `F9` returns you to the original slot. Pressing `F5` during an action leaves the previous save intact. Fixed a morning lock in older saves without notification data.
+- Settings: all 11 language names appear in both menus. Fixed the missing Korean label and the selection icon covering part of the Russian screen size label.
+- Android: larger touch targets for window controls and the taskbar. Swipe through the full gallery and saved days. Fixed quick volume adjustments and accidental taps on moving stream comments.
+- Android: fixed keyboard dismissal after sending a JINE reply, deletion during fast typing and stray taps after returning to the game. Removed desktop window size settings.
+- Build tools: reformatting JSON preserves the embedded data. Two builds on the same host produced identical signed APKs for each ABI with the same assets and signing key.
+- Tests: 15 automated routes from a fresh game to the gallery, with some tutorial and stream transitions simulated. All 26 endings have checks from prepared states. 1,018 tests passed and two optional movie tests were skipped.
+
 Needy.rs - beta 4 (16.12.2026 commit from 31651374be340e88396369d5a826ae8cc4b3cb5f)
 
 - Keyboard shortcuts: press `Tab` or `Shift+Tab` to cycle through taskbar windows and `F8` to open the first notification.
