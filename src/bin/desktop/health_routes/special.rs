@@ -6,6 +6,53 @@ use needy as api;
 mod fresh_route;
 
 #[test]
+fn fresh_ntr_to_gallery() {
+    let tweets = needy::master::tweet();
+    for choice in 0..2 {
+        let (mut runner, mut g) = fresh_route::fresh(choice);
+        for (day, love) in [(3, 30), (4, 20), (5, 10), (6, 0)] {
+            if day > 3 {
+                let event = match g.day_event() {
+                    DayEvent::Event(name) => name,
+                    DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
+                    other => panic!("{other:?}"),
+                };
+                runner.enqueue(&event);
+                fresh_route::play(&mut runner, &mut g, &event, 0);
+            }
+            fresh_route::morning(&mut runner, &mut g, day);
+            assert_eq!(g.status.get(Love), love + 10);
+            fresh_route::command(&mut runner, &mut g, "InternetDeai");
+            assert_eq!(g.day_action_history.last().map(String::as_str), Some("InternetDeai2"));
+            let post = g.command_tweet(&tweets, "InternetDeai2", &mut |_| 0).unwrap();
+            g.add_tweet(&tweets, &post);
+            assert_eq!(g.shoot_all_tweets()[0].0, post);
+            fresh_route::advance_slots(&mut runner, &mut g, 2);
+            assert_eq!((g.status.get(DayPart), g.status.get(Love)), (2, love));
+            if day == 6 { break; }
+            let night = g.enter_night(&mut |_| 0);
+            assert!(!night.iter().any(|name| name.starts_with("Ending_")));
+            for event in night {
+                runner.enqueue(&event);
+                fresh_route::play(&mut runner, &mut g, &event, 0);
+            }
+            fresh_route::command(&mut runner, &mut g, "SleepToTomorrow");
+            fresh_route::advance_slots(&mut runner, &mut g, 1);
+            fresh_route::finish_night(&mut runner, &mut g, day, &["DayPassing"]);
+        }
+        assert!(runner.queued().is_empty() && g.status.get(Yami) > 0);
+        let night = g.enter_night(&mut |_| 0);
+        assert_eq!(night, ["Ending_Ntr"]);
+        let cues = through_gallery(&mut g, night, "Ntr", "Ending_Ntr");
+        let posts: Vec<_> = cues.iter().filter_map(|cue| match cue {
+            Cue::Tweet { id, .. } => Some(id.as_str()),
+            _ => None,
+        }).collect();
+        assert_eq!(posts, ["Ending_NTR_Haisin_Tweet001"]);
+    }
+}
+
+#[test]
 fn fresh_sukisuki_to_gallery() {
     for choice in 0..2 {
         let (mut runner, mut g) = fresh_route::fresh(choice);
