@@ -340,7 +340,7 @@ async fn main() {
     let mut live_comments: Vec<scene::StreamComment> = vec![];
     let mut live_deletions: HashMap<u32, f32> = HashMap::new();
 
-    let mut live_superchats: Vec<(f32, [f32; 4], f32, f32)> = vec![];
+    let mut live_superchats: Vec<(Option<f32>, &'static str, f32, f32)> = vec![];
     let mut tutorial_stream = false;
 
     let mut tutorial_after_bank = false;
@@ -1923,21 +1923,27 @@ async fn main() {
 
             if app == "Broadcast" && !live_superchats.is_empty() {
                 let tnow = now_s;
-                live_superchats.retain(|(t0, ..)| tnow - *t0 < live::SUPERCHAT_MOVE_S);
-                if let Some(area) = items.iter().find(|i| i.path.contains("/tenArea/")).map(|i| i.rect) {
-                    for (t0, color, ox, oy) in &live_superchats {
-                        let t = (tnow - *t0).max(0.0);
+                live_superchats.retain(|(t0, ..)| t0.is_none_or(|start| tnow - start < live::SUPERCHAT_MOVE_S));
+                let area = if g.flags.now_ending_name.as_deref() == Some("Happy") {
+                    Some(pose.rect)
+                } else {
+                    items.iter().find(|i| i.path.ends_with("/eizo/tenArea") || i.path.ends_with("/eizo/nochair")).map(|i| i.rect)
+                };
+                if let Some(area) = area {
+                    for (t0, icon, ox, oy) in &mut live_superchats {
+                        if t0.is_none() { want_se.push("SE_haisin_superchat".into()); }
+                        let t = (tnow - *t0.get_or_insert(tnow)).max(0.0);
                         let (dy, scale, rot) = live::superchat_move(t, area.h);
-                        let cx = area.x + area.w * (0.5 + ox);
-                        let cy = area.y + area.h * (0.5 + oy) + dy;
-                        let (w, h) = ((160.0 * scale).max(1.0), (56.0 * scale).max(1.0));
+                        let cx = area.x + area.w * (0.5 + *ox);
+                        let cy = area.y + area.h * (0.5 + *oy) + dy;
+                        let size = live::SUPERCHAT_ICON_SIZE * scale * k;
                         let (sx, sy) = (cx * k, (CANVAS_H - cy) * k);
-                        draw_rectangle_ex(sx, sy, w * k, h * k, DrawRectangleParams {
-                            offset: vec2(0.5, 0.5),
-                            rotation: rot,
-                            color: Color::new(color[0], color[1], color[2], 0.95),
-                        });
-                        draw_rectangle_lines(sx - w * k / 2.0, sy - h * k / 2.0, w * k, h * k, 2.0 * k, WHITE);
+                        ensure_tex(&mut tex, icon).await;
+                        if let Some(Some(texture)) = tex.get(*icon) {
+                            draw_texture_ex(texture, sx - size / 2.0, sy - size / 2.0, WHITE, DrawTextureParams {
+                                dest_size: Some(vec2(size, size)), rotation: rot, ..Default::default()
+                            });
+                        }
                     }
                 }
             }
@@ -3190,10 +3196,8 @@ async fn main() {
                                 live_scroll = 0.0;
 
                                 if c.color.is_some() {
-                                    want_se.push("SE_haisin_superchat".into());
-
-                                    let bg = live::superchat_color(c.color.as_deref().unwrap_or("Red"));
-                                    live_superchats.push((now, bg, roll(1000) as f32 / 1000.0 - 0.5, roll(1000) as f32 / 1000.0 - 0.5));
+                                    let icon = live::SUPERCHAT_ICONS[roll(live::SUPERCHAT_ICONS.len() as u32) as usize];
+                                    live_superchats.push((None, icon, roll(1000) as f32 / 1000.0 - 0.5, roll(1000) as f32 / 1000.0 - 0.5));
                                 }
 
                                 let slot_h = FONT.with(|f| {

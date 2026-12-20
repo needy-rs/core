@@ -1300,6 +1300,21 @@ fn stream_comment_click_and_hover_match_livecomment() {
 }
 
 #[test]
+fn broadcast_scroll_background_tracks_reading_state() {
+    let p = prefabs();
+    let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };
+    for (disabled, reading) in [(false, false), (true, false), (false, true)] {
+        let mut v = stream_view();
+        v.uncontrollable = disabled;
+        v.start_read = reading;
+        let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
+        let panel = items.iter().find(|i| i.path.ends_with("/Body/Scroll View")).unwrap();
+        assert_eq!(panel.sprite().unwrap().png, "__solid");
+        assert!(matches!(panel.kind, Kind::Image {color, ..} if color == crate::live::read_panel_background(disabled, reading)));
+    }
+}
+
+#[test]
 fn stream_read_panel_shows_two_picked_comments() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };

@@ -3862,7 +3862,8 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
     
     
     if let Some(sv) = find_by_name(root, "Scroll View") {
-        
+        o.solid.insert(sv.id.clone());
+        o.color.insert(sv.id.clone(), crate::live::read_panel_background(v.uncontrollable, v.start_read));
         o.hit.insert(sv.id.clone(), "live:scroll".into());
     }
     if let Some(parent) = find_by_name(root, "CommentParent") {

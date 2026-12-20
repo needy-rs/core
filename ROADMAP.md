@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `800c876`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through the Stressful route and superchat integration. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -20,8 +20,8 @@ Current estimates are subjective planning ranges reviewed through `800c876`. Rev
 | Poketter, forum and Dinder | 75–80% | 81–85% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 86–89% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
-| Animation and visual effects | 65–75% | 78–82% | 90 / 100% | Compare CRT blur, train frames, interrupted window motion and Yugami against Unity |
-| Sound and music | 80–85% | 84–87% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
+| Animation and visual effects | 65–75% | 79–83% | 90 / 100% | Compare superchat placement, CRT blur and Yugami against Unity |
+| Sound and music | 80–85% | 85–88% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 78–83% | 90 / 100% | Device runs for sliders, gallery scrolling, rotation, IME composition, resume and fonts |
 | Small details and original presentation | 60–70% | 70–77% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
@@ -48,6 +48,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- [x] `fresh_stressful_to_gallery` (`583a316`): twelfth distinct fresh logical route. Both tutorial branches reach day 18 through both stress events and mandatory Darkness casts. Intermediate stream handoffs are simulated. This does not reproduce the reported day-18 lock.
 - [x] `fresh_jisatu_to_gallery` (`ab38be6`): eleventh fresh logical route, both tutorial branches. Day 23 uses deterministic morning selection at Yami 84. The third reply leads through the gallery to Event_Rentan_Comeback. Stream handoffs are simulated.
 - [x] `fresh_meta_to_gallery` (`75f76ce`): tenth distinct logical route. Both tutorial branches reach Meta on day 27 through five Psyche commands. Controlled RNG avoids Megaten. Earlier streams and tutorial handoffs are simulated.
 - [x] `fresh_needy_to_gallery` (`22d3dd1`): ninth fresh logic route, both tutorial choices, five broadcasts, day 30 at Love 61 and Yami 60. The zero-counter branch reaches the gallery. The Alive branch and real focus switching remain open.
@@ -87,6 +88,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `viewer_centers_integer_upscales_and_fractional_downscales_inside_letterbox` (`b4a6186`) verifies photo geometry. The port retains a fullscreen viewer instead of the original 700 x 480 window.
 - [x] `egosa_horror_grid_places_last_created_row_first`, `egosa_hidden_body_keeps_icon_row` and `egosa_avatars_follow_creation_order_and_stay_fixed_on_scroll` cover `3df4489` and desktop integration. Egosa now uses the prefab text color and rolls a stable icon per row from the 32-entry TweetFetcher pool. The additional RNG draws can change later random choices.
 - [x] `crash_wallpaper_uses_burakura_sprite_without_changing_shell_geometry` checks the single sprite referenced by App_burakura. Submitting CrashMail retains the letter and submitting CrashNakami changes the wallpaper. `crash_mail_reentry_reuses_letter_but_sounds_each_popup` checks the sound queue.
 - [x] `desktop_crash_popups_wait_four_ms_between_frames_and_after_last`: Event_AyasiiSystem_Crasher now opens 30 windows with one 4 ms wait per popup, including the last. A slow frame resumes one wait without batching missed popups. Logic-only runs fast-forward those waits. The generic extracted window operation no longer creates an extra popup.
@@ -103,6 +105,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `superchat_growth_finishes_before_shake_and_relative_fall` and `broadcast_scroll_background_tracks_reading_state` cover `763e3ae` and desktop integration. Five sprites replace placeholder rectangles on the next broadcast draw. Rotation and parent bounds are approximate; frame comparisons remain open.
 - [x] `manual_subtitle_counts_utf16_units_without_splitting_emoji` (`6cca91b`) checks Live_gen.Speak timing. Intermediate frame rounding remains approximate.
 - [x] `tutorial_waits_for_setup_frame_before_pop` and `tutorial_exit_cancels_pop_and_reentry_restarts_setup` (`a7617b5`) verify the two sequential waits in TooltipManager.ShowTutorial, including slow frames.
 - [x] `91042b4` restores 60 Hz webcam key boundaries within export rounding error. `spinner_keys_switch_on_exported_samples` and `interrupted_spinner_restarts_from_zero_when_restored` check switching and interruption.
@@ -118,6 +121,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager. `d73b2aa` corrects UV sampling; shader tests do not compare rendered frames.
 
 **Sound and music**
+- [x] `repeated_loop_requests_keep_one_voice_until_release` (`2e8c194`) prevents duplicate looping effects while preserving one-shot overlap. Hardware resume remains open.
 - [x] `unread_sound_samples_actual_change_after_delay_once`: EventManager.MidokuMushiTweet starts two StatusManager.UpdateStatus calls. Desktop now schedules both renewal cues, reopens Task Manager and samples the actual stress and love differences 1250 ms later, including intervening stream rewards and clamped zero changes. Five unread tests passed; simultaneous playback remains unverified on hardware.
 - [x] `status_sound_tiers_match_original_and_catalog` checks StatusManager.StatusSound thresholds and clip IDs. Staged ordinary commands now play renewal and reveal each changed stat in source order. Scripted and live reward paths still need separate verification.
 - [x] Sound.mixer: preserve CLICK gain when changing the SE slider — `slider_gain_replaces_bank_snapshot_and_leaves_click_on_master`.
@@ -155,7 +159,9 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **989 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Eleven have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **995 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Twelve have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+
+Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
