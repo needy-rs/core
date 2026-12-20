@@ -787,7 +787,7 @@ async fn main() {
         audio.evict_se(clock);
         clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
         let view = viewport();
-        let pointer = pointer_input.next_frame(pointer_subscriber, view, viewer.is_some() || omake.is_some() || ending_screen.is_some());
+        let pointer = pointer_input.next_frame(pointer_subscriber, view, viewer.is_some() || ending_screen.is_some());
         let playable = view.playable_bounds(ADAPTIVE);
         let calendar_locked = needy::daypass::blocks_input(now_s, daypass.map(|d| d.3), yearspass.map(|y| y.1));
         let pointer_press = pointer.press.filter(|&point| !calendar_locked && playable.contains(point));
@@ -1896,7 +1896,8 @@ async fn main() {
             focus_frame(&mut items, *active);
             pose.apply(&mut items, &mut hits_w);
             if pose.interactive {
-                pointer_input.window(app, pose.rect, &hits_w, (*win_kind == needy::windows::WinKind::Normal).then(|| titles.get(app).is_some_and(|a| a.is2d)));
+                let area = pcv.as_ref().and_then(|v| input::picture_area(&items, v, &mut pic_scroll));
+                pointer_input.window_area(app, pose.rect, &hits_w, (*win_kind == needy::windows::WinKind::Normal).then(|| titles.get(app).is_some_and(|a| a.is2d)), area);
             }
             if pose.interactive {
                 win_rects.push((app.clone(), pose.rect, *win_kind));

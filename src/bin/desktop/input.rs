@@ -178,6 +178,7 @@ impl PointerInput {
 
     pub(super) fn reset_gallery(&mut self) { self.gallery_scroll = 0.0; }
 
+    #[cfg(test)]
     pub(super) fn window(&mut self, app: &str, r: SRect, hits: &[scene::ActionHit], resize: Option<bool>) {
         self.window_area(app, r, hits, resize, None);
     }

@@ -167,7 +167,8 @@ if boot_stage < 3 {
             pose.apply(&mut items, &mut hits);
             draw_items(&items, &tex, k);
             if !pose.interactive { continue; }
-            pointer_input.window(app, pose.rect, &hits, None);
+            let area = pcv.as_ref().and_then(|v| input::picture_area(&items, v, &mut pic_scroll));
+            pointer_input.window_area(app, pose.rect, &hits, None, area);
             #[cfg(target_os = "android")]
             if let Some(bottom) = input::field_bottom(view, &hits, mh.selected, macroquad::miniquad::window::dpi_scale()) {
                 if keyboard_bottom != bottom {
