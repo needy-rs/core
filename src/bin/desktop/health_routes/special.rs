@@ -505,7 +505,11 @@ impl Dispatch {
 fn yami_command_to_gallery() {
     let mut g = Game::new();
     g.status.set(DayIndex, 12);
-    let mut d = Dispatch::default();
+    finish_yami_route(g, Runner::new());
+}
+
+fn finish_yami_route(mut g: Game, runner: Runner) {
+    let mut d = Dispatch { runner, queue: vec![] };
     for event in g.start_haishin("Yamihaishin", 5).unwrap() { d.push(&event); }
     let cues = d.script(&mut g, "Ending_Yami");
     assert_eq!(cues.iter().filter(|c| matches!(c, Cue::Tweet { .. })).count(), 6);

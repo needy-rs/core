@@ -14,6 +14,7 @@ fn play_events(r: &mut Runner, g: &mut Game, events: Vec<String>) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Route {
     Stress,
+    YamiCast,
     LoveJine,
     HighYami,
     Day30(Ending),
@@ -22,6 +23,7 @@ enum Route {
 fn play_until_morning(choice: usize, route: Route) -> (Runner, Game) {
     let stop_day = match route {
         Route::Stress => 11,
+        Route::YamiCast => 14,
         Route::LoveJine => 24,
         Route::HighYami => 23,
         Route::Day30(_) => 30,
@@ -61,6 +63,7 @@ fn play_until_morning(choice: usize, route: Route) -> (Runner, Game) {
                     (4, 0) => "InternetPoketter",
                     (5, 0) => "PlayIchatuku",
                     (3..=5, 2) => "SleepToTomorrow",
+                    (11..=13, 2) if route == Route::YamiCast => "SleepToTomorrow",
                     (18..=22, _) if route == Route::HighYami && g.status.get(Yami) < 80 => "Internet2ch",
                     (18..=23, _) if route == Route::LoveJine && g.status.get(Love) < 60 => "PlayIchatuku",
                     (18..=19, _) if route == Route::Day30(Ending::Needy) => "PlayIchatuku",
@@ -223,6 +226,65 @@ fn fresh_jisatu_to_gallery() {
         assert_eq!(event, "Event_Jisatumisui");
         r.enqueue(&event);
         finish_jisatu_route(g, r);
+    }
+}
+
+#[test]
+fn fresh_yami_to_gallery() {
+    for choice in 0..2 {
+        let (mut runner, mut g) = play_until_morning(choice, Route::YamiCast);
+        let tweets = needy::master::tweet();
+        for day in 14..=18 {
+            let event = match g.day_event() {
+                DayEvent::Event(name) => name,
+                DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
+                other => panic!("day {day}: {other:?}"),
+            };
+            play_events(&mut runner, &mut g, vec![event]);
+            fresh_route::morning(&mut runner, &mut g, day);
+            let action = match day {
+                14 => "OkusuriDaypassOverdose",
+                15 => "InternetPoketterEgosa",
+                16 => "PlayIchatuku",
+                17 => "OkusuriHiPuronOverdose",
+                _ => "OkusuriHappa",
+            };
+            if action.starts_with("Okusuri") {
+                assert!(needy::neta::shortcut_actions("okusuri", g.status.get(Yami)).contains(&action));
+            }
+            fresh_route::command(&mut runner, &mut g, action);
+            if day == 15 || day == 16 {
+                fresh_route::advance_slots(&mut runner, &mut g, 1);
+                let event = g.afternoon_dialog(&mut |_| 0).unwrap();
+                play_events(&mut runner, &mut g, vec![event]);
+                fresh_route::command(&mut runner, &mut g, if day == 16 { "PlayIchatuku" } else { "Internet2ch" });
+                fresh_route::advance_slots(&mut runner, &mut g, 1);
+            } else {
+                fresh_route::advance_slots(&mut runner, &mut g, 2);
+            }
+            let night = g.enter_night(&mut |_| 0);
+            play_events(&mut runner, &mut g, night);
+            let (alpha, level) = ("Yamihaishin", day - 13);
+            assert!(g.neta.got_alpha.contains(&(alpha, level)) && !g.neta.used_alpha.contains(&(alpha, level)));
+            if level == 5 { break; }
+            assert_eq!(g.start_haishin(alpha, level).unwrap(), ["Action_HaishinStart"]);
+            g.stream_started();
+            assert!(g.end_haishin(&tweets, &mut |_| 0).unwrap().is_empty());
+            g.shoot_all_tweets();
+            fresh_route::advance_slots(&mut runner, &mut g, 1);
+            let expected = match day {
+                14 => &["Scenario_start_follower_low", "DayPassing"][..],
+                15 => &["Event_Dialog", "DayPassing"],
+                16 => &["DayPassing"],
+                17 => &["NightKaiwaSeparator", "Scenario_happa_yamihateikeike"],
+                _ => unreachable!(),
+            };
+            fresh_route::finish_night(&mut runner, &mut g, day, expected);
+        }
+        assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (18, 2));
+        assert_eq!(g.status.get(Follower), 280625);
+        assert!(runner.queued().is_empty() && g.neta_choose_enabled());
+        finish_yami_route(g, runner);
     }
 }
 
