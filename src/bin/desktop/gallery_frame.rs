@@ -42,10 +42,10 @@ if let Some(om) = omake.as_mut() {
         let v = if frame == 10 { std::env::var("NEEDY_OMAKE_CLICK").unwrap_or_default() } else { std::env::var("NEEDY_OMAKE_CLICK2").unwrap_or_default() };
         if let Some(p) = parse_canvas_point(&v) { pt = p; clicked = true; }
     }
-    if let Some(file) = viewer.clone() {
-
+    if let Some(photo) = &viewer {
+        let file = &photo.file;
         ensure_tex(&mut tex, &format!("pics/{file}.png")).await;
-        draw_viewer(&tex, &file);
+        draw_viewer(&tex, photo);
         if clicked { viewer = None; }
     } else if clicked {
         let hit = hits.iter().rev().find(|h| pt.0 >= h.rect.x && pt.0 <= h.rect.x + h.rect.w && pt.1 >= h.rect.y && pt.1 <= h.rect.y + h.rect.h).map(|h| h.action.clone());
@@ -59,7 +59,7 @@ if let Some(om) = omake.as_mut() {
                 om.show_continue = false;
                 om.finished_open = false;
             } else if let Some(f) = act.strip_prefix("omake:pic:") {
-                viewer = Some(f.to_string());
+                viewer = Some(PictureViewer::instant(f));
             } else if act == "omake:continue" {
                 pointer_input.reset_gallery();
 

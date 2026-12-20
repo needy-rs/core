@@ -257,7 +257,7 @@ if boot_stage < 3 {
     }
     if let Some(st) = pressed.as_deref().filter(|p| p.starts_with("pic:")) {
         if st.starts_with("pic:folder:") { audio.se("SE_piporo").await; }
-        if let Some(f) = pic_action(st, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(f); }
+        if let Some(f) = pic_action(st, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(PictureViewer::open(f)); }
     }
     let mut click_b = if viewer.is_some() && click_b.is_some() { viewer = None; None } else { click_b };
     let dd_click = dd_take_click(boot_dd_open, &mut click_b);
@@ -283,7 +283,7 @@ if boot_stage < 3 {
             }
             else if h.action.starts_with("pic:") {
                 if h.action.starts_with("pic:folder:") { audio.se("SE_piporo").await; }
-                if let Some(f) = pic_action(&h.action, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(f); }
+                if let Some(f) = pic_action(&h.action, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(PictureViewer::open(f)); }
             }
             else if h.action.starts_with("cp:") {
                 if let Some(c) = cp.as_mut() {

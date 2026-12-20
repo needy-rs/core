@@ -148,7 +148,39 @@ fn viewer_centers_integer_upscales_and_fractional_downscales_inside_letterbox() 
     assert_eq!(viewer_rect(0., 0., 640., 360.), (0., 0., 0., 0.));
 }
 
-pub(super) fn draw_viewer(tex: &HashMap<String, Option<Texture2D>>, file: &str) {
+pub(super) struct PictureViewer {
+    pub file: String,
+    start: Option<f64>,
+}
+
+impl PictureViewer {
+    pub fn open(file: impl Into<String>) -> Self {
+        Self { file: file.into(), start: Some(get_time()) }
+    }
+
+    pub fn instant(file: impl Into<String>) -> Self {
+        Self { file: file.into(), start: None }
+    }
+
+    fn visible_fraction(&self, now: f64, screen_h: f32, top: f32, height: f32) -> f32 {
+        let Some(start) = self.start else { return 1.0 };
+        let progress = (now - start).clamp(0.0, 1.0).powi(3) as f32;
+        ((screen_h * progress - top) / height.max(0.001)).clamp(0.0, 1.0)
+    }
+}
+
+#[test]
+fn viewer_reveals_from_top_with_cubic_mask_and_preserves_gallery() {
+    let photo = PictureViewer { file: String::new(), start: Some(5.0) };
+    assert_eq!(photo.visible_fraction(5.0, 1080., 0., 1080.), 0.0);
+    assert_eq!(photo.visible_fraction(5.5, 1080., 0., 1080.), 0.125);
+    assert_eq!(photo.visible_fraction(5.5, 1080., 140., 800.), 0.0);
+    assert_eq!(photo.visible_fraction(6.0, 1080., 140., 800.), 1.0);
+    assert_eq!(PictureViewer::instant("gallery").visible_fraction(0.0, 1080., 140., 800.), 1.0);
+}
+
+pub(super) fn draw_viewer(tex: &HashMap<String, Option<Texture2D>>, viewer: &PictureViewer) {
+    let file = &viewer.file;
     USED_TEX.with(|u| { u.borrow_mut().insert(format!("pics/{file}.png")); });
     set_default_camera();
     let (sw, sh) = (screen_width(), screen_height());
@@ -156,7 +188,15 @@ pub(super) fn draw_viewer(tex: &HashMap<String, Option<Texture2D>>, file: &str) 
     draw_rectangle(0.0, 0.0, sw, sh, backdrop);
     if let Some(Some(t)) = tex.get(&format!("pics/{file}.png")) {
         let (x, y, w, h) = viewer_rect(sw, sh, t.width(), t.height());
-        draw_texture_ex(t, x, y, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+        let canvas_h = (sw / scene::CANVAS_W * scene::CANVAS_H).min(sh);
+        let visible = viewer.visible_fraction(get_time(), canvas_h, y - (sh - canvas_h) * 0.5, h);
+        if visible > 0.0 {
+            draw_texture_ex(t, x, y, WHITE, DrawTextureParams {
+                dest_size: Some(vec2(w, h * visible)),
+                source: Some(Rect::new(0.0, 0.0, t.width(), t.height() * visible)),
+                ..Default::default()
+            });
+        }
     } else if file == scene::MISSING_PICTURE {
         let (x, y, w, h) = viewer_rect(sw, sh, scene::CANVAS_W, scene::CANVAS_H);
         draw_rectangle(x, y, w, h, Color::new(0.78, 0.74, 0.9, 1.0));

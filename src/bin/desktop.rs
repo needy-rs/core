@@ -720,7 +720,7 @@ async fn main() {
     let mut pic_scroll = 0.0f32;
 
     let mut pic_open: Option<usize> = std::env::var("NEEDY_PICS_OPEN").ok().and_then(|v| v.parse().ok());
-    let mut viewer: Option<String> = None;
+    let mut viewer: Option<PictureViewer> = None;
     let mut kyouso_picture_since: Option<u64> = None;
     let mut jine_finale = JineFinale::default();
     let mut cp: Option<Cp> = None;
@@ -2580,13 +2580,13 @@ async fn main() {
                 if act.starts_with("pic:folder:") { want_se.push("SE_piporo".into()); }
                 if let Some(f) = pic_action(&act, &mut pic_open, &mut pic_scroll) {
                     ensure_tex(&mut tex, &format!("pics/{f}.png")).await;
-                    viewer = Some(f.to_string());
+                    viewer = Some(PictureViewer::open(f));
                 }
             } else if let Some(f) = image_viewer_file(&act) {
 
                 do_action = None;
                 ensure_tex(&mut tex, &format!("pics/{f}.png")).await;
-                viewer = Some(f.to_string());
+                viewer = Some(PictureViewer::open(f));
             } else if act == "poke:mv" {
 
                 do_action = None;
@@ -3285,7 +3285,7 @@ async fn main() {
             if let CastExit::Picture(file) = exit {
                 ensure_tex(&mut tex, &format!("pics/{file}.png")).await;
                 img_new.push(file.into());
-                viewer = Some(file.into());
+                viewer = Some(PictureViewer::instant(file));
                 kyouso_picture_since = Some((get_time() * 1000.0) as u64);
             } else if matches!(exit, CastExit::Finished) {
                 status_line = format!("финальный эфир: {}", ended_scenario.as_deref().unwrap_or_default());
