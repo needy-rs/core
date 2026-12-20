@@ -183,6 +183,36 @@ fn short_feed_starts_at_top_of_content() {
 }
 
 #[test]
+fn jine_stamp_accessories_follow_prefab_anchors_and_fader_lists() {
+    let mut v = JineView {
+        msgs: vec![(true, "\u{1}stamp:ok_5.png".into())],
+        births: vec![0.0],
+        now: 0.1,
+        ..Default::default()
+    };
+    let items = layout(&v);
+    let icon = items.iter().find(|i| i.path == "jine/icon").unwrap();
+    let stamp = items.iter().find(|i| i.path == "jine/stampmsg").unwrap();
+    assert_eq!(stamp.rect.x, icon.rect.x + 58.0);
+    assert_eq!(stamp.rect.y + stamp.rect.h, icon.rect.y + icon.rect.h);
+    assert_eq!(icon.alpha, jine_msg_fade(false, v.now));
+    assert_eq!(stamp.alpha, 1.0);
+    assert!(!items.iter().any(|i| i.path == "jine/balloon"));
+    v.msgs[0].0 = false;
+    assert!(!layout(&v).iter().any(|i| matches!(i.path.as_str(), "jine/icon" | "jine/kidoku")));
+    v.read_last = true;
+    for path in ["jine/stampmsg", "jine/balloon"] {
+        let items = layout(&v);
+        let body = items.iter().find(|i| i.path == path).unwrap();
+        let read = items.iter().find(|i| i.path == "jine/kidoku").unwrap();
+        assert_eq!(read.rect.x, body.rect.x);
+        assert!((read.rect.y - (body.rect.y - 20.0)).abs() < 0.001);
+        assert_eq!(read.alpha, 1.0);
+        v.msgs[0].1 = "OK".into();
+    }
+}
+
+#[test]
 fn player_message_gets_kidoku_after_read() {
     let v = JineView { msgs: vec![(false, "mine".into())], read_last: true, ..Default::default() };
     let items = layout(&v);

@@ -3558,8 +3558,8 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits:
         });
         match &cell.kind {
             JineMsg::Stamp(file) => {
-                let h = 112.0f32;
-                let x = if *from_ame { content_x } else { content_right - h };
+                let h = cell.h;
+                let x = if *from_ame { content_x + 58.0 } else { content_right - cell.w };
                 let sprite = SpriteRef { png: file.to_string(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
                 out.push(Item { path: "jine/stampmsg".into(), rect: Rect { x, y: cell_top - h, w: h, h }, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false } });
             }
@@ -3590,21 +3590,21 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits:
                     };
                     out.push(Item { path: "jine/tail".into(), rect: tail, alpha: fade, kind: Kind::Image { sprite, color: c, sliced: false } });
                 }
-                if *ame {
-                    if let Some((sprite, c)) = sprite_of(&j.ame, "Icon2D") {
-                        out.push(Item { path: "jine/icon".into(), rect: Rect { x: content_x, y: cell_top - 50.0, w: 50.0, h: 50.0 }, alpha: fade, kind: Kind::Image { sprite, color: c, sliced: false } });
-                    }
-                }
                 let line_h = cell.size * 1.35;
                 let block_top = if *ame { by + cell.h - 8.0 } else { by + (cell.h + cell.lines.len() as f32 * line_h) / 2.0 };
                 for (i, l) in cell.lines.iter().enumerate() {
                     out.push(Item { path: "jine/text".into(), rect: Rect { x: bx + 15.0, y: block_top - (i as f32 + 1.0) * line_h, w: (cell.w - 30.0).max(10.0), h: line_h }, alpha: fade, kind: Kind::Text { text: l.clone(), size: cell.size, color: JINE_TEXT_COLOR, align: 0 } });
                 }
-                
-                if !*ame && (idx + 1 < j.msgs.len() || j.read_last) {
-                    if let Some(t) = sys_text("JINE_Kidoku") {
-                        out.push(Item { path: "jine/kidoku".into(), rect: Rect { x: bx, y: by - 36.0, w: 40.0, h: 16.0 }, alpha: fade, kind: Kind::Text { text: t, size: 16.0, color: [1.0; 4], align: 0 } });
-                    }
+            }
+        }
+        if matches!(cell.kind, JineMsg::Text { .. } | JineMsg::Stamp(_)) {
+            if *from_ame {
+                if let Some((sprite, c)) = sprite_of(&j.ame, "Icon2D") {
+                    out.push(Item { path: "jine/icon".into(), rect: Rect { x: content_x, y: cell_top - 50.0, w: 50.0, h: 50.0 }, alpha: fade, kind: Kind::Image { sprite, color: c, sliced: false } });
+                }
+            } else if idx + 1 < j.msgs.len() || j.read_last {
+                if let Some(t) = sys_text("JINE_Kidoku") {
+                    out.push(Item { path: "jine/kidoku".into(), rect: Rect { x: content_right - cell.w, y: y - 20.0, w: 40.0, h: 16.0 }, alpha: 1.0, kind: Kind::Text { text: t, size: 16.0, color: [1.0; 4], align: 0 } });
                 }
             }
         }
