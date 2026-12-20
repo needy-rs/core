@@ -1,4 +1,5 @@
 use super::*;
+use needy::game::Ending;
 
 fn play_events(r: &mut Runner, g: &mut Game, events: Vec<String>) {
     for event in events { r.enqueue(&event); }
@@ -10,73 +11,134 @@ fn play_events(r: &mut Runner, g: &mut Game, events: Vec<String>) {
     panic!("event queue did not drain");
 }
 
+fn day30(choice: usize, route: Ending) -> (Runner, Game, Vec<String>) {
+    let (mut r, mut g) = fresh_route::fresh(choice);
+    let tweets = needy::master::tweet();
+    for day in 3..30 {
+        if day > 3 {
+            let event = match g.day_event() {
+                DayEvent::Event(name) => name,
+                DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
+                other => panic!("day {day}: {other:?}"),
+            };
+            play_events(&mut r, &mut g, vec![event]);
+        }
+        fresh_route::morning(&mut r, &mut g, day);
+        for part in 0..3 {
+            assert_eq!(g.status.get(DayPart), part);
+            if part == 1 {
+                let event = g.afternoon_dialog(&mut |_| 0).unwrap();
+                play_events(&mut r, &mut g, vec![event]);
+            } else if part == 2 {
+                let night = g.enter_night(&mut |_| 0);
+                play_events(&mut r, &mut g, night);
+            }
+            if part == 2 && (6..=10).contains(&day) {
+                let (alpha, level) = [("Gamejikkyou", 1), ("Imbouron", 1), ("Imbouron", 2),
+                    ("Hnahaisin", 1), ("ASMR", 1)][(day - 6) as usize];
+                assert!(g.neta.got_alpha.contains(&(alpha, level)));
+                assert_eq!(g.start_haishin(alpha, level).unwrap(), ["Action_HaishinStart"]);
+                g.stream_started();
+                assert!(g.end_haishin(&tweets, &mut |_| 0).unwrap().is_empty());
+                g.shoot_all_tweets();
+            } else {
+                let action = match (day, part) {
+                    (3 | 8, 0) => "EntameGame",
+                    (4, 0) => "InternetPoketter",
+                    (5, 0) => "PlayIchatuku",
+                    (3..=5, 2) => "SleepToTomorrow",
+                    (25..=29, _) if route == Ending::Sucide && g.status.get(Yami) < 60 => "Internet2ch",
+                    (25..=29, _) if route == Ending::Work && g.status.get(Love) < 60 => "PlayIchatuku",
+                    _ => "InternetYoutube",
+                };
+                let yami = g.status.get(Yami);
+                fresh_route::command(&mut r, &mut g, action);
+                if action == "Internet2ch" {
+                    let (cmd, delta) = if yami < 40 { ("Internet2chY12", 2) } else { ("Internet2chY3", 4) };
+                    assert_eq!(g.day_action_history.last().map(String::as_str), Some(cmd));
+                    assert_eq!(g.status.get(Yami), yami + delta);
+                }
+            }
+            fresh_route::advance_slots(&mut r, &mut g, 1);
+        }
+        let expected = match day {
+            8 => &["Scenario_Yachin_Aseri"][..],
+            10 => &["NightKaiwaSeparator", "Scenario_Achieved_Aim"],
+            11 => &["Event_jinsei2"],
+            14 => &["Scenario_start_follower_low", "DayPassing"],
+            15 => &["Event_Dialog", "DayPassing"],
+            17 => &["NightKaiwaSeparator", "Scenario_happa_kenhate"],
+            22 => &["NightKaiwaSeparator", "Scenario_topstreamer_trakenjo"],
+            27 => &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjo"],
+            _ => &["DayPassing"],
+        };
+        fresh_route::finish_night(&mut r, &mut g, day, expected);
+    }
+    assert_eq!(g.day_event(), DayEvent::ChooseEnding);
+    assert!(!g.is_gedatsu);
+    let (ending, before) = g.choose_ending_queue();
+    assert_eq!(ending, route);
+    assert_eq!(before, ["EndingSeparator"]);
+    let mut queue = vec![];
+    for event in before { enq(&mut r, &mut queue, &event); }
+    enq(&mut r, &mut queue, needy::endings::class_id(ending));
+    fresh_route::play(&mut r, &mut g, "EndingSeparator", 0);
+    (r, g, queue)
+}
+
+#[test]
+fn fresh_sucide_to_gallery() {
+    for choice in 0..2 {
+        let (runner, mut g, queue) = day30(choice, Ending::Sucide);
+        assert_eq!((g.status.get(Follower), g.status.get(Love), g.status.get(Yami)), (28_942, 13, 60));
+        let mut d = Dispatch { runner, queue };
+        assert_eq!(d.queue, ["Ending_Sucide"]);
+        let id = d.queue.remove(0);
+        let mut pb = Playback::start(&id).unwrap();
+        let mut lines = vec![];
+        let mut settings = Settings::default();
+        for _ in 0..64 {
+            if pb.finished() { break; }
+            match pb.next(&mut g, &mut |_| 0).unwrap() {
+                Cue::Jine(line) => lines.push(line),
+                Cue::WaitNight => {
+                    assert_eq!(lines.len(), 6);
+                    click_note(&mut g, needy::notifications::Kind::Maturo);
+                    assert_eq!(g.status.get(DayPart), 3);
+                }
+                _ => {}
+            }
+            assert!(pb.take_events().is_empty());
+        }
+        let mut expected: Vec<_> = (0..6).map(|i| format!("Jine_BeforeEnding_Suicide{i:03}")).collect();
+        expected.extend((1..=4).map(|i| format!("Jine_Ending_Suicide{i:03}")));
+        assert_eq!(lines, expected);
+        assert_eq!(g.status.get(DayPart), 3);
+        assert!(pb.finished() && g.achievements.is_empty());
+        assert!(submit_ending(&mut g, &mut settings).is_none());
+        assert_eq!(g.flags.now_ending_name.as_deref(), Some("Sucide"));
+        let mut roots = scene::main_scene();
+        scene::set_active(&mut roots, "liveend", true);
+        let hits = scene::shortcuts_ex(&roots, false);
+        let rect = hits.iter().find(|h| h.name == "liveend").unwrap().rect;
+        let center = (rect.x + rect.w / 2., rect.y + rect.h / 2.);
+        assert!(start_sucide_cast(&mut d.runner, &hits, center));
+        assert!(d.runner.start_ending_bank(&mut g));
+        assert!(g.windows.is_app_open("Bank"));
+        g.windows.close_app("Bank");
+        open_broadcast(&mut g);
+        g.stream_started();
+        d.cast(&mut g, "Ending_Sucide_haishin");
+        assert!(d.queue.is_empty() && d.runner.queued().is_empty());
+        check_gallery(&mut g, &mut settings, id, "Ending_Sucide");
+    }
+}
+
 #[test]
 fn fresh_work_to_gallery() {
     for choice in 0..2 {
-        let (mut r, mut g) = fresh_route::fresh(choice);
-        let tweets = needy::master::tweet();
-        for day in 3..30 {
-            if day > 3 {
-                let event = match g.day_event() {
-                    DayEvent::Event(name) => name,
-                    DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
-                    other => panic!("day {day}: {other:?}"),
-                };
-                play_events(&mut r, &mut g, vec![event]);
-            }
-            fresh_route::morning(&mut r, &mut g, day);
-            for part in 0..3 {
-                assert_eq!(g.status.get(DayPart), part);
-                if part == 1 {
-                    let event = g.afternoon_dialog(&mut |_| 0).unwrap();
-                    play_events(&mut r, &mut g, vec![event]);
-                } else if part == 2 {
-                    let night = g.enter_night(&mut |_| 0);
-                    play_events(&mut r, &mut g, night);
-                }
-                if part == 2 && (6..=10).contains(&day) {
-                    let (alpha, level) = [("Gamejikkyou", 1), ("Imbouron", 1), ("Imbouron", 2),
-                        ("Hnahaisin", 1), ("ASMR", 1)][(day - 6) as usize];
-                    assert!(g.neta.got_alpha.contains(&(alpha, level)));
-                    assert_eq!(g.start_haishin(alpha, level).unwrap(), ["Action_HaishinStart"]);
-                    g.stream_started();
-                    assert!(g.end_haishin(&tweets, &mut |_| 0).unwrap().is_empty());
-                    g.shoot_all_tweets();
-                } else {
-                    let action = match (day, part) {
-                        (3 | 8, 0) => "EntameGame",
-                        (4, 0) => "InternetPoketter",
-                        (5, 0) => "PlayIchatuku",
-                        (3..=5, 2) => "SleepToTomorrow",
-                        (25..=29, _) if g.status.get(Love) < 60 => "PlayIchatuku",
-                        _ => "InternetYoutube",
-                    };
-                    fresh_route::command(&mut r, &mut g, action);
-                }
-                fresh_route::advance_slots(&mut r, &mut g, 1);
-            }
-            let expected = match day {
-                8 => &["Scenario_Yachin_Aseri"][..],
-                10 => &["NightKaiwaSeparator", "Scenario_Achieved_Aim"],
-                11 => &["Event_jinsei2"],
-                14 => &["Scenario_start_follower_low", "DayPassing"],
-                15 => &["Event_Dialog", "DayPassing"],
-                17 => &["NightKaiwaSeparator", "Scenario_happa_kenhate"],
-                22 => &["NightKaiwaSeparator", "Scenario_topstreamer_trakenjo"],
-                27 => &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjo"],
-                _ => &["DayPassing"],
-            };
-            fresh_route::finish_night(&mut r, &mut g, day, expected);
-        }
+        let (_, mut g, mut queue) = day30(choice, Ending::Work);
         assert_eq!((g.status.get(Follower), g.status.get(Love), g.status.get(Yami)), (28_942, 61, 30));
-        assert_eq!(g.day_event(), DayEvent::ChooseEnding);
-        assert!(!g.is_gedatsu);
-        let (ending, before) = g.choose_ending_queue();
-        assert_eq!(before, ["EndingSeparator"]);
-        let mut queue = vec![];
-        for event in before { enq(&mut r, &mut queue, &event); }
-        enq(&mut r, &mut queue, needy::endings::class_id(ending));
-        fresh_route::play(&mut r, &mut g, "EndingSeparator", 0);
         assert_eq!(queue, ["Ending_Work"]);
         let id = queue.remove(0);
         let mut pb = Playback::start(&id).unwrap();

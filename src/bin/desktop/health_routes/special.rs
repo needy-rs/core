@@ -491,6 +491,9 @@ impl Dispatch {
         assert!(!g.windows.is_app_open("EndingDialog"));
         if dark {
             live::finish_dark_cast(g);
+        } else if name == "Ending_Sucide_haishin" {
+            assert!(matches!(finish_broadcast(g, Some(&name)), CastExit::Finished));
+            assert_eq!(cast_tail_ms(&name), 2200);
         } else {
             assert!(matches!(finish_broadcast(g, Some(&name)), CastExit::Continue));
             self.push(live::scenario_next(&name).unwrap());
