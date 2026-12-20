@@ -21,7 +21,7 @@ Current estimates are subjective planning ranges reviewed through `1b57efe`. Rev
 | Desktop and apps | 80–85% | 84–87% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 74–81% | 90 / 100% | Compare train frames, interrupted window motion and Yugami against Unity |
-| Sound and music | 80–85% | 83–86% | 90 / 100% | Compare stream and scripted status cues, timing, loops and interruptions |
+| Sound and music | 80–85% | 84–87% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 72–78% | 90 / 100% | Device runs for memory pressure, rotation, IME composition, touch, resume and fonts |
 | Small details and original presentation | 60–70% | 66–73% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
@@ -98,6 +98,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager. `d73b2aa` corrects UV sampling; shader tests do not compare rendered frames.
 
 **Sound and music**
+- [x] `unread_sound_samples_actual_change_after_delay_once`: EventManager.MidokuMushiTweet starts two StatusManager.UpdateStatus calls. Desktop now schedules both renewal cues, reopens Task Manager and samples the actual stress and love differences 1250 ms later, including intervening stream rewards and clamped zero changes. Five unread tests passed; simultaneous playback remains unverified on hardware.
 - [x] `status_sound_tiers_match_original_and_catalog` checks StatusManager.StatusSound thresholds and clip IDs. Staged ordinary commands now play renewal and reveal each changed stat in source order. Scripted and live reward paths still need separate verification.
 - [x] Sound.mixer: preserve CLICK gain when changing the SE slider — `slider_gain_replaces_bank_snapshot_and_leaves_click_on_master`.
 - [x] AudioManager: stop only the requested group — `stop_by_type_uses_the_exact_mixer_group_even_when_the_named_clip_is_idle`.

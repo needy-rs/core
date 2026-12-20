@@ -1,6 +1,30 @@
 use needy::game::{Game, RestRewards};
 use needy::status::StatusType;
 
+#[derive(Default)]
+pub(super) struct UnreadSounds(Vec<(u64, StatusType, i32)>);
+
+impl UnreadSounds {
+    pub fn begin(&mut self, g: &mut Game, now: u64, sounds: &mut Vec<String>) {
+        if g.flags.now_ending { return; }
+        for ty in [StatusType::Stress, StatusType::Love] {
+            self.0.push((now + 1250, ty, g.status.get(ty)));
+            sounds.push("SE_renewal".into());
+            g.windows.new_window("TaskManager", true);
+        }
+    }
+
+    pub fn tick(&mut self, g: &Game, now: u64, sounds: &mut Vec<String>) {
+        self.0.retain(|&(due, ty, before)| {
+            if now < due { return true; }
+            if let Some(id) = cue(ty, g.status.get(ty) - before) {
+                sounds.push(id.into());
+            }
+            false
+        });
+    }
+}
+
 pub(super) struct Reveal<T = RestRewards> {
     pub rewards: T,
     next: usize,
@@ -48,6 +72,26 @@ impl<T> Reveal<T> {
 mod tests {
     use super::*;
     use StatusType::*;
+
+    #[test]
+    fn unread_sound_samples_actual_change_after_delay_once() {
+        let mut g = Game::new();
+        let mut queue = UnreadSounds::default();
+        let mut sounds = vec![];
+        queue.begin(&mut g, 100, &mut sounds);
+        g.midoku_tweet();
+        queue.tick(&g, 1349, &mut sounds);
+        assert_eq!(sounds, ["SE_renewal", "SE_renewal"]);
+        g.status.update(Stress, 20);
+        queue.tick(&g, 1350, &mut sounds);
+        queue.tick(&g, 2000, &mut sounds);
+        assert_eq!(&sounds[2..], ["SE_stress_up_lv3", "SE_status_down"]);
+        g.status.set(Stress, 100);
+        queue.begin(&mut g, 2100, &mut sounds);
+        g.midoku_tweet();
+        queue.tick(&g, 3350, &mut sounds);
+        assert_eq!(&sounds[6..], ["SE_stress_down", "SE_status_down"]);
+    }
 
     #[test]
     fn status_sound_tiers_match_original_and_catalog() {

@@ -2,6 +2,7 @@ use needy::runner::Runner;
 
 #[derive(Default)]
 pub(super) struct StreamExit {
+    pub(super) unread_sounds: super::status_reveal::UnreadSounds,
     reveal: Option<super::status_reveal::Reveal<()>>,
     penalty: Option<u64>,
     advance: Option<u64>,
@@ -32,6 +33,7 @@ impl StreamExit {
     pub(super) fn tick(&mut self, g: &mut needy::game::Game, now: u64, skip: bool, sounds: &mut Vec<String>) {
         if self.penalty.is_some_and(|due| skip || now >= due) {
             self.penalty = None;
+            self.unread_sounds.begin(g, now, sounds);
             g.midoku_tweet();
         }
         if let Some(reveal) = &mut self.reveal {
@@ -69,7 +71,7 @@ fn stream_penalty_and_rewards_clamp_in_time_order_after_a_long_frame() {
     exit.finish(&mut g, &needy::master::tweet(), 0, &mut sounds).unwrap();
     exit.tick(&mut g, 1250, false, &mut sounds);
     assert_eq!((g.status.get(Stress), g.status.get(Love)), (100, 0));
-    assert_eq!(sounds, ["SE_renewal", "SE_stress_up_lv3"]);
+    assert_eq!(sounds, ["SE_renewal", "SE_renewal", "SE_renewal", "SE_stress_up_lv3"]);
     assert!(!g.awaiting_notification());
     exit.tick(&mut g, 2050, false, &mut sounds);
     assert!(g.awaiting_notification());
@@ -112,7 +114,7 @@ fn stream_unread_delay_skip_and_cleanup() {
         assert!(!g.awaiting_notification());
         exit.tick(&mut g, 1350, false, &mut sounds);
         if !clean {
-            assert_eq!(sounds, ["SE_renewal", "SE_status_up"]);
+            assert_eq!(sounds, ["SE_renewal", "SE_renewal", "SE_renewal", "SE_status_up"]);
             assert_eq!(stats(&g), (stress + 4, love - 5));
         }
         exit.tick(&mut g, 6000, false, &mut sounds);

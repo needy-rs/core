@@ -2223,6 +2223,7 @@ async fn main() {
 
         let any_click = click.is_some();
         stream_exit.tick(&mut g, now_ms, any_click, &mut want_se);
+        stream_exit.unread_sounds.tick(&g, now_ms, &mut want_se);
         if any_click {
             if let Some(index) = fx_queue.iter().position(|(_, fx)| {
                 matches!(fx, needy::actionfx::Fx::SeaReturn { train, bgm: Some(_) } if g.windows.is_app_open(train))
@@ -3740,6 +3741,7 @@ async fn main() {
                 }
             }
             Some(RestStage::Penalty(due, act)) if now_ms >= due || any_click => {
+                if g.this_turn_midoku { stream_exit.unread_sounds.begin(&mut g, now_ms, &mut want_se); }
                 let proceed = g.finish_unread_penalty();
                 if std::env::var_os("NEEDY_CUE_LOG").is_some() {
                     eprintln!("UNREAD count={} at={now_ms} due={due} skipped={}", g.midokumushi, now_ms < due);
