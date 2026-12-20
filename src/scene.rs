@@ -4182,6 +4182,9 @@ fn odekake_overrides(n: &Node, p: &crate::goout::OdekakePose, o: &mut Over) {
         }
         "Shine" => {
             o.shift.insert(n.id.clone(), (dx(p.shine_x), dy(p.shine_y)));
+            if let Some(sprite) = p.shine_sprite {
+                o.img_keep.insert(n.id.clone(), sprite.to_string());
+            }
         }
         "Fence" => {
             if p.fence { o.on.insert(n.id.clone()); } else { o.off.insert(n.id.clone()); }

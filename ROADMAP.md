@@ -20,7 +20,7 @@ Current estimates are subjective planning ranges reviewed through the Healthy ro
 | Poketter, forum and Dinder | 75–80% | 79–83% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
 | Desktop and apps | 80–85% | 84–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
-| Animation and visual effects | 65–75% | 73–80% | 90 / 100% | Compare calendar frames, interrupted window motion and Yugami against Unity |
+| Animation and visual effects | 65–75% | 74–81% | 90 / 100% | Compare train frames, interrupted window motion and Yugami against Unity |
 | Sound and music | 80–85% | 83–86% | 90 / 100% | Compare stream and scripted status cues, timing, loops and interruptions |
 | Android stability | 65–75% | 71–78% | 90 / 100% | Device runs for rotation, IME composition, touch, resume, fonts and sustained play |
 | Small details and original presentation | 60–70% | 66–73% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
@@ -85,6 +85,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `34a853b`: exported train scenery steps, layer resets and Ginga descent curves — `train_galaxy_descent_and_shine_follow_clip_tangents`. `odekake_galaxy_train_keeps_prefab_sprite_crop` checks that the rendered Shine sprite changes with the clip.
 - [x] `44ee317` fixes poem typing boundaries and punctuation sounds. Desktop permits the last typing cue during the noise ramp. See `reveal_advances_at_each_scheduled_boundary` and `typing_sound_skips_only_spaces_and_line_feeds`.
 - [x] `1a711ee` corrects calendar origin and rounding before scaling. `calendar_releases_input_while_noise_fades` verifies input resumes at 2.50 s for days and 4.41 s for years, before the final 200 ms of noise finishes.
 - [x] Compare webcam idle choices and ordinary outing animations with local sources — `every_idle_roll_matches_the_order_in_webcam_manager`, `ordinary_outings_match_go_out_and_scheduled_webcam_clip`.

@@ -457,6 +457,9 @@ fn odekake_galaxy_train_keeps_prefab_sprite_crop() {
 
     let p13 = crate::goout::odekake_pose("Train_Ginga", 13.1).unwrap();
     let (items, _) = window_layout_dyn(&p, "Train_Ginga", "Train_Ginga", r, &|_| None, &Dyn { train: Some(&p13), ..Default::default() });
+    let shine = items.iter().find(|i| i.path.ends_with("/Shine")).unwrap();
+    assert_eq!(shine.sprite().unwrap().png, p13.shine_sprite.unwrap());
+    assert_ne!(p13.shine_sprite, pose.shine_sprite);
     assert!(items.iter().any(|i| i.path.ends_with("/Line")));
     let p0 = crate::goout::odekake_pose("Train_Ginga", 1.0).unwrap();
     let (items, _) = window_layout_dyn(&p, "Train_Ginga", "Train_Ginga", r, &|_| None, &Dyn { train: Some(&p0), ..Default::default() });
