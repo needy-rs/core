@@ -169,6 +169,7 @@ pub struct Comment {
     pub click: CommentKind,
     pub add_tension: i32,
     pub deleted: bool,
+    pub picked: bool,
 }
 
 impl Comment {
@@ -627,7 +628,7 @@ impl Session {
 
     #[allow(clippy::too_many_arguments)]
     fn new_comment(&mut self, text: String, stat: Option<(StatusType, i32)>, henji: Vec<String>, henji_anim: Vec<String>, color: Option<String>, click: CommentKind, add: i32) -> Comment {
-        let c = Comment { id: self.next_id, text, stat, henji, henji_anim, color, click, add_tension: add, deleted: false };
+        let c = Comment { id: self.next_id, text, stat, henji, henji_anim, color, click, add_tension: add, deleted: false, picked: false };
         self.next_id += 1;
         c
     }
@@ -834,10 +835,10 @@ impl Session {
             return false;
         }
         let Some(c) = self.comments.iter_mut().find(|c| c.id == id) else { return false };
-        if c.deleted || c.kind() != CommentKind::Pickable {
+        if c.deleted || c.picked || c.kind() != CommentKind::Pickable {
             return false;
         }
-        c.deleted = true; 
+        c.picked = true;
         if self.read_list.len() >= 2 {
             self.read_list.remove(0);
         }
@@ -1353,6 +1354,10 @@ mod tests {
         let c = seen_pickable.expect("в Zatudan_Level1 есть комментарии с ответом");
         assert!(s.pick_comment(c.id));
         assert_eq!(s.read_list.len(), 1);
+        assert!(!s.pick_comment(c.id));
+        let original = s.comments.iter().find(|item| item.id == c.id).unwrap();
+        assert!(original.picked && !original.deleted);
+        assert!(!s.read_list[0].deleted);
         let mut st = StatusManager::new();
         assert!(!s.delete_comment(c.id, &mut st), "подобранный уже не удалить");
         
