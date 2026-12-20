@@ -11,10 +11,17 @@ fn play_events(r: &mut Runner, g: &mut Game, events: Vec<String>) {
     panic!("event queue did not drain");
 }
 
-fn day30(choice: usize, route: Ending) -> (Runner, Game, Vec<String>) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Route {
+    LoveJine,
+    Day30(Ending),
+}
+
+fn play_until_morning(choice: usize, route: Route) -> (Runner, Game) {
+    let stop_day = if route == Route::LoveJine { 24 } else { 30 };
     let (mut r, mut g) = fresh_route::fresh(choice);
     let tweets = needy::master::tweet();
-    for day in 3..30 {
+    for day in 3..stop_day {
         if day > 3 {
             let event = match g.day_event() {
                 DayEvent::Event(name) => name,
@@ -47,10 +54,11 @@ fn day30(choice: usize, route: Ending) -> (Runner, Game, Vec<String>) {
                     (4, 0) => "InternetPoketter",
                     (5, 0) => "PlayIchatuku",
                     (3..=5, 2) => "SleepToTomorrow",
-                    (18..=19, _) if route == Ending::Needy => "PlayIchatuku",
-                    (20..=24, _) if route == Ending::Needy && g.status.get(Yami) < 60 => "Internet2ch",
-                    (25..=29, _) if route == Ending::Sucide && g.status.get(Yami) < 60 => "Internet2ch",
-                    (25..=29, _) if matches!(route, Ending::Needy | Ending::Work) && g.status.get(Love) < 60 => "PlayIchatuku",
+                    (18..=23, _) if route == Route::LoveJine && g.status.get(Love) < 60 => "PlayIchatuku",
+                    (18..=19, _) if route == Route::Day30(Ending::Needy) => "PlayIchatuku",
+                    (20..=24, _) if route == Route::Day30(Ending::Needy) && g.status.get(Yami) < 60 => "Internet2ch",
+                    (25..=29, _) if route == Route::Day30(Ending::Sucide) && g.status.get(Yami) < 60 => "Internet2ch",
+                    (25..=29, _) if matches!(route, Route::Day30(Ending::Needy | Ending::Work)) && g.status.get(Love) < 60 => "PlayIchatuku",
                     _ => "InternetYoutube",
                 };
                 let yami = g.status.get(Yami);
@@ -76,6 +84,11 @@ fn day30(choice: usize, route: Ending) -> (Runner, Game, Vec<String>) {
         };
         fresh_route::finish_night(&mut r, &mut g, day, expected);
     }
+    (r, g)
+}
+
+fn day30(choice: usize, route: Ending) -> (Runner, Game, Vec<String>) {
+    let (mut r, mut g) = play_until_morning(choice, Route::Day30(route));
     assert_eq!(g.day_event(), DayEvent::ChooseEnding);
     assert!(!g.is_gedatsu);
     let (ending, before) = g.choose_ending_queue();
@@ -86,6 +99,43 @@ fn day30(choice: usize, route: Ending) -> (Runner, Game, Vec<String>) {
     enq(&mut r, &mut queue, needy::endings::class_id(ending));
     fresh_route::play(&mut r, &mut g, "EndingSeparator", 0);
     (r, g, queue)
+}
+
+#[test]
+fn day24_love_jine_restores_shortcuts_after_the_selected_action() {
+    for reply in 0..3 {
+        let (mut r, mut g) = play_until_morning(0, Route::LoveJine);
+        fresh_route::morning(&mut r, &mut g, 24);
+        assert_eq!(g.status.get(Love), 61);
+        assert_eq!(g.day_event(), DayEvent::Dialog);
+        let event = g.morning_dialog(&mut |_| 0).unwrap();
+        assert_eq!(event, "Event_LoveJINE");
+        r.enqueue(&event);
+        fresh_route::play(&mut r, &mut g, &event, reply);
+        if reply == 0 {
+            assert_eq!(g.executing_action.as_deref(), Some("PlayMakeLove"));
+            assert!(!g.shortcuts_enabled && !g.commands_enabled && g.moved);
+            assert_eq!(g.status.get(MadeLoveCounter), 1);
+            let posts = g.shoot_all_tweets();
+            assert_eq!(posts, [("Tweet158".into(), true, 24), ("Tweet158".into(), false, 24)]);
+            fresh_route::advance_slots(&mut r, &mut g, 2);
+            assert_eq!(g.status.get(DayPart), 2);
+            assert!(g.neta_choose_enabled());
+            let night = g.enter_night(&mut |_| 0);
+            play_events(&mut r, &mut g, night);
+        } else {
+            assert_eq!(g.status.get(MadeLoveCounter), 0);
+            fresh_route::morning(&mut r, &mut g, 24);
+        }
+        assert!(g.executing_action.is_none());
+        fresh_route::command(&mut r, &mut g, "InternetYoutube");
+        fresh_route::advance_slots(&mut r, &mut g, 1);
+        if reply == 0 {
+            fresh_route::finish_night(&mut r, &mut g, 24, &["DayPassing"]);
+        } else {
+            assert_eq!(g.status.get(DayPart), 1);
+        }
+    }
 }
 
 #[test]
