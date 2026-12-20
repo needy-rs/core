@@ -566,6 +566,10 @@ fn horror_prepared_mornings_and_day29_to_gallery() {
         assert_eq!(event, &format!("Scenario_horror_day{}_day", day - 24));
         if day < 29 { d.runner.clear(); }
     }
+    finish_horror_route(g, d);
+}
+
+fn finish_horror_route(mut g: Game, mut d: Dispatch) {
     let r = &mut d.runner;
     while let Some(needy::dialogue::Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current().cloned() {
         if line.id == "Ending_KowaiInternet_Day5_LINE026" {

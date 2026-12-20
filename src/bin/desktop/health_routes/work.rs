@@ -119,11 +119,21 @@ fn day30(choice: usize, route: Ending) -> (Runner, Game, Vec<String>) {
 
 #[test]
 fn fresh_stressful_to_gallery() {
+    stress_routes(false);
+}
+
+#[test]
+fn fresh_kowai_internet_to_gallery() {
+    stress_routes(true);
+}
+
+fn stress_routes(horror: bool) {
     for choice in 0..2 {
         let (mut r, mut g) = play_until_morning(choice, Route::Stress);
         let tweets = needy::master::tweet();
         for (day, stress) in [(11, 79), (12, 95), (13, 100), (14, 85), (15, 100), (16, 92), (17, 106), (18, 120)] {
             assert_eq!((g.status.get(DayIndex), g.status.get(Stress)), (day, stress));
+            if horror && day == 16 { break; }
             assert_eq!(g.status.get_max(Stress), if day <= 15 { 100 } else { 120 });
             let event = match g.day_event() {
                 DayEvent::Event(name) => name,
@@ -207,8 +217,108 @@ fn fresh_stressful_to_gallery() {
             };
             fresh_route::finish_night(&mut r, &mut g, day, expected);
         }
-        assert!(g.achievements.iter().any(|id| id == "Ending_Stressful"));
+        if horror {
+            play_horror(r, g);
+        } else {
+            assert!(g.achievements.iter().any(|id| id == "Ending_Stressful"));
+        }
     }
+}
+
+fn play_horror(mut r: Runner, mut g: Game) {
+    for day in 16..=24 {
+        let event = match g.day_event() {
+            DayEvent::Event(name) => name,
+            DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
+            other => panic!("day {day}: {other:?}"),
+        };
+        play_events(&mut r, &mut g, vec![event]);
+        fresh_route::morning(&mut r, &mut g, day);
+        for part in 0..3 {
+            if part == 1 {
+                let event = g.afternoon_dialog(&mut |_| 0).unwrap();
+                play_events(&mut r, &mut g, vec![event]);
+            } else if part == 2 {
+                let night = g.enter_night(&mut |_| 0);
+                play_events(&mut r, &mut g, night);
+            }
+            if part == 2 && matches!(day, 19 | 23) {
+                let alpha = if day == 19 { "Otakutalk" } else { "Kaisetu" };
+                assert!(g.neta.got_alpha.contains(&(alpha, 1)));
+                assert_eq!(g.start_haishin(alpha, 1).unwrap(), ["Action_HaishinStart"]);
+                g.stream_started();
+                assert!(g.end_haishin(&needy::master::tweet(), &mut |_| 0).unwrap().is_empty());
+                g.shoot_all_tweets();
+                fresh_route::advance_slots(&mut r, &mut g, 1);
+                continue;
+            }
+            let action = if g.status.get(Love) < 10 { "PlayIchatuku" } else { "InternetPoketterEgosa" };
+            fresh_route::command(&mut r, &mut g, action);
+            fresh_route::advance_slots(&mut r, &mut g, 1);
+        }
+        let expected = match day {
+            17 => &["NightKaiwaSeparator", "Scenario_happa_yamihate"][..],
+            22 => &["NightKaiwaSeparator", "Scenario_topstreamer_trahappa"],
+            _ => &["DayPassing"],
+        };
+        fresh_route::finish_night(&mut r, &mut g, day, expected);
+    }
+    assert!(g.flags.is_hakkyo && g.flags.is_wrist_cut);
+    assert!(g.status.get(Stress) >= 80, "{}", g.status.get(Stress));
+    let mut d = Dispatch { runner: r, queue: vec![] };
+    for day in 25..=29 {
+        assert_eq!(g.status.get(DayIndex), day);
+        d.day(&mut g);
+        let name = format!("Scenario_horror_day{}_day", day - 24);
+        assert_eq!(d.runner.queued(), [name.as_str()]);
+        if day == 29 {
+            assert_eq!(d.runner.start_next(&mut g).unwrap().event, name);
+            break;
+        }
+        fresh_route::play(&mut d.runner, &mut g, &name, 0);
+        if day == 27 || day == 28 {
+            let next = if day == 27 { "Scenario_horror_day3_day_AfterSine" } else { "Scenario_horror_day4_day_hakkyoed" };
+            d.runner.enqueue(next);
+            if day == 27 {
+                fresh_route::play(&mut d.runner, &mut g, next, 0);
+            } else {
+                let r = &mut d.runner;
+                assert_eq!(r.start_next(&mut g).unwrap().event, next);
+                while !r.current.as_ref().unwrap().finished() {
+                    if let Some(needy::dialogue::Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current().cloned() {
+                        r.fire_line_branch(&mut g, &line.id);
+                    }
+                    if !r.advance() { r.choose(&mut g, 0).unwrap(); }
+                }
+                for (_, fx) in r.take_branch_fx() {
+                    match fx {
+                        needy::actionfx::Fx::BranchState(op) => r.apply_scheduled_state(&mut g, &op),
+                        needy::actionfx::Fx::Window(app) if app == "Broadcast" => open_broadcast(&mut g),
+                        _ => {}
+                    }
+                }
+                assert_eq!(r.finish(&mut g).as_deref(), Some(next));
+            }
+        }
+        if day < 28 {
+            assert_eq!(d.runner.queued(), ["Action_HaishinStart"]);
+            d.runner.remove_queued("Action_HaishinStart");
+            assert!(g.enter_night(&mut |_| 0).is_empty());
+            open_broadcast(&mut g);
+        }
+        assert_eq!(g.status.get(DayPart), 2);
+        g.stream_started();
+        d.cast(&mut g, &format!("haishin_horror_day{}", day - 24));
+        if day == 26 || day == 28 {
+            let after = format!("Scenario_horror_day{}_Afterhaisin", day - 24);
+            fresh_route::play(&mut d.runner, &mut g, &after, 0);
+            let effects = needy::actionfx::event_effects(&after, &g.status, true);
+            assert!(effects.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::Morning)));
+            for event in g.next_morning(&mut |_| 0) { d.push(&event); }
+        }
+        play_events(&mut d.runner, &mut g, vec![]);
+    }
+    finish_horror_route(g, d);
 }
 
 #[test]
