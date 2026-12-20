@@ -2222,7 +2222,7 @@ async fn main() {
 
 
         let any_click = click.is_some();
-        stream_exit.tick(&mut g, now_ms, any_click);
+        stream_exit.tick(&mut g, now_ms, any_click, &mut want_se);
         if any_click {
             if let Some(index) = fx_queue.iter().position(|(_, fx)| {
                 matches!(fx, needy::actionfx::Fx::SeaReturn { train, bgm: Some(_) } if g.windows.is_app_open(train))
@@ -2980,7 +2980,7 @@ async fn main() {
                                 for (ms, fx) in needy::actionfx::shader_ops("Action_HaishinStart") { fx_queue.push((now_ms + u64::from(ms), fx)); }
                                 status_line = format!("стрим {alpha}_{level} идёт");
                             } else {
-                                match stream_exit.finish(&mut g, &tweets_t, now_ms) {
+                                match stream_exit.finish(&mut g, &tweets_t, now_ms, &mut want_se) {
                                     Ok(()) => status_line = format!("стрим {alpha}_{level}: нет сценария, окончен"),
                                     Err(e) => status_line = e,
                                 }
@@ -3306,7 +3306,7 @@ async fn main() {
                 live::finish_dark_cast(&mut g);
             } else {
 
-                match stream_exit.finish(&mut g, &tweets_t, now_ms) {
+                match stream_exit.finish(&mut g, &tweets_t, now_ms, &mut want_se) {
                     Ok(()) => status_line = "стрим окончен".into(),
                     Err(e) => status_line = e,
                 }

@@ -16,7 +16,7 @@ Current estimates are subjective planning ranges reviewed through the Healthy ro
 | Actions and day transitions | 85% | 88–89% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
 | Endings and conditions | 85–90% | 89–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
 | JINE, chats and stickers | 80% | 84–86% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
-| Streams and comments | 80% | 82–84% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
+| Streams and comments | 80% | 83–86% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 79–83% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
 | Desktop and apps | 80–85% | 84–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
@@ -60,6 +60,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
 
 **Streams and comments**
+- [x] `stream_penalty_and_rewards_clamp_in_time_order_after_a_long_frame` checks a frame crossing both deadlines, a rounded zero follower gain, stress and love limits, and the final sound delay.
 - [x] `stream_preview_uses_angel_history_and_keeps_other_rows` checks Angel 5 history (`ca594ad`) and rendered follower arrows on both sides. `c4bad8b` separately verifies all 13 webcam idle pools and 18 ordinary trips; the desktop outing path already selected GoOut.
 - [x] Live: reuse the last reaction clip for longer replies — `reading_uses_one_clip_per_reply_and_reuses_the_last_when_needed`.
 - [x] EventManager: first and fifth unread reactions on stream exit — `stream_unread_delay_skip_and_cleanup`.
@@ -181,7 +182,7 @@ Forum and Dinder: desktop uses the captured scroll origin for the four-second po
 
 Desktop now applies sticker localization and LongLINE scroll preservation (`f5bfd9d`, `d37dbbe`). `eb7fd28` extracts the fallback JINE message from local sources; regenerate event_meta on existing installs. Fifth-ignore regressions use notification clicks and time advancement after the command lock changes (`4847442`, `c579cdf`). `5d49fac` covers both tweet-drain orders from prepared day 4 through gallery registration. `6eb0a7a` handles orphaned legacy morning locks only; the reported day-18 save remains unavailable. `d360a98` splits localized stream replies and `9fd98cc` checks window sounds against task button presence.
 
-Desktop stream exit: EndHaishin and HaishinClean consume unread state once and defer the reaction by FAST (1100 ms, skippable). Cleanup-only casts skip ordinary stream rewards. Prepared tests cover the first ignore, a skipped fifth ignore entering JINE without a time notification, and cleanup without time advancement. The port holds time advancement until the reaction resolves; the original starts MidokuMushiTweet concurrently with Action_HaishinEnd. Exact timing still needs a live comparison.
+Desktop stream exit: EndHaishin and HaishinClean consume unread state once and defer the reaction by FAST (1100 ms, skippable). Ordinary casts concurrently start renewal and reveal rewards after 1250 ms with 800 ms between audible changes. Cleanup-only casts skip rewards. Prepared checks cover a skipped fifth ignore entering JINE without a time notification. Exact timing still needs a live comparison.
 
 Control panel toggles: restore the missing 30 x 30 background using the exported tint (#CDECFD) for Unity's built-in sprite 10905. Keep the original centered icon_cho selection sprite. Checked English and Russian desktop captures and all 14 desktop / 11 Android toggle backgrounds in layout tests. The supplied reference shows x1/x2; the local English table uses To Scale/Windowed.
 

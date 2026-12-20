@@ -2,13 +2,14 @@ use needy::runner::Runner;
 
 #[derive(Default)]
 pub(super) struct StreamExit {
+    reveal: Option<super::status_reveal::Reveal<()>>,
     penalty: Option<u64>,
     advance: Option<u64>,
 }
 
 impl StreamExit {
     pub(super) fn busy(&self) -> bool {
-        self.penalty.is_some() || self.advance.is_some()
+        self.reveal.is_some() || self.penalty.is_some() || self.advance.is_some()
     }
 
     pub(super) fn clean(&mut self, g: &mut needy::game::Game, now: u64) {
@@ -17,33 +18,62 @@ impl StreamExit {
         }
     }
 
-    pub(super) fn finish(&mut self, g: &mut needy::game::Game, tweets: &needy::master::Table, now: u64) -> Result<(), String> {
+    pub(super) fn finish(&mut self, g: &mut needy::game::Game, tweets: &needy::master::Table, now: u64, sounds: &mut Vec<String>) -> Result<(), String> {
         if g.begin_haishin_end(tweets)? {
             self.penalty = Some(now + u64::from(needy::live::FAST));
         }
         g.windows.new_window("Webcam", false);
         if !g.tweet_queue.is_empty() { g.windows.new_window("Result", false); }
         g.windows.touched("TaskManager");
-        g.status.delta_to_status();
-        if !g.notifications.is_empty() {
-            g.windows.new_window("Jine", false);
-            g.notifications.on_window_added("Jine");
-        }
-        self.advance = Some(now + g.notifications.len() as u64 * u64::from(needy::live::MIDDLE));
-        self.tick(g, now, false);
+        self.reveal = Some(super::status_reveal::Reveal::start(g, (), now, sounds));
         Ok(())
     }
 
-    pub(super) fn tick(&mut self, g: &mut needy::game::Game, now: u64, skip: bool) {
+    pub(super) fn tick(&mut self, g: &mut needy::game::Game, now: u64, skip: bool, sounds: &mut Vec<String>) {
         if self.penalty.is_some_and(|due| skip || now >= due) {
             self.penalty = None;
             g.midoku_tweet();
+        }
+        if let Some(reveal) = &mut self.reveal {
+            if !reveal.tick(g, now, sounds) { return; }
+            self.reveal = None;
+            if g.flags.now_ending { return; }
+            if !g.notifications.is_empty() {
+                g.windows.new_window("Jine", false);
+                g.notifications.on_window_added("Jine");
+            }
+            self.advance = Some(now + g.notifications.len() as u64 * u64::from(needy::live::MIDDLE));
         }
         if self.penalty.is_none() && self.advance.is_some_and(|due| skip || now >= due) {
             self.advance = None;
             g.time_pass();
         }
     }
+}
+
+#[test]
+fn stream_penalty_and_rewards_clamp_in_time_order_after_a_long_frame() {
+    use needy::status::StatusType::*;
+    let mut g = needy::game::Game::new();
+    g.status.set(DayIndex, 4);
+    g.status.set(DayPart, 0);
+    g.status.set(Stress, 97);
+    g.status.set(Love, 2);
+    let mut notes = std::mem::take(&mut g.notifications);
+    notes.on_jine_message(&mut g, false, "unread");
+    g.notifications = notes;
+    g.start_haishin("Zatudan", 1).unwrap();
+    g.stream_started();
+    let mut sounds = vec![];
+    let mut exit = StreamExit::default();
+    exit.finish(&mut g, &needy::master::tweet(), 0, &mut sounds).unwrap();
+    exit.tick(&mut g, 1250, false, &mut sounds);
+    assert_eq!((g.status.get(Stress), g.status.get(Love)), (100, 0));
+    assert_eq!(sounds, ["SE_renewal", "SE_stress_up_lv3"]);
+    assert!(!g.awaiting_notification());
+    exit.tick(&mut g, 2050, false, &mut sounds);
+    assert!(g.awaiting_notification());
+    assert_eq!(g.midokumushi, 1);
 }
 
 #[test]
@@ -54,6 +84,7 @@ fn stream_unread_delay_skip_and_cleanup() {
         let mut g = needy::game::Game::new();
         g.status.set(DayIndex, 4);
         g.status.set(DayPart, 0);
+        g.status.set(needy::status::StatusType::Follower, 1000);
         g.midokumushi = count;
         let mut notes = std::mem::take(&mut g.notifications);
         notes.on_jine_message(&mut g, false, "Event_Hairstyle_JINE001");
@@ -61,23 +92,32 @@ fn stream_unread_delay_skip_and_cleanup() {
         g.start_haishin("Zatudan", 1).unwrap();
         g.stream_started();
         let mut exit = StreamExit::default();
+        let mut sounds = vec![];
         if clean {
             exit.clean(&mut g, 100);
             assert!(g.day_action_history.is_empty());
         } else {
-            exit.finish(&mut g, &tweets, 100).unwrap();
+            exit.finish(&mut g, &tweets, 100, &mut sounds).unwrap();
+            assert_eq!(sounds, ["SE_renewal"]);
         }
         let stats = |g: &needy::game::Game| (g.status.get(Stress), g.status.get(Love));
         let (stress, love) = stats(&g);
-        exit.tick(&mut g, 1199, false);
+        exit.tick(&mut g, 1199, false, &mut sounds);
         assert_eq!(stats(&g), (stress, love));
         assert!(exit.busy() && !g.awaiting_notification());
         assert_eq!(g.midokumushi, count + 1);
         assert!(!g.this_turn_midoku && !g.moved);
-        exit.tick(&mut g, if skip {1199} else {1200}, skip);
-        exit.tick(&mut g, 6000, false);
-        assert!(!exit.busy());
+        exit.tick(&mut g, if skip {1199} else {1200}, skip, &mut sounds);
         assert_eq!(stats(&g), (stress + 4, love - 5));
+        assert!(!g.awaiting_notification());
+        exit.tick(&mut g, 1350, false, &mut sounds);
+        if !clean {
+            assert_eq!(sounds, ["SE_renewal", "SE_status_up"]);
+            assert_eq!(stats(&g), (stress + 4, love - 5));
+        }
+        exit.tick(&mut g, 6000, false, &mut sounds);
+        assert!(!exit.busy());
+        assert_eq!(g.status.get(Stress), stress + if clean { 4 } else { 24 });
         assert_eq!(g.awaiting_notification(), !clean && count != 4);
         assert_eq!(g.flags.now_ending_name.as_deref(), (count == 4).then_some("Jine"));
         assert_eq!(g.tweet_queue.iter().filter(|t| t.0.starts_with("Tweet_Midokumushi")).count(), 1);

@@ -1,8 +1,8 @@
 use needy::game::{Game, RestRewards};
 use needy::status::StatusType;
 
-pub(super) struct Reveal {
-    pub rewards: RestRewards,
+pub(super) struct Reveal<T = RestRewards> {
+    pub rewards: T,
     next: usize,
     due: u64,
 }
@@ -21,8 +21,8 @@ fn cue(ty: StatusType, delta: i32) -> Option<&'static str> {
     }
 }
 
-impl Reveal {
-    pub fn start(g: &mut Game, rewards: RestRewards, now: u64, sounds: &mut Vec<String>) -> Self {
+impl<T> Reveal<T> {
+    pub fn start(g: &mut Game, rewards: T, now: u64, sounds: &mut Vec<String>) -> Self {
         sounds.push("SE_renewal".into());
         g.windows.new_window("TaskManager", true);
         Self { rewards, next: 0, due: now + 1250 }
