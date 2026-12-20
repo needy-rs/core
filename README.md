@@ -81,7 +81,7 @@ On desktop, the game uses `assets/` in the working directory if present and othe
 ### Windows x64 without WSL
 
 - Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
-- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`)
+- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`). For one-file packaging use Python 3.14+ or install `zstd` on `PATH`.
 
 After steps 1 and 2, run these commands in cmd from the project root.
 
@@ -98,10 +98,12 @@ Run the EXE from the root or place `assets` beside it. Keep bundled files privat
 
 `tools\all.bat` builds `needy.exe`, `needy-win64.zip` and `needy-win64-one.exe` on Windows, prints each SHA-256 and writes `dist\SHA256SUMS`.
 
+The one-file Windows launcher includes its own Zstandard decoder. Players do not need to install Python or zstd. The first launch extracts the game into the local cache, so allow space for the uncompressed files. Keep the same compressor and version for byte-for-byte rebuilds.
+
 ### Packaging on Linux
 
 - Linux → `zstd`, `7z`
-- Linux → Windows x64 → `cargo-xwin`, `7z`
+- Linux → Windows x64 → `cargo-xwin`, Python 3.14+ or `zstd`
 
 ```bash
 ./tools/release.sh      # Linux: dist/needy

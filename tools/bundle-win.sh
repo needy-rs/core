@@ -8,7 +8,7 @@ if ! "$CARGO" xwin --version >/dev/null 2>&1; then
   exit 1
 fi
 
-"$CARGO" xwin build --release --target x86_64-pc-windows-msvc --bin desktop --bin launcher_win
+"$CARGO" xwin build --locked --release --target x86_64-pc-windows-msvc --bin desktop --bin launcher_win
 
 out="dist/needy-win64"
 rm -rf "$out"

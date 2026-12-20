@@ -1,4 +1,5 @@
 import argparse
+from contextlib import contextmanager
 import hashlib
 import os
 from pathlib import Path
@@ -59,6 +60,27 @@ def add_file(portable, path, name, tar=None):
             shutil.copyfileobj(source, target)
 
 
+@contextmanager
+def compressed_tar(output):
+    try:
+        from compression import zstd
+    except ImportError:
+        if not shutil.which('zstd'):
+            raise SystemExit('Install Python 3.14+ or put zstd on PATH to build a Windows bundle.')
+        with subprocess.Popen(['zstd', '-q', '-3', '--single-thread', '--check', '-c'],
+                              stdin=subprocess.PIPE, stdout=output) as process:
+            with process.stdin as stream:
+                with tarfile.open(fileobj=stream, mode='w|', format=tarfile.USTAR_FORMAT, encoding='utf-8') as tar:
+                    yield tar
+            if process.wait():
+                raise SystemExit('Windows bundle compression failed')
+    else:
+        options = {zstd.CompressionParameter.compression_level: 3, zstd.CompressionParameter.checksum_flag: 1}
+        with zstd.ZstdFile(output, 'wb', options=options) as stream:
+            with tarfile.open(fileobj=stream, mode='w|', format=tarfile.USTAR_FORMAT, encoding='utf-8') as tar:
+                yield tar
+
+
 def bundle(binary, launcher, dist, manifest=None, readme=None):
     with tempfile.TemporaryDirectory(dir=dist) as temp:
         archive = Path(temp, 'needy-win64.zip')
@@ -66,7 +88,8 @@ def bundle(binary, launcher, dist, manifest=None, readme=None):
         copy_pe(launcher, one)
         with one.open('r+b') as output:
             offset = output.seek(0, os.SEEK_END)
-            with tarfile.open(fileobj=output, mode='w', format=tarfile.USTAR_FORMAT, encoding='utf-8') as tar, \
+            output.flush()
+            with compressed_tar(output) as tar, \
                     zipfile.ZipFile(archive, 'w') as portable:
                 add_file(portable, binary, 'needy.exe', tar)
                 if readme is not None:
