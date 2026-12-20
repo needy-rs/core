@@ -59,12 +59,12 @@ pub(super) struct Frame {
     pub drag: Option<Point>,
     pub touch: bool,
     pub extended_resize: bool,
-    scroll: Option<(String, f32)>,
+    scroll: Vec<(String, f32)>,
 }
 
 impl Frame {
     pub(super) fn delta(&self, app: &str) -> f32 {
-        self.scroll.as_ref().filter(|(name, _)| name == app).map_or(0.0, |(_, dy)| *dy)
+        self.scroll.iter().find(|(name, _)| name == app).map_or(0.0, |(_, dy)| *dy)
     }
 }
 
@@ -166,8 +166,12 @@ impl PointerInput {
                     c.target = Target::Drag;
                 }
                 if let Target::List(app) = &c.target {
-                    let (name, dy) = frame.scroll.get_or_insert_with(|| (app.clone(), 0.0));
-                    if name == app { *dy += c.last.1 - p.1; }
+                    let delta = c.last.1 - p.1;
+                    if let Some((_, dy)) = frame.scroll.iter_mut().find(|(name, _)| name == app) {
+                        *dy += delta;
+                    } else {
+                        frame.scroll.push((app.clone(), delta));
+                    }
                 }
                 c.last = p;
             }
@@ -373,6 +377,28 @@ mod tests {
         let frame = input.consume(|p| p);
         assert_eq!(frame.press, Some((50.0, 50.0)));
         assert_eq!(frame.delta("Dropdown"), 0.0);
+    }
+
+    #[test]
+    fn consecutive_list_swipes_share_a_frame_without_losing_motion() {
+        let mut input = PointerInput::default();
+        input.list(AREA, "Jine");
+        input.touch_event(TouchPhase::Started, 1, 50.0, 50.0);
+        input.consume(|p| p);
+        input.list(AREA, "Poketter");
+        input.touch_event(TouchPhase::Ended, 1, 50.0, 70.0);
+        input.touch_event(TouchPhase::Started, 2, 50.0, 50.0);
+        input.touch_event(TouchPhase::Moved, 2, 50.0, 41.0);
+        input.touch_event(TouchPhase::Moved, 2, 50.0, 40.0);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.delta("Jine"), -20.0);
+        assert_eq!(frame.delta("Poketter"), 10.0);
+        assert_eq!(frame.press, None);
+        input.touch_event(TouchPhase::Ended, 2, 50.0, 37.0);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.delta("Jine"), 0.0);
+        assert_eq!(frame.delta("Poketter"), 3.0);
+        assert_eq!(frame.press, None);
     }
 
     #[test]
