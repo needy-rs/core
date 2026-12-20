@@ -974,6 +974,38 @@ fn tooltip_view() -> StatusTooltipView {
 
 
 #[test]
+fn status_tooltip_uses_original_status_labels() {
+    use crate::status::StatusType::*;
+    for (ty, expected) in [(DayIndex, "Day"), (MadeLoveCounter, "sxx Counter"), (TestAlphaLevel, "netaLevel")] {
+        assert_eq!(status_label(ty).as_deref(), Some(expected));
+    }
+}
+
+#[test]
+fn status_tooltip_forecasts_use_row_type_and_utf16_length() {
+    let mut v = tooltip_view();
+    v.main_diffs[0].icon = None;
+    v.main_diffs[0].name = "ABCD🌙".into();
+    v.diffs[0].name = "ABCDE".into();
+    v.diffs[0].positive = true;
+    v.diffs[0].delta = 2;
+    v.diffs[0].arrows = "↑↑".into();
+    for rows in [&mut v.main_diffs, &mut v.diffs] {
+        rows.push(DiffRowView { name: "zero".into(), ..Default::default() });
+    }
+    let items = status_tooltip_layout(&v, Rect { x: 0.0, y: 0.0, w: CANVAS_W, h: CANVAS_H }, false);
+    let style = |label: &str| items.iter().find_map(|i| match &i.kind {
+        Kind::Text { text, size, color, .. } if text == label => Some((*size, *color)),
+        _ => None,
+    });
+    assert_eq!(style("ABCD🌙").unwrap().0, 20.0);
+    assert_eq!(style("ABCDE").unwrap().0, 40.0);
+    assert!(style("↑↑↑↑").unwrap().1[2] > 0.8);
+    assert!(style("↑↑").unwrap().1[2] < 0.3);
+    assert!(style("zero").is_none());
+}
+
+#[test]
 fn status_tooltip_draws_prefab_panel_rows_and_hides_empty() {
     let screen = Rect { x: 0.0, y: 0.0, w: CANVAS_W, h: CANVAS_H };
     let items = status_tooltip_layout(&tooltip_view(), screen, false);

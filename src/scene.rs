@@ -494,13 +494,14 @@ pub fn sys_text_lang(id: &str, lang: crate::stream::Lang) -> Option<String> {
 
 
 pub fn status_label(ty: crate::status::StatusType) -> Option<String> {
-    if ty == crate::status::StatusType::SnsZizenKokutiBonus {
-        sys_text("SNSzizenKokutiBonus")
-    } else if ty == crate::status::StatusType::DougaTvShabekuriCountBonus {
-        
-        sys_text("DougaTVShabekuriCountBonus")
-    } else {
-        sys_text(&format!("{ty:?}"))
+    use crate::status::StatusType::*;
+    match ty {
+        DayIndex => Some("Day".into()),
+        MadeLoveCounter => Some("sxx Counter".into()),
+        TestAlphaLevel => Some("netaLevel".into()),
+        SnsZizenKokutiBonus => sys_text("SNSzizenKokutiBonus"),
+        DougaTvShabekuriCountBonus => sys_text("DougaTVShabekuriCountBonus"),
+        _ => sys_text(&format!("{ty:?}")),
     }
 }
 
@@ -656,10 +657,10 @@ pub fn status_tooltip_layout(v: &StatusTooltipView, screen: Rect, cursor_on_righ
     }
     
     if let Some(mr) = tp.main_status_diff.first() {
-        for d in &v.main_diffs {
+        for d in v.main_diffs.iter().filter(|d| d.delta != 0) {
             let row = Rect { x: dp.x + 40.0, y: top - 40.0, w: 1840.0, h: 40.0 };
             let mut o = Over::default();
-            set_diff_texts(mr, d, &mut o);
+            set_diff_texts(mr, d, true, &mut o);
             collect_tooltip_node(mr, row, Some(row), "/StatusTooltip2D/main", &o, &mut out);
             top -= 40.0 + 12.0;
         }
@@ -675,10 +676,10 @@ pub fn status_tooltip_layout(v: &StatusTooltipView, screen: Rect, cursor_on_righ
     }
     
     if let Some(sr) = tp.status_diff.first() {
-        for d in &v.diffs {
+        for d in v.diffs.iter().filter(|d| d.delta != 0) {
             let row = Rect { x: dp.x + 40.0, y: top - 40.0, w: 1840.0, h: 40.0 };
             let mut o = Over::default();
-            set_diff_texts(sr, d, &mut o);
+            set_diff_texts(sr, d, false, &mut o);
             collect_tooltip_node(sr, row, Some(row), "/StatusTooltip2D/diff", &o, &mut out);
             top -= 40.0 + 12.0;
         }
@@ -693,7 +694,7 @@ fn collect_tooltip_node(n: &Node, parent: Rect, own: Option<Rect>, path: &str, o
 
 
 
-fn set_diff_texts(root: &Node, d: &DiffRowView, o: &mut Over) {
+fn set_diff_texts(root: &Node, d: &DiffRowView, main: bool, o: &mut Over) {
     for (name, text) in [("StatusName", &d.name), ("StatusCurrent", &d.current), ("arrow", &d.arrows), ("->", &"→".to_string()), ("NewStatus", &d.new)] {
         if let Some(n) = find_by_name(root, name) {
             o.text.insert(n.id.clone(), text.clone());
@@ -701,9 +702,9 @@ fn set_diff_texts(root: &Node, d: &DiffRowView, o: &mut Over) {
         }
     }
     if let Some(n) = find_by_name(root, "StatusName") {
-        o.text_size.insert(n.id.clone(), if d.name.chars().count() >= 6 { 200.0 } else { 400.0 });
+        o.text_size.insert(n.id.clone(), if d.name.encode_utf16().count() >= 6 { 200.0 } else { 400.0 });
     }
-    if d.positive && d.icon.is_some() {
+    if main && d.delta > 0 {
         if let Some(n) = find_by_name(root, "arrow") {
             o.color.insert(n.id.clone(), [0.07111111, 2.0 / 9.0, 0.8977778, 1.0]);
         }
