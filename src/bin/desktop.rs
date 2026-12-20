@@ -736,7 +736,7 @@ async fn main() {
                 g = loaded;
                 reset_wrist!(g);
                 restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
-                timeline.restore_posts(g.status.get(StatusType::DayIndex), &krep_t, &mut roll);
+                timeline.restore_localized(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, needy::settings::current_lang(), &mut roll);
                 boot_slot = *slot;
                 boot_stage = 3;
                 last_saved_day = g.status.get(StatusType::DayIndex);
@@ -2634,7 +2634,7 @@ async fn main() {
                                 tekitou = needy::jine::Tekitouhenji::new();
                                 jine_shown = None; jine_since = now_ms; jine_len = 0;
                                 restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
-                                timeline.restore_posts(g.status.get(StatusType::DayIndex), &krep_t, &mut roll);
+                                timeline.restore_localized(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, needy::settings::current_lang(), &mut roll);
                                 live_s = None; live_comments.clear();
                                 daypass = None; yearspass = None;
                                 shader_active.clear(); shader_tween = None; shader_w = 0.0; shader_fade_out = false;
@@ -4668,7 +4668,7 @@ async fn main() {
                     jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
                     tekitou = needy::jine::Tekitouhenji::new();
                     restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
-                    timeline.restore_posts(g.status.get(StatusType::DayIndex), &krep_t, &mut roll);
+                    timeline.restore_localized(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, needy::settings::current_lang(), &mut roll);
                     poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
                     jine_shown = None; jine_since = now_ms; jine_len = 0;
                     live_s = None; live_comments.clear();

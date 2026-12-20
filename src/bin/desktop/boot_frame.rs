@@ -421,7 +421,7 @@ if boot_stage < 3 {
                             runner = Runner::new();
                             reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
                             restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
-                            timeline.restore_posts(g.status.get(StatusType::DayIndex), &krep_t, &mut roll);
+                            timeline.restore_localized(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, needy::settings::current_lang(), &mut roll);
                             poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
                             tekitou = needy::jine::Tekitouhenji::new();
                             jine_shown = None;

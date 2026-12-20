@@ -168,6 +168,11 @@ fn tweet_body(row: &crate::master::Row, omote: bool, lang: Lang) -> &str {
 }
 
 impl Timeline {
+    pub fn restore_localized(&mut self, day: i32, tweets: &Table, krep: &Table, lang: Lang, roll: &mut dyn FnMut(u32) -> u32) {
+        self.restore_posts(day, krep, roll);
+        self.relocalize(tweets, krep, lang);
+    }
+
     pub fn restore_posts(&mut self, day: i32, krep: &Table, roll: &mut dyn FnMut(u32) -> u32) {
         for tweet in &mut self.tweets {
             tweet.day = Some(publication_day(&tweet.id, tweet.day.unwrap_or(day)));

@@ -19,10 +19,10 @@ Current estimates are subjective planning ranges reviewed through `c6b4e3c`. Rev
 | Streams and comments | 80% | 84–87% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 79–83% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
 | Desktop and apps | 80–85% | 84–87% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
-| Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
+| Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 74–81% | 90 / 100% | Compare train frames, interrupted window motion and Yugami against Unity |
 | Sound and music | 80–85% | 84–87% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
-| Android stability | 65–75% | 73–78% | 90 / 100% | Device runs for memory pressure, rotation, IME composition, touch, resume and fonts |
+| Android stability | 65–75% | 74–79% | 90 / 100% | Device runs for memory pressure, rotation, IME composition, touch, resume and fonts |
 | Small details and original presentation | 60–70% | 66–73% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
@@ -85,6 +85,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare z-order and active title after minimizing, restoring and closing three overlapping windows.
 
 **Saves and loading**
+- [x] `restored_timeline_uses_current_language_without_rerolling_posts`: all four desktop restore paths apply the active language, matching PoketterCell2D. A Japanese save restored in Russian retains the original publication day, avatar and engagement counts.
 - [x] SlotData and EventManager: consume a pending time notification once after reload — `reload_time_click_continues_same_turn_and_rng_once`.
 - [x] Port compatibility: recover only stale legacy morning locks — `day18_stale_morning_lock_in_legacy_slot`.
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
@@ -108,6 +109,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `0291cff`: `startup_pause_does_not_delay_first_foreground_tick` checks that a pause before clock initialization does not delay the first foreground tick. Host simulation only.
 - [x] `79324e7`: `consecutive_list_swipes_share_a_frame_without_losing_motion` verifies independent scroll distances when gestures in two apps arrive in the same frame. Host simulation only.
 - [x] `byte_pressure_preserves_failed_load_backoff_until_count_eviction` (`c6dcf50`): failed textures retry after 120 frames and byte-only pressure skips empty entries. This is a host cache test; sustained Android memory pressure remains open.
 - [x] `490629d` and desktop integration track the active editor instead of retaining the keyboard after sending a JINE reply. `keyboard_tracks_active_editor_and_overlay` and `keyboard_dismisses_after_jine_submission_or_window_switch` exercise focus changes on the host.

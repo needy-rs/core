@@ -318,6 +318,27 @@ mod tests {
         serde_json::from_str::<SaveData>(&json).unwrap().restore().unwrap()
     }
 
+    #[test]
+    fn restored_timeline_uses_current_language_without_rerolling_posts() {
+        use crate::{master, poketter::Timeline, stream::Lang};
+        let mut game = Game::new();
+        let mut timeline = Timeline::default();
+        let tweets = master::tweet();
+        let replies = master::krep();
+        assert!(timeline.post_on(4, &tweets, &replies, "Tweet009", &["KusoRep001".into()], true, Lang::Jp, 1000, &mut |_| 0));
+        game.desktop_history.tweets = timeline.tweets;
+        let before = &game.desktop_history.tweets[0];
+        let mut restored = Timeline { tweets: reload(&game).desktop_history.tweets, ..Default::default() };
+        restored.restore_localized(12, &tweets, &replies, Lang::Ru, &mut |_| panic!("unexpected reroll"));
+        let after = &restored.tweets[0];
+        assert_ne!(before.text, after.text);
+        assert_ne!(before.replies[0].text, after.replies[0].text);
+        assert_eq!(before.replies[0].icon, after.replies[0].icon);
+        assert_eq!((after.day, after.rt, after.fav), (Some(4), before.rt, before.fav));
+        restored.restore_localized(12, &tweets, &replies, Lang::Jp, &mut |_| panic!("unexpected reroll"));
+        assert_eq!(restored.tweets[0].text, before.text);
+    }
+
     fn click_once(g: &mut Game, id: u32, event: &str) {
         let mut notes = std::mem::take(&mut g.notifications);
         assert_eq!(notes.click(id, g).unwrap().events, [event]);
