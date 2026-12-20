@@ -52,6 +52,17 @@ pub struct EgosaCtx<'a> {
 
 
 pub fn page(t: &Table, lang: Lang, c: &EgosaCtx, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
+    let mut rows = create_rows(t, lang, c, roll);
+    rows.reverse();
+    for row in &mut rows {
+        if row == "N/A" {
+            row.clear();
+        }
+    }
+    rows
+}
+
+fn create_rows(t: &Table, lang: Lang, c: &EgosaCtx, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
     let mut out = vec![];
     if c.horror {
         let hd = c.day - 24;
@@ -122,7 +133,8 @@ mod tests {
         c.hint_pr5 = true;
         let p = page(&t, Lang::En, &c, &mut roll);
         assert_eq!(p.len(), 1 + 1 + 2 + 1); 
-        assert!(!p[0].is_empty());
+        assert_eq!(p[0], ordered_line(&t, Lang::En, 0, "NetaGet_PR5", "NetaGet_PR5"));
+        assert_eq!(p[4], ordered_line(&t, Lang::En, 0, "haisin", "Zatudan_1"));
     }
 
     #[test]
@@ -131,15 +143,42 @@ mod tests {
         let mut c = ctx(10_000);
         c.hint_pr5 = true;
         let first = page(&t, Lang::Ru, &c, &mut |_| 0);
-        assert_eq!(first[2], ordered_line(&t, Lang::Ru, 0, "NetaGet_PR5", "NetaGet_PR5"));
+        assert_eq!(first[0], ordered_line(&t, Lang::Ru, 0, "NetaGet_PR5", "NetaGet_PR5"));
         c.hint_pr5 = false;
         let next = page(&t, Lang::Ru, &c, &mut |n| n - 1);
         assert_eq!(next.len(), 2);
-        for (i, ty, condition) in [(0, "follower", "middle"), (1, "random", "random")] {
+        for (i, ty, condition) in [(1, "follower", "middle"), (0, "random", "random")] {
             let last = t.0.iter().rfind(|r| r.str("Type") == ty && r.str("Jouken") == condition).unwrap();
             assert_eq!(next[i], body(last, Lang::Ru));
         }
-        assert_ne!(first[1], next[1]);
+        assert_ne!(first[1], next[0]);
+    }
+
+    #[test]
+    fn egosa_hidden_body_keeps_icon_row() {
+        let t = master::egosa();
+        let mut c = ctx(1000);
+        for cmd in ["Hnahaisin_5", "Yamihaishin_5"] {
+            assert_eq!(ordered_line(&t, Lang::En, 0, "haisin", cmd), "N/A");
+            c.last_haishin_cmd = Some(cmd);
+            let rows = page(&t, Lang::En, &c, &mut |_| 0);
+            assert_eq!(rows.len(), 3);
+            assert!(rows[2].is_empty());
+        }
+    }
+
+    #[test]
+    fn egosa_horror_grid_places_last_created_row_first() {
+        let t = master::egosa();
+        let mut c = ctx(1000);
+        c.horror = true;
+        c.day = 26;
+        for (part, group, count) in [(0, "horrorday2Before", 10), (1, "horrorday2Afterr", 8)] {
+            c.day_part = part;
+            let rows = page(&t, Lang::Ru, &c, &mut |_| panic!());
+            let expected: Vec<_> = (0..count).rev().map(|i| ordered_line(&t, Lang::Ru, i, "horror", group)).collect();
+            assert_eq!(rows, expected);
+        }
     }
 
     #[test]
