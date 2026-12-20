@@ -132,18 +132,34 @@ fn credit_pages_with_equal_titles_open_distinct_images() {
 }
 
 
+fn viewer_rect(sw: f32, sh: f32, width: f32, height: f32) -> (f32, f32, f32, f32) {
+    let fit = (scene::CANVAS_W / width).min(scene::CANVAS_H / height);
+    let scale = if fit >= 1.0 { fit.floor() } else { fit };
+    let k = (sw / scene::CANVAS_W).min(sh / scene::CANVAS_H);
+    let (w, h) = (width * scale * k, height * scale * k);
+    ((sw - w) * 0.5, (sh - h) * 0.5, w, h)
+}
+
+#[test]
+fn viewer_centers_integer_upscales_and_fractional_downscales_inside_letterbox() {
+    assert_eq!(viewer_rect(960., 540., 400., 300.), (180., 45., 600., 450.));
+    assert_eq!(viewer_rect(2400., 1080., 3840., 2160.), (240., 0., 1920., 1080.));
+    assert_eq!(viewer_rect(1920., 1200., 540., 1080.), (690., 60., 540., 1080.));
+    assert_eq!(viewer_rect(0., 0., 640., 360.), (0., 0., 0., 0.));
+}
+
 pub(super) fn draw_viewer(tex: &HashMap<String, Option<Texture2D>>, file: &str) {
     USED_TEX.with(|u| { u.borrow_mut().insert(format!("pics/{file}.png")); });
+    set_default_camera();
+    let (sw, sh) = (screen_width(), screen_height());
     let backdrop = if super::ADAPTIVE { Color::new(0.0, 0.0, 1.0, 0.85) } else { Color::new(0.0, 0.0, 0.0, 0.85) };
-    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), backdrop);
+    draw_rectangle(0.0, 0.0, sw, sh, backdrop);
     if let Some(Some(t)) = tex.get(&format!("pics/{file}.png")) {
-        let sc = ((screen_width() - 40.0) / t.width()).min((screen_height() - 40.0) / t.height());
-        let (w, h) = (t.width() * sc, t.height() * sc);
-        draw_texture_ex(t, (screen_width() - w) / 2.0, (screen_height() - h) / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+        let (x, y, w, h) = viewer_rect(sw, sh, t.width(), t.height());
+        draw_texture_ex(t, x, y, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
     } else if file == scene::MISSING_PICTURE {
-        let w = (screen_width() - 40.0).min((screen_height() - 40.0) * 16.0 / 9.0);
-        let h = w * 9.0 / 16.0;
-        draw_rectangle((screen_width() - w) / 2.0, (screen_height() - h) / 2.0, w, h, Color::new(0.78, 0.74, 0.9, 1.0));
+        let (x, y, w, h) = viewer_rect(sw, sh, scene::CANVAS_W, scene::CANVAS_H);
+        draw_rectangle(x, y, w, h, Color::new(0.78, 0.74, 0.9, 1.0));
     }
 }
 
