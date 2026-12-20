@@ -8,21 +8,21 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through the Healthy route, status reveal and keyboard integration. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `1b57efe`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 88–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
 | Actions and day transitions | 85% | 88–89% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
-| Endings and conditions | 85–90% | 89–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
+| Endings and conditions | 85–90% | 90–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
 | JINE, chats and stickers | 80% | 84–86% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 83–86% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 79–83% | 90 / 100% | Verify image-only posts after reload in the desktop UI and check swipe input on Android |
-| Desktop and apps | 80–85% | 84–86% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
+| Desktop and apps | 80–85% | 84–87% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
 | Saves and loading | 80% | 81–83% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 74–81% | 90 / 100% | Compare train frames, interrupted window motion and Yugami against Unity |
 | Sound and music | 80–85% | 83–86% | 90 / 100% | Compare stream and scripted status cues, timing, loops and interruptions |
-| Android stability | 65–75% | 71–78% | 90 / 100% | Device runs for rotation, IME composition, touch, resume, fonts and sustained play |
+| Android stability | 65–75% | 72–78% | 90 / 100% | Device runs for memory pressure, rotation, IME composition, touch, resume and fonts |
 | Small details and original presentation | 60–70% | 66–73% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
@@ -46,6 +46,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- [x] `fresh_sukisuki_to_gallery` (`536ee39`): fifth fresh logic route, both tutorial choices and 14 PlayIchatuku actions through Love 100 on day 7. Login and tutorial handoffs are simulated. No live LoveOut rendering or disk reload checked.
 - [x] `fresh_healthy_to_gallery` (`ec59c1d`): both tutorial branches, two hospital visits and sleep take Yami from 15 to 5 to 1 to 0 without stat overrides. Healthy is the fourth distinct fresh logical route. Travel animation and disk reload remain unverified.
 - [x] `fresh_jikka_to_gallery` (`d31bc02`): both tutorial choices, three broadcasts and 4,385 followers at the day-10 rent check lead to Jikka without stat overrides. Two distinct endings now have fresh logical routes. Login and cast handoffs are simulated. Jikka disk persistence remains open.
 - [x] Both tutorial branches through Bad, disk reload and one unique gallery tile after two runs — `fresh_bad_to_gallery` (`eee10b7`, simulated restart in one process).
@@ -74,6 +75,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `back_restores_folder_list_scroll_after_browsing_zip` (`24b0f18`) verifies that MyPicture preserves the chooser scroll independently of folder contents.
 - [x] `adaptive_maximized_window_tracks_taskbar_after_rotation` reproduced a width of 2720 against a 2716 taskbar at 3200 x 1080. Normal maximized windows now match adaptive taskbar bounds across five viewport changes. Original desktop width 1440 remains unchanged per WindowTweens.cs. Six adaptive and five maximize tests passed; the lower estimate reflects the geometry fix.
 - [x] TaskButton: preserve taskbar slots on restore — `taskbar_buttons_keep_their_slots_when_a_window_is_restored`.
 - [x] StartMenuView: expose all six commands — `start_menu_awake_restores_visible_rows_and_taskbar_actions`.
@@ -102,6 +104,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `byte_pressure_preserves_failed_load_backoff_until_count_eviction` (`c6dcf50`): failed textures retry after 120 frames and byte-only pressure skips empty entries. This is a host cache test; sustained Android memory pressure remains open.
 - [x] `490629d` and desktop integration track the active editor instead of retaining the keyboard after sending a JINE reply. `keyboard_tracks_active_editor_and_overlay` and `keyboard_dismisses_after_jine_submission_or_window_switch` exercise focus changes on the host.
 - [x] `fd4307c` and desktop integration: normal window edges accept touch up to 20 units outside after 10 units of motion. `outer_edge_waits_for_motion_and_keeps_taps` and `outer_edge_yields_to_another_windows_scroll_and_header` cover tap and gesture priority. All 13 input tests passed on Linux.
 - [x] `4002f34` and desktop integration expand header and taskbar touch regions while keeping the sprites unchanged. `adaptive_taskbar_targets_fill_visible_height_without_overlapping` and `adaptive_header_targets_leave_drag_and_icons_separate` check separation. Rust 1.87 ARM64 check passed. The smallest tested header target is still only 24 screen units high at 960 x 540.
@@ -121,7 +124,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **939 tests** (755 library, 183 desktop, 1 autoplay), with two opt-in movie tests. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **947 tests** (758 library, 188 desktop, 1 autoplay), with two opt-in movie tests. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
