@@ -639,6 +639,10 @@ fn meta_fifth_psyche_to_gallery() {
             g = needy::save::SaveData::capture(&g).restore().unwrap();
         }
     }
+    finish_meta_route(g, d);
+}
+
+fn finish_meta_route(mut g: Game, mut d: Dispatch) {
     let cues = d.script(&mut g, "Ending_Meta");
     assert_eq!(cues.last(), Some(&Cue::Call("startCast".into())));
     assert!(g.windows.is_app_open("Bank") && g.achievements.is_empty());
