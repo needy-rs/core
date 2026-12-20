@@ -441,6 +441,34 @@ mod tests {
     }
 
     #[test]
+    fn tomorrow_notices_keep_distinct_watch_icons_after_reload() {
+        let sys = master::system_text_cached();
+        let mut notes = Notifications::new();
+        notes.add_time_passing(1, 2, sys, true);
+        notes.add_time_passing(2, 2, sys, true);
+        notes.add_day_passing(sys, true);
+        notes.add_maturo(true);
+        let mut loaded = notes.capture().restore();
+        loaded.localize_restored(crate::stream::Lang::En, 0);
+        for list in [notes.list(), loaded.list()] {
+            assert_eq!(list.len(), 4);
+            assert!(list[..3].iter().all(|note| note.text == "Go to Tomorrow"));
+            for (note, (app, png)) in list.iter().zip([
+                ("Daypart3", "icon_watch_night_0.png"),
+                ("Daypart0", "icon_watch_noon_0.png"),
+                ("Daypart0", "icon_watch_noon_0.png"),
+                ("Daypart3", "icon_watch_night_0.png"),
+            ]) {
+                assert_eq!(note.app, app);
+                let icon = note.icon.as_ref().unwrap();
+                assert_eq!(icon.png, png);
+                assert_eq!(icon.rect, Some([0.0, 0.0, 20.0, 20.0]));
+                assert!(TEXTURES.contains(&png));
+            }
+        }
+    }
+
+    #[test]
     fn time_passing_label_depends_on_destination() {
         let sys = master::system_text();
         let mut n = Notifications::new();
