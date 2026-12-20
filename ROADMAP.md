@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `07e6512`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `5341ad7`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -20,7 +20,7 @@ Current estimates are subjective planning ranges reviewed through `07e6512`. Rev
 | Poketter, forum and Dinder | 75–80% | 80–84% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 85–88% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
-| Animation and visual effects | 65–75% | 76–82% | 90 / 100% | Compare CRT blur, train frames, interrupted window motion and Yugami against Unity |
+| Animation and visual effects | 65–75% | 77–82% | 90 / 100% | Compare CRT blur, train frames, interrupted window motion and Yugami against Unity |
 | Sound and music | 80–85% | 84–87% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 76–81% | 90 / 100% | Device runs for gallery scrolling, rotation, IME composition, resume and fonts |
 | Small details and original presentation | 60–70% | 69–76% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
@@ -40,12 +40,14 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `task_manager_displays_clamped_trip_then_unread_totals` checks actual Task Manager text items before the trip (3/98), after clamping (0/100), and after the unread penalty (4/95), following StatusManager and GraphManager. Prepared layout test, not a screenshot.
 
 **Actions and day transitions**
+- [x] `day24_love_jine_restores_shortcuts_after_the_selected_action` (`c56db40`): the first option requires a two-slot time notification; the two alternatives restore controls immediately. All three paths accept another command.
 - [x] NgoEvent: compare WatchSp behavior against 23 local outing and stream classes — `outing_and_stream_watch_sp_flags_match_action_sources`. `3aa24fe` restores startup cues for Zikka, Ginga and HaishinDark, raising the lower planning estimate.
 - [x] EventManager: apply sleep rewards before the time notification — `staged_sleep_waits_for_body_rewards_and_time_pass`.
 - [x] Tutorial, rent and day 30 in one logical route — `fresh_tutorial_through_rent_and_day_30`.
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- [x] `fresh_needy_to_gallery` (`22d3dd1`): ninth fresh logic route, both tutorial choices, five broadcasts, day 30 at Love 61 and Yami 60. The zero-counter branch reaches the gallery. The Alive branch and real focus switching remain open.
 - [x] `fresh_sucide_to_gallery` (`a74f08d`): eighth fresh logical route, both tutorial choices and day 30 at Yami 60. The final stream runs logically; earlier broadcasts use simulated handoffs.
 - [x] `fresh_work_to_gallery` (`04cfc87`): seventh fresh logical route. Both tutorial branches reach day 30 with 28,942 followers, Love 61 and Yami 30. One final dialogue path checked; intermediate cast handoffs simulated.
 - [x] `fresh_ntr_to_gallery` (`f91c37c`): both tutorial branches, four InternetDeai2 commands down to Love 0, Bank, Ntr broadcast, final post and gallery. Sixth distinct logical route. Dinder input, real-time animation and disk restart remain open.
@@ -95,6 +97,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `tutorial_waits_for_setup_frame_before_pop` and `tutorial_exit_cancels_pop_and_reentry_restarts_setup` (`a7617b5`) verify the two sequential waits in TooltipManager.ShowTutorial, including slow frames.
 - [x] `91042b4` restores 60 Hz webcam key boundaries within export rounding error. `spinner_keys_switch_on_exported_samples` and `interrupted_spinner_restarts_from_zero_when_restored` check switching and interruption.
 - [x] `pill_crt_blur_uses_both_profile_axes_and_intensity` (`6689642`) checks horizontal and vertical profile values. The exported shader body is a stub, so the 1280 x 720 reference scale remains an approximation.
 - [x] `34a853b`: exported train scenery steps, layer resets and Ginga descent curves — `train_galaxy_descent_and_shine_follow_clip_tangents`. `odekake_galaxy_train_keeps_prefab_sprite_crop` checks that the rendered Shine sprite changes with the clip.
@@ -142,7 +145,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **965 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Eight have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **976 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Nine have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
