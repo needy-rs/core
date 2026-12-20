@@ -456,7 +456,7 @@ pub(super) fn sound_pcm_bytes(id: &str) -> usize {
         static TABLE: std::cell::OnceCell<HashMap<String, usize>> = const { std::cell::OnceCell::new() };
     }
     TABLE.with(|t| {
-        let m = t.get_or_init(|| serde_json::from_str(include_str!("../../../data/sound_pcm.json")).unwrap_or_default());
+        let m = t.get_or_init(|| serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/sound_pcm.json"))).unwrap_or_default());
         *m.get(id).unwrap_or(&0)
     })
 }

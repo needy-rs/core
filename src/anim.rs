@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use std::collections::HashMap;
 
-const ANIMS_JSON: &str = include_str!("../data/anims.json");
+const ANIMS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/anims.json"));
 
 
 #[derive(Debug, Clone, Deserialize)]

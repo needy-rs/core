@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-const SOUNDS_JSON: &str = include_str!("../data/sounds.json");
+const SOUNDS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/sounds.json"));
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct Sound {

@@ -37,7 +37,7 @@ fn sample(keys: &[Key], time: f32) -> f32 {
 pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> bool {
     static PANELS: OnceLock<HashMap<String, Panel>> = OnceLock::new();
     let panels = PANELS.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../data/chance_panels.json")).unwrap()
+        serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/chance_panels.json"))).unwrap()
     });
     let Some(panel) = panels.get(id) else {
         return false;

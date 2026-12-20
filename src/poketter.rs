@@ -2,7 +2,7 @@ use crate::master::Table;
 use crate::stream::{body, Lang};
 use serde::Deserialize;
 
-const KUSOREPS_JSON: &str = include_str!("../data/kusoreps.json");
+const KUSOREPS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/kusoreps.json"));
 
 pub const KUSOREP_PROBABILITY: u32 = 50;
 

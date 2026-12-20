@@ -54,6 +54,14 @@ Disk sizes are apparent file sizes (1 GB = 1 billion bytes). The port figure inc
 - ILSpy (`ilspycmd`) for decompiling `Assembly-CSharp.dll` and `NGO.dll`;
 - `ffmpeg` and `ffprobe` for video and audio processing.
 
+### Reproducible builds
+
+Cargo normalizes generated JSON in its private build directory before embedding it. Whitespace, object key order, line endings and equivalent Unicode escapes do not affect the embedded tables. Array order and string contents remain significant. Use valid JSON with unique keys. The original files in `data/` stay untouched.
+
+After bootstrap, run `python3 tools/python/check_reproducible.py` from a Linux checkout to compare the SHA-256 of three local desktop builds. The first uses the original tables, the second reformats them and reverses object keys, and the third changes a text value as a negative control. The script uses a temporary copy under `target/` and leaves `dist/` alone.
+
+For a byte comparison keep the source revision, Rust toolchain, linker, build paths, dependency lock, assets and packaging tools identical. Linux packaging defaults `SOURCE_DATE_EPOCH` to zero. Windows packaging normalizes the COFF timestamp before signing. Different compilers, asset encoders, signing keys and APK packaging may still change the result.
+
 ### Prepare, build, and run
 
 1. Export your installed copy with AssetRipper into `assets_export/ExportedProject/Assets`.

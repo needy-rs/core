@@ -13,7 +13,7 @@
 
 use serde_json::Value;
 
-const PROFILES: &str = include_str!("../data/postfx_profiles.json");
+const PROFILES: &str = include_str!(concat!(env!("OUT_DIR"), "/data/postfx_profiles.json"));
 
 fn profiles() -> Value {
     serde_json::from_str(PROFILES).expect("data/postfx_profiles.json")

@@ -507,7 +507,7 @@ mod tests {
 
     #[test]
     fn all_stamp_types_have_sprites() {
-        let json: serde_json::Value = serde_json::from_str(include_str!("../data/stamps.json")).unwrap();
+        let json: serde_json::Value = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/stamps.json"))).unwrap();
         let names: Vec<&str> = AMESTAMPS.iter().copied().chain(["OK", "Saikouka", "Love", "Sorena", "Waritodoudemoii", "Bujisibou", "Gomen", "Pien"]).collect();
         for n in names {
             assert!(json.get(n).is_some(), "нет StampType {n}");

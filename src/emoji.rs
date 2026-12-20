@@ -157,7 +157,7 @@ pub enum Segment<'a> {
 
 pub fn map() -> &'static EmojiMap {
     static MAP: OnceLock<EmojiMap> = OnceLock::new();
-    MAP.get_or_init(|| EmojiMap::from_json(include_str!("../data/emoji.json")))
+    MAP.get_or_init(|| EmojiMap::from_json(include_str!(concat!(env!("OUT_DIR"), "/data/emoji.json"))))
 }
 
 

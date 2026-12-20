@@ -3,7 +3,7 @@ use crate::status::StatusType;
 use serde::Deserialize;
 use std::collections::{HashMap, VecDeque};
 
-const SCRIPTS_JSON: &str = include_str!("../data/ending_scripts.json");
+const SCRIPTS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/ending_scripts.json"));
 
 
 

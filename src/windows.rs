@@ -1,8 +1,8 @@
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
-const APPS_JSON: &str = include_str!("../data/apps.json");
-const APP_TYPES_JSON: &str = include_str!("../data/app_types.json");
+const APPS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/apps.json"));
+const APP_TYPES_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/app_types.json"));
 
 
 pub const CANVAS: (f32, f32) = (1920.0, 1080.0);

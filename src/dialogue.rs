@@ -2,7 +2,7 @@ use crate::master::{self, Row, Table};
 use serde_json::Value;
 use std::collections::HashMap;
 
-const SCENARIOS_JSON: &str = include_str!("../data/scenarios.json");
+const SCENARIOS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/scenarios.json"));
 
 pub const PINOJIEN_REPLY_DELAY_MS: u32 = 1600;
 

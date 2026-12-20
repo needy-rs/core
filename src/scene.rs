@@ -1,8 +1,8 @@
 use serde::Deserialize;
 
-const MAIN_SCENE_JSON: &str = include_str!("../data/scene_main.json");
-const BIOS_SCENE_JSON: &str = include_str!("../data/scene_bios.json");
-const PREFABS_JSON: &str = include_str!("../data/prefabs.json");
+const MAIN_SCENE_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/scene_main.json"));
+const BIOS_SCENE_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/scene_bios.json"));
+const PREFABS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/prefabs.json"));
 
 
 pub const CANVAS_W: f32 = 1920.0;
@@ -515,7 +515,7 @@ pub fn bonus_label(ty: crate::status::StatusType) -> String {
 
 
 
-const TOOLTIP_PREFABS_JSON: &str = include_str!("../data/tooltip_prefabs.json");
+const TOOLTIP_PREFABS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/tooltip_prefabs.json"));
 
 #[derive(Deserialize)]
 struct TooltipPrefabFile {
@@ -1384,7 +1384,7 @@ struct TooltipFile {
 
 fn tooltip_defs() -> &'static std::collections::HashMap<String, std::collections::HashMap<String, TooltipDef>> {
     static D: std::sync::OnceLock<TooltipFile> = std::sync::OnceLock::new();
-    &D.get_or_init(|| serde_json::from_str(include_str!("../data/tooltips.json")).expect("data/tooltips.json invalid")).apps
+    &D.get_or_init(|| serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/tooltips.json"))).expect("data/tooltips.json invalid")).apps
 }
 
 fn tooltip_table() -> &'static crate::master::Table {
@@ -3244,7 +3244,7 @@ fn keijiban_items(k: &KThreadData, area: Rect, path: &str, out: &mut Vec<Item>) 
 }
 
 
-const STAMPS_JSON: &str = include_str!("../data/stamps.json");
+const STAMPS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/stamps.json"));
 
 pub const USER_STAMPS: [&str; 8] = ["OK", "Saikouka", "Pien", "Waritodoudemoii", "Gomen", "Bujisibou", "Love", "Sorena"];
 
@@ -4437,7 +4437,7 @@ pub fn text_page_max_scroll(items: &[Item], cur: f32, text_h: &dyn Fn(&str, f32,
 mod apps;
 pub use apps::*;
 
-const ENDING_REPS_JSON: &str = include_str!("../data/ending_reps.json");
+const ENDING_REPS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/ending_reps.json"));
 
 #[derive(serde::Deserialize)]
 struct EndingRowJson {

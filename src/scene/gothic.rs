@@ -21,7 +21,7 @@ fn layout<'a>(nodes: &'a mut [Node], name: &str) -> Option<&'a mut Node> {
 
 pub fn apply(roots: &mut [Node], phase: &str, elapsed: f32) -> bool {
     static MOTIONS: OnceLock<HashMap<String, Motion>> = OnceLock::new();
-    let motions = MOTIONS.get_or_init(|| serde_json::from_str(include_str!("../../data/gothic.json")).unwrap());
+    let motions = MOTIONS.get_or_init(|| serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/gothic.json"))).unwrap());
     let phase = match phase {
         "in" if elapsed >= motions["in"].stop => "idle",
         "win_stop" => "idle",

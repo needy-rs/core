@@ -1,7 +1,7 @@
 use crate::master::{Row, Table};
 use std::collections::{HashMap, HashSet};
 
-const ACTION_TWEETS_JSON: &str = include_str!("../data/action_tweets.json");
+const ACTION_TWEETS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/action_tweets.json"));
 
 
 pub fn result_name(r: &str) -> &str {

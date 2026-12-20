@@ -38,7 +38,7 @@ pub struct Row {
 
 fn all() -> &'static [Row] {
     static T: std::sync::OnceLock<Vec<Row>> = std::sync::OnceLock::new();
-    T.get_or_init(|| serde_json::from_str(include_str!("../data/neta.json")).expect("data/neta.json"))
+    T.get_or_init(|| serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/neta.json"))).expect("data/neta.json"))
 }
 
 pub fn rows() -> Vec<Row> {

@@ -9,7 +9,7 @@ pub(super) fn jine_view_messages(messages: &[(bool, String)], lang: needy::strea
         let localized = raw.strip_prefix("\u{1}stamp:").and_then(|file| {
             let types = TYPES.get_or_init(|| {
                 let table: HashMap<String, HashMap<String, String>> =
-                    serde_json::from_str(include_str!("../../../data/stamps.json")).unwrap();
+                    serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/stamps.json"))).unwrap();
                 let mut types = HashMap::new();
                 for (kind, variants) in table {
                     for file in variants.into_values() {

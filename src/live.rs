@@ -4,8 +4,8 @@ use crate::stream::{self, body, Lang};
 use serde::Deserialize;
 use std::collections::{HashMap, VecDeque};
 
-const SCENARIOS_JSON: &str = include_str!("../data/live_scenarios.json");
-const READ_ANIM_JSON: &str = include_str!("../data/read_anim.json");
+const SCENARIOS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/live_scenarios.json"));
+const READ_ANIM_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/read_anim.json"));
 
 
 pub const FAST: u32 = 1100;

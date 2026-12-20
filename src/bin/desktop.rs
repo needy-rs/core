@@ -475,7 +475,7 @@ async fn main() {
     let mut pinojien_reply: Option<(f64, String)> = None;
     let mut pinojien_input = String::new();
     let mut pc_chat = freeform::Chat::default();
-    let water_frames: Vec<scene::SpriteRef> = serde_json::from_str(include_str!("../../data/water.json")).expect("data/water.json invalid");
+    let water_frames: Vec<scene::SpriteRef> = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/water.json"))).expect("data/water.json invalid");
     let mut horror_water = false;
     let mut horror_panel = HorrorPanel::default();
     let mut horror_wait_until = 0u64;

@@ -3,7 +3,7 @@ use crate::master::Table;
 use crate::stream::{body_with, Lang};
 use std::collections::HashMap;
 
-const ENDING_BGM_JSON: &str = include_str!("../data/ending_bgm.json");
+const ENDING_BGM_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/ending_bgm.json"));
 
 
 pub fn class_id(e: Ending) -> &'static str {

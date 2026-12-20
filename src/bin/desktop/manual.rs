@@ -21,7 +21,7 @@ pub(super) struct AnimKey {
 
 pub(super) fn manual_anims() -> &'static ManualAnims {
     pub(super) static T: std::sync::OnceLock<ManualAnims> = std::sync::OnceLock::new();
-    T.get_or_init(|| serde_json::from_str(include_str!("../../../data/manual_anims.json")).expect("data/manual_anims.json invalid"))
+    T.get_or_init(|| serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/manual_anims.json"))).expect("data/manual_anims.json invalid"))
 }
 
 #[test]

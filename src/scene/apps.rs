@@ -261,7 +261,7 @@ pub struct PicView {
     pub scroll: f32,
 }
 
-const PICTURES_JSON: &str = include_str!("../../data/pictures.json");
+const PICTURES_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/pictures.json"));
 pub const ZIP_COUNT: usize = 30;
 pub const MISSING_PICTURE: &str = "NoImagePicture";
 const PER_FOLDER: usize = 11;

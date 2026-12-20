@@ -57,7 +57,7 @@ pub struct Cmd {
     pub harumagedo: i32,
 }
 
-const CMD_JSON: &str = include_str!("../data/cmd.json");
+const CMD_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/cmd.json"));
 
 
 pub fn load_all() -> Vec<Cmd> {

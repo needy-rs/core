@@ -41,7 +41,7 @@ impl Table {
 
 macro_rules! tables {
     ($($name:ident => $file:literal),* $(,)?) => {
-        $(pub fn $name() -> Table { Table::parse(include_str!(concat!("../data/", $file, ".json"))) })*
+        $(pub fn $name() -> Table { Table::parse(include_str!(concat!(env!("OUT_DIR"), "/data/", $file, ".json"))) })*
     };
 }
 

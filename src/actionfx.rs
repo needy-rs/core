@@ -4,8 +4,8 @@ use crate::webcam::{self, Action};
 use serde_json::Value;
 use std::collections::HashMap;
 
-const JSON: &str = include_str!("../data/action_events.json");
-const EVENT_OPS: &str = include_str!("../data/event_ops.json");
+const JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/action_events.json"));
+const EVENT_OPS: &str = include_str!(concat!(env!("OUT_DIR"), "/data/event_ops.json"));
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DrainKind {
@@ -450,7 +450,7 @@ mod tests {
     #[test]
     fn jine_ops_only_pace_and_never_duplicate_dialogue() {
         
-        let scenarios: HashMap<String, Vec<String>> = serde_json::from_str(include_str!("../data/scenarios.json")).unwrap();
+        let scenarios: HashMap<String, Vec<String>> = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/scenarios.json"))).unwrap();
         let ops: HashMap<String, Value> = serde_json::from_str(EVENT_OPS).unwrap();
         let st = StatusManager::new();
         let mut n = 0;
@@ -659,7 +659,7 @@ pub fn shader_cond_ok(cond: Option<&str>, alpha: Option<&str>) -> bool {
     }
 }
 
-const SHADER_JSON: &str = include_str!("../data/shader_ops.json");
+const SHADER_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/shader_ops.json"));
 
 
 pub fn shader_ops(class: &str) -> Vec<(u32, Fx)> {

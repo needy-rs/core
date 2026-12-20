@@ -2,7 +2,7 @@ use crate::status::{StatusManager, StatusType};
 use serde::Deserialize;
 use std::collections::HashMap;
 
-const EFFECTS_JSON: &str = include_str!("../data/effects.json");
+const EFFECTS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/effects.json"));
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct EventEffects {

@@ -13,8 +13,8 @@ mod ordinary;
 pub const SEA_DECLINE_WAIT_MS: u32 = 1100;
 pub const SEA_REPLY_WAIT_MS: u32 = 2400;
 
-const META_JSON: &str = include_str!("../data/event_meta.json");
-const BRANCHES_JSON: &str = include_str!("../data/event_branches.json");
+const META_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/event_meta.json"));
+const BRANCHES_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/event_branches.json"));
 
 
 #[derive(Debug, Clone, Default, Deserialize)]

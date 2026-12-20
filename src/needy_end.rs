@@ -76,7 +76,7 @@ impl CmdLabels {
 
 fn cmd_labels() -> &'static [CmdLabels] {
     static T: OnceLock<Vec<CmdLabels>> = OnceLock::new();
-    T.get_or_init(|| serde_json::from_str(include_str!("../data/cmd.json")).expect("data/cmd.json invalid"))
+    T.get_or_init(|| serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/cmd.json"))).expect("data/cmd.json invalid"))
 }
 
 
