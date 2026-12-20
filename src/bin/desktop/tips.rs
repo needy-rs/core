@@ -209,11 +209,16 @@ impl NadeTip {
 
 
 
+enum TipPhase {
+    TutorialSetup(f64),
+    Waiting(f64),
+    Visible,
+}
+
 #[derive(Default)]
 pub(super) struct Tips {
     hover: Option<scene::HoverTip>,
-    pending: Option<(scene::HoverTip, f64)>,
-    popped: bool,
+    pending: Option<(scene::HoverTip, TipPhase)>,
 
     pub(super) tutorial: Option<scene::HoverTip>,
 
@@ -231,6 +236,40 @@ fn hover_cancels_pending_sound_and_does_not_repeat() {
     assert!(tips.frame(1.1, Some(&tip), None, &mut sounds).is_some());
     assert!(tips.frame(2.0, Some(&tip), None, &mut sounds).is_some());
     assert_eq!(sounds, ["SE_pop_tooltip"]);
+}
+
+#[test]
+fn tutorial_waits_for_setup_frame_before_pop() {
+    let mut tips = Tips::default();
+    let mut tip = scene::tooltip_by_id("System_Clickme").unwrap();
+    tip.tutorial = true;
+    let mut sounds = vec![];
+    for now in [0.0, 0.149, 0.300, 0.399] {
+        assert!(tips.frame(now, Some(&tip), None, &mut sounds).is_none());
+    }
+    assert!(sounds.is_empty());
+    for now in [0.400, 0.500] {
+        assert!(tips.frame(now, Some(&tip), None, &mut sounds).is_some());
+    }
+    assert_eq!(sounds, ["SE_pop_tutorial"]);
+}
+
+#[test]
+fn tutorial_exit_cancels_pop_and_reentry_restarts_setup() {
+    let mut tips = Tips::default();
+    let mut tip = scene::tooltip_by_id("System_Clickme").unwrap();
+    tip.tutorial = true;
+    let mut sounds = vec![];
+    for now in [0.0, 0.150] {
+        assert!(tips.frame(now, Some(&tip), None, &mut sounds).is_none());
+    }
+    assert!(tips.frame(0.200, None, None, &mut sounds).is_none());
+    for now in [1.0, 1.150, 1.249] {
+        assert!(tips.frame(now, Some(&tip), None, &mut sounds).is_none());
+    }
+    assert!(sounds.is_empty());
+    assert!(tips.frame(1.250, Some(&tip), None, &mut sounds).is_some());
+    assert_eq!(sounds, ["SE_pop_tutorial"]);
 }
 
 impl Tips {
@@ -263,17 +302,27 @@ impl Tips {
             return None;
         };
         if !self.pending.as_ref().is_some_and(|(old, _)| Self::same_target(old, tip)) {
-            let delay = if tip.tutorial { 0.250 } else { 0.100 };
-            self.pending = Some((tip.clone(), now + delay));
-            self.popped = false;
+            let phase = if tip.tutorial {
+                TipPhase::TutorialSetup(now + 0.150)
+            } else {
+                TipPhase::Waiting(now + 0.100)
+            };
+            self.pending = Some((tip.clone(), phase));
         }
-        let (tip, deadline) = self.pending.as_ref()?;
-        if now < *deadline {
-            return None;
-        }
-        if !self.popped {
-            sounds.push(if tip.tutorial { "SE_pop_tutorial" } else { "SE_pop_tooltip" }.into());
-            self.popped = true;
+        let (tip, phase) = self.pending.as_mut()?;
+        match *phase {
+            TipPhase::TutorialSetup(at) => {
+                if now >= at {
+                    *phase = TipPhase::Waiting(now + 0.100);
+                }
+                return None;
+            }
+            TipPhase::Waiting(at) if now < at => return None,
+            TipPhase::Waiting(_) => {
+                sounds.push(if tip.tutorial { "SE_pop_tutorial" } else { "SE_pop_tooltip" }.into());
+                *phase = TipPhase::Visible;
+            }
+            TipPhase::Visible => {}
         }
         Some(tip)
     }
