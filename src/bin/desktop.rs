@@ -1866,14 +1866,6 @@ async fn main() {
             }
 
 
-            let label = if app == "CrashMail" {
-                Some(scene::sys_text("Event_Ayashii_System001").unwrap_or_else(|| "Button".into()))
-            } else if app == "CrashNakami" {
-                Some(scene::sys_text("Event_Ayashii_System004").unwrap_or_else(|| "Button".into()))
-            } else { None };
-            if let Some(l) = label {
-                if let Some(h) = scene::app_button(&mut items, &l, &format!("crash:{app}")) { hits_w.push(h); }
-            }
             for h in hits_w.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{app}", h.action); } }
             if app == "Webcam" && std::env::var("NEEDY_DEBUG_NADE").is_ok() {
                 for h in hits_w.iter().filter(|h| h.action == "ame:nade") { eprintln!("NADE zone {:?} window {:?} clip={}", h.rect, rect, ame.current); }
