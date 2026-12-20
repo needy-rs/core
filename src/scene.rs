@@ -2524,27 +2524,19 @@ pub fn app_button(items: &mut [Item], label: &str, action: &str) -> Option<Actio
 
 
 fn crash_mail_overrides(app: &str, root: &Node, over: &mut Over) {
-    let set = |n: &Node, id: &str, over: &mut Over| { if let Some(t) = sys_text(id) { over.text.insert(n.id.clone(), t); } };
-    match app {
-        "CrashMail" => {
-            
-            if sys_text("Event_Ayashii_System001").is_some() {
-                if let Some(b) = find_by_name(root, "ActionButton").and_then(|b| b.children.iter().find(|c| c.name == "ButtonText")) {
-                    set(b, "Event_Ayashii_System001", over);
-                }
-            }
+    let fields: &[(&str, &str)] = match app {
+        "CrashMail" => &[("ButtonText", "Event_Ayashii_System001")],
+        "CrashNakami" => &[
+            ("headerr", "Event_Ayashii_System002"),
+            ("honbun", "Event_Ayashii_System003"),
+            ("ButtonText", "Event_Ayashii_System004"),
+        ],
+        _ => return,
+    };
+    for &(name, id) in fields {
+        if let (Some(node), Some(text)) = (find_by_name(root, name), sys_text(id)) {
+            over.text.insert(node.id.clone(), text);
         }
-        "CrashNakami" => {
-            for (name, id) in [("headerr", "Event_Ayashii_System002"), ("honbun", "Event_Ayashii_System003")] {
-                if let Some(n) = find_by_name(root, name) { set(n, id, over); }
-            }
-            if sys_text("Event_Ayashii_System004").is_some() {
-                if let Some(b) = find_by_name(root, "ActionButton").and_then(|b| b.children.iter().find(|c| c.name == "ButtonText")) {
-                    set(b, "Event_Ayashii_System004", over);
-                }
-            }
-        }
-        _ => {}
     }
 }
 
@@ -4822,6 +4814,11 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
     frame_over.win_kind = over.win_kind;
     for base in base_for_kind(p, app, over.win_kind) {
         collect_window(base, rect, Some(rect), content, title, 1.0, "", &mut out, &mut hits, &frame_over, &over);
+    }
+    if matches!(app, "CrashMail" | "CrashNakami") {
+        if let Some(button) = out.iter().find(|i| i.path.ends_with("/ActionButton")) {
+            hits.push(ActionHit { action: format!("crash:{app}"), rect: button.rect });
+        }
     }
     if let Some(ms) = d.egosa_ms.filter(|&ms| ms >= 600 && ms < 2200) {
         if let Some(area) = out.iter().find(|it| it.path == "list").map(|it| it.rect) {

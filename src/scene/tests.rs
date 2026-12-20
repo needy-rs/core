@@ -2139,16 +2139,31 @@ fn egosa_window_lists_search_results() {
 }
 
 #[test]
-fn mail_windows_have_labelled_buttons() {
+fn crash_mail_windows_preserve_prefab_text_and_register_one_hit() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 512.0, h: 363.0 };
-    for app in ["CrashMail", "CrashNakami"] {
-        let (mut items, _) = window_layout(&p, app, app, r, &|_| None);
-        let hit = app_button(&mut items, "開く", "crash").unwrap_or_else(|| panic!("{app}"));
+    for app in ["CrashMail", "CrashNakami", "CrashMail"] {
+        let (items, hits) = window_layout(&p, app, app, r, &|_| None);
+        let mut crash = hits.iter().filter(|h| h.action.starts_with("crash:"));
+        let hit = crash.next().unwrap();
+        assert_eq!(hit.action, format!("crash:{app}"));
+        assert!(crash.next().is_none());
         assert!(hit.rect.w > 10.0 && hit.rect.h > 10.0);
-        assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "開く")), "{app}: подпись кнопки");
-        assert!(!items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "Button")), "{app}: плейсхолдер скрыт");
+        let check = |suffix: &str| {
+            let name = suffix.rsplit('/').next().unwrap();
+            let node = p.apps[app].tree.iter().find_map(|root| find_by_name(root, name)).unwrap();
+            let expected = &node.tmp.as_ref().unwrap().text.replace("\\n", "\n");
+            assert!(!expected.is_empty());
+            assert!(items.iter().any(|i| i.path.ends_with(suffix) && matches!(&i.kind, Kind::Text { text, .. } if text == expected)), "{app}: {suffix}");
+        };
+        check("/ActionButton/ButtonText");
+        if app == "CrashNakami" {
+            check("/headerr");
+            check("/honbun");
+        }
     }
+    let (_, hits) = window_layout(&p, "Mail", "Mail", r, &|_| None);
+    assert!(!hits.iter().any(|h| h.action.starts_with("crash:")));
 }
 
 #[test]
