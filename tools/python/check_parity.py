@@ -23,7 +23,7 @@ def check():
     if not summaries or sum(int(count) for count, _ in summaries) != len(passed):
         raise SystemExit("Parsed test names do not match cargo test totals")
     ignored = sum(int(count) for _, count in summaries)
-    routes = sorted(re.findall(r"^health_routes::special::fresh_(\w+)_to_gallery$", "\n".join(passed), re.M))
+    routes = sorted(set(re.findall(r"^health_routes::(?:\w+::)*fresh_(\w+)_to_gallery$", "\n".join(passed), re.M)))
     names = [name.split("::")[-1] for name in passed]
     errors = []
     for system, body in zip(systems, sections[2::2]):
