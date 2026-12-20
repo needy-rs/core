@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `57365df`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `d814f2d`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -50,6 +50,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- [x] `fresh_kowai_internet_to_gallery` (`d814f2d`): fifteenth fresh logical route, both tutorial choices, two stress events and five horror scenarios through the final cast and gallery. Tutorial handoffs, intermediate casts and some UI actions are simulated.
 - [x] `fresh_av_to_gallery` (`57365df`): both tutorial choices reach day 20 and unlock all five Hnahaisin levels without changing stats directly. Intermediate casts are simulated. An initial run during development selected a different day-17 branch. Ten isolated runs and the full suite subsequently passed; the initial difference remains unexplained.
 - [x] `fresh_yami_to_gallery` (`14294f4`): both tutorial choices and five Yamihaishin levels through day 18 with 280,625 followers. Thirteenth fresh logical route. Intermediate stream and tutorial handoffs simulated.
 - [x] `fresh_stressful_to_gallery` (`583a316`): twelfth distinct fresh logical route. Both tutorial branches reach day 18 through both stress events and mandatory Darkness casts. Intermediate stream handoffs are simulated. This does not reproduce the reported day-18 lock.
@@ -108,6 +109,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `three_overlapping_windows_restore_and_close_in_original_focus_order` compares Webcam, TaskManager and Jine hit order and active frame sprites through minimize, background click, restore and close with WindowManager.ActivateFirst, Touched and Close. Host layout and motion checks only.
 
 **Saves and loading**
+- [x] `tomorrow_notices_keep_distinct_watch_icons_after_reload` (`a95f705`) checks that identical tomorrow labels preserve distinct time and day icons.
 - [x] `restored_system_notices_follow_language_without_replaying_or_reordering` checks localized time, Maturo and Poketter notices after load. Literal messages keep their saved text. Timing, IDs and click events survive the change.
 - [x] `restored_timeline_uses_current_language_without_rerolling_posts`: all four desktop restore paths apply the active language, matching PoketterCell2D. A Japanese save restored in Russian retains the original publication day, avatar and engagement counts.
 - [x] SlotData and EventManager: consume a pending time notification once after reload — `reload_time_click_continues_same_turn_and_rng_once`.
@@ -176,7 +178,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,010 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Fourteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,017 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Fifteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
