@@ -188,6 +188,7 @@ pub struct OdekakePose {
     pub bg_y: f32,
     pub shine_x: f32,
     pub shine_y: f32,
+    pub shine_sprite: Option<&'static str>,
     
     pub fence: bool,
     pub pole: bool,
@@ -198,17 +199,58 @@ pub struct OdekakePose {
 }
 
 fn curve(keys: &[(f32, f32)], t: f32) -> f32 {
-    let Some(&(t0, v0)) = keys.first() else { return 0.0 };
-    if t <= t0 {
-        return v0;
+    sample(keys, t, |_, _| false)
+}
+
+fn ground(keys: &[(f32, f32)], t: f32) -> f32 {
+    sample(keys, t, |a, b| b.1 < a.1)
+}
+
+fn scenery(keys: &[(f32, f32)], t: f32, galaxy: bool) -> f32 {
+    sample(keys, t, |a, _| !(galaxy && (7.5..10.5).contains(&a.0)))
+}
+
+fn sample(
+    keys: &[(f32, f32)],
+    t: f32,
+    hold: impl Fn((f32, f32), (f32, f32)) -> bool,
+) -> f32 {
+    let i = keys.partition_point(|key| key.0 <= t);
+    if i == 0 {
+        return keys[0].1;
     }
-    for w in keys.windows(2) {
-        let ((ta, va), (tb, vb)) = (w[0], w[1]);
-        if t <= tb {
-            return if tb > ta { va + (vb - va) * (t - ta) / (tb - ta) } else { vb };
-        }
+    let a = keys[i - 1];
+    let Some(&b) = keys.get(i) else { return a.1 };
+    if hold(a, b) {
+        return a.1;
     }
-    keys.last().map_or(v0, |k| k.1)
+    a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0)
+}
+
+fn hermite(a: (f32, f32), b: (f32, f32), out_slope: f32, in_slope: f32, t: f32) -> f32 {
+    let duration = b.0 - a.0;
+    let u = (t - a.0) / duration;
+    let v = 1.0 - u;
+    a.1 + (b.1 - a.1) * u * u * (3.0 - 2.0 * u)
+        + duration * u * v * (v * out_slope - u * in_slope)
+}
+
+fn descent(keys: &[(f32, f32)], t: f32) -> f32 {
+    if (keys[1].0..keys[2].0).contains(&t) {
+        hermite(keys[1], keys[2], 0.0, -179.99759, t)
+    } else {
+        curve(keys, t)
+    }
+}
+
+fn shine(keys: &[(f32, f32)], slope: f32, t: f32) -> f32 {
+    if t < keys[1].0 {
+        hermite(keys[0], keys[1], 0.0, 0.0, t)
+    } else if t < keys[2].0 {
+        hermite(keys[1], keys[2], 0.0, slope, t)
+    } else {
+        hermite(keys[2], keys[3], slope, 0.0, t.min(keys[3].0))
+    }
 }
 
 fn train_frames(app: &str) -> Option<&'static [&'static str]> {
@@ -228,21 +270,31 @@ pub fn is_train_window(app: &str) -> bool {
 
 
 
+fn sprite_tick(t: f32) -> usize {
+    let tick = (t.min(16.5) * 6.0) as usize;
+    if t < tick as f32 / 6.0 { tick - 1 } else { tick }
+}
+
 fn train_frame_index(galaxy: bool, t: f32) -> usize {
-    const STEP: f32 = 1.0 / 6.0;
-    if t < TRAIN_ENTER {
-        
-        return if !galaxy && t >= 1.0 { 1 } else { 0 };
-    }
-    let n = ((t - TRAIN_ENTER) / STEP).floor().max(0.0) as usize;
-    if galaxy {
-        (1 + n) % TRAIN_FRAMES_GALAXY.len()
+    let tick = sprite_tick(t.min(13.0));
+    if tick < 6 {
+        0
+    } else if galaxy {
+        (tick - 6) % 4
     } else {
-        n % 2
+        (tick - 5) % 2
     }
 }
 
-
+fn shine_sprite(t: f32) -> &'static str {
+    let tick = sprite_tick(t);
+    match tick {
+        0..=60 => "shine_000.png",
+        61..=76 => ["shine_000.png", "shine_001.png"][tick % 2],
+        77..=98 => ["shine_003.png", "shine_002.png"][tick % 2],
+        _ => "shine_004.png",
+    }
+}
 
 pub fn odekake_pose(app: &str, t: f32) -> Option<OdekakePose> {
     let frames = train_frames(app)?;
@@ -251,19 +303,20 @@ pub fn odekake_pose(app: &str, t: f32) -> Option<OdekakePose> {
     let sprite = frames[train_frame_index(galaxy, t)];
     Some(if galaxy {
         OdekakePose {
-            ground_x: curve(GALAXY_GROUND_X, t),
-            ground1_x: curve(GALAXY_GROUND1_X, t),
-            town_x: curve(TOWN_X, t),
-            mountain_x: curve(MOUNTAIN_X, t),
+            ground_x: ground(GALAXY_GROUND_X, t),
+            ground1_x: ground(GALAXY_GROUND1_X, t),
+            town_x: scenery(TOWN_X, t, galaxy),
+            mountain_x: scenery(MOUNTAIN_X, t, galaxy),
             train_x: curve(GALAXY_TRAIN_X, t),
-            ground_y: curve(GALAXY_GROUND_Y, t),
-            ground1_y: curve(GALAXY_GROUND1_Y, t),
-            town_y: curve(GALAXY_TOWN_Y, t),
-            mountain_y: curve(GALAXY_MOUNTAIN_Y, t),
-            train_y: curve(GALAXY_TRAIN_Y, t),
+            ground_y: descent(GALAXY_GROUND_Y, t),
+            ground1_y: descent(GALAXY_GROUND1_Y, t),
+            town_y: descent(GALAXY_TOWN_Y, t),
+            mountain_y: descent(GALAXY_MOUNTAIN_Y, t),
+            train_y: descent(GALAXY_TRAIN_Y, t),
             bg_y: curve(GALAXY_BG_Y, t),
-            shine_x: curve(GALAXY_SHINE_X, t),
-            shine_y: curve(GALAXY_SHINE_Y, t),
+            shine_x: shine(GALAXY_SHINE_X, 2.424243, t),
+            shine_y: shine(GALAXY_SHINE_Y, 9.212121, t),
+            shine_sprite: Some(shine_sprite(t)),
             fence: t < FENCE_HIDE,
             
             pole: false,
@@ -272,10 +325,10 @@ pub fn odekake_pose(app: &str, t: f32) -> Option<OdekakePose> {
         }
     } else {
         OdekakePose {
-            ground_x: curve(GROUND_X, t),
-            ground1_x: curve(GROUND1_X, t),
-            town_x: curve(TOWN_X, t),
-            mountain_x: curve(MOUNTAIN_X, t),
+            ground_x: ground(GROUND_X, t),
+            ground1_x: ground(GROUND1_X, t),
+            town_x: scenery(TOWN_X, t, galaxy),
+            mountain_x: scenery(MOUNTAIN_X, t, galaxy),
             train_x: curve(TRAIN_X, t),
             ground_y: 0.0,
             ground1_y: 0.0,
@@ -285,6 +338,7 @@ pub fn odekake_pose(app: &str, t: f32) -> Option<OdekakePose> {
             bg_y: 178.0,
             shine_x: 0.0,
             shine_y: 0.0,
+            shine_sprite: None,
             fence: t < FENCE_HIDE,
             pole: t < FENCE_HIDE,
             line: true,
@@ -388,6 +442,57 @@ mod tests {
         for id in got {
             assert!(crate::master::line().find(id).is_some(), "нет реплики {id}");
         }
+    }
+
+    #[test]
+    fn train_clip_steps_and_ground_resets() {
+        for app in ["Train", "Train_twilight", "Train_night", "Train_Ginga"] {
+            let pose = |t| odekake_pose(app, t).unwrap();
+            assert_eq!(pose(1.499).town_x, -212.0);
+            assert_eq!(pose(1.5).mountain_x, 239.07266);
+            assert_eq!(pose(2.99).mountain_x, 239.07266);
+            for reset in [2., 4., 6., 8., 10., 12.] {
+                let before = pose(reset - 0.008);
+                assert_eq!((before.ground_x, before.ground1_x), (555., 1095.));
+                let after = pose(reset);
+                assert_eq!((after.ground_x, after.ground1_x), (-555., -15.));
+            }
+            let mid = pose(8.25);
+            let expected = if app == "Train_Ginga" { (-201., 248.) } else { (-202., 247.) };
+            assert_eq!((mid.town_x, mid.mountain_x), expected);
+            assert_eq!(pose(11.25).town_x, -198.);
+        }
+    }
+
+    #[test]
+    fn train_sprite_keys_switch_on_the_exact_tick_and_hold_after_clip() {
+        for galaxy in [false, true] {
+            let mut last = 0;
+            for tick in 6..=78 {
+                let t = tick as f32 / 6.0;
+                assert_eq!(train_frame_index(galaxy, f32::from_bits(t.to_bits() - 1)), last);
+                last = if galaxy { [0, 1, 2, 3][(tick - 6) % 4] } else { [1, 0][tick % 2] };
+                assert_eq!(train_frame_index(galaxy, t), last);
+            }
+            assert_eq!(train_frame_index(galaxy, 18.0), last);
+        }
+    }
+
+    #[test]
+    fn train_galaxy_descent_and_shine_follow_clip_tangents() {
+        let pose = |t| odekake_pose("Train_Ginga", t).unwrap();
+        let mid = pose(7.0 + 1.0 / 120.0);
+        assert!((mid.train_y + 58.125).abs() < 0.001);
+        assert!((mid.ground_y + 1.125).abs() < 0.001);
+        let shine = pose(11.375);
+        assert!((shine.shine_x + 136.98485).abs() < 0.001);
+        assert!((shine.shine_y - 12.75758).abs() < 0.001);
+        for (tick, frame) in [(60, 0), (61, 1), (76, 0), (77, 2), (78, 3), (98, 3), (99, 4)] {
+            let name = pose(tick as f32 / 6.).shine_sprite.unwrap();
+            assert_eq!(name, format!("shine_{frame:03}.png"));
+            assert!(std::path::Path::new("assets/scene").join(name).is_file());
+        }
+        assert_eq!(odekake_pose("Train", 11.375).unwrap().shine_sprite, None);
     }
 
     #[test]
