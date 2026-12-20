@@ -1,10 +1,23 @@
 use crate::master::Table;
+use crate::postfx::Ease;
 use crate::stream::{body, Lang};
 
+const SEARCH_STEP_MS: u64 = 120;
+const SEARCH_OFFSETS: [(f32, f32); 5] = [(4.0, -4.0), (-4.0, 4.0), (4.0, 4.0), (-4.0, -4.0), (0.0, 0.0)];
+pub const SEARCH_MS: u64 = SEARCH_STEP_MS * SEARCH_OFFSETS.len() as u64;
+const SCALE_MS: u64 = 600;
+const FADE_MS: u64 = 1000;
+
 pub fn search_offset(ms: u64) -> Option<(f32, f32)> {
-    [(4.0, -4.0), (-4.0, 4.0), (4.0, 4.0), (-4.0, -4.0), (0.0, 0.0)].get((ms / 120) as usize).copied()
+    (ms < SEARCH_MS).then(|| SEARCH_OFFSETS[(ms / SEARCH_STEP_MS) as usize])
 }
 
+pub fn result_scale_alpha(ms: u64) -> (f32, f32) {
+    let age = ms.saturating_sub(SEARCH_MS);
+    let scale = Ease::OutQuad.eval(age as f32 / SCALE_MS as f32);
+    let alpha = Ease::OutQuad.eval(age.saturating_sub(SCALE_MS) as f32 / FADE_MS as f32);
+    (scale, alpha)
+}
 
 pub fn random_line(t: &Table, lang: Lang, ty: &str, jouken: &str, roll: &mut dyn FnMut(u32) -> u32) -> String {
     let pool: Vec<_> = t.0.iter().filter(|r| r.str("Type") == ty && r.str("Jouken") == jouken).collect();
@@ -106,6 +119,26 @@ mod tests {
 
     fn ctx(f: i32) -> EgosaCtx<'static> {
         EgosaCtx { followers: f, day: 5, day_part: 0, horror: false, last_haishin_cmd: None, hint_pr5: false }
+    }
+
+    #[test]
+    fn egosa_search_moves_every_120_ms_then_hides() {
+        for (start, pos) in [(0, (4., -4.)), (120, (-4., 4.)), (240, (4., 4.)), (360, (-4., -4.)), (480, (0., 0.))] {
+            assert_eq!(search_offset(start), Some(pos));
+            assert_eq!(search_offset(start + 119), Some(pos));
+        }
+        assert_eq!(search_offset(600), None);
+    }
+
+    #[test]
+    fn egosa_results_scale_then_fade_out_quad() {
+        assert_eq!(result_scale_alpha(599), (0.0, 0.0));
+        assert_eq!(result_scale_alpha(600), (0.0, 0.0));
+        assert_eq!(result_scale_alpha(900), (0.75, 0.0));
+        assert_eq!(result_scale_alpha(1200), (1.0, 0.0));
+        assert_eq!(result_scale_alpha(1700), (1.0, 0.75));
+        assert_eq!(result_scale_alpha(2200), (1.0, 1.0));
+        assert_eq!(result_scale_alpha(3000), (1.0, 1.0));
     }
 
     #[test]
