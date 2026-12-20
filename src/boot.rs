@@ -145,6 +145,18 @@ pub fn bios_text(elapsed_ms: u32) -> &'static str {
     &TARGET[..revealed.max(INITIAL.len())]
 }
 
+pub const SPLASH_MS: u32 = 2200 + 7000 + 200;
+
+pub fn splash_alpha(elapsed_ms: u32) -> f32 {
+    let ease = crate::postfx::Ease::OutQuad;
+    match elapsed_ms {
+        0..2200 => ease.eval(elapsed_ms as f32 / 2200.0),
+        2200..9200 => 1.0,
+        9200..SPLASH_MS => 1.0 - ease.eval((elapsed_ms - 9200) as f32 / 200.0),
+        _ => 0.0,
+    }
+}
+
 pub fn boot_timeline(app_data_cached: bool) -> Vec<(u32, &'static str)> {
     let mut t = vec![];
     let mut at = 0u32;
@@ -157,7 +169,7 @@ pub fn boot_timeline(app_data_cached: bool) -> Vec<(u32, &'static str)> {
     at += BIOS_TEXT_MS;
     t.push((at, "splash"));
     t.push((at, "SE_Boot"));
-    at += 2200 + 7000 + 200; 
+    at += SPLASH_MS;
     t.push((at, "login"));
     t
 }
@@ -486,6 +498,19 @@ mod tests {
         assert_eq!(bios_text(5400), format!("{initial}{}", ".".repeat(17)));
         assert_eq!(bios_text(9400), format!("{initial}{}", ".".repeat(29)));
         assert_eq!(bios_text(u32::MAX), bios_text(9400));
+    }
+
+    #[test]
+    fn splash_fades_follow_exported_easing_and_hold() {
+        let settings = std::fs::read_to_string("assets_export/ExportedProject/Assets/Resources/DOTweenSettings.asset").unwrap();
+        assert!(settings.lines().any(|line| line.trim() == "defaultEaseType: 6"));
+        assert_eq!(splash_alpha(0), 0.0);
+        assert_eq!(splash_alpha(1100), 0.75);
+        assert_eq!(splash_alpha(2200), 1.0);
+        assert_eq!(splash_alpha(9200), 1.0);
+        assert_eq!(splash_alpha(9300), 0.25);
+        assert_eq!(splash_alpha(9400), 0.0);
+        assert_eq!(splash_alpha(u32::MAX), 0.0);
     }
 
     #[test]

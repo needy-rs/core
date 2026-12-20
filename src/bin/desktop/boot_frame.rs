@@ -12,9 +12,8 @@ if boot_stage < 3 {
         hdd_played = false;
     }
     let bt = (clock - boot_started) as f32;
-    let splash_a = if boot_stage == 1 {
-        if bt < 2.2 { bt / 2.2 } else if bt > 9.2 { ((9.4 - bt) / 0.2).max(0.0) } else { 1.0 }
-    } else { 1.0 };
+    let elapsed_ms = ((clock - boot_started) * 1000.0) as u32;
+    let splash_a = if boot_stage == 1 { needy::boot::splash_alpha(elapsed_ms) } else { 1.0 };
     scene::set_alpha(&mut roots_b, "Splash", splash_a);
     scene::set_alpha(&mut roots_b, "Login", 1.0);
     if boot_stage == 2 {
@@ -55,7 +54,7 @@ if boot_stage < 3 {
         if let Kind::Text { text, .. } = &mut it.kind {
             let p = it.path.as_str();
             if boot_stage == 0 && p.ends_with("/booting") {
-                *text = needy::boot::bios_text((bt * 1000.0) as u32).into();
+                *text = needy::boot::bios_text(elapsed_ms).into();
             }
             let id = if p.ends_with("/Caution/WindowBase/Nakami/Text (TMP) (1)") { Some("System_caution") }
                 else if p.ends_with("/Caution/WindowBase/Nakami/Text (TMP)") { Some("System_caution_title") }
@@ -330,7 +329,7 @@ if boot_stage < 3 {
     match boot_stage {
 
         0 => if bt >= 9.4 || click_b.is_some() { boot_stage = 1; boot_frames = 0; },
-        1 => if bt >= 9.4 || click_b.is_some() { boot_stage = 2; boot_frames = 0; },
+        1 => if elapsed_ms >= needy::boot::SPLASH_MS || click_b.is_some() { boot_stage = 2; boot_frames = 0; },
         _ => {
             use needy::boot::{Action, Screen};
             let is = |n: &str| pressed.as_deref() == Some(n) || hit(n);
