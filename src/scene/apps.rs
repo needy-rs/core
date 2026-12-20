@@ -1,5 +1,18 @@
 use super::*;
 
+#[test]
+fn mail_titles_follow_app_data_for_letters_and_popups() {
+    use crate::stream::Lang;
+    for lang in [Lang::Jp, Lang::En, Lang::Ru] {
+        let title = sys_text_lang("window_mail", lang).unwrap();
+        for app in ["Mail", "YachinMail", "CrashMail"] {
+            assert_eq!(app_title_lang(app, lang).as_deref(), Some(title.as_str()));
+        }
+        let popup = sys_text_lang("Ending_Megaten_JINE001", lang).unwrap();
+        assert_eq!(app_title_lang("CrashNakami", lang), Some(popup));
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct LoadView {
     pub slots: [(Vec<u32>, bool); 3],

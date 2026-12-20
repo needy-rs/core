@@ -26,10 +26,11 @@ pub fn window_event(g: &mut Game, name: &str) -> bool {
         
         "Event_AyasiiSystem_Crasher" => {
             let mut rng = g.roll(u32::MAX);
-            g.windows.crash_burst(30, &mut |n| {
+            let opened = g.windows.crash_burst(30, &mut |n| {
                 rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
                 (rng >> 8) % n.max(1)
             });
+            g.windows.sounds.extend(std::iter::repeat("SE_kari").take(opened));
             true
         }
         _ => false,
@@ -76,6 +77,21 @@ mod tests {
         assert_eq!(crash_mail_submit(), "Event_AyasiiSystem_Crasher");
         assert!(window_event(&mut g, crash_mail_submit()));
         assert_eq!(g.windows.list().iter().filter(|w| w.app == "CrashNakami").count(), 30);
+    }
+
+    #[test]
+    fn crash_mail_reentry_reuses_letter_but_sounds_each_popup() {
+        let mut g = Game::new();
+        g.windows.take_sounds();
+        for _ in 0..2 {
+            assert!(window_event(&mut g, "Event_AyasiiSystem_GotMail"));
+        }
+        assert_eq!(g.windows.take_sounds(), ["SE_kari"]);
+        for expected in [30, 60] {
+            assert!(window_event(&mut g, crash_mail_submit()));
+            assert_eq!(g.windows.take_sounds(), ["SE_kari"; 30]);
+            assert_eq!(g.windows.list().iter().filter(|w| w.app == "CrashNakami").count(), expected);
+        }
     }
 
     #[test]
