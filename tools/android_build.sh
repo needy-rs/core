@@ -4,6 +4,9 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
 ABI="${1:-both}"
+IMAGE=notfl3/cargo-apk@sha256:6b70dabc44ef283b9533ff5f49ccd246579ee1b4204691bf5ab322c5846dbc0b
+export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=315532800
+umask 022
 
 case "$ABI" in
     arm64|armv7|both) ;;
@@ -27,12 +30,25 @@ fi
 
 ./tools/android_assets.sh
 
-rustup toolchain install 1.87.0 --profile minimal
-rustup target add --toolchain 1.87.0 aarch64-linux-android armv7-linux-androideabi
+if ! rustup run 1.87.0 rustc --version >/dev/null 2>&1; then
+    rustup toolchain install 1.87.0 --profile minimal
+fi
+for target in aarch64-linux-android armv7-linux-androideabi; do
+    if ! rustup target list --installed --toolchain 1.87.0 | grep -Fxq "$target"; then
+        rustup target add --toolchain 1.87.0 "$target"
+    fi
+done
 
 VENDOR=target/android-vendor
 CARGO_HOME_DIR=target/android-cargo-home
 mkdir -p "$VENDOR" "$CARGO_HOME_DIR" dist
+KEY_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/needy-rs"
+KEY="$KEY_DIR/android-debug.keystore"
+if [[ ! -f "$KEY" && ${NEEDY_ANDROID_UNSIGNED:-0} != 1 ]]; then
+    mkdir -p -m 700 "$KEY_DIR"
+    docker run --rm --network none -w /tmp --user "$(id -u):$(id -g)" -v "$KEY_DIR:/keys" "$IMAGE" \
+        bash -ec 'umask 077; keytool -genkeypair -keystore /keys/android-debug.keystore -storepass android -alias androidebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000'
+fi
 cargo vendor --locked "$VENDOR" >/dev/null
 python3 tools/python/android_ime.py "$VENDOR"
 printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/root/src/target/android-vendor"\n' > "$CARGO_HOME_DIR/config.toml"
@@ -67,13 +83,29 @@ build_one() {
         -e RUSTUP_AUTO_INSTALL=0 \
         -e NDK_HOME=/usr/local/android-ndk-r25 \
         -e ANDROID_HOME=/opt/android-sdk-linux \
-        notfl3/cargo-apk:latest \
-        bash -lc 'export PATH=/opt/cargobin:/usr/local/cargo/bin:/opt/android-sdk-linux/build-tools/31.0.0:$PATH; cargo quad-apk build --release --bin desktop --offline'
-    cp target/android-artifacts/release/apk/desktop.apk "dist/needy-$name.apk"
-    echo "APK: dist/needy-$name.apk"
+        -e SOURCE_DATE_EPOCH -e TZ -e LC_ALL=C.UTF-8 \
+        "$IMAGE" \
+        bash -lc 'export PATH=/opt/cargobin:/usr/local/cargo/bin:/opt/android-sdk-linux/build-tools/31.0.0:$PATH; cargo quad-apk build --release --bin desktop --offline --nosign'
+    local source="$PWD/target/android-artifacts/release/apk/desktop.apk"
+    local output="needy-$name.apk"
+    if [[ ${NEEDY_ANDROID_UNSIGNED:-0} == 1 ]]; then
+        output="needy-$name-unsigned.apk"
+        cp "$source" "dist/$output"
+    else
+        docker run --rm --network none -w /tmp --user "$(id -u):$(id -g)" \
+            -v "$source:/input.apk:ro" -v "$KEY:/debug.keystore:ro" -v "$PWD/dist:/out" \
+            -e TZ -e LC_ALL=C.UTF-8 "$IMAGE" bash -ec '
+                export PATH=/opt/android-sdk-linux/build-tools/31.0.0:$PATH
+                zipalign -c 4 /input.apk
+                apksigner sign --ks /debug.keystore --ks-pass pass:android --v4-signing-enabled false --out "/out/$1.tmp" /input.apk
+                apksigner verify "/out/$1.tmp"
+                mv "/out/$1.tmp" "/out/$1"
+            ' sign "$output"
+    fi
+    echo "APK: dist/$output"
     if [ "${NEEDY_RELEASE_CHECKSUMS:-}" = 1 ]; then
         echo "== SHA-256"
-        (cd dist && sha256sum "needy-$name.apk") | tee -a dist/SHA256SUMS
+        (cd dist && sha256sum "$output") | tee -a dist/SHA256SUMS
     fi
 }
 

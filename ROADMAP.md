@@ -29,6 +29,8 @@ Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least on
 
 ## Progress and evidence
 
+Android reproducibility, 2026-12-20: separate build directories with original and reformatted JSON (reversed object keys, escaped Unicode, CRLF) produced byte-identical signed APKs for each ABI. Both `cmp` checks passed. ARM64 SHA-256 `76d75c438abe27535da034f19587f49c7d801ccdfc4731206be4294f6be32613`; ARMv7 `8975808e340cf96ea4e93185bf79f1897491d7c2ba2ba1b5fb849d5503077c8a`. Same host, source, assets, video cache, pinned container and persistent debug certificate. Independent hosts and cold video encoding remain unverified.
+
 ### Reproducible behavior checklist
 
 Run `python3 tools/python/check_parity.py` to execute the suite and validate each checked row against uniquely named passing tests. Reference names refer to local C# classes or exported prefabs. Unchecked lines require runtime comparisons. This is a starting sample, not the full denominator for any system.

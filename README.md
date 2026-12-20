@@ -130,8 +130,27 @@ SDK/NDK and Java 8), rustup with the 1.87.0 toolchain, and `adb` for installing.
 ./tools/android_build.sh          # dist/needy-arm64.apk + dist/needy-armv7.apk
 ./tools/android_build.sh arm64    # only arm64
 ./tools/android_build.sh armv7    # only armv7
+NEEDY_ANDROID_UNSIGNED=1 ./tools/android_build.sh both
 adb install -r dist/needy-arm64.apk
 ```
+
+Android builds pin the Docker image by digest. The default build creates a
+project-specific **debug** signing key once at
+`${XDG_DATA_HOME:-$HOME/.local/share}/needy-rs/android-debug.keystore`.
+Keep this file private and back it up. It is not a production signing key.
+The compiler runs without access to this key; the signing step mounts it
+read-only and verifies the APK. For matching signed APKs use the same key.
+For independent comparisons without sharing keys, use the unsigned mode above
+and compare `dist/needy-arm64-unsigned.apk` and `dist/needy-armv7-unsigned.apk`
+with `sha256sum`. Unsigned APKs cannot be installed directly. To diagnose a
+mismatch, run `python3 tools/python/compare_apks.py first.apk second.apk`.
+The comparison reports mismatched entries and returns a nonzero exit code
+when the APK bytes differ. Keep the FFmpeg version, encoder settings, zlib,
+source assets and video cache inputs identical between builds.
+
+Older builds may use a different ephemeral certificate. Android rejects an
+in-place update with a different certificate. Back up saves before replacing
+an existing installation; uninstalling the app deletes its private data.
 
 `tools/android_assets.sh` stages assets in `android_assets/` and uses `ffmpeg`
 and `ffprobe` on the build machine. The MV uses H.264 at 960×720 and plays
