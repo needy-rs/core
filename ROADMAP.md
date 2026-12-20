@@ -23,7 +23,7 @@ Current estimates are subjective planning ranges reviewed through `57365df`. Rev
 | Animation and visual effects | 65–75% | 81–85% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
 | Sound and music | 80–85% | 85–88% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 79–84% | 90 / 100% | Device runs for streaming, gallery scrolling, rotation, IME composition, resume and fonts |
-| Small details and original presentation | 60–70% | 71–78% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 74–80% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -159,6 +159,9 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `localized_login_accepts_every_tutorial_hint_and_keyboard_variant` checks Password and the tutorial hint across 11 languages, including the French spelling. The port also accepts fullwidth Latin and Russian keyboard equivalents. The prompt uses LoginWindow_000. These input accommodations extend the original exact matches.
+- [x] `status_tooltip_uses_original_status_labels` and `status_tooltip_forecasts_use_row_type_and_utf16_length` (`d93b8d6`) cover special labels, zero rows, arrow colors and UTF-16 thresholds.
+- [x] `wrapping_breaks_at_overflowing_space_after_exact_fit` and `wrapping_rechecks_wide_emoji_after_word_break` (`15cbeec`) cover narrow text wrapping. Android screenshots remain open.
 - [x] `latest_button_uses_the_exported_sprite_and_hit_rect` verifies the original App_JINE_2D latest button sprite and its matching hit target instead of a text arrow.
 - [x] `crash_mail_windows_preserve_prefab_text_and_register_one_hit` (`1fc8476`) verifies one submit target and prefab fallback. The four Ayashii keys are absent from local SystemText; the original Japanese text and Button placeholders remain visible.
 - [x] `manual_end_card_survives_appended_lines_until_replay` (`5a653d5`): both boot and desktop request SE_endHaishin each time Next reaches the end. Appended readable lines keep the end card without firing another end cue. Source: Live_gen and TenchanView.ShowEndView.

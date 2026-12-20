@@ -52,7 +52,29 @@ pub(super) fn load_day_items(slot: usize, days: &[u32], area: Rect, out: &mut Ve
 
 
 pub fn login_password_ok(text: &str) -> bool {
-    text == "angelkawaii2" || text == "angelikawaii2"
+    login_password_for(text, crate::settings::current_lang())
+}
+
+pub(super) fn login_password_for(text: &str, lang: crate::stream::Lang) -> bool {
+    if text.is_empty() { return false; }
+    let localized = sys_text_lang("Password", lang);
+    let matches = |input: &str| {
+        matches!(input, "angelkawaii2" | "angelikawaii2")
+            || (input != "N/A" && localized.as_deref() == Some(input))
+    };
+    if matches(text) { return true; }
+    if text.is_ascii() { return false; }
+    let normalized: String = text.chars().map(|ch| match ch {
+        '！'..='～' => char::from_u32(ch as u32 - 0xfee0).unwrap(),
+        _ => ch,
+    }).collect();
+    if matches(&normalized) { return true; }
+    if normalized.chars().any(|ch| ch.is_ascii_alphabetic()) { return false; }
+    let mapped: String = normalized.chars().map(|ch| {
+        "йцукенгшщзфывапролдячсмить".chars().zip("qwertyuiopasdfghjklzxcvbnm".chars())
+            .find_map(|(ru, en)| (ru == ch).then_some(en)).unwrap_or(ch)
+    }).collect();
+    matches(&mapped)
 }
 
 
@@ -73,7 +95,11 @@ pub(super) fn login_overrides(root: &Node, v: &LoginView, o: &mut Over) {
     if let Some(id) = child(image, "InputField (TMP)") { o.hit.insert(id, "input:focus".into()); }
     if let Some(area) = image.children.iter().find(|c| c.name == "InputField (TMP)").and_then(|f| f.children.iter().find(|c| c.name == "Text Area")) {
         if let Some(id) = child(area, "Placeholder") {
-            if !v.text.is_empty() { o.off.insert(id); }
+            if !v.text.is_empty() {
+                o.off.insert(id);
+            } else if let Some(prompt) = sys_text("LoginWindow_000") {
+                o.text.insert(id, prompt);
+            }
         }
         if let Some(id) = child(area, "Text") {
             o.text.insert(id, format!("{}{}", v.text, if v.caret { "|" } else { "" }));

@@ -11,16 +11,35 @@ fn texts(items: &[Item]) -> Vec<String> {
 }
 
 #[test]
-fn password_matches_both_spellings_only() {
+fn password_keeps_original_spellings_case_and_spacing() {
     assert!(login_password_ok("angelkawaii2") && login_password_ok("angelikawaii2"));
     assert!(!login_password_ok("") && !login_password_ok("angelkawaii") && !login_password_ok("Angelkawaii2") && !login_password_ok("angelkawaii2 "));
+}
+
+#[test]
+fn localized_login_accepts_every_tutorial_hint_and_keyboard_variant() {
+    use crate::stream::Lang::*;
+    for lang in [Jp, En, Cn, Ko, Tw, Vn, Fr, It, Ge, Sp, Ru] {
+        let hint = jine_line_text_lang("Event_Password_JINE001", lang);
+        let password = if lang == Fr { "angelikawaii2" } else { "angelkawaii2" };
+        assert!(hint.contains(password), "{lang:?}");
+        assert!(apps::login_password_for(password, lang));
+        assert!(apps::login_password_for(&sys_text_lang("Password", lang).unwrap(), lang));
+        assert!(apps::login_password_for("ａｎｇｅｌｋａｗａｉｉ２", lang));
+        assert!(apps::login_password_for("фтпудлфцфшш2", lang));
+        assert!(apps::login_password_for("фтпудшлфцфшш2", lang));
+        for invalid in ["N/A", "фтпудлфцфшш", "фngelkawaii2", "Ａｎｇｅｌｋａｗａｉｉ２", "angelkawaii2\n"] {
+            assert!(!apps::login_password_for(invalid, lang));
+        }
+    }
 }
 
 #[test]
 fn empty_field_shows_single_placeholder_and_disabled_login() {
     let (items, hits) = layout("");
     let t = texts(&items);
-    assert_eq!(t.iter().filter(|x| *x == "password").count(), 1, "подсказка одна: {t:?}");
+    let prompt = sys_text("LoginWindow_000").unwrap();
+    assert_eq!(t.iter().filter(|x| **x == prompt).count(), 1, "подсказка одна: {t:?}");
     assert!(!t.iter().any(|x| x.contains("angelkawaii2")), "Pass скрыт: {t:?}");
     assert!(!items.iter().any(|i| i.path.ends_with("/badge")), "badge скрыт");
     assert!(!hits.iter().any(|h| h.action == "login:go"), "кнопка неактивна");
@@ -31,13 +50,13 @@ fn empty_field_shows_single_placeholder_and_disabled_login() {
 fn typed_text_replaces_placeholder_and_wrong_text_keeps_button_off() {
     let (items, hits) = layout("angelkawaii");
     let t = texts(&items);
-    assert!(t.iter().any(|x| x == "angelkawaii") && !t.iter().any(|x| x == "password"), "{t:?}");
+    assert!(t.iter().any(|x| x == "angelkawaii") && !t.contains(&sys_text("LoginWindow_000").unwrap()), "{t:?}");
     assert!(!hits.iter().any(|h| h.action == "login:go") && !items.iter().any(|i| i.path.ends_with("/badge")));
 }
 
 #[test]
 fn password_enables_button_and_badge() {
-    for pass in ["angelkawaii2", "angelikawaii2"] {
+    for pass in ["angelkawaii2", "angelikawaii2", "фтпудлфцфшш2", "ａｎｇｅｌｋａｗａｉｉ２"] {
         let (items, hits) = layout(pass);
         assert_eq!(hits.iter().filter(|h| h.action == "login:go").count(), 1, "{pass}");
         assert!(items.iter().any(|i| i.path.ends_with("/badge")), "badge виден");
