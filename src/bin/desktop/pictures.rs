@@ -4,6 +4,39 @@ use needy::{cursor, scene};
 use std::collections::HashMap;
 use super::textures::USED_TEX;
 
+pub(super) fn feed_post(t: &needy::poketter::TweetView, user: String) -> scene::PokeTweet {
+    scene::PokeTweet {
+        day: t.day, text: t.text.clone(), user, icon: t.icon.clone(),
+        image: t.image.clone(), cmd: t.cmd.clone(), omote: t.omote, rt: t.rt, fav: t.fav,
+        replies: t.replies.clone(), ..Default::default()
+    }
+}
+
+#[test]
+fn restored_photo_only_post_opens_viewer_from_desktop_feed() {
+    use needy::{game::Game, master, poketter::Timeline, save::SaveData, stream::Lang};
+    let mut game = Game::new();
+    let mut timeline = Timeline::default();
+    let tweets = master::tweet();
+    let replies = master::krep();
+    assert!(timeline.post_on(30, &tweets, &replies, "Ending_Grand_ChoutenTweet009", &[], true, Lang::Jp, 1000, &mut |_| 0));
+    game.desktop_history.tweets = std::mem::take(&mut timeline.tweets);
+    let bytes = serde_json::to_vec(&SaveData::capture(&game)).unwrap();
+    let loaded = serde_json::from_slice::<SaveData>(&bytes).unwrap().restore().unwrap();
+    timeline.tweets = loaded.desktop_history.tweets;
+    timeline.restore_localized(31, &tweets, &replies, Lang::Ru, &mut |_| panic!());
+    let post = feed_post(&timeline.tweets[0], String::new());
+    assert!(post.text.is_empty());
+    let feed = scene::PokeView { tweets: vec![post], day: 31, ..Default::default() };
+    let rect = scene::Rect { x: 0.0, y: 0.0, w: 820.0, h: 600.0 };
+    let (items, hits) = scene::window_layout_ex(&scene::prefabs(), "Poketter", "P", rect, &|_| None, None, None, None, Some(&feed), None);
+    let file = hits.iter().find_map(|h| image_viewer_file(&h.action)).unwrap();
+    assert_eq!(file, "tweet_selfie_cho_grand_end_006");
+    let png = format!("pics/{file}.png");
+    assert!(items.iter().any(|i| i.path == "poke/image0" && i.sprite().is_some_and(|s| s.png == png)));
+    assert!(std::path::Path::new("assets/scene").join(png).is_file());
+}
+
 pub(super) fn unlock_credits(settings: &mut needy::settings::Settings) {
     for file in ["Ngocredits_1", "Ngocredits_2"] { settings.add_image(file); }
 }

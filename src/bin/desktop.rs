@@ -1601,11 +1601,7 @@ async fn main() {
                 };
                 let posts = if app == "Result" { &result_posts.tweets } else { &timeline.tweets };
                 let find_post = |id: &str, omote: bool| posts.iter().find(|t| t.id == id && t.omote == omote);
-                let mk = |t: &needy::poketter::TweetView| scene::PokeTweet {
-                    day: t.day, text: t.text.clone(), user: acct(t.omote), icon: t.icon.clone(),
-                    image: t.image.clone(), cmd: t.cmd.clone(), omote: t.omote, rt: t.rt, fav: t.fav,
-                    replies: t.replies.clone(), ..Default::default()
-                };
+                let mk = |t: &needy::poketter::TweetView| pictures::feed_post(t, acct(t.omote));
 
                 let now = get_time();
 
