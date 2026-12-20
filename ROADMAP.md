@@ -12,7 +12,7 @@ Current estimates are subjective planning ranges reviewed through `04cfc87`. Rev
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
-| Core logic and stats | 85–90% | 88–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
+| Core logic and stats | 85–90% | 89–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
 | Actions and day transitions | 85% | 88–89% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
 | Endings and conditions | 85–90% | 90–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
 | JINE, chats and stickers | 80% | 85–87% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
@@ -37,7 +37,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `trip_reveals_clamped_stats_before_unread_penalty` checks staged Akihabara rewards at 1250 ms and 800 ms intervals, clamping stress and love to 0/100 before an unread penalty produces 4/95.
 - [x] CommandManager: select the correct Poketter variant at intersecting follower and mental health thresholds — `command_thresholds_and_poketter_intersections`.
 - [x] StatusManager: compute follower growth — `follower_gain_formula`.
-- [ ] Compare clamping and displayed totals for a command and an unread penalty reaching the same stat limit.
+- [x] `task_manager_displays_clamped_trip_then_unread_totals` checks actual Task Manager text items before the trip (3/98), after clamping (0/100), and after the unread penalty (4/95), following StatusManager and GraphManager. Prepared layout test, not a screenshot.
 
 **Actions and day transitions**
 - [x] NgoEvent: compare WatchSp behavior against 23 local outing and stream classes — `outing_and_stream_watch_sp_flags_match_action_sources`. `3aa24fe` restores startup cues for Zikka, Ginga and HaishinDark, raising the lower planning estimate.

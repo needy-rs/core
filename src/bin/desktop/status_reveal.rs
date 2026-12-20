@@ -109,6 +109,45 @@ mod tests {
     }
 
     #[test]
+    fn task_manager_displays_clamped_trip_then_unread_totals() {
+        use needy::scene::{self, Dyn, GraphHistory, Kind, Rect};
+        let prefabs = scene::prefabs();
+        let mut history = GraphHistory::new();
+        let mut verify = |g: &Game, stress: &str, love: &str| {
+            let values = |index| {
+                let ty = StatusType::from_index(index).unwrap();
+                (g.status.get(ty), g.status.get_max(ty))
+            };
+            for dt in [0.0, 0.81] {
+                scene::update_graphs(&mut history, values, |_| String::new(), dt, false);
+            }
+            let bounds = Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 };
+            let view = Dyn { graph: Some(&history), ..Default::default() };
+            let (items, _) = scene::window_layout_dyn(&prefabs, "TaskManager", "TM", bounds, &|_| None, &view);
+            for (name, expected) in [("Stress", stress), ("Love", love)] {
+                let path = format!("/{name}/Moji/Value");
+                assert!(items.iter().any(|i| i.path.ends_with(&path) && matches!(&i.kind, Kind::Text { text, .. } if text == expected)), "{path}: {expected}");
+            }
+        };
+        let mut g = Game::new();
+        g.status.set(Stress, 3);
+        g.status.set(Love, 98);
+        verify(&g, "3", "98");
+        let mut notes = std::mem::take(&mut g.notifications);
+        notes.on_jine_message(&mut g, false, "unread");
+        g.notifications = notes;
+        let body = g.begin_rest("OdekakeAkihabara", true, false).unwrap();
+        let rewards = g.finish_rest_body(body).unwrap();
+        let mut sounds = vec![];
+        let mut reveal = Reveal::start(&mut g, rewards, 0, &mut sounds);
+        assert!(reveal.tick(&mut g, 9000, &mut sounds));
+        assert!(g.apply_staged_rewards(reveal.rewards));
+        verify(&g, "0", "100");
+        assert!(g.finish_unread_penalty());
+        verify(&g, "4", "95");
+    }
+
+    #[test]
     fn trip_reveals_clamped_stats_before_unread_penalty() {
         let mut g = Game::new();
         g.status.set(Stress, 3);
