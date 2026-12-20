@@ -283,7 +283,7 @@ impl Tekitouhenji {
     pub fn tick(&mut self, now: f64, ctx: &Ctx, mut rng: impl FnMut(u32) -> u32) -> Vec<Reply> {
         
         if let Some(t) = self.last {
-            if now - t >= THROTTLE_SEC {
+            if now >= t + THROTTLE_SEC {
                 let counter = self.count;
                 self.count = 0;
                 self.last = None;
@@ -299,11 +299,11 @@ impl Tekitouhenji {
                     let pool = self.pools.entry(key).or_insert_with(|| base_pool(key));
                     
                     pool.extend(stamps(&AMESTAMPS));
-                    self.pending.push((t + THROTTLE_SEC + AMERESPONSESEC, Pending::Reply(key)));
+                    self.pending.push((now + AMERESPONSESEC, Pending::Reply(key)));
                 }
                 
                 if !ctx.now_ending && ctx.stress < 80 && counter >= RENDA_THRESHOLD {
-                    self.pending.push((t + THROTTLE_SEC + RENDASURUNA_SEC, Pending::Renda));
+                    self.pending.push((now + RENDASURUNA_SEC, Pending::Renda));
                 }
             }
         }
@@ -353,7 +353,8 @@ mod tests {
         assert!(!t.try_stamp(0, 499, 0.499));
         assert!(t.try_stamp(0, 500, 0.5));
         assert!(t.try_stamp(2, 600, 0.6));
-        assert_eq!(t.tick(3.2, &ok_ctx(), |_| 0), [Reply::Line("renda_add1")]);
+        assert!(t.tick(2.1, &ok_ctx(), |_| unreachable!()).is_empty());
+        assert_eq!(t.tick(3.1, &ok_ctx(), |_| 0), [Reply::Line("renda_add1")]);
     }
 
     #[test]
@@ -370,6 +371,26 @@ mod tests {
         assert!(t.pending() == 0);
         
         assert!(matches!(out[0], Reply::Line(_) | Reply::Stamp(_)));
+    }
+
+    #[test]
+    fn late_throttle_check_starts_full_delay_and_latches_conditions() {
+        for (count, delay) in [(3, 0.4), (4, 1.0)] {
+            let mut t = Tekitouhenji::new();
+            for i in 0..count {
+                t.on_stamp(i as f64 * 0.5, "OK");
+            }
+            let ctx = Ctx { stress: 79, ..ok_ctx() };
+            assert!(t.tick(6.0, &ctx, |n| {
+                assert_eq!(count, 3);
+                assert_eq!(n, 100);
+                21
+            }).is_empty());
+            let blocked = Ctx { now_ending: true, stress: 80, ..ctx };
+            assert!(t.tick(6.0 + delay - 0.001, &blocked, |_| unreachable!()).is_empty());
+            assert_eq!(t.tick(6.0 + delay, &blocked, mid).len(), 1);
+            assert_eq!(t.pending(), 0);
+        }
     }
 
     #[test]
