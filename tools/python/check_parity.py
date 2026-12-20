@@ -19,6 +19,11 @@ def check():
         print("\n".join(line for line in run.stdout.splitlines() if not line.endswith(" ... ok")))
         raise SystemExit(run.returncode)
     passed = re.findall(r"^test (\S+) \.\.\. ok$", run.stdout, re.M)
+    summaries = re.findall(r"^test result: ok\. (\d+) passed; 0 failed; (\d+) ignored;", run.stdout, re.M)
+    if not summaries or sum(int(count) for count, _ in summaries) != len(passed):
+        raise SystemExit("Parsed test names do not match cargo test totals")
+    ignored = sum(int(count) for _, count in summaries)
+    routes = sorted(re.findall(r"^health_routes::special::fresh_(\w+)_to_gallery$", "\n".join(passed), re.M))
     names = [name.split("::")[-1] for name in passed]
     errors = []
     for system, body in zip(systems, sections[2::2]):
@@ -34,7 +39,8 @@ def check():
         print(f"{system}: {verified} verified checklist rows; {pending} open")
         if not checks:
             errors.append(f"No tests for {system}")
-    print(f"{len(passed)} tests passed. Checklist counts are not parity percentages.")
+    print(f"Fresh logical routes to gallery ({len(routes)}): {', '.join(routes)}")
+    print(f"{len(passed)} tests passed, {ignored} ignored. Checklist counts are not parity percentages.")
     if errors:
         raise SystemExit("\n".join(errors))
 
