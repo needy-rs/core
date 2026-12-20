@@ -25,13 +25,47 @@ pub(super) fn image_viewer_file(action: &str) -> Option<&str> {
     (!f.is_empty() && f != "MV_thumbnail").then_some(f)
 }
 
+thread_local! {
+    static FOLDER_LIST_SCROLL: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
 pub(super) fn pic_action(act: &str, open: &mut Option<usize>, scroll: &mut f32) -> Option<String> {
     let rest = act.strip_prefix("pic:")?;
-    if rest == "back" { *open = None; *scroll = 0.0; return None; }
-    if let Some(n) = rest.strip_prefix("folder:").and_then(|n| n.parse().ok()) { *open = Some(n); *scroll = 0.0; return None; }
+    if rest == "back" {
+        if open.take().is_some() {
+            *scroll = FOLDER_LIST_SCROLL.with(|saved| saved.replace(0.0));
+        }
+        return None;
+    }
+    if let Some(n) = rest.strip_prefix("folder:").and_then(|n| n.parse().ok()) {
+        if open.is_none() {
+            FOLDER_LIST_SCROLL.with(|saved| saved.set(*scroll));
+        }
+        *open = Some(n);
+        *scroll = 0.0;
+        return None;
+    }
     let file = rest.strip_prefix("file:");
     if file == Some(scene::MISSING_PICTURE) { return Some(scene::MISSING_PICTURE.into()); }
     scene::picture_list().into_iter().find(|(i, f)| file.map_or(i == rest, |name| f == name)).map(|(_, f)| f)
+}
+
+#[test]
+fn back_restores_folder_list_scroll_after_browsing_zip() {
+    let last = scene::picture_folders(&[30]).len() - 1;
+    let mut open = None;
+    for offset in [2480.0, 0.0] {
+        let mut scroll = offset;
+        pic_action(&format!("pic:folder:{last}"), &mut open, &mut scroll);
+        assert_eq!(open, Some(last));
+        assert_eq!(scroll, 0.0);
+        scroll = 496.0;
+        pic_action("pic:back", &mut open, &mut scroll);
+        assert_eq!(open, None);
+        assert_eq!(scroll, offset);
+        pic_action("pic:back", &mut open, &mut scroll);
+        assert_eq!(scroll, offset);
+    }
 }
 
 #[test]
