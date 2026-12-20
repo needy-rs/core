@@ -21,6 +21,29 @@ pub(super) fn adapt_taskbar_hits(bar: SRect, shortcuts: &mut [scene::Hit], butto
     }
 }
 
+pub(super) fn apply_crash_wallpaper(items: &mut [scene::Item]) {
+    if let Some(panel) = items.iter_mut().find(|it| it.path.ends_with("/MainPanel")) {
+        if let Kind::Image { sprite: Some(sprite), .. } = &mut panel.kind {
+            sprite.png = "boot_logo_0.png".into();
+            sprite.rect = Some([0.0, 0.0, 1024.0, 576.0]);
+        }
+    }
+}
+
+#[test]
+fn crash_wallpaper_uses_burakura_sprite_without_changing_shell_geometry() {
+    let roots = scene::main_scene();
+    let mut list = scene::draw_list_ex(&roots, Some("MainPanel"), false);
+    let before: Vec<_> = list.iter().map(|item| item.rect).collect();
+    apply_crash_wallpaper(&mut list);
+    let panel = list.iter().find(|it| it.path.ends_with("/MainPanel")).unwrap();
+    let sprite = panel.sprite().unwrap();
+    assert_eq!(sprite.png, "boot_logo_0.png");
+    assert_eq!(sprite.rect, Some([0.0, 0.0, 1024.0, 576.0]));
+    assert!(std::path::Path::new("assets/scene").join(&sprite.png).is_file());
+    assert_eq!(before, list.iter().map(|item| item.rect).collect::<Vec<_>>());
+}
+
 pub(super) fn focus_frame(items: &mut [scene::Item], active: bool) {
     if !active { return; }
     let Some(frame) = items.first_mut() else { return };

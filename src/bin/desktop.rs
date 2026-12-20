@@ -232,6 +232,7 @@ async fn main() {
     ensure_fallback_font().await;
     ensure_emoji_tex().await;
     let mut roots = scene::main_scene();
+    let mut crash_wallpaper = false;
     let mut shell_extra = 0.0;
     let only = std::env::var("NEEDY_ROOT").unwrap_or_else(|_| "MainPanel".into());
     let mut start_open = false;
@@ -992,7 +993,14 @@ async fn main() {
             start_shifted = animating;
         }
         let split = scene::taskbar_index(&list);
-        draw_items(&list[..split], &tex, k);
+        if crash_wallpaper {
+            ensure_tex(&mut tex, "boot_logo_0.png").await;
+            let mut background = list[..split].to_vec();
+            apply_crash_wallpaper(&mut background);
+            draw_items(&background, &tex, k);
+        } else {
+            draw_items(&list[..split], &tex, k);
+        }
         if frame == 3 {
 
 
@@ -2916,7 +2924,7 @@ async fn main() {
                 if scene::shortcut_openable(app, g.flags.ending_completed || settings.all_endings_seen()) { g.windows.new_window(app, true); }
             } else if let Some(app) = act.strip_prefix("crash:") {
                 do_action = None;
-                g.windows.close_app(app);
+                if app == "CrashNakami" { crash_wallpaper = true; }
                 if app == "CrashMail" { enq(&mut runner, &mut ending_q, needy::mail::crash_mail_submit()); }
             } else if act == "haishin_start" {
                 do_action = None;

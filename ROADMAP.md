@@ -18,7 +18,7 @@ Current estimates are subjective planning ranges reviewed through `07e6512`. Rev
 | JINE, chats and stickers | 80% | 85–87% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 84–87% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 80–84% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
-| Desktop and apps | 80–85% | 84–87% | 90 / 100% | Compare focus and hit targets in overlapping windows on hardware |
+| Desktop and apps | 80–85% | 85–88% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 76–82% | 90 / 100% | Compare CRT blur, train frames, interrupted window motion and Yugami against Unity |
 | Sound and music | 80–85% | 84–87% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
@@ -81,6 +81,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `crash_wallpaper_uses_burakura_sprite_without_changing_shell_geometry` checks the single sprite referenced by App_burakura. Submitting CrashMail retains the letter and submitting CrashNakami changes the wallpaper. `crash_mail_reentry_reuses_letter_but_sounds_each_popup` checks the sound queue. The original 4 ms popup spacing and absent Ayashii system strings remain open.
 - [x] `back_restores_folder_list_scroll_after_browsing_zip` (`24b0f18`) verifies that MyPicture preserves the chooser scroll independently of folder contents.
 - [x] `adaptive_maximized_window_tracks_taskbar_after_rotation` reproduced a width of 2720 against a 2716 taskbar at 3200 x 1080. Normal maximized windows now match adaptive taskbar bounds across five viewport changes. Original desktop width 1440 remains unchanged per WindowTweens.cs. Six adaptive and five maximize tests passed; the lower estimate reflects the geometry fix.
 - [x] TaskButton: preserve taskbar slots on restore — `taskbar_buttons_keep_their_slots_when_a_window_is_restored`.

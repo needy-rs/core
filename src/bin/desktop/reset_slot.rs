@@ -15,6 +15,7 @@
     happy_probe = HappyProbe::default();
     pending_goout = None;
     pending_rest = None;
+    crash_wallpaper = false;
     pending_action_post = None;
     pending_timepass = None;
     pending_haishin = None;
