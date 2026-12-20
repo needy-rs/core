@@ -59,7 +59,7 @@ enum Target {
     Drag,
     Edge(bool),
     OuterEdge,
-    List(String),
+    List(String, Option<u32>),
 }
 
 #[derive(Default)]
@@ -68,11 +68,16 @@ pub(super) struct Frame {
     pub drag: Option<Point>,
     pub touch: bool,
     pub extended_resize: bool,
+    comment: Option<u32>,
     drag_ended: bool,
     scroll: Vec<(String, f32)>,
 }
 
 impl Frame {
+    pub(super) fn accepts_hit(&self, action: Option<&str>) -> bool {
+        !self.touch || self.comment == action.and_then(comment_id)
+    }
+
     pub(super) fn slider_start(&self, capture: &mut Option<(String, SRect)>, action: &str, rect: SRect, x: f32) -> f32 {
         if !matches!(action, "cp:bgm" | "cp:se") || !self.press.is_some_and(|p| p.0 == x && rect.contains(p)) {
             return x;
@@ -99,6 +104,7 @@ impl Frame {
     fn finish_contact(&mut self, current: &mut Frame) {
         if self.press.is_none() && self.drag.is_none() {
             self.press = current.press;
+            self.comment = current.comment;
             self.drag = current.drag;
             self.extended_resize = current.extended_resize;
             self.drag_ended = current.drag_ended;
@@ -129,6 +135,10 @@ pub(super) struct PointerInput {
     gallery_scroll: f32,
 }
 
+fn comment_id(action: &str) -> Option<u32> {
+    action.strip_prefix("comment:")?.parse().ok()
+}
+
 impl PointerInput {
     #[cfg(target_os = "android")]
     pub(super) fn discard_pending(&mut self, subscriber: usize) {
@@ -145,8 +155,8 @@ impl PointerInput {
 
     fn prepare_regions(&mut self, blocked: bool) {
         if blocked { self.regions.clear(); }
-        if let Some(Contact { target: Target::List(app), .. }) = &self.contact {
-            if !self.regions.iter().any(|(_, t)| matches!(t, Target::List(name) if name == app)) {
+        if let Some(Contact { target: Target::List(app, _), .. }) = &self.contact {
+            if !self.regions.iter().any(|(_, t)| matches!(t, Target::List(name, _) if name == app)) {
                 self.contact = None;
             }
         }
@@ -162,7 +172,7 @@ impl PointerInput {
     }
 
     pub(super) fn list(&mut self, rect: SRect, name: &str) {
-        self.regions.push((rect, Target::List(name.into())));
+        self.regions.push((rect, Target::List(name.into(), None)));
     }
 
     pub(super) fn gallery(&mut self, area: SRect, delta: f32, pics: &[(String, String)], items: &mut Vec<scene::Item>, hits: &mut Vec<scene::ActionHit>) {
@@ -215,6 +225,11 @@ impl PointerInput {
         if let Some(is2d) = resize { self.regions.push((r, Target::Edge(is2d))); }
         for h in hits {
             if h.action == "live:scroll" { self.list(h.rect, app); }
+        }
+        for h in hits {
+            if let Some(id) = comment_id(&h.action) {
+                self.regions.push((h.rect, Target::List(app.into(), Some(id))));
+            }
             if h.action.starts_with("win:grab:") || matches!(h.action.as_str(), "cp:bgm" | "cp:se") {
                 self.regions.push((h.rect, Target::Drag));
             }
@@ -276,7 +291,7 @@ impl PointerInput {
                     frame.extended_resize = true;
                     c.target = Target::Drag;
                 }
-                if let Target::List(app) = &c.target {
+                if let Target::List(app, _) = &c.target {
                     let delta = c.last.1 - p.1;
                     if let Some((_, dy)) = frame.scroll.first_mut() {
                         *dy += delta;
@@ -289,7 +304,10 @@ impl PointerInput {
             if matches!(c.target, Target::Drag) { c.last = p; frame.drag = Some(p); }
             if phase == TouchPhase::Ended {
                 frame.drag_ended = frame.drag.is_some();
-                if !c.moved && !matches!(c.target, Target::Drag) { frame.press.get_or_insert(c.start); }
+                if !c.moved && !matches!(c.target, Target::Drag) {
+                    frame.press.get_or_insert(c.start);
+                    if let Target::List(_, id) = c.target { frame.comment = id; }
+                }
                 completed.finish_contact(&mut frame);
                 self.contact = None;
             }
@@ -434,6 +452,46 @@ mod tests {
     }
 
     const AREA: SRect = SRect { x: 0.0, y: 0.0, w: 200.0, h: 200.0 };
+
+    fn broadcast(input: &mut PointerInput, id: u32) {
+        input.window("Broadcast", AREA, &[
+            scene::ActionHit { action: "live:scroll".into(), rect: AREA },
+            scene::ActionHit { action: format!("comment:{id}"), rect: SRect { h: 80., ..AREA } },
+        ], None);
+    }
+
+    #[test]
+    fn broadcast_tap_rejects_replaced_comment_and_overlay() {
+        let mut input = PointerInput::default();
+        broadcast(&mut input, 7);
+        input.touch_event(TouchPhase::Started, 1, 50., 50.);
+        assert!(input.consume(|p| p).press.is_none());
+        broadcast(&mut input, 8);
+        input.prepare_regions(false);
+        input.touch_event(TouchPhase::Ended, 1, 50., 51.);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.press, Some((50., 50.)));
+        assert!(frame.accepts_hit(Some("comment:7")));
+        assert!(!frame.accepts_hit(Some("comment:8")));
+        assert!(!frame.accepts_hit(Some("win:close:Jine")));
+        assert!(!frame.accepts_hit(None));
+        assert!(Frame::default().accepts_hit(Some("comment:8")));
+    }
+
+    #[test]
+    fn broadcast_comment_swipe_respects_foreground_window() {
+        for covered in [false, true] {
+            let mut input = PointerInput::default();
+            broadcast(&mut input, 7);
+            if covered { input.window("Jine", AREA, &[], None); }
+            input.touch_event(TouchPhase::Started, 1, 50., 50.);
+            input.touch_event(TouchPhase::Ended, 1, 50., 20.);
+            let frame = input.consume(|p| p);
+            assert!(frame.press.is_none());
+            assert_eq!(frame.delta("Broadcast"), if covered { 0. } else { 30. });
+            assert_eq!(frame.delta("Jine"), if covered { 30. } else { 0. });
+        }
+    }
 
     #[test]
     fn slider_short_touch_uses_release_without_losing_hit_or_repeating() {
