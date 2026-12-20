@@ -46,6 +46,32 @@ pub(super) struct ChatHistory {
 }
 
 impl ChatHistory {
+    pub(super) fn receive(
+        &mut self,
+        messages: &[(bool, String)],
+        previous_len: usize,
+        completed: bool,
+        now: u64,
+        scroll: f32,
+        old_limit: f32,
+        width: f32,
+        content_height: f32,
+    ) -> f32 {
+        let first = self.first.unwrap_or(0);
+        if previous_len == 0 || previous_len <= first || previous_len >= messages.len() {
+            self.bottom = None;
+            return 0.0;
+        }
+        if (previous_len + 1..=messages.len()).any(|end| {
+            Self::follow_new_message(&messages[..end], completed, scroll, old_limit)
+        }) {
+            self.to_latest(now, scroll);
+            return scroll;
+        }
+        let previous_height = needy::scene::jine_content_height(&messages[first..previous_len], width);
+        scroll + (content_height - previous_height).max(0.0)
+    }
+
     pub(super) fn follow_new_message(
         messages: &[(bool, String)],
         completed: bool,
@@ -84,6 +110,32 @@ impl ChatHistory {
         let t = elapsed as f32 / 150.0;
         from * (1.0 - t * t)
     }
+}
+
+#[test]
+fn chat_history_opens_at_latest_even_for_longline() {
+    let messages = vec![(true, "\u{1}line:Event_LongLINE001".into()); 70];
+    let mut chat = ChatHistory::default();
+    assert_eq!(chat.visible_start(messages.len(), false), 45);
+    assert_eq!(chat.receive(&messages, 0, false, 10, 0.0, 0.0, 400.0, 2000.0), 0.0);
+}
+
+#[test]
+fn chat_history_page_and_delivery_preserve_only_appended_height() {
+    let mut messages = vec![(true, "hello".into()); 70];
+    let mut chat = ChatHistory::default();
+    chat.visible_start(70, false);
+    messages.push((true, "new".into()));
+    let first = chat.visible_start(71, true);
+    assert_eq!(first, 20);
+    let height = |end| needy::scene::jine_content_height(&messages[first..end], 400.0);
+    let scroll = chat.receive(&messages, 70, false, 100, 800.0, 800.0, 400.0, height(71));
+    assert!(scroll > 800.0);
+    assert_eq!(scroll, 800.0 + (height(71) - height(70)));
+    assert_eq!(chat.update(100, scroll, 40.0), scroll + 40.0);
+    messages[69].0 = false;
+    chat.receive(&messages, 69, false, 150, scroll, 900.0, 400.0, 3000.0);
+    assert_eq!(chat.update(300, scroll, 0.0), 0.0);
 }
 
 #[test]
@@ -126,6 +178,7 @@ pub(super) fn restore_history(
     timeline: &mut needy::poketter::Timeline,
 ) {
     let history = std::mem::take(&mut game.desktop_history);
+    game.notifications.localize_restored(needy::settings::current_lang(), game.tweet_queue.len());
     *messages = history.jine;
     births.clear();
     births.resize(messages.len(), get_time() - 10.0);
