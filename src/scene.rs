@@ -2591,6 +2591,23 @@ fn egosa_row_height(text: &str) -> f32 {
     (lines as f32 * EGOSA_SIZE * 1.25).max(51.0)
 }
 
+pub fn egosa_icons(count: usize, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
+    let mut icons = (0..count).map(|_| {
+        let index = roll(SUTEAKA_ICONS.len() as u32) as usize;
+        format!("{}.png", SUTEAKA_ICONS[index])
+    }).collect::<Vec<_>>();
+    icons.reverse();
+    icons
+}
+
+pub fn apply_egosa_icons(items: &mut [Item], icons: &[String]) {
+    for (item, png) in items.iter_mut().filter(|i| i.path == "list/icon").zip(icons) {
+        if let Kind::Image { sprite: Some(sprite), .. } = &mut item.kind {
+            sprite.png.clone_from(png);
+        }
+    }
+}
+
 fn egosa_items(lines: &[String], area: Rect, scroll: f32, out: &mut Vec<Item>) {
     out.push(Item { path: "list".into(), rect: area, alpha: 0.0, kind: Kind::Image { sprite: None, color: [0.0; 4], sliced: false } });
     let mut top = area.y + area.h - EGOSA_TOP + scroll;
@@ -2601,7 +2618,7 @@ fn egosa_items(lines: &[String], area: Rect, scroll: f32, out: &mut Vec<Item>) {
         out.push(Item { path: "list/icon".into(), rect: Rect { x: area.x, y: top - 51.0, w: 51.0, h: 51.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(icon), color: [1.0; 4], sliced: false } });
         let wrapped = crate::ui::wrap_px(l, EGOSA_BODY_W, EGOSA_SIZE);
         for (i, w) in wrapped.iter().enumerate() {
-            out.push(Item { path: "list/text".into(), rect: Rect { x: area.x + EGOSA_TEXT_X, y: top - (i as f32 + 1.0) * EGOSA_SIZE * 1.25, w: EGOSA_BODY_W, h: EGOSA_SIZE * 1.25 }, alpha: 1.0, kind: Kind::Text { text: w.clone(), size: EGOSA_SIZE, color: [0.3, 0.14, 0.8, 1.0], align: 0 } });
+            out.push(Item { path: "list/text".into(), rect: Rect { x: area.x + EGOSA_TEXT_X, y: top - (i as f32 + 1.0) * EGOSA_SIZE * 1.25, w: EGOSA_BODY_W, h: EGOSA_SIZE * 1.25 }, alpha: 1.0, kind: Kind::Text { text: w.clone(), size: EGOSA_SIZE, color: [0.078431375, 0.011764706, 0.6509804, 1.0], align: 0 } });
         }
         top -= h + EGOSA_GAP;
     }

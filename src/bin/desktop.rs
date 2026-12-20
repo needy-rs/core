@@ -299,6 +299,7 @@ async fn main() {
     let mut kmini: HashMap<i32, needy::keijiban::Thread> = HashMap::new();
     let kitune_t = needy::master::kitune();
     let mut egosa_page: Vec<String> = vec![];
+    let mut egosa_icons = Vec::new();
     let mut egosa_start: Option<u64> = None;
     let mut egosa_ready = false;
     let mut egosa_pr5 = false;
@@ -1156,6 +1157,7 @@ async fn main() {
             egosa_start = None;
             egosa_ready = false;
             egosa_page.clear();
+            egosa_icons.clear();
             text_scroll.remove("EgosaResult");
         }
         motion.sync(&g.windows, clock);
@@ -1585,6 +1587,7 @@ async fn main() {
                 let last = g.day_action_history.iter().rev().find(|s| s.contains('_')).map(String::as_str);
                 let ectx = needy::egosa::EgosaCtx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, last_haishin_cmd: last, hint_pr5: std::mem::take(&mut egosa_pr5) };
                 egosa_page = needy::egosa::page(&egosa_t, needy::settings::current_lang(), &ectx, &mut roll);
+                egosa_icons = scene::egosa_icons(egosa_page.len(), &mut roll);
                 egosa_ready = true;
                 want_se.push("SE_tweet_kusorep".into());
             }
@@ -1839,6 +1842,7 @@ async fn main() {
                     if thread_progress.is_some_and(|p| p >= 1.0) { e.0 = e.1; thread_start = None; }
                 }
             } else if app == "EgosaResult" {
+                scene::apply_egosa_icons(&mut items, &egosa_icons);
                 if let Some(area) = items.iter().find(|i| i.path == "list") {
                     text_scroll.entry(app.clone()).or_default().1 = (scene::egosa_content_height(&egosa_page) - area.rect.h).max(0.0);
                 }

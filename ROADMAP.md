@@ -18,7 +18,7 @@ Current estimates are subjective planning ranges reviewed through `d0a8750`. Rev
 | JINE, chats and stickers | 80% | 85–87% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 84–87% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 81–85% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
-| Desktop and apps | 80–85% | 85–88% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
+| Desktop and apps | 80–85% | 86–89% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 77–82% | 90 / 100% | Compare CRT blur, train frames, interrupted window motion and Yugami against Unity |
 | Sound and music | 80–85% | 84–87% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
@@ -86,6 +86,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `egosa_horror_grid_places_last_created_row_first`, `egosa_hidden_body_keeps_icon_row` and `egosa_avatars_follow_creation_order_and_stay_fixed_on_scroll` cover `3df4489` and desktop integration. Egosa now uses the prefab text color and rolls a stable icon per row from the 32-entry TweetFetcher pool. The additional RNG draws can change later random choices.
 - [x] `crash_wallpaper_uses_burakura_sprite_without_changing_shell_geometry` checks the single sprite referenced by App_burakura. Submitting CrashMail retains the letter and submitting CrashNakami changes the wallpaper. `crash_mail_reentry_reuses_letter_but_sounds_each_popup` checks the sound queue.
 - [x] `desktop_crash_popups_wait_four_ms_between_frames_and_after_last`: Event_AyasiiSystem_Crasher now opens 30 windows with one 4 ms wait per popup, including the last. A slow frame resumes one wait without batching missed popups. Logic-only runs fast-forward those waits. The generic extracted window operation no longer creates an extra popup.
 - [x] `back_restores_folder_list_scroll_after_browsing_zip` (`24b0f18`) verifies that MyPicture preserves the chooser scroll independently of folder contents.

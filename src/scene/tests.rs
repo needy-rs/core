@@ -2124,6 +2124,25 @@ fn egosa_search_then_fade_then_scroll() {
 }
 
 #[test]
+fn egosa_avatars_follow_creation_order_and_stay_fixed_on_scroll() {
+    let mut rolls = [0, 31].into_iter();
+    let icons = egosa_icons(2, &mut |n| {
+        assert_eq!(n, 32);
+        rolls.next().unwrap()
+    });
+    assert_eq!(icons, ["icon_kusoripu32.png", "icon_kusoripu_black.png"]);
+    let area = Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 };
+    for scroll in [0.0, 42.0] {
+        let mut items = vec![];
+        egosa_items(&["same".into(), "same".into()], area, scroll, &mut items);
+        apply_egosa_icons(&mut items, &icons);
+        let drawn: Vec<_> = items.iter().filter(|i| i.path == "list/icon").map(|i| &i.sprite().unwrap().png).collect();
+        assert_eq!(drawn, icons.iter().collect::<Vec<_>>());
+        assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { color, .. } if *color == [20.0/255.0, 3.0/255.0, 166.0/255.0, 1.0])));
+    }
+}
+
+#[test]
 fn egosa_window_lists_search_results() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 700.0, h: 400.0 };
