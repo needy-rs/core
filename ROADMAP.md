@@ -22,7 +22,7 @@ Current estimates are subjective planning ranges reviewed through the Yami route
 | Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 81–85% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
 | Sound and music | 80–85% | 85–88% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
-| Android stability | 65–75% | 78–83% | 90 / 100% | Device runs for sliders, gallery scrolling, rotation, IME composition, resume and fonts |
+| Android stability | 65–75% | 79–84% | 90 / 100% | Device runs for streaming, gallery scrolling, rotation, IME composition, resume and fonts |
 | Small details and original presentation | 60–70% | 71–78% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
@@ -138,6 +138,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `broadcast_tap_rejects_replaced_comment_and_overlay` and `broadcast_comment_swipe_respects_foreground_window` (`3d0232c`) check comment identity across touch frames and preserve foreground scrolling. Desktop compares the current hit with the initial touch before dispatch.
 - [x] `dropdown_consumes_outside_tap_until_closed` and `dropdown_swipe_then_tap_selects_visible_day_only` (`4a166a3`) cover first swipe, tap isolation and selection. Four dropdown tests and the ARM64 compile check passed. Device testing remains open.
 - [x] `1661c41` and integration: `slider_short_touch_uses_release_without_losing_hit_or_repeating` and `slider_tracks_release_and_drops_cancelled_or_reused_contact` exercise single-frame taps and longer drags. Both boot and desktop use the same release coordinates. Host simulation only.
 - [x] `gallery_swipe_reaches_every_revealed_picture` (`f035634`) checks access to all pictures, including the three previously inaccessible entries in the first archive. `picture_viewport_and_close_take_priority_over_background` verifies MyPicture gesture boundaries. Integrated in boot and desktop; 21 synthetic input tests passed.

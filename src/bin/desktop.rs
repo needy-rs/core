@@ -2140,6 +2140,12 @@ async fn main() {
         }
 
         let mut click = if mv_shown || dark_cast && !g.windows.is_app_open("EndingDialog") { None } else { pointer_press };
+        click = click.filter(|&point| {
+            let action = win_hits.iter().rev().find(|(rect, _)| rect.contains(point))
+                .and_then(|(_, targets)| targets.iter().rfind(|h| h.rect.contains(point)))
+                .map(|hit| hit.action.as_str());
+            pointer.accepts_hit(action)
+        });
         let mut forced_action: Option<String> = None;
         let mut forced_note: Option<usize> = None;
         if !taskbar_locked && !start_open && viewer.is_none() && meta.is_none()
