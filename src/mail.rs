@@ -2,6 +2,32 @@ use crate::game::Game;
 use crate::master::Table;
 use crate::stream::{body, Lang};
 
+pub(crate) struct PopupBurst {
+    rng: u32,
+    remaining: u8,
+    next: u64,
+}
+
+impl PopupBurst {
+    pub(crate) fn new(g: &mut Game) -> Self {
+        Self { rng: g.roll(u32::MAX), remaining: 30, next: 0 }
+    }
+
+    pub(crate) fn tick(&mut self, g: &mut Game, now: u64) -> bool {
+        if now < self.next { return false; }
+        if self.remaining == 0 { return true; }
+        if g.windows.new_window_random("CrashNakami", &mut |n| {
+            self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
+            (self.rng >> 8) % n.max(1)
+        }) {
+            g.windows.sounds.push("SE_kari");
+        }
+        self.remaining -= 1;
+        self.next = now + 4;
+        false
+    }
+}
+
 
 pub fn rent_mail(sys: &Table, lang: Lang) -> String {
     sys.find("Event_Aim_Rent_Mail001").map(|r| body(r, lang).to_string()).unwrap_or_default()
@@ -25,12 +51,8 @@ pub fn window_event(g: &mut Game, name: &str) -> bool {
         }
         
         "Event_AyasiiSystem_Crasher" => {
-            let mut rng = g.roll(u32::MAX);
-            let opened = g.windows.crash_burst(30, &mut |n| {
-                rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
-                (rng >> 8) % n.max(1)
-            });
-            g.windows.sounds.extend(std::iter::repeat("SE_kari").take(opened));
+            let mut burst = PopupBurst::new(g);
+            while !burst.tick(g, burst.next) {}
             true
         }
         _ => false,
@@ -67,6 +89,26 @@ mod tests {
         assert!(g.windows.is_app_open("Mail") && g.windows.is_app_open("YachinMail"));
         assert!(g.windows.take_sounds().contains(&"SE_Mail"));
         assert!(!window_event(&mut g, "Event_Sea"));
+    }
+
+    #[test]
+    fn desktop_crash_popups_wait_four_ms_between_frames_and_after_last() {
+        let mut g = Game::new();
+        let mut r = crate::runner::Runner::new();
+        r.enqueue(crash_mail_submit());
+        r.start_next_pc(&mut g).unwrap();
+        assert!(crate::actionfx::event_effects(crash_mail_submit(), &g.status, false).is_empty());
+        let mut now = 100;
+        for count in 1..=30 {
+            r.tick_mail(&mut g, now);
+            r.tick_mail(&mut g, now + 3);
+            assert_eq!(g.windows.list().iter().filter(|w| w.app == "CrashNakami").count(), count);
+            assert_eq!(g.windows.take_sounds(), ["SE_kari"]);
+            assert!(r.finish(&mut g).is_none());
+            now += if count == 2 { 80 } else { 4 };
+        }
+        r.tick_mail(&mut g, now);
+        assert_eq!(r.finish(&mut g).as_deref(), Some(crash_mail_submit()));
     }
 
     #[test]

@@ -23,7 +23,7 @@ Current estimates are subjective planning ranges reviewed through `5341ad7`. Rev
 | Animation and visual effects | 65–75% | 77–82% | 90 / 100% | Compare CRT blur, train frames, interrupted window motion and Yugami against Unity |
 | Sound and music | 80–85% | 84–87% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 76–81% | 90 / 100% | Device runs for gallery scrolling, rotation, IME composition, resume and fonts |
-| Small details and original presentation | 60–70% | 69–76% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 70–77% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -83,7 +83,8 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
-- [x] `crash_wallpaper_uses_burakura_sprite_without_changing_shell_geometry` checks the single sprite referenced by App_burakura. Submitting CrashMail retains the letter and submitting CrashNakami changes the wallpaper. `crash_mail_reentry_reuses_letter_but_sounds_each_popup` checks the sound queue. The original 4 ms popup spacing and absent Ayashii system strings remain open.
+- [x] `crash_wallpaper_uses_burakura_sprite_without_changing_shell_geometry` checks the single sprite referenced by App_burakura. Submitting CrashMail retains the letter and submitting CrashNakami changes the wallpaper. `crash_mail_reentry_reuses_letter_but_sounds_each_popup` checks the sound queue.
+- [x] `desktop_crash_popups_wait_four_ms_between_frames_and_after_last`: Event_AyasiiSystem_Crasher now opens 30 windows with one 4 ms wait per popup, including the last. A slow frame resumes one wait without batching missed popups. Logic-only runs fast-forward those waits. The generic extracted window operation no longer creates an extra popup.
 - [x] `back_restores_folder_list_scroll_after_browsing_zip` (`24b0f18`) verifies that MyPicture preserves the chooser scroll independently of folder contents.
 - [x] `adaptive_maximized_window_tracks_taskbar_after_rotation` reproduced a width of 2720 against a 2716 taskbar at 3200 x 1080. Normal maximized windows now match adaptive taskbar bounds across five viewport changes. Original desktop width 1440 remains unchanged per WindowTweens.cs. Six adaptive and five maximize tests passed; the lower estimate reflects the geometry fix.
 - [x] TaskButton: preserve taskbar slots on restore — `taskbar_buttons_keep_their_slots_when_a_window_is_restored`.

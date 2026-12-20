@@ -4509,6 +4509,7 @@ async fn main() {
                 event_hold_until = due;
             }
         }
+        runner.tick_mail(&mut g, now_ms);
         if now_ms >= event_hold_until
             && runner.current.as_ref().is_some_and(|a| a.finished()) { if let Some(done) = runner.finish(&mut g) {
             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE finish {done} at={now_ms} stress={}", g.status.get(StatusType::Stress)); }

@@ -95,6 +95,7 @@ pub fn apply_flag(g: &mut Game, key: &str, value: &str) -> bool {
 
 
 pub struct Active {
+    popups: Option<crate::mail::PopupBurst>,
     pc_chat: bool,
     pc_stress: i32,
     pc_before_line: Option<(String, i32)>,
@@ -130,7 +131,7 @@ impl Active {
     pub fn is_pc_chat(&self) -> bool { self.pc_chat }
 
     pub fn finished(&self) -> bool {
-        self.dialogue.as_ref().is_none_or(Dialogue::finished)
+        self.popups.is_none() && self.dialogue.as_ref().is_none_or(Dialogue::finished)
     }
 }
 
@@ -276,7 +277,12 @@ impl Runner {
             apply_flag(g, k, v);
         }
         g.events_history.push(name.clone());
-        crate::mail::window_event(g, &name);
+        let popups = if pc && name == crate::mail::crash_mail_submit() {
+            Some(crate::mail::PopupBurst::new(g))
+        } else {
+            crate::mail::window_event(g, &name);
+            None
+        };
         if name == "HaishinStart_Ideon" {
             g.windows.clean_on_command(false, false);
             g.windows.close_app("Webcam");
@@ -338,6 +344,7 @@ impl Runner {
             .filter(|n| !cast || *n != "Ending_Yami" || yami_final)
             .cloned().collect();
         self.current = Some(Active {
+            popups,
             pc_chat: chat.is_some(),
             pc_stress: 0,
             pc_before_line: None,
@@ -508,8 +515,16 @@ impl Runner {
 
     
     
+    pub fn tick_mail(&mut self, g: &mut Game, now: u64) {
+        if let Some(active) = self.current.as_mut() {
+            if active.popups.as_mut().is_some_and(|burst| burst.tick(g, now)) {
+                active.popups = None;
+            }
+        }
+    }
+
     pub fn finish(&mut self, g: &mut Game) -> Option<String> {
-        if self.current.as_ref().is_some_and(|a| a.drain.is_some()) {
+        if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some()) {
             return None;
         }
         if self.current.as_ref().is_some_and(|a| (a.pc_chat || a.event == "Event_Sea") && !a.finished()) {
