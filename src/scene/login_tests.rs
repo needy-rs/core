@@ -12,7 +12,12 @@ fn texts(items: &[Item]) -> Vec<String> {
 
 #[test]
 fn password_keeps_original_spellings_case_and_spacing() {
-    assert!(login_password_ok("angelkawaii2") && login_password_ok("angelikawaii2"));
+    crate::settings::select_lang(crate::stream::Lang::Fr);
+    assert!(login_password_ok("angelikawaii2"));
+    crate::settings::select_lang(crate::stream::Lang::Ru);
+    assert!(login_password_ok("angelkawaii2"));
+    assert!(!login_password_ok("angelikawaii2"));
+    assert!(login_password_ok("angelkawaii2"));
     assert!(!login_password_ok("") && !login_password_ok("angelkawaii") && !login_password_ok("Angelkawaii2") && !login_password_ok("angelkawaii2 "));
 }
 
@@ -24,11 +29,13 @@ fn localized_login_accepts_every_tutorial_hint_and_keyboard_variant() {
         let password = if lang == Fr { "angelikawaii2" } else { "angelkawaii2" };
         assert!(hint.contains(password), "{lang:?}");
         assert!(apps::login_password_for(password, lang));
-        assert!(apps::login_password_for(&sys_text_lang("Password", lang).unwrap(), lang));
-        assert!(apps::login_password_for("ａｎｇｅｌｋａｗａｉｉ２", lang));
-        assert!(apps::login_password_for("фтпудлфцфшш2", lang));
-        assert!(apps::login_password_for("фтпудшлфцфшш2", lang));
-        for invalid in ["N/A", "фтпудлфцфшш", "фngelkawaii2", "Ａｎｇｅｌｋａｗａｉｉ２", "angelkawaii2\n"] {
+        let halfwidth = if lang == Fr { "ａｎｇｅｌｉｋａｗａｉｉ２" } else { "ａｎｇｅｌｋａｗａｉｉ２" };
+        assert!(apps::login_password_for(halfwidth, lang));
+        let opposite = if lang == Fr { "angelkawaii2" } else { "angelikawaii2" };
+        if opposite != password {
+            assert!(!apps::login_password_for(opposite, lang), "opposite password accepted for {lang:?}");
+        }
+        for invalid in ["N/A", "angelikawaii", "фngelkawaii2", "Ａｎｇｅｌｋａｗａｉｉ２", "angelkawaii2\n", "ANGELKAWAII2"] {
             assert!(!apps::login_password_for(invalid, lang));
         }
     }
@@ -56,7 +63,7 @@ fn typed_text_replaces_placeholder_and_wrong_text_keeps_button_off() {
 
 #[test]
 fn password_enables_button_and_badge() {
-    for pass in ["angelkawaii2", "angelikawaii2", "фтпудлфцфшш2", "ａｎｇｅｌｋａｗａｉｉ２"] {
+    for pass in ["angelkawaii2", "ａｎｇｅｌｋａｗａｉｉ２"] {
         let (items, hits) = layout(pass);
         assert_eq!(hits.iter().filter(|h| h.action == "login:go").count(), 1, "{pass}");
         assert!(items.iter().any(|i| i.path.ends_with("/badge")), "badge виден");

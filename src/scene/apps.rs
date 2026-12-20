@@ -56,19 +56,29 @@ pub fn login_password_ok(text: &str) -> bool {
 }
 
 pub(super) fn login_password_for(text: &str, lang: crate::stream::Lang) -> bool {
-    if text.is_empty() { return false; }
+    let expected = if lang == crate::stream::Lang::Fr {
+        "angelikawaii2"
+    } else {
+        "angelkawaii2"
+    };
     let localized = sys_text_lang("Password", lang);
     let matches = |input: &str| {
-        matches!(input, "angelkawaii2" | "angelikawaii2")
-            || (input != "N/A" && localized.as_deref() == Some(input))
+        input == expected
+            || localized.as_deref().is_some_and(|value| value != "N/A" && value == input && value == expected)
     };
+    if text.is_empty() { return false; }
     if matches(text) { return true; }
     if text.is_ascii() { return false; }
     let normalized: String = text.chars().map(|ch| match ch {
         '！'..='～' => char::from_u32(ch as u32 - 0xfee0).unwrap(),
         _ => ch,
     }).collect();
-    if matches(&normalized) { return true; }
+    let mut compatible = normalized.clone();
+    if normalized.chars().all(|ch| ch.is_ascii_alphabetic() || ch.is_ascii_digit())
+        && normalized.bytes().all(|byte| !byte.is_ascii_alphabetic() || byte.is_ascii_lowercase()) {
+        compatible = normalized.to_lowercase();
+    }
+    if matches(&compatible) { return true; }
     if normalized.chars().any(|ch| ch.is_ascii_alphabetic()) { return false; }
     let mapped: String = normalized.chars().map(|ch| {
         "йцукенгшщзфывапролдячсмить".chars().zip("qwertyuiopasdfghjklzxcvbnm".chars())
