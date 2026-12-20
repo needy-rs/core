@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through the Yami route and JINE button integration. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `57365df`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -17,7 +17,7 @@ Current estimates are subjective planning ranges reviewed through the Yami route
 | Endings and conditions | 85–90% | 90–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
 | JINE, chats and stickers | 80% | 87–89% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 84–87% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
-| Poketter, forum and Dinder | 75–80% | 81–85% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
+| Poketter, forum and Dinder | 75–80% | 82–86% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 86–89% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 81–85% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
@@ -50,6 +50,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- [x] `fresh_av_to_gallery` (`57365df`): both tutorial choices reach day 20 and unlock all five Hnahaisin levels without changing stats directly. Intermediate casts are simulated. An initial run during development selected a different day-17 branch. Ten isolated runs and the full suite subsequently passed; the initial difference remains unexplained.
 - [x] `fresh_yami_to_gallery` (`14294f4`): both tutorial choices and five Yamihaishin levels through day 18 with 280,625 followers. Thirteenth fresh logical route. Intermediate stream and tutorial handoffs simulated.
 - [x] `fresh_stressful_to_gallery` (`583a316`): twelfth distinct fresh logical route. Both tutorial branches reach day 18 through both stress events and mandatory Darkness casts. Intermediate stream handoffs are simulated. This does not reproduce the reported day-18 lock.
 - [x] `fresh_jisatu_to_gallery` (`ab38be6`): eleventh fresh logical route, both tutorial branches. Day 23 uses deterministic morning selection at Yami 84. The third reply leads through the gallery to Event_Rentan_Comeback. Stream handoffs are simulated.
@@ -67,6 +68,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
 
 **JINE, chats and stickers**
+- [x] `late_throttle_check_starts_full_delay_and_latches_conditions` (`7a1e562`) checks both sticker reply delays after a delayed frame against EventTekitouhenji.
 - [x] `latest_button_requires_delivery_while_reading_older_messages`: scrolling alone does not enable ToBottom. An ordinary incoming message while reading history enables it; LongLINE preserves position without enabling it. ForceScrollToLatest clears it.
 - [x] `chat_history_opens_at_latest_even_for_longline` and `chat_history_page_and_delivery_preserve_only_appended_height` (`15fcb96`) cover opening history and simultaneous delivery while paging.
 - [x] `jine_stamp_accessories_follow_prefab_anchors_and_fader_lists` (`c6b4e3c`): preserve incoming avatars, outgoing read receipts, 58-unit inset and independent sticker and avatar fades.
@@ -84,6 +86,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `keijiban_read_only_clears_lower_left_offset_and_hides_post_controls` (`1613cc9`) verifies the read-only Kitsune viewport and button removal. The extra 10-unit left inset is gone.
 - [x] `dinder_layers_and_motion_follow_prefab` (`01ecaf3`) compares the Matching underlay, disabled Nope sprite, opacity and swipe midpoints to App_Deai and the original tweens.
 - [x] `restored_photo_only_post_opens_viewer_from_desktop_feed`: serialized Grand photo-only post reaches the desktop layout and maps to the correct viewer asset after changing languages. No GPU capture.
 - [x] `01c4ff6` checks progressive post height and newest-first replies in `poke_feed_expands_and_inserts_each_reply_first`, plus eased counts in `poke_buzz_counts_up_one_second_like_favrtmove`.
@@ -170,7 +173,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,004 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Thirteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,010 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Fourteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
