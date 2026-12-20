@@ -89,6 +89,20 @@ fn dest_text_lang(dest: i32, sys: &Table, lang: crate::stream::Lang) -> String {
     sys.find(id).map(|r| crate::stream::body(r, lang).to_string()).unwrap_or_default()
 }
 
+fn maturo_label(lang: crate::stream::Lang) -> &'static str {
+    match lang {
+        crate::stream::Lang::Jp => "そして……",
+        crate::stream::Lang::Cn => "然后",
+        _ => "...",
+    }
+}
+
+fn tweet_label(sys: &Table, lang: crate::stream::Lang, count: usize) -> String {
+    sys.find("New_Tweet_Button")
+        .map(|r| crate::stream::body(r, lang).replace('X', &count.to_string()))
+        .unwrap_or_default()
+}
+
 fn sprite(png: &str, rect: [f32; 4]) -> SpriteRef {
     SpriteRef { png: png.into(), rect: Some(rect), border: [0.0; 4], pivot: [0.5, 0.5], ppu: 1.0 }
 }
@@ -170,6 +184,28 @@ impl SavedNotifications {
 }
 
 impl Notifications {
+    pub fn localize_restored(&mut self, lang: crate::stream::Lang, queued: usize) {
+        self.lang = Some(lang);
+        let sys = crate::master::system_text_cached();
+        for n in &mut self.list {
+            let label = match n.kind {
+                Kind::TimePassing(_) => {
+                    let dest = match n.app.as_str() {
+                        "Daypart1" => 1,
+                        "Daypart2" => 2,
+                        _ => 3,
+                    };
+                    dest_text_lang(dest, sys, lang)
+                }
+                Kind::DayPassing => dest_text_lang(3, sys, lang),
+                Kind::Maturo => maturo_label(lang).into(),
+                Kind::Poketter if queued > 0 => tweet_label(sys, lang, queued),
+                _ => continue,
+            };
+            if !label.is_empty() { n.text = label; }
+        }
+    }
+
     pub(crate) fn capture(&self) -> SavedNotifications {
         SavedNotifications {
             list: self.list.iter().map(|n| SavedNotification {
@@ -224,14 +260,8 @@ impl Notifications {
 
     
     pub fn add_maturo_lang(&mut self, lang: crate::stream::Lang) {
-        use crate::stream::Lang;
-        let text = match lang {
-            Lang::Jp => "そして……",
-            Lang::Cn => "然后",
-            _ => "...",
-        };
         self.sounds.push("SE_piyo");
-        self.push(Kind::Maturo, "Daypart3", text.into());
+        self.push(Kind::Maturo, "Daypart3", maturo_label(lang).into());
     }
 
     
@@ -301,8 +331,7 @@ impl Notifications {
             return false;
         }
         if !g.windows.is_app_open("Poketter") || !g.windows.is_app_open("Result") {
-            let tmpl = sys.find("New_Tweet_Button").map(|r| crate::stream::body(r, lang).to_string()).unwrap_or_default();
-            let text = tmpl.replace('X', &queue_len.to_string());
+            let text = tweet_label(sys, lang, queue_len);
             
             if let Some(n) = self.list.iter_mut().find(|n| n.kind == Kind::Poketter) {
                 n.text = text;
@@ -383,6 +412,33 @@ mod tests {
     use super::*;
     use crate::master;
     use crate::status::StatusType;
+
+    #[test]
+    fn restored_system_notices_follow_language_without_replaying_or_reordering() {
+        use crate::stream::Lang;
+        let sys = crate::master::system_text_cached();
+        let mut original = Notifications::new();
+        original.add_time_passing_lang(1, 1, sys, Lang::Jp);
+        original.add_day_passing_lang(sys, Lang::Jp);
+        original.add_maturo_lang(Lang::Jp);
+        original.push(Kind::Poketter, "Poketter", tweet_label(sys, Lang::Jp, 3));
+        original.add_app("Jine", "literal".into());
+        let mut loaded = original.capture().restore();
+        let ids = |n: &Notifications| n.list().iter().map(|item| item.id).collect::<Vec<_>>();
+        let born = loaded.list()[0].born;
+        loaded.localize_restored(Lang::Ru, 3);
+        assert_eq!(ids(&original), ids(&loaded));
+        assert_eq!(loaded.list()[0].born, born);
+        assert_eq!(loaded.list()[0].text, dest_text_lang(2, sys, Lang::Ru));
+        assert_ne!(loaded.list()[0].text, original.list()[0].text);
+        assert_eq!(loaded.list()[1].text, dest_text_lang(3, sys, Lang::Ru));
+        assert_eq!(loaded.list()[2].text, "...");
+        assert_eq!(loaded.list()[3].text, tweet_label(sys, Lang::Ru, 3));
+        assert_eq!(loaded.list()[4].text, "literal");
+        assert!(loaded.take_sounds().is_empty());
+        let id = loaded.list()[0].id;
+        assert_eq!(loaded.click(id, &mut Game::new()).unwrap().events, ["TimePassing1"]);
+    }
 
     #[test]
     fn time_passing_label_depends_on_destination() {

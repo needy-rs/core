@@ -15,7 +15,7 @@ Current estimates are subjective planning ranges reviewed through the Stressful 
 | Core logic and stats | 85–90% | 89–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
 | Actions and day transitions | 85% | 89–90% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
 | Endings and conditions | 85–90% | 90–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
-| JINE, chats and stickers | 80% | 85–87% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
+| JINE, chats and stickers | 80% | 86–88% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 84–87% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 81–85% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 86–89% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
@@ -66,6 +66,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
 
 **JINE, chats and stickers**
+- [x] `chat_history_opens_at_latest_even_for_longline` and `chat_history_page_and_delivery_preserve_only_appended_height` (`15fcb96`) cover opening history and simultaneous delivery while paging.
 - [x] `jine_stamp_accessories_follow_prefab_anchors_and_fader_lists` (`c6b4e3c`): preserve incoming avatars, outgoing read receipts, 58-unit inset and independent sticker and avatar fades.
 - [x] `fresh_jine_to_gallery` (`18288bd`): both tutorial choices and five generated unread notices from days 3–7, with no counter or stat overrides. Both last-post publication orders reach the gallery. Tutorial handoffs and finale time are simulated. This is the third distinct fresh logical route.
 - [x] JineView2D: keep the scroll position for LongLINE — `jine_longline_preserves_position_even_near_bottom`.
@@ -101,6 +102,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `three_overlapping_windows_restore_and_close_in_original_focus_order` compares Webcam, TaskManager and Jine hit order and active frame sprites through minimize, background click, restore and close with WindowManager.ActivateFirst, Touched and Close. Host layout and motion checks only.
 
 **Saves and loading**
+- [x] `restored_system_notices_follow_language_without_replaying_or_reordering` checks localized time, Maturo and Poketter notices after load. Literal messages keep their saved text. Timing, IDs and click events survive the change.
 - [x] `restored_timeline_uses_current_language_without_rerolling_posts`: all four desktop restore paths apply the active language, matching PoketterCell2D. A Japanese save restored in Russian retains the original publication day, avatar and engagement counts.
 - [x] SlotData and EventManager: consume a pending time notification once after reload — `reload_time_click_continues_same_turn_and_rng_once`.
 - [x] Port compatibility: recover only stale legacy morning locks — `day18_stale_morning_lock_in_legacy_slot`.

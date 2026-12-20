@@ -1729,12 +1729,10 @@ async fn main() {
 
 
                     let from_player = jine_msgs.last().is_some_and(|(ame, _)| !*ame);
-                    if ChatHistory::follow_new_message(&jine_msgs, g.flags.ending_completed, jine_scroll, old_limit) {
-                        chat_history.to_latest(now_ms, jine_scroll);
-                    } else {
-
-                        jine_scroll += (content_h - jine_content_h).max(0.0);
-                    }
+                    jine_scroll = chat_history.receive(
+                        &jine_msgs, jine_len, g.flags.ending_completed, now_ms,
+                        jine_scroll, old_limit, area_w, content_h,
+                    );
                     jine_len = jine_msgs.len();
                     jine_last_ms = now_ms;
                     jine_last_from_player = from_player;
