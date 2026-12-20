@@ -180,7 +180,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,017 tests**, with two opt-in movie tests ignored. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Fifteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,018 tests**, with two opt-in movie tests ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Fifteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 

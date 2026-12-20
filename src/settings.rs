@@ -48,11 +48,21 @@ impl Default for Settings {
 }
 
 const LANGS: [Lang; 11] = [Lang::Jp, Lang::En, Lang::Cn, Lang::Ko, Lang::Tw, Lang::Vn, Lang::Fr, Lang::It, Lang::Ge, Lang::Sp, Lang::Ru];
+#[cfg(not(test))]
 static SELECTED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+
+#[cfg(test)]
+thread_local! {
+    static SELECTED: std::cell::Cell<u8> = const { std::cell::Cell::new(255) };
+}
 
 
 pub fn selected_lang() -> Option<Lang> {
-    LANGS.get(SELECTED.load(std::sync::atomic::Ordering::Relaxed) as usize).copied()
+    #[cfg(not(test))]
+    let index = SELECTED.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    let index = SELECTED.get();
+    LANGS.get(index as usize).copied()
 }
 
 impl Settings {
@@ -70,7 +80,10 @@ impl Settings {
 
 pub fn select_lang(l: Lang) {
     let i = LANGS.iter().position(|x| *x == l).unwrap_or(1) as u8;
+    #[cfg(not(test))]
     SELECTED.store(i, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    SELECTED.set(i);
 }
 
 
@@ -187,13 +200,14 @@ mod lang_tests {
     }
 
     #[test]
-    fn selected_language_is_global_and_defaults_to_none() {
+    fn test_language_is_isolated_and_defaults_to_none() {
         assert_eq!(current_lang(), selected_lang().unwrap_or(Lang::Jp));
         select_lang(Lang::Ru);
+        assert_eq!(std::thread::spawn(selected_lang).join().unwrap(), None);
         assert_eq!(selected_lang(), Some(Lang::Ru));
         select_lang(Lang::En);
         assert_eq!(current_lang(), Lang::En);
-        SELECTED.store(255, std::sync::atomic::Ordering::Relaxed);
+        SELECTED.set(255);
         assert_eq!(selected_lang(), None);
     }
 }

@@ -14,10 +14,10 @@ fn texts(items: &[Item]) -> Vec<String> {
 fn password_keeps_original_spellings_case_and_spacing() {
     crate::settings::select_lang(crate::stream::Lang::Fr);
     assert!(login_password_ok("angelikawaii2"));
+    assert!(!login_password_ok("angelkawaii2"));
     crate::settings::select_lang(crate::stream::Lang::Ru);
     assert!(login_password_ok("angelkawaii2"));
     assert!(!login_password_ok("angelikawaii2"));
-    assert!(login_password_ok("angelkawaii2"));
     assert!(!login_password_ok("") && !login_password_ok("angelkawaii") && !login_password_ok("Angelkawaii2") && !login_password_ok("angelkawaii2 "));
 }
 
