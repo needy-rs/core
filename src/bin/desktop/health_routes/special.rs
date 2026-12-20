@@ -597,17 +597,32 @@ fn direct(g: &mut Game, expected: &str, award: &str) {
 
 #[test]
 fn jisatu_third_reply_to_gallery() {
-    let mut g = Game::new();
+    let g = Game::new();
     let mut r = Runner::new();
     r.enqueue("Event_Jisatumisui");
-    r.start_next(&mut g).unwrap();
+    finish_jisatu_route(g, r);
+}
+
+fn finish_jisatu_route(mut g: Game, mut r: Runner) {
+    assert_eq!(r.start_next(&mut g).unwrap().event, "Event_Jisatumisui");
+    let mut replies = Vec::new();
+    let mut chosen = false;
     for _ in 0..50 {
         let a = r.current.as_ref().unwrap();
         if a.finished() { break; }
         if matches!(a.dialogue.as_ref().unwrap().current(), Some(needy::dialogue::Step::Choice(_))) {
             assert_eq!(r.choose(&mut g, 2).unwrap().id, "Event_Jisatumisui002_Option003");
-        } else { assert!(r.advance()); }
+            chosen = true;
+        } else {
+            if chosen {
+                if let Some(needy::dialogue::Step::Say(line)) = a.dialogue.as_ref().unwrap().current() {
+                    replies.push(line.id.clone());
+                }
+            }
+            assert!(r.advance());
+        }
     }
+    assert_eq!(replies, ["Event_Jisatumisui006", "Event_Jisatumisui007", "Event_Jisatumisui008"]);
     assert!(r.current.as_ref().unwrap().finished());
     assert!(g.achievements.is_empty());
     r.finish(&mut g).unwrap();

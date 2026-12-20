@@ -14,14 +14,14 @@ fn play_events(r: &mut Runner, g: &mut Game, events: Vec<String>) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Route {
     LoveJine,
-    Meta,
+    HighYami,
     Day30(Ending),
 }
 
 fn play_until_morning(choice: usize, route: Route) -> (Runner, Game) {
     let stop_day = match route {
         Route::LoveJine => 24,
-        Route::Meta => 23,
+        Route::HighYami => 23,
         Route::Day30(_) => 30,
     };
     let (mut r, mut g) = fresh_route::fresh(choice);
@@ -59,7 +59,7 @@ fn play_until_morning(choice: usize, route: Route) -> (Runner, Game) {
                     (4, 0) => "InternetPoketter",
                     (5, 0) => "PlayIchatuku",
                     (3..=5, 2) => "SleepToTomorrow",
-                    (18..=22, _) if route == Route::Meta && g.status.get(Yami) < 80 => "Internet2ch",
+                    (18..=22, _) if route == Route::HighYami && g.status.get(Yami) < 80 => "Internet2ch",
                     (18..=23, _) if route == Route::LoveJine && g.status.get(Love) < 60 => "PlayIchatuku",
                     (18..=19, _) if route == Route::Day30(Ending::Needy) => "PlayIchatuku",
                     (20..=24, _) if route == Route::Day30(Ending::Needy) && g.status.get(Yami) < 60 => "Internet2ch",
@@ -88,7 +88,7 @@ fn play_until_morning(choice: usize, route: Route) -> (Runner, Game) {
             14 => &["Scenario_start_follower_low", "DayPassing"],
             15 => &["Event_Dialog", "DayPassing"],
             17 => &["NightKaiwaSeparator", "Scenario_happa_kenhate"],
-            22 if route == Route::Meta => &["NightKaiwaSeparator", "Scenario_topstreamer_trahappa"],
+            22 if route == Route::HighYami => &["NightKaiwaSeparator", "Scenario_topstreamer_trahappa"],
             22 => &["NightKaiwaSeparator", "Scenario_topstreamer_trakenjo"],
             27 => &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjo"],
             _ => &["DayPassing"],
@@ -113,9 +113,27 @@ fn day30(choice: usize, route: Ending) -> (Runner, Game, Vec<String>) {
 }
 
 #[test]
+fn fresh_jisatu_to_gallery() {
+    for choice in 0..2 {
+        let (mut r, mut g) = play_until_morning(choice, Route::HighYami);
+        fresh_route::morning(&mut r, &mut g, 23);
+        assert_eq!(g.status.get(Yami), 84);
+        assert_eq!(g.day_event(), DayEvent::Dialog);
+        assert!(!g.events_history.iter().any(|id| id == "Event_Jisatumisui"));
+        let event = g.morning_dialog(&mut |count| {
+            assert_eq!(count, 9);
+            6
+        }).unwrap();
+        assert_eq!(event, "Event_Jisatumisui");
+        r.enqueue(&event);
+        finish_jisatu_route(g, r);
+    }
+}
+
+#[test]
 fn fresh_meta_to_gallery() {
     for choice in 0..2 {
-        let (mut runner, mut g) = play_until_morning(choice, Route::Meta);
+        let (mut runner, mut g) = play_until_morning(choice, Route::HighYami);
         assert_eq!(g.flags.psyche_count, 0);
         for (day, yami) in [(23, 84), (24, 90), (25, 96), (26, 98), (27, 98)] {
             let event = match g.day_event() {
