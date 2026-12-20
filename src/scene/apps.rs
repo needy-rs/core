@@ -561,7 +561,12 @@ pub(super) fn keijiban_overrides(root: &Node, v: &KeijibanView, o: &mut Over) {
 
 
         if let (Some(sv), Some(b)) = (find_by_name(root, "Scroll View"), o.bounds) {
-            o.size.insert(sv.id.clone(), [(b.w - 20.0).max(1.0), b.h.max(1.0)]);
+            let scroll = layout(&sv.xf, b);
+            o.shift.insert(sv.id.clone(), (b.x - scroll.x, 0.0));
+            o.size.insert(sv.id.clone(), [
+                (scroll.x + scroll.w - b.x).max(1.0),
+                (scroll.y + scroll.h - b.y).max(1.0),
+            ]);
         }
     } else if let Some(input) = find_by_name(root, "InputText") {
         o.text.insert(input.id.clone(), v.input.clone());
@@ -573,6 +578,37 @@ pub(super) fn keijiban_overrides(root: &Node, v: &KeijibanView, o: &mut Over) {
     label_action_buttons(root, o);
 }
 
+
+#[test]
+fn keijiban_read_only_clears_lower_left_offset_and_hides_post_controls() {
+    let p = prefabs();
+    let r = Rect { x: 37.0, y: 51.0, w: 1000.0, h: 880.0 };
+    let layout_thread = |read_only| {
+        let view = KeijibanView {
+            title: "Thread".into(),
+            input: "draft".into(),
+            replies: (1..=15).map(|n| (n, "anon".into(), "reply".into())).collect(),
+            read_only,
+        };
+        window_layout_dyn(&p, "Keijiban", "K", r, &|_| None, &Dyn { keijiban: Some(&view), ..Default::default() })
+    };
+    let (normal, hits) = layout_thread(false);
+    let (reading, hidden_hits) = layout_thread(true);
+    assert!(normal.iter().any(|i| i.path.contains("/ButtonRoot/ActionButton")));
+    assert!(!reading.iter().any(|i| i.path.contains("/ButtonRoot")));
+    assert!(hits.len() > hidden_hits.len());
+    let rect = |items: &[Item], suffix: &str| items.iter().find(|i| i.path.ends_with(suffix)).unwrap().rect;
+    for suffix in ["/title/0", "/res1/no", "/res1/line0"] {
+        let a = rect(&normal, suffix);
+        let b = rect(&reading, suffix);
+        assert_eq!(b.y, a.y);
+        assert_eq!(b.x, a.x - 10.0);
+    }
+    let a = rect(&normal, "/title/0");
+    let b = rect(&reading, "/title/0");
+    assert_eq!(a.x + a.w, b.x + b.w);
+    assert_eq!(rect(&normal, "thread/limit").h - rect(&reading, "thread/limit").h, 220.0);
+}
 
 #[derive(Default)]
 pub struct DinderView {
