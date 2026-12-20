@@ -13,7 +13,7 @@ Current estimates are subjective planning ranges reviewed through `d0a8750`. Rev
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 89–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
-| Actions and day transitions | 85% | 88–89% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
+| Actions and day transitions | 85% | 89–90% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
 | Endings and conditions | 85–90% | 90–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
 | JINE, chats and stickers | 80% | 85–87% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 84–87% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
@@ -40,6 +40,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `task_manager_displays_clamped_trip_then_unread_totals` checks actual Task Manager text items before the trip (3/98), after clamping (0/100), and after the unread penalty (4/95), following StatusManager and GraphManager. Prepared layout test, not a screenshot.
 
 **Actions and day transitions**
+- [x] `rent_letter_waits_twice_before_jine_and_skips_one_stage_per_click`: Scenario_Yachin opens Mail, waits 4400 ms, opens YachinMail and waits another 4400 ms before JINE. Each wait is skippable independently. The extracted duplicate sound and window operations are suppressed. Logic-only routes fast-forward the waits.
 - [x] `day24_love_jine_restores_shortcuts_after_the_selected_action` (`c56db40`): the first option requires a two-slot time notification; the two alternatives restore controls immediately. All three paths accept another command.
 - [x] NgoEvent: compare WatchSp behavior against 23 local outing and stream classes — `outing_and_stream_watch_sp_flags_match_action_sources`. `3aa24fe` restores startup cues for Zikka, Ginga and HaishinDark, raising the lower planning estimate.
 - [x] EventManager: apply sleep rewards before the time notification — `staged_sleep_waits_for_body_rewards_and_time_pass`.

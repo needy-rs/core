@@ -95,6 +95,7 @@ pub fn apply_flag(g: &mut Game, key: &str, value: &str) -> bool {
 
 
 pub struct Active {
+    rent: Option<crate::mail::RentIntro>,
     popups: Option<crate::mail::PopupBurst>,
     pc_chat: bool,
     pc_stress: i32,
@@ -131,7 +132,7 @@ impl Active {
     pub fn is_pc_chat(&self) -> bool { self.pc_chat }
 
     pub fn finished(&self) -> bool {
-        self.popups.is_none() && self.dialogue.as_ref().is_none_or(Dialogue::finished)
+        self.rent.is_none() && self.popups.is_none() && self.dialogue.as_ref().is_none_or(Dialogue::finished)
     }
 }
 
@@ -277,10 +278,11 @@ impl Runner {
             apply_flag(g, k, v);
         }
         g.events_history.push(name.clone());
+        let rent = (pc && name == "Scenario_Yachin").then(crate::mail::RentIntro::default);
         let popups = if pc && name == crate::mail::crash_mail_submit() {
             Some(crate::mail::PopupBurst::new(g))
         } else {
-            crate::mail::window_event(g, &name);
+            if rent.is_none() { crate::mail::window_event(g, &name); }
             None
         };
         if name == "HaishinStart_Ideon" {
@@ -344,6 +346,7 @@ impl Runner {
             .filter(|n| !cast || *n != "Ending_Yami" || yami_final)
             .cloned().collect();
         self.current = Some(Active {
+            rent,
             popups,
             pc_chat: chat.is_some(),
             pc_stress: 0,
@@ -375,7 +378,7 @@ impl Runner {
     }
 
     pub fn advance(&mut self) -> bool {
-        self.current.as_mut().and_then(|a| a.dialogue.as_mut()).is_some_and(Dialogue::advance)
+        self.current.as_mut().filter(|a| a.rent.is_none()).and_then(|a| a.dialogue.as_mut()).is_some_and(Dialogue::advance)
     }
 
     
@@ -515,6 +518,14 @@ impl Runner {
 
     
     
+    pub fn wait_for_rent(&mut self, g: &mut Game, now: u64, skip: bool) -> bool {
+        let Some(active) = self.current.as_mut() else { return false };
+        let Some(intro) = active.rent.as_mut() else { return false };
+        if !intro.tick(g, now, skip) { return true; }
+        active.rent = None;
+        skip
+    }
+
     pub fn tick_mail(&mut self, g: &mut Game, now: u64) {
         if let Some(active) = self.current.as_mut() {
             if active.popups.as_mut().is_some_and(|burst| burst.tick(g, now)) {
@@ -524,7 +535,7 @@ impl Runner {
     }
 
     pub fn finish(&mut self, g: &mut Game) -> Option<String> {
-        if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some()) {
+        if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
         if self.current.as_ref().is_some_and(|a| (a.pc_chat || a.event == "Event_Sea") && !a.finished()) {

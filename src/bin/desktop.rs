@@ -4126,7 +4126,9 @@ async fn main() {
             pick = None;
             jine_send = false;
         }
-        let dialogue_ready = !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait && !pc_wait;
+        let rent_wait = runner.wait_for_rent(&mut g, now_ms, any_click || forced_adv);
+        if rent_wait { adv = false; }
+        let dialogue_ready = !rent_wait && !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait && !pc_wait;
         if dialogue_ready { runner.begin_pc_line(&mut g); }
         if let Some(act) = runner.current.as_ref().filter(|_| dialogue_ready) {
             if let Some(d) = act.dialogue.as_ref() {

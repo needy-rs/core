@@ -2,6 +2,30 @@ use crate::game::Game;
 use crate::master::Table;
 use crate::stream::{body, Lang};
 
+#[derive(Default)]
+pub(crate) struct RentIntro {
+    deadline: Option<u64>,
+    letter_opened: bool,
+}
+
+impl RentIntro {
+    pub(crate) fn tick(&mut self, g: &mut Game, now: u64, skip: bool) -> bool {
+        let wait = u64::from(crate::live::SLOW);
+        let Some(deadline) = self.deadline else {
+            g.windows.sounds.push("SE_Mail");
+            g.windows.new_window("Mail", true);
+            self.deadline = Some(now + wait);
+            return false;
+        };
+        if !skip && now < deadline { return false; }
+        if self.letter_opened { return true; }
+        self.letter_opened = true;
+        g.windows.new_window("YachinMail", true);
+        self.deadline = Some(now + wait);
+        false
+    }
+}
+
 pub(crate) struct PopupBurst {
     rng: u32,
     remaining: u8,
@@ -39,9 +63,9 @@ pub fn window_event(g: &mut Game, name: &str) -> bool {
     match name {
         
         "Scenario_Yachin" => {
-            g.windows.sounds.push("SE_Mail");
-            g.windows.new_window("Mail", true);
-            g.windows.new_window("YachinMail", true);
+            let mut intro = RentIntro::default();
+            intro.tick(g, 0, false);
+            intro.tick(g, 0, true);
             true
         }
         
@@ -68,6 +92,31 @@ pub fn crash_mail_submit() -> &'static str {
 mod tests {
     use super::*;
     use crate::master;
+
+    #[test]
+    fn rent_letter_waits_twice_before_jine_and_skips_one_stage_per_click() {
+        for skip in [false, true] {
+            let mut g = Game::new();
+            let mut runner = crate::runner::Runner::new();
+            runner.enqueue("Scenario_Yachin");
+            runner.start_next_pc(&mut g).unwrap();
+            assert!(crate::actionfx::event_effects("Scenario_Yachin", &g.status, false).is_empty());
+            assert!(runner.wait_for_rent(&mut g, 100, true));
+            assert!(g.windows.is_app_open("Mail"));
+            assert!(runner.wait_for_rent(&mut g, 4499, false));
+            assert!(!g.windows.is_app_open("YachinMail"));
+            assert!(!runner.advance());
+            let opened = if skip { 4499 } else { 4600 };
+            assert!(runner.wait_for_rent(&mut g, opened, skip));
+            assert!(g.windows.is_app_open("YachinMail"));
+            assert!(runner.finish(&mut g).is_none());
+            assert!(runner.wait_for_rent(&mut g, opened + 4399, false));
+            assert_eq!(runner.wait_for_rent(&mut g, opened + if skip { 4399 } else { 4400 }, skip), skip);
+            assert!(!runner.wait_for_rent(&mut g, opened + 4401, false));
+            assert_eq!(g.windows.take_sounds().iter().filter(|s| **s == "SE_Mail").count(), 1);
+            assert!(runner.advance());
+        }
+    }
 
     #[test]
     fn rent_letter_text_from_table() {
