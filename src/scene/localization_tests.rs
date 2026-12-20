@@ -149,7 +149,7 @@ fn goout_map_points_use_act_titles_on_player_language() {
     }
     let mut actions = vec![];
     collect(root, &mut actions);
-    assert!(actions.len() >= 19, "все точки карты: {actions:?}");
+    assert_eq!(actions.len(), 19, "все точки карты: {actions:?}");
 
     for a in &actions {
         let ru = act_title_lang(a, Lang::Ru).unwrap_or_else(|| panic!("{a}: TitleRu"));
@@ -162,6 +162,59 @@ fn goout_map_points_use_act_titles_on_player_language() {
 
     let shibuya = find_by_name(root, "Shibuya").expect("Shibuya");
     assert!(shibuya.action_button.is_some() && shibuya.children.iter().any(|c| c.tmp.is_some() && c.sys.is_none()));
+}
+
+#[test]
+fn goout_map_icons_select_their_destinations() {
+    let p = prefabs();
+    let r = Rect { x: 70.0, y: 30.0, w: 1000.0, h: 600.0 };
+    let stations = [
+        ("Kichijoji", "Kichijoji", "kichijoji"),
+        ("Hospital", "Hospital", "hospital"),
+        ("Park", "HikarigaokaPark", ""),
+        ("Nakano", "Nakano", "nakano"),
+        ("Ikebukuro", "Ikebukuro", "ikebukuro"),
+        ("Ginga", "Ginga", "galaxy_station"),
+        ("Shimokitazawa", "Shimokitazawa", "shimokitazawa"),
+        ("Shinjyuku", "Shinjuku", "shinjyuku"),
+        ("Shibuya", "Shibuya", "shibuya"),
+        ("Harajyuku", "Harajuku", "harajyuku"),
+        ("Ichigaya", "Ichigaya", "ichigaya"),
+        ("Jinboucho", "Jinbocho", "jimbocho"),
+        ("Akihabara", "Akihabara", "akihabara"),
+        ("Ueno", "Ueno", "ueno"),
+        ("Asakusa", "Asakusa", "asakusa"),
+        ("Jikka", "Zikka", "jikka"),
+        ("Odaiba", "Odaiba", "odaiba"),
+        ("Toyosu", "Toyosu", "toyosu"),
+        ("Land", "Gisneyland", ""),
+    ];
+    for ginga in [false, true] {
+        let view = GoOutView { ginga };
+        let d = Dyn { goout: Some(&view), ..Default::default() };
+        let (items, hits) = window_layout_dyn(&p, "GoOut", "GoOut", r, &|_| None, &d);
+        for (name, suffix, symbol) in stations {
+            let visible = match name {
+                "Jikka" | "Odaiba" => false,
+                "Ginga" => ginga,
+                _ => true,
+            };
+            let action = format!("Odekake{suffix}");
+            assert_eq!(hits.iter().any(|h| h.action == action), visible, "{name}");
+            for (child, icon) in [("Pin", "pin"), ("Symbol", symbol)] {
+                let path = format!("/{name}/{child}");
+                let item = items.iter().find(|i| i.path.ends_with(&path));
+                assert_eq!(item.is_some(), visible && !icon.is_empty(), "{path}");
+                let Some(item) = item else { continue };
+                let Kind::Image { sprite: Some(sprite), .. } = &item.kind else { panic!("{path}") };
+                assert_eq!(sprite.png, format!("odekake_map_{icon}.png"), "{path}");
+                let b = item.rect;
+                let center = (b.x + b.w * 0.5, b.y + b.h * 0.5);
+                let selected = action_at_dyn(&p, "GoOut", r, center, Some(&view));
+                assert_eq!(selected.as_ref(), Some(&action), "{path}");
+            }
+        }
+    }
 }
 
 #[test]
