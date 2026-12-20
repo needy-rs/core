@@ -9,6 +9,9 @@ pub(super) fn sidebar_badge_visible(path: &str, hints: &[String], yami: i32) -> 
     if tail != "Badge" && tail != "badge" {
         return true;
     }
+    if parent.contains("/HakkyoShortCutParent/") {
+        return false;
+    }
     let name = parent.rsplit('/').next().unwrap_or("");
     needy::neta::shortcut_hinted(name, hints, yami)
 }
@@ -327,7 +330,7 @@ impl Tips {
 }
 
 pub(super) fn desktop_hint(g: &Game, hit: &scene::Hit, hints: &[String]) -> Option<scene::HoverTip> {
-    if hit.app.starts_with('@') {
+    if hit.app.starts_with('@') || hit.app == "Hakkyo" {
         return None;
     }
     let with_rect = |mut tip: scene::HoverTip| {
@@ -364,4 +367,16 @@ pub(super) fn desktop_hint_at(g: &Game, hits: &[scene::Hit], point: (f32, f32), 
     hits.iter().rev()
         .find(|h| point.0 >= h.rect.x && point.0 <= h.rect.x + h.rect.w && point.1 >= h.rect.y && point.1 <= h.rect.y + h.rect.h)
         .and_then(|h| desktop_hint(g, h, hints))
+}
+
+#[test]
+fn hakkyo_shortcuts_do_not_inherit_regular_badges() {
+    let hints = ["InternetPoketter".to_string(), "OkusuriPsyche".to_string()];
+    for name in ["internet", "okusuri"] {
+        let path = format!("Main Camera/MainCanvas/MainPanel/ShortCutParent/{name}/Badge");
+        assert!(sidebar_badge_visible(&path, &hints, 80));
+        let alternate = path.replace("ShortCutParent", "HakkyoShortCutParent");
+        assert!(!sidebar_badge_visible(&alternate, &hints, 80));
+        assert!(sidebar_badge_visible(&alternate.replace("Badge", "Text (TMP)"), &hints, 80));
+    }
 }
