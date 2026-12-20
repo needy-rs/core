@@ -68,15 +68,40 @@ pub(super) struct Frame {
     pub drag: Option<Point>,
     pub touch: bool,
     pub extended_resize: bool,
+    drag_ended: bool,
     scroll: Vec<(String, f32)>,
 }
 
 impl Frame {
+    pub(super) fn slider_start(&self, capture: &mut Option<(String, SRect)>, action: &str, rect: SRect, x: f32) -> f32 {
+        if !matches!(action, "cp:bgm" | "cp:se") || !self.press.is_some_and(|p| p.0 == x && rect.contains(p)) {
+            return x;
+        }
+        *capture = (!self.drag_ended && (!self.touch || self.drag.is_some())).then(|| (action.into(), rect));
+        self.drag.map_or(x, |p| p.0)
+    }
+
+    pub(super) fn slider_update(&self, capture: &mut Option<(String, SRect)>, point: Option<Point>, cp: Option<&mut super::Cp>) -> Option<&'static str> {
+        let (action, rect) = capture.take()?;
+        if self.press.is_some() { return None; }
+        let (x, _) = point?;
+        let cp = cp?;
+        let old = (cp.bgm, cp.se);
+        super::cp_action(&action, rect, x, cp);
+        let changed = (cp.bgm, cp.se) != old;
+        let channel = if action == "cp:se" { "cp:se" } else { "cp:bgm" };
+        if !self.drag_ended {
+            *capture = Some((action, rect));
+        }
+        changed.then_some(channel)
+    }
+
     fn finish_contact(&mut self, current: &mut Frame) {
         if self.press.is_none() && self.drag.is_none() {
             self.press = current.press;
             self.drag = current.drag;
             self.extended_resize = current.extended_resize;
+            self.drag_ended = current.drag_ended;
         }
         for (app, delta) in current.scroll.drain(..) {
             if let Some((_, dy)) = self.scroll.iter_mut().find(|(name, _)| *name == app) {
@@ -263,6 +288,7 @@ impl PointerInput {
             }
             if matches!(c.target, Target::Drag) { c.last = p; frame.drag = Some(p); }
             if phase == TouchPhase::Ended {
+                frame.drag_ended = frame.drag.is_some();
                 if !c.moved && !matches!(c.target, Target::Drag) { frame.press.get_or_insert(c.start); }
                 completed.finish_contact(&mut frame);
                 self.contact = None;
@@ -408,6 +434,55 @@ mod tests {
     }
 
     const AREA: SRect = SRect { x: 0.0, y: 0.0, w: 200.0, h: 200.0 };
+
+    #[test]
+    fn slider_short_touch_uses_release_without_losing_hit_or_repeating() {
+        let view = super::super::viewport_for(2400., 1080.);
+        for (end, expected) in [(50., 25), (160., 80), (260., 100)] {
+            let mut input = PointerInput::default();
+            let mut capture = None;
+            let mut cp = super::super::Cp { bgm: 0, se: 17, lang: 0, res: 0 };
+            input.window("ControlPanel", AREA, &[scene::ActionHit { rect: AREA, action: "cp:bgm".into() }], None);
+            let (x, y) = view.to_screen(50., 80.);
+            input.mouse_button_down_event(MouseButton::Left, x * 2., y * 2.);
+            input.touch_event(TouchPhase::Started, 0, x * 2., y * 2.);
+            let (x, y) = view.to_screen(end, 80.);
+            input.mouse_button_up_event(MouseButton::Left, x * 2., y * 2.);
+            input.touch_event(TouchPhase::Ended, 0, x * 2., y * 2.);
+            let f = input.project(view, 2.);
+            let p = f.press.unwrap();
+            assert!(AREA.contains(p));
+            let value = f.slider_start(&mut capture, "cp:bgm", AREA, p.0);
+            super::super::cp_action("cp:bgm", AREA, value, &mut cp);
+            assert_eq!((cp.bgm, cp.se), (expected, 17));
+            assert!(capture.is_none() && input.project(view, 2.).press.is_none());
+        }
+    }
+
+    #[test]
+    fn slider_tracks_release_and_drops_cancelled_or_reused_contact() {
+        for phase in [TouchPhase::Ended, TouchPhase::Cancelled, TouchPhase::Started] {
+            let mut input = PointerInput::default();
+            let mut capture = None;
+            let mut cp = super::super::Cp { bgm: 17, se: 0, lang: 0, res: 0 };
+            input.window("ControlPanel", AREA, &[scene::ActionHit { rect: AREA, action: "cp:se".into() }], None);
+            input.touch_event(TouchPhase::Started, 0, 50., 80.);
+            let f = input.consume(|p| p);
+            let x = f.slider_start(&mut capture, "cp:se", AREA, f.press.unwrap().0);
+            super::super::cp_action("cp:se", AREA, x, &mut cp);
+            assert_eq!(cp.se, 25);
+            input.touch_event(TouchPhase::Moved, 0, 120., 220.);
+            let f = input.consume(|p| p);
+            assert_eq!(f.slider_update(&mut capture, f.drag, Some(&mut cp)), Some("cp:se"));
+            assert_eq!(cp.se, 60);
+            input.window("ControlPanel", AREA, &[scene::ActionHit { rect: AREA, action: "cp:bgm".into() }], None);
+            input.touch_event(phase, 0, 180., 80.);
+            let f = input.consume(|p| p);
+            f.slider_update(&mut capture, f.drag, Some(&mut cp));
+            assert_eq!((cp.bgm, cp.se), (17, if phase == TouchPhase::Ended { 90 } else { 60 }));
+            assert!(capture.is_none());
+        }
+    }
 
     #[test]
     fn picture_viewport_and_close_take_priority_over_background() {
