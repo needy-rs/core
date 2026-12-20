@@ -315,6 +315,46 @@ pub(super) fn click_on_window(click: Option<(f32, f32)>, rects: &[(String, SRect
 }
 
 #[test]
+fn three_overlapping_windows_restore_and_close_in_original_focus_order() {
+    let prefabs = scene::prefabs();
+    let mut windows = Windows::new();
+    let mut motion = super::window_motion::WindowMotion::default();
+    for app in ["Webcam", "TaskManager", "Jine"] {
+        windows.new_window(app, false).unwrap();
+    }
+    let chat = windows.get("Jine").unwrap().id;
+    let mut check = |windows: &Windows, now, order: &[&str], active: Option<&str>| {
+        motion.sync(windows, now);
+        let mut targets = vec![];
+        for w in windows.list().iter().filter(|w| motion.visible(w.id)) {
+            let rect = SRect { x: 400.0, y: 300.0, w: w.w, h: w.h };
+            let pose = motion.pose(w.id, rect);
+            if !pose.interactive { continue; }
+            let mut items = scene::window_draw_list(&prefabs, &w.app, &w.app, rect);
+            focus_frame(&mut items, w.active);
+            let expected = if active == Some(w.app.as_str()) { "windowbase_active.png" } else { "windowbase_inactive.png" };
+            assert_eq!(items[0].sprite().unwrap().png, expected, "{} at {now}", w.app);
+            if pose.rect.contains((450.0, 350.0)) {
+                targets.push((w.app.clone(), pose.rect, w.kind));
+            }
+        }
+        assert_eq!(targets.iter().map(|t| t.0.as_str()).collect::<Vec<_>>(), order);
+        targets
+    };
+    check(&windows, 0.0, &["Webcam", "TaskManager", "Jine"], Some("Jine"));
+    windows.toggle_task_button(chat);
+    check(&windows, 1.0, &["Webcam", "TaskManager"], None);
+    let targets = check(&windows, 1.21, &["Webcam", "TaskManager"], None);
+    raise_clicked_window(&mut windows, Some((450.0, 350.0)), &targets);
+    check(&windows, 1.3, &["Webcam", "TaskManager"], Some("TaskManager"));
+    windows.toggle_task_button(chat);
+    check(&windows, 2.0, &["Webcam", "TaskManager"], Some("Jine"));
+    check(&windows, 2.21, &["Webcam", "TaskManager", "Jine"], Some("Jine"));
+    windows.close_button("Jine");
+    check(&windows, 2.3, &["Webcam", "TaskManager"], Some("TaskManager"));
+}
+
+#[test]
 fn taskbar_minimize_keeps_focus_until_background_click_or_restore() {
     let mut windows = Windows::new();
     let id = windows.new_window("Jine", false).unwrap().id;
