@@ -228,15 +228,18 @@ fn push_unit(
     is_space: bool,
 ) {
     let cw = measure(unit);
-    if !line.is_empty() && *line_w + cw > max_w {
+    while !line.is_empty() && *line_w + cw > max_w {
+        if is_space {
+            out.push(line.trim_end_matches(' ').to_string());
+            line.clear();
+            *line_w = 0.0;
+            return;
+        }
         if let Some(i) = line.rfind(' ') {
             let rest = line.split_off(i + 1);
             out.push(line.trim_end().to_string());
             *line = rest;
             *line_w = measure(line);
-            if line.is_empty() && is_space {
-                return;
-            }
         } else {
             out.push(std::mem::take(line));
             *line_w = 0.0;
@@ -399,6 +402,18 @@ mod tests {
                 Segment::Text("x"),
             ]
         );
+    }
+
+    #[test]
+    fn wrapping_breaks_at_overflowing_space_after_exact_fit() {
+        let measure = |s: &str| s.chars().count() as f32;
+        assert_eq!(wrap_text("a b c", 3.0, &measure), ["a b", "c"]);
+    }
+
+    #[test]
+    fn wrapping_rechecks_wide_emoji_after_word_break() {
+        let measure = |s: &str| if s == "💙" { 4.0 } else { s.chars().count() as f32 };
+        assert_eq!(wrap_text("a bb💙", 5.0, &measure), ["a", "bb", "💙"]);
     }
 
     #[test]
