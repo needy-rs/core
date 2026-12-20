@@ -60,17 +60,17 @@ fn manual_window_shares_speed_and_history_but_not_drafts() {
 fn manual_end_card_survives_appended_lines_until_replay() {
     let mut m = Manual::default();
     m.act("mh:t=first", 0);
-    m.act("mh:next", 1);
-    m.act("mh:next", 2);
+    assert!(!m.apply_input("mh:next", 1));
+    assert!(m.apply_input("mh:next", 2));
     assert!(m.ended);
     assert!(m.typing_sound(&m.subtitle(3)));
-    m.act("mh:next", 4);
+    assert!(m.apply_input("mh:next", 4));
     assert_eq!(m.now, 2);
     for text in ["second", "third", "fourth"] {
         m.enter();
         m.text_mut().push_str(text);
     }
-    m.act("mh:next", 5);
+    assert!(!m.apply_input("mh:next", 5));
     assert_eq!(m.full, "fourth");
     assert!(m.ended);
     m.act("mh:replay", 6);
@@ -295,6 +295,11 @@ impl Manual {
     }
 
 
+
+    pub(super) fn apply_input(&mut self, action: &str, frame: u64) -> bool {
+        self.act(action, frame);
+        action == "mh:next" && self.now as usize >= self.readable().len()
+    }
 
     pub(super) fn act(&mut self, a: &str, frame: u64) {
         let a = a.strip_prefix("mh:").unwrap_or(a);

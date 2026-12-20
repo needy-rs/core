@@ -23,7 +23,7 @@ Current estimates are subjective planning ranges reviewed through `04cfc87`. Rev
 | Animation and visual effects | 65–75% | 75–81% | 90 / 100% | Compare CRT blur, train frames, interrupted window motion and Yugami against Unity |
 | Sound and music | 80–85% | 84–87% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 74–79% | 90 / 100% | Device runs for memory pressure, rotation, IME composition, touch, resume and fonts |
-| Small details and original presentation | 60–70% | 68–75% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 69–76% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -125,6 +125,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `manual_end_card_survives_appended_lines_until_replay` (`5a653d5`): both boot and desktop request SE_endHaishin each time Next reaches the end. Appended readable lines keep the end card without firing another end cue. Source: Live_gen and TenchanView.ShowEndView.
 - [x] `splash_fades_follow_exported_easing_and_hold` checks BootOS against the exported DOTweenSettings asset. The splash now reaches 75% opacity at 1100 ms, holds for seven seconds and drops to 25% at 9300 ms. Ten boot tests and desktop compilation passed.
 - [x] `hakkyo_shortcuts_do_not_inherit_regular_badges` (`25da179`) verifies that seven Hakkyo shortcuts with empty Unity action lists do not inherit normal badges and hints.
 - [x] `b0bcfb2` and boot frame integration reveal BIOS progress after 1400 ms over eight seconds — `bios_text_reveals_the_target_over_the_existing_label`.

@@ -2550,7 +2550,7 @@ async fn main() {
             } else if act == "input:focus" || act.starts_with("mh:") {
                 do_action = None;
                 if act.starts_with("mh:") {
-                    mh.act(&act, anim_tick);
+                    if mh.apply_input(&act, anim_tick) { want_se.push("SE_endHaishin".into()); }
                     if mh.sync_settings(&mut settings) { let _ = settings.save(&settings_path); }
                 }
                 input::focus_field(&act);

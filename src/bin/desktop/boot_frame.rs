@@ -250,7 +250,9 @@ if boot_stage < 3 {
             }
         }
     }
-    if let Some(st) = pressed.as_deref().filter(|p| p.starts_with("mh:")) { mh.act(st, anim_tick); }
+    if let Some(st) = pressed.as_deref().filter(|p| p.starts_with("mh:")) {
+        if mh.apply_input(st, anim_tick) { audio.se("SE_endHaishin").await; }
+    }
     if let Some(st) = pressed.as_deref().filter(|p| p.starts_with("pic:")) {
         if st.starts_with("pic:folder:") { audio.se("SE_piporo").await; }
         if let Some(f) = pic_action(st, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(f); }
@@ -272,7 +274,10 @@ if boot_stage < 3 {
             }
             else if let Some(app) = h.action.strip_prefix("win:min:") { boot_win.minify_app(app); }
             else if let Some(app) = h.action.strip_prefix("win:max:") { boot_win.toggle_maximize(app); }
-            else if h.action.starts_with("mh:") { mh.act(&h.action, anim_tick); input::focus_field(&h.action); }
+            else if h.action.starts_with("mh:") {
+                if mh.apply_input(&h.action, anim_tick) { audio.se("SE_endHaishin").await; }
+                input::focus_field(&h.action);
+            }
             else if h.action.starts_with("pic:") {
                 if h.action.starts_with("pic:folder:") { audio.se("SE_piporo").await; }
                 if let Some(f) = pic_action(&h.action, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(f); }
