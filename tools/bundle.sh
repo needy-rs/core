@@ -2,17 +2,24 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-cargo build --release --bin desktop --bin launcher
+umask 022
+export LC_ALL=C SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}"
+unset TAR_OPTIONS ZSTD_CLEVEL ZSTD_NBTHREADS
+cargo build --locked --release --bin desktop --bin launcher
 mkdir -p dist
 
 stage="$(mktemp -d dist/.stage.XXXXXX)"
-payload="$(mktemp -u dist/.payload.XXXXXX)"
-trap 'rm -rf "$stage" "$payload"' EXIT
-cp target/release/desktop "$stage/needy"
-cp -al assets "$stage/assets"
+payload="$stage/payload.zst"
+trap 'rm -rf "$stage"' EXIT
+install -m 755 target/release/desktop "$stage/needy"
+cp -R --reflink=auto assets "$stage/assets"
+find "$stage/assets" -type f -exec chmod 644 {} +
+find "$stage/assets" -type d -exec chmod 755 {} +
 
 echo "== tar.zst (assets $(du -sh assets | cut -f1))"
-tar -C "$stage" -cf - needy assets | zstd -3 -T0 -o "$payload"
+tar --format=gnu --sort=name --mtime="@$SOURCE_DATE_EPOCH" \
+  --owner=0 --group=0 --numeric-owner -C "$stage" -cf - needy assets \
+  | zstd -3 --single-thread -o "$payload"
 
 out="dist/needy-one"
 cat target/release/launcher "$payload" > "$out"
@@ -24,5 +31,6 @@ with open(path, "ab") as f:
     f.write(struct.pack("<QQ", off, ver))
     f.write(b"NEEDY_PKG_V1\0\0\0\0")
 PY
-chmod +x "$out"
+chmod 755 "$out"
+touch -d "@$SOURCE_DATE_EPOCH" "$out"
 echo "bundle: $out ($(du -h "$out" | cut -f1))"
