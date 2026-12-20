@@ -22,7 +22,7 @@ Current estimates are subjective planning ranges reviewed through `5341ad7`. Rev
 | Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 77–82% | 90 / 100% | Compare CRT blur, train frames, interrupted window motion and Yugami against Unity |
 | Sound and music | 80–85% | 84–87% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
-| Android stability | 65–75% | 76–81% | 90 / 100% | Device runs for gallery scrolling, rotation, IME composition, resume and fonts |
+| Android stability | 65–75% | 77–82% | 90 / 100% | Device runs for sliders, gallery scrolling, rotation, IME composition, resume and fonts |
 | Small details and original presentation | 60–70% | 70–77% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
@@ -119,6 +119,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `1661c41` and integration: `slider_short_touch_uses_release_without_losing_hit_or_repeating` and `slider_tracks_release_and_drops_cancelled_or_reused_contact` exercise single-frame taps and longer drags. Both boot and desktop use the same release coordinates. Host simulation only.
 - [x] `gallery_swipe_reaches_every_revealed_picture` (`f035634`) checks access to all pictures, including the three previously inaccessible entries in the first archive. `picture_viewport_and_close_take_priority_over_background` verifies MyPicture gesture boundaries. Integrated in boot and desktop; 21 synthetic input tests passed.
 - [x] `6f1f16a`: `cancelled_followup_keeps_completed_tap_and_scroll` and `next_header_cannot_move_previous_drag_in_release_frame` verify gesture boundaries with batched host input.
 - [x] `0291cff`: `startup_pause_does_not_delay_first_foreground_tick` checks that a pause before clock initialization does not delay the first foreground tick. Host simulation only.

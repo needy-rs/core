@@ -285,6 +285,7 @@ if boot_stage < 3 {
             }
             else if h.action.starts_with("cp:") {
                 if let Some(c) = cp.as_mut() {
+                    let cx = pointer.slider_start(&mut cp_drag, &h.action, h.rect, cx);
                     match cp_action(&h.action, h.rect, cx, c) {
                         Some(true) => { settings.bgm_volume = c.bgm; settings.se_volume = c.se; settings.set_lang(CP_LANGS[c.lang]); settings.resolution = res_name(c.res).into(); apply_resolution(&settings.resolution); needy::settings::select_lang(CP_LANGS[c.lang]); apply_font(CP_LANGS[c.lang]).await; let _ = settings.save(&settings_path); audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se)); boot_win.close_app("ControlPanel"); cp = None; }
                         Some(false) => { audio.set_volumes(needy::audio::channel_gain(settings.bgm_volume), needy::audio::channel_gain(settings.se_volume)); boot_win.close_app("ControlPanel"); cp = None; }

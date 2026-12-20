@@ -821,6 +821,15 @@ async fn main() {
         if boot_stage < 3 && data_dir().join("daypass_demo").exists() { boot_stage = 3; }
         let in_boot = boot_stage < 3;
         mh.sync_window(in_boot, if in_boot { &boot_win } else { &g.windows }, &settings);
+        if let Some(kind) = pointer.slider_update(&mut cp_drag, drag_point, cp.as_mut()) {
+            if let Some(c) = cp.as_ref() {
+                audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se));
+                if !in_boot && kind == "cp:se" && now_ms >= cp_se_preview {
+                    want_se.push("SE_per".into());
+                    cp_se_preview = now_ms + 1667;
+                }
+            }
+        }
         include!("desktop/boot_frame.rs");
         include!("desktop/gallery_frame.rs");
         include!("desktop/ending_frame.rs");
@@ -855,23 +864,6 @@ async fn main() {
         let tutorial_at_start = tips.tutorial.is_some();
 
 
-        if let Some((kind, r)) = cp_drag.clone() {
-            if let Some((mx, _)) = drag_point {
-                if let Some(c) = cp.as_mut() {
-                    let v = (((mx - r.x) / r.w.max(1.0)) * 100.0).round().clamp(0.0, 100.0) as i32;
-                    let changed = if kind == "cp:bgm" { let old = c.bgm; c.bgm = v; old != v } else { let old = c.se; c.se = v; old != v };
-                    if changed {
-                        audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se));
-                        if kind == "cp:se" && now_ms >= cp_se_preview {
-                            want_se.push("SE_per".into());
-                            cp_se_preview = now_ms + 1667;
-                        }
-                    }
-                }
-            } else {
-                cp_drag = None;
-            }
-        }
 
 
         let hints_now: Vec<String> = g.action_hints().into_iter().map(|h| h.0).collect();
@@ -2710,6 +2702,7 @@ async fn main() {
 
 
                     let (r, cx) = do_rect.unwrap_or((SRect { x: 0.0, y: 0.0, w: 100.0, h: 1.0 }, 0.0));
+                    let cx = if do_rect.is_some() { pointer.slider_start(&mut cp_drag, &act, r, cx) } else { cx };
                     match cp_action(&act, r, cx, c) {
                         Some(true) => {
                             settings.bgm_volume = c.bgm; settings.se_volume = c.se; settings.set_lang(CP_LANGS[c.lang]); settings.resolution = res_name(c.res).into(); apply_resolution(&settings.resolution); needy::settings::select_lang(CP_LANGS[c.lang]); apply_font(CP_LANGS[c.lang]).await; let _ = settings.save(&settings_path); audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se));
@@ -2730,7 +2723,6 @@ async fn main() {
 
                             if act == "cp:bgm" || act == "cp:se" {
                                 audio.set_volumes(needy::audio::channel_gain(c.bgm), needy::audio::channel_gain(c.se));
-                                if do_rect.is_some() { cp_drag = Some((act.clone(), r)); }
                                 if act == "cp:se" && now_ms >= cp_se_preview {
                                     want_se.push("SE_per".into());
                                     cp_se_preview = now_ms + 1667;
