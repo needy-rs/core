@@ -5,6 +5,9 @@ use needy as api;
 #[path = "../../../runner/fresh_route.rs"]
 mod fresh_route;
 
+#[path = "work.rs"]
+mod work;
+
 #[test]
 fn fresh_ntr_to_gallery() {
     let tweets = needy::master::tweet();
