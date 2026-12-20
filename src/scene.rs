@@ -2027,15 +2027,10 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             
             
             
-            if over.sliders.is_some() && n.name == "Label" && path.contains("/ResRoot/") {
-                let avail = (parent.x + parent.w - 5.0 - trect.x).max(4.0);
-                if trect.w > avail {
-                    trect.w = avail;
-                    align &= !16;
-                    
-                    let need = crate::ui::text_width(&text, size);
-                    if need > trect.w { size = (size * trect.w / need).max(12.0); }
-                }
+            if over.sliders.is_some() && n.name == "Label" && (path.contains("/ResRoot/") || path.contains("/langRoot/")) {
+                trect.x = parent.x + 38.0;
+                trect.w = (parent.w - 56.0).max(4.0);
+                align &= !(16 | TEXT_OVERFLOW | TEXT_NO_SHRINK);
             }
             out.push(Item { path: path.clone(), rect: trect, alpha: a, kind: Kind::Text { text, size, color: over.color.get(&n.id).copied().unwrap_or(t.color), align } });
         }

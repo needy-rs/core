@@ -23,7 +23,7 @@ Current estimates are subjective planning ranges reviewed through `d814f2d`. Rev
 | Animation and visual effects | 65–75% | 81–85% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
 | Sound and music | 80–85% | 85–88% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 79–84% | 90 / 100% | Device runs for streaming, gallery scrolling, rotation, IME composition, resume and fonts |
-| Small details and original presentation | 60–70% | 75–81% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 76–82% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -161,6 +161,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `panel_language_labels_have_visible_glyphs_in_the_selected_fonts` checks all 11 language labels. Linux Xvfb at 1920 x 1080 reproduced the missing Korean label before the fix and confirmed it in both settings windows afterward. The boot menu now shares the desktop font loader and retains panel fonts. Toggle labels reserve room for the neighboring checkmark.
 - [x] `localized_login_accepts_every_tutorial_hint_and_keyboard_variant` now requires the exact password shown in the selected-language JINE hint. French accepts only `angelikawaii2`; other locales accept only `angelkawaii2`. Fullwidth Latin and Russian keyboard-layout forms normalize to that locale-specific value. Case and whitespace remain strict.
 - [x] `localized_login_accepts_every_tutorial_hint_and_keyboard_variant` checks Password and the tutorial hint across 11 languages, including the French spelling. The port also accepts fullwidth Latin and Russian keyboard equivalents. The prompt uses LoginWindow_000. These input accommodations extend the original exact matches.
 - [x] `status_tooltip_uses_original_status_labels` and `status_tooltip_forecasts_use_row_type_and_utf16_length` (`d93b8d6`) cover special labels, zero rows, arrow colors and UTF-16 thresholds.

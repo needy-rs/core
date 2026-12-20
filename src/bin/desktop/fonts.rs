@@ -489,6 +489,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn panel_language_labels_have_visible_glyphs_in_the_selected_fonts() {
+        use needy::scene;
+        let prefabs = scene::prefabs();
+        let panel = scene::PanelView { bgm: 60, se: 80, lang: 10, res: 2 };
+        let bounds = scene::Rect { x: 0.0, y: 0.0, w: 680.0, h: 700.0 };
+        let (items, _) = scene::window_layout_dyn(&prefabs, "ControlPanel", "", bounds, &|_| None,
+            &scene::Dyn { panel: Some(&panel), ..Default::default() });
+        let mut count = 0;
+        for item in &items {
+            let scene::Kind::Text { text, .. } = &item.kind else { continue };
+            let Some(key) = label_font_key(&item.path) else { continue };
+            count += 1;
+            assert!(!text.is_empty());
+            for ch in text.chars().filter(|ch| !ch.is_whitespace()) {
+                assert!(coverage_has(char_font_key(ch, key), ch), "{key}: {ch} in {text}");
+            }
+            if text == "한국어" { assert_eq!(key, "ko"); }
+        }
+        assert_eq!(count, 11);
+    }
+
+    #[test]
     fn calendar_masks_preserve_advances_at_physical_sizes() {
         for key in ["jp", "zh", "ko", "latin"] {
             let bytes = read_asset(font_path(key)).unwrap();

@@ -814,7 +814,7 @@ async fn main() {
         }
         set_camera(&camera_for(screen_width(), screen_height(), view));
 
-        if !g.windows.is_app_open("ControlPanel") { retain_current_font(); }
+        if !g.windows.is_app_open("ControlPanel") && !boot_win.is_app_open("ControlPanel") { retain_current_font(); }
         if !res_applied && frame > 2 { res_applied = true; apply_resolution(&settings.resolution); }
 
         g.notifications.lang = Some(needy::settings::current_lang());
@@ -1913,11 +1913,7 @@ async fn main() {
                     for (id, r) in &live_comment_rects { eprintln!("HIT comment:{id} {:?}", (r.x, r.y, r.w, r.h)); }
                 }
             }
-            for it in &items {
-                if let Some(sp) = it.sprite() { ensure_tex(&mut tex, &sp.png).await; }
-
-                if let Some(k) = label_font_key(&it.path) { ensure_font(k).await; }
-            }
+            ensure_window_assets(&items, &mut tex).await;
             draw_items_in_target(&items, &tex, k);
 
             if app == "Broadcast" && !live_superchats.is_empty() {

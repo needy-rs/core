@@ -162,7 +162,7 @@ if boot_stage < 3 {
             lastend_buttons(app, &mut items, &mut hits);
             if ADAPTIVE { adapt_header(rect, &mut items, &mut hits); }
             for h in hits.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{app}", h.action); } }
-            for it in &items { if let Some(sp) = it.sprite() { ensure_tex(&mut tex, &sp.png).await; } }
+            ensure_window_assets(&items, &mut tex).await;
             focus_frame(&mut items, win.active);
             pose.apply(&mut items, &mut hits);
             draw_items(&items, &tex, k);

@@ -135,6 +135,17 @@ pub(super) async fn ensure_tex(tex: &mut TexCache, png: &str) {
 
 
 
+pub(super) async fn ensure_window_assets(items: &[scene::Item], tex: &mut TexCache) {
+    ensure_item_tex(items, tex).await;
+    for item in items {
+        if matches!(item.kind, scene::Kind::Text { .. }) {
+            if let Some(key) = super::fonts::label_font_key(&item.path) {
+                super::fonts::ensure_font(key).await;
+            }
+        }
+    }
+}
+
 pub(super) async fn ensure_item_tex(items: &[scene::Item], tex: &mut TexCache) {
     for it in items {
         if let Some(sp) = it.sprite() { ensure_tex(tex, &sp.png).await; }
