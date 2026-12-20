@@ -91,6 +91,21 @@ mod decoder_tests {
     use std::time::Duration;
 
     #[test]
+    fn repeated_loop_requests_keep_one_voice_until_release() {
+        let mut loops = HashSet::new();
+        let id = "SE_zarazaranoise_lv2";
+        for _ in 0..2 {
+            assert!(begin_effect(&mut loops, id, true));
+            for _ in 0..10 {
+                assert!(!begin_effect(&mut loops, id, true));
+                assert!(begin_effect(&mut loops, id, false));
+            }
+            assert!(stale_se(&HashMap::from([(id.into(), 0.0)]), None, &loops, SE_TTL + 1.0).is_empty());
+            assert!(loops.remove(id));
+        }
+    }
+
+    #[test]
     fn playback_route_uses_catalog_category_before_switching_music() {
         let catalog = needy::audio::catalog();
         for id in ["BANK_bank", "BGM_event_emo"] {
@@ -178,6 +193,10 @@ pub(super) fn fx_params(fx: needy::audio::AudioFx) -> quad_snd::AudioFxParams {
     }
 }
 
+fn begin_effect(loops: &mut HashSet<String>, id: &str, looped: bool) -> bool {
+    !looped || loops.insert(id.to_string())
+}
+
 fn playback_route(catalog: &[needy::audio::Sound], id: &str) -> Option<needy::audio::StopTarget> {
     needy::audio::find(catalog, id).map(|sound| needy::audio::stop_target(&sound.category))
 }
@@ -257,12 +276,12 @@ impl Audio {
 
     async fn play_effect(&mut self, id: &str, looped: bool) {
         let vol = self.playback_gain(id);
-        if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO se {id} vol {vol} loop {looped}"); }
         self.load(id).await;
         let (Some(ctx), Some(s)) = (&self.ctx, self.loaded.get(id)) else { return; };
+        if !begin_effect(&mut self.looping_se, id, looped) { return; }
+        if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO se {id} vol {vol} loop {looped}"); }
         s.play(ctx, quad_snd::PlaySoundParams { looped, volume: vol });
         self.channels.play_se(id);
-        if looped { self.looping_se.insert(id.to_string()); }
         let now = get_time();
         self.se_last.insert(id.to_string(), now);
         self.evict_se(now);
