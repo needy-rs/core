@@ -63,6 +63,22 @@ pub(super) struct Frame {
 }
 
 impl Frame {
+    fn finish_contact(&mut self, current: &mut Frame) {
+        if self.press.is_none() && self.drag.is_none() {
+            self.press = current.press;
+            self.drag = current.drag;
+            self.extended_resize = current.extended_resize;
+        }
+        for (app, delta) in current.scroll.drain(..) {
+            if let Some((_, dy)) = self.scroll.iter_mut().find(|(name, _)| *name == app) {
+                *dy += delta;
+            } else {
+                self.scroll.push((app, delta));
+            }
+        }
+        *current = Frame::default();
+    }
+
     pub(super) fn delta(&self, app: &str) -> f32 {
         self.scroll.iter().find(|(name, _)| name == app).map_or(0.0, |(_, dy)| *dy)
     }
@@ -131,6 +147,7 @@ impl PointerInput {
             frame.press = self.mouse.map(&canvas);
         }
         self.mouse = None;
+        let mut completed = Frame { touch: frame.touch, ..Frame::default() };
         for (phase, id, raw) in self.events.drain(..) {
             let p = canvas(raw);
             if phase == TouchPhase::Started {
@@ -148,7 +165,10 @@ impl PointerInput {
                         matches!(target, Target::Edge(false)) && Edge::touch_extension(r.w, r.h, p.0 - r.x, p.1 - r.y).is_some()
                     }) { Target::OuterEdge } else { Target::Tap }
                 });
-                if matches!(target, Target::Drag) { frame.press.get_or_insert(p); }
+                if matches!(target, Target::Drag | Target::OuterEdge) && (completed.press.is_some() || completed.drag.is_some()) {
+                    continue;
+                }
+                if matches!(target, Target::Drag) { frame.press = Some(p); }
                 self.contact = Some(Contact { id, start: p, last: p, target, moved: false });
                 continue;
             }
@@ -167,7 +187,7 @@ impl PointerInput {
                 }
                 if let Target::List(app) = &c.target {
                     let delta = c.last.1 - p.1;
-                    if let Some((_, dy)) = frame.scroll.iter_mut().find(|(name, _)| name == app) {
+                    if let Some((_, dy)) = frame.scroll.first_mut() {
                         *dy += delta;
                     } else {
                         frame.scroll.push((app.clone(), delta));
@@ -178,6 +198,7 @@ impl PointerInput {
             if matches!(c.target, Target::Drag) { c.last = p; frame.drag = Some(p); }
             if phase == TouchPhase::Ended {
                 if !c.moved && !matches!(c.target, Target::Drag) { frame.press.get_or_insert(c.start); }
+                completed.finish_contact(&mut frame);
                 self.contact = None;
             }
         }
@@ -185,7 +206,8 @@ impl PointerInput {
             if matches!(c.target, Target::Drag) { frame.drag = Some(c.last); }
         }
         self.regions.clear();
-        frame
+        completed.finish_contact(&mut frame);
+        completed
     }
 }
 
@@ -451,6 +473,37 @@ mod tests {
         assert_eq!(frame.press, None);
         input.touch_event(TouchPhase::Ended, 0, 300.0, 80.0);
         assert_eq!(input.take_press(), Some((300.0, 80.0)));
+    }
+
+    #[test]
+    fn cancelled_followup_keeps_completed_tap_and_scroll() {
+        let mut input = PointerInput::default();
+        input.list(AREA, "Jine");
+        for (phase, y) in [
+            (TouchPhase::Started, 80.0), (TouchPhase::Ended, 60.0),
+            (TouchPhase::Started, 50.0), (TouchPhase::Ended, 51.0),
+            (TouchPhase::Started, 70.0), (TouchPhase::Moved, 90.0),
+            (TouchPhase::Cancelled, 90.0),
+        ] {
+            input.touch_event(phase, 0, 50.0, y);
+        }
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.press, Some((50.0, 50.0)));
+        assert_eq!(frame.delta("Jine"), 20.0);
+    }
+
+    #[test]
+    fn next_header_cannot_move_previous_drag_in_release_frame() {
+        let mut input = PointerInput::default();
+        let header = scene::ActionHit { action: "win:grab:Jine".into(), rect: AREA };
+        input.window("Jine", AREA, &[header], None);
+        input.touch_event(TouchPhase::Started, 0, 50.0, 50.0);
+        input.touch_event(TouchPhase::Ended, 0, 60.0, 50.0);
+        input.touch_event(TouchPhase::Started, 1, 150.0, 50.0);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.press, Some((50.0, 50.0)));
+        assert_eq!(frame.drag, Some((60.0, 50.0)));
+        assert_eq!(input.consume(|p| p).drag, None);
     }
 
     #[test]
