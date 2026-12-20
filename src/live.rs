@@ -224,34 +224,54 @@ pub fn random_superchat(index: usize) -> &'static Superchat {
 }
 
 
+pub fn read_panel_background(uncontrollable: bool, start_read: bool) -> [f32; 4] {
+    if uncontrollable || start_read {
+        [0.8, 0.8, 0.8, 1.0]
+    } else {
+        [1.0, 1.0, 1.0, 0.0]
+    }
+}
+
+pub const SUPERCHAT_ICONS: [&str; 5] = [
+    "icon_bear_0.png",
+    "icon_heart.png",
+    "icon_mendako.png",
+    "icon_pien_cat.png",
+    "icon_tea.png",
+];
+pub const SUPERCHAT_ICON_SIZE: f32 = 100.0;
 pub const SUPERCHAT_RISE_S: f32 = 0.2;
+pub const SUPERCHAT_GROW_S: f32 = 0.4;
 pub const SUPERCHAT_SHAKE_S: f32 = 2.0;
 pub const SUPERCHAT_FALL_S: f32 = 0.4;
-pub const SUPERCHAT_MOVE_S: f32 = SUPERCHAT_RISE_S + SUPERCHAT_SHAKE_S + SUPERCHAT_FALL_S;
+pub const SUPERCHAT_MOVE_S: f32 = SUPERCHAT_GROW_S + SUPERCHAT_SHAKE_S + SUPERCHAT_FALL_S;
 
 
 
 pub fn superchat_move(t: f32, parent_h: f32) -> (f32, f32, f32) {
     let rise = SUPERCHAT_RISE_S;
-    let scale_end = 0.4; 
-    let shake_end = SUPERCHAT_RISE_S + SUPERCHAT_SHAKE_S;
+    let shake_end = SUPERCHAT_GROW_S + SUPERCHAT_SHAKE_S;
     let fall = SUPERCHAT_FALL_S;
     if t <= 0.0 {
-        return (0.0, 1.0, 0.0);
+        return (0.0, 0.5, 0.0);
     }
-    let scale = if t < scale_end { 1.0 - 0.5 * (t / scale_end) } else { 0.5 };
+    let scale = 1.0 - 0.5 * (1.0 - t / SUPERCHAT_GROW_S).max(0.0).powi(2);
     if t < rise {
         let x = t / rise;
         let ease = 1.0 - (1.0 - x) * (1.0 - x); 
         return (60.0 * ease, scale, 0.0);
     }
+    if t < SUPERCHAT_GROW_S {
+        return (60.0, scale, 0.0);
+    }
     if t < shake_end {
-        let phase = t - rise;
-        return (60.0, scale, (phase * 20.0).sin() * 20.0 * std::f32::consts::PI / 180.0);
+        let phase = t - SUPERCHAT_GROW_S;
+        let strength = 20.0_f32.to_radians() * (1.0 - phase / SUPERCHAT_SHAKE_S);
+        return (60.0, scale, (phase * 20.0).sin() * strength);
     }
     let x = ((t - shake_end) / fall).min(1.0);
     let ease = x * x; 
-    (60.0 - parent_h.max(1.0) * ease, 0.5 * (1.0 - x), 0.0)
+    (60.0 - parent_h * ease, (1.0 - x).powi(2), 0.0)
 }
 
 
@@ -842,7 +862,9 @@ impl Session {
         if self.read_list.len() >= 2 {
             self.read_list.remove(0);
         }
-        self.read_list.push(c.clone());
+        let mut read = c.clone();
+        read.color = None;
+        self.read_list.push(read);
         true
     }
 }
@@ -1632,12 +1654,23 @@ mod tests {
         assert_eq!(random_superchat(7).kind, "Red");
         assert_eq!(random_superchat(8).kind, "Red", "индекс по модулю 8");
         
-        let (y, scale, _) = superchat_move(0.0, 400.0);
-        assert_eq!((y, scale), (0.0, 1.0));
+        for icon in SUPERCHAT_ICONS {
+            assert!(std::path::Path::new("assets/scene").join(icon).is_file(), "{icon}");
+        }
+    }
+
+    #[test]
+    fn superchat_growth_finishes_before_shake_and_relative_fall() {
+        assert_eq!(superchat_move(0.0, 400.0), (0.0, 0.5, 0.0));
         let (y, scale, _) = superchat_move(SUPERCHAT_RISE_S, 400.0);
-        assert!((y - 60.0).abs() < 1e-4 && (scale - 0.75).abs() < 1e-4);
-        let (_, scale, _) = superchat_move(0.4, 400.0);
-        assert!((scale - 0.5).abs() < 1e-4);
+        assert!((y - 60.0).abs() < 1e-4 && (scale - 0.875).abs() < 1e-4);
+        assert_eq!(superchat_move(0.3, 400.0).2, 0.0);
+        assert_eq!(superchat_move(0.4, 400.0), (60.0, 1.0, 0.0));
+        assert_eq!(superchat_move(2.3, 400.0).0, 60.0);
+        let (y, scale, rot) = superchat_move(2.6, 400.0);
+        assert!((y + 40.0).abs() < 0.001 && (scale - 0.25).abs() < 1e-5);
+        assert_eq!(rot, 0.0);
+        assert!((SUPERCHAT_MOVE_S - 2.8).abs() < 1e-6);
         let (y, _, _) = superchat_move(SUPERCHAT_MOVE_S - 1e-3, 400.0);
         assert!(y < -300.0, "падение на высоту родителя: {y}");
     }
@@ -1662,6 +1695,16 @@ mod tests {
         assert!(!s.delete_comment(c.id, &mut st));
         assert!(s.pick_comment(c.id));
         assert_eq!(s.read_list.len(), 1);
+        assert_eq!(s.read_list[0].color, None);
+        assert!(s.comments.iter().find(|row| row.id == c.id).unwrap().color.is_some());
+    }
+
+    #[test]
+    fn read_panel_turns_gray_on_read_or_disabled() {
+        assert_eq!(read_panel_background(false, false), [1.0, 1.0, 1.0, 0.0]);
+        for (disabled, reading) in [(true, false), (false, true), (true, true)] {
+            assert_eq!(read_panel_background(disabled, reading), [0.8, 0.8, 0.8, 1.0]);
+        }
     }
 
     #[test]
