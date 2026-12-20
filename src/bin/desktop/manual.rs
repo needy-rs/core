@@ -56,6 +56,29 @@ fn manual_window_shares_speed_and_history_but_not_drafts() {
 }
 
 
+#[test]
+fn manual_end_card_survives_appended_lines_until_replay() {
+    let mut m = Manual::default();
+    m.act("mh:t=first", 0);
+    m.act("mh:next", 1);
+    m.act("mh:next", 2);
+    assert!(m.ended);
+    assert!(m.typing_sound(&m.subtitle(3)));
+    m.act("mh:next", 4);
+    assert_eq!(m.now, 2);
+    for text in ["second", "third", "fourth"] {
+        m.enter();
+        m.text_mut().push_str(text);
+    }
+    m.act("mh:next", 5);
+    assert_eq!(m.full, "fourth");
+    assert!(m.ended);
+    m.act("mh:replay", 6);
+    assert!(!m.ended);
+    m.act("mh:next", 7);
+    assert_eq!(m.full, "first");
+}
+
 #[derive(Default, Clone)]
 pub(super) struct MhField {
     pub(super) text: String,
@@ -131,7 +154,7 @@ impl Manual {
     pub(super) fn typing_sound(&mut self, subtitle: &str) -> bool {
         let changed = self.shown_bytes != subtitle.len();
         self.shown_bytes = subtitle.len();
-        changed && self.line_speed != Some(2) && !self.ended
+        changed && self.line_speed != Some(2)
             && subtitle.ends_with(|ch| !matches!(ch, '\n' | ' ' | '\u{3000}'))
     }
 
@@ -188,7 +211,7 @@ impl Manual {
 
     pub(super) fn readline(&mut self, frame: u64) {
         let readable = self.readable();
-        self.now += 1;
+        self.now = self.now.saturating_add(1);
         match readable.get(self.now as usize) {
             Some(&i) => {
                 let f = &self.fields[i];
@@ -196,14 +219,12 @@ impl Manual {
                 self.t0 = frame;
                 self.line_speed = Some(self.speed);
                 self.shown_bytes = 0;
-                self.ended = false;
                 if !f.anim.is_empty() {
                     self.playing_anim = f.anim.clone();
                     self.anim_t0 = frame as f32 / 60.0;
                 }
             }
             None => {
-                self.now = readable.len() as i32;
                 self.ended = true;
             }
         }
