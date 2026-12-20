@@ -20,7 +20,7 @@ Current estimates are subjective planning ranges reviewed through the Stressful 
 | Poketter, forum and Dinder | 75–80% | 81–85% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 86–89% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
-| Animation and visual effects | 65–75% | 79–83% | 90 / 100% | Compare superchat placement, CRT blur and Yugami against Unity |
+| Animation and visual effects | 65–75% | 80–84% | 90 / 100% | Compare superchat placement, CRT blur and Yugami against Unity |
 | Sound and music | 80–85% | 85–88% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 78–83% | 90 / 100% | Device runs for sliders, gallery scrolling, rotation, IME composition, resume and fonts |
 | Small details and original presentation | 60–70% | 70–77% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
@@ -91,6 +91,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `goout_map_icons_select_their_destinations` (`8390263`) checks 19 destinations, pin and symbol centers, hidden entries and both Ginga visibility states.
 - [x] `viewer_centers_integer_upscales_and_fractional_downscales_inside_letterbox` (`b4a6186`) verifies photo geometry. The port retains a fullscreen viewer instead of the original 700 x 480 window.
 - [x] `egosa_horror_grid_places_last_created_row_first`, `egosa_hidden_body_keeps_icon_row` and `egosa_avatars_follow_creation_order_and_stay_fixed_on_scroll` cover `3df4489` and desktop integration. Egosa now uses the prefab text color and rolls a stable icon per row from the 32-entry TweetFetcher pool. The additional RNG draws can change later random choices.
 - [x] `crash_wallpaper_uses_burakura_sprite_without_changing_shell_geometry` checks the single sprite referenced by App_burakura. Submitting CrashMail retains the letter and submitting CrashNakami changes the wallpaper. `crash_mail_reentry_reuses_letter_but_sounds_each_popup` checks the sound queue.
@@ -109,6 +110,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `egosa_search_moves_every_120_ms_then_hides` and `egosa_search_then_fade_then_scroll` verify the five-step search and OutQuad result reveal (`a69e803`). At 1700 ms the displayed opacity is 75%.
 - [x] `superchat_growth_finishes_before_shake_and_relative_fall` and `broadcast_scroll_background_tracks_reading_state` cover `763e3ae` and desktop integration. Five sprites replace placeholder rectangles on the next broadcast draw. Rotation and parent bounds are approximate; frame comparisons remain open.
 - [x] `manual_subtitle_counts_utf16_units_without_splitting_emoji` (`6cca91b`) checks Live_gen.Speak timing. Intermediate frame rounding remains approximate.
 - [x] `tutorial_waits_for_setup_frame_before_pop` and `tutorial_exit_cancels_pop_and_reentry_restarts_setup` (`a7617b5`) verify the two sequential waits in TooltipManager.ShowTutorial, including slow frames.

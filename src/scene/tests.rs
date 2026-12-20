@@ -2134,7 +2134,7 @@ fn egosa_search_then_fade_then_scroll() {
     assert!(search.iter().any(|i| i.path.ends_with("/musimegane2D")));
     assert!(!search.iter().any(|i| i.path == "list/text"));
     let first = |ms, scroll| layout(ms, scroll).into_iter().find(|i| i.path == "list/text").unwrap();
-    assert_eq!(first(1700, 0.0).alpha, 0.5);
+    assert_eq!(first(1700, 0.0).alpha, 0.75);
     assert_eq!(first(2200, 30.0).rect.y - first(2200, 0.0).rect.y, 30.0);
 }
 

@@ -1583,7 +1583,7 @@ async fn main() {
                 });
                 now_ms.saturating_sub(*start)
             });
-            if egosa_ms.is_some_and(|ms| ms >= 600) && !egosa_ready {
+            if egosa_ms.is_some_and(|ms| ms >= needy::egosa::SEARCH_MS) && !egosa_ready {
                 let last = g.day_action_history.iter().rev().find(|s| s.contains('_')).map(String::as_str);
                 let ectx = needy::egosa::EgosaCtx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, last_haishin_cmd: last, hint_pr5: std::mem::take(&mut egosa_pr5) };
                 egosa_page = needy::egosa::page(&egosa_t, needy::settings::current_lang(), &ectx, &mut roll);

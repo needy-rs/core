@@ -4798,7 +4798,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
         if d.scroll != 0.0 && TEXT_PAGES.contains(&app) {
             if let Some(c) = find_by_name(n, "Scroll View").and_then(|s| find_by_name(s, "Content")) { over.shift.insert(c.id.clone(), (0.0, d.scroll)); }
         }
-        if !d.egosa_ms.is_some_and(|ms| ms < 600) { over.lines = lines.map(<[String]>::to_vec); }
+        if !d.egosa_ms.is_some_and(|ms| ms < crate::egosa::SEARCH_MS) { over.lines = lines.map(<[String]>::to_vec); }
         if app == "Poketter" && (d.blocked_poketter || d.deleted_poketter) {
             for name in ["2DScroll View", "Scrollbar Vertical"] {
                 if let Some(node) = find_by_name(n, name) { over.off.insert(node.id.clone()); }
@@ -4838,11 +4838,10 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             hits.push(ActionHit { action: format!("crash:{app}"), rect: button.rect });
         }
     }
-    if let Some(ms) = d.egosa_ms.filter(|&ms| ms >= 600 && ms < 2200) {
+    if let Some(ms) = d.egosa_ms.filter(|&ms| ms >= crate::egosa::SEARCH_MS && ms < 2200) {
         if let Some(area) = out.iter().find(|it| it.path == "list").map(|it| it.rect) {
             let top = area.y + area.h - EGOSA_TOP;
-            let scale = 1.0 - (1.0 - ((ms - 600) as f32 / 600.0).min(1.0)).powi(2);
-            let fade = ms.saturating_sub(1200) as f32 / 1000.0;
+            let (scale, fade) = crate::egosa::result_scale_alpha(ms);
             for item in out.iter_mut().filter(|it| it.path.starts_with("list/")) {
                 item.rect.y = top - (top - item.rect.y) * scale;
                 item.rect.h *= scale;
