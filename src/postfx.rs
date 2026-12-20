@@ -294,8 +294,16 @@ fn component(name: &str, p: &Value) -> String {
         }
         "CrtBlur" => {
             let inten = pf(p, "intensity", 0.0);
+            let x = fnum(pf(p, "xResolution", 3.0).max(1.0));
+            let y = fnum(pf(p, "yResolution", 3.0).max(1.0));
             format!(
-                "{{ float px = 1.0/640.0; vec3 b = col; b += texture2D(Texture, u+vec2(px,0.0)).rgb; b += texture2D(Texture, u-vec2(px,0.0)).rgb; b += texture2D(Texture, u+vec2(2.0*px,0.0)).rgb; b += texture2D(Texture, u-vec2(2.0*px,0.0)).rgb; col = mix(col, b/5.0, clamp({}*0.5, 0.0, 1.0)); }}",
+                "{{ vec2 radius = (vec2({x}, {y}) - 1.0) * 0.5 / vec2(1280.0, 720.0);\n\
+                 vec3 b = col;\n\
+                 b += texture2D(Texture, u + vec2(radius.x, 0.0)).rgb;\n\
+                 b += texture2D(Texture, u - vec2(radius.x, 0.0)).rgb;\n\
+                 b += texture2D(Texture, u + vec2(0.0, radius.y)).rgb;\n\
+                 b += texture2D(Texture, u - vec2(0.0, radius.y)).rgb;\n\
+                 col = mix(col, b/5.0, clamp({}*0.5, 0.0, 1.0)); }}",
                 fnum(inten)
             )
         }
@@ -740,6 +748,23 @@ mod tests {
         assert!(src.rfind("u.x +=").unwrap() < fetch);
         assert!(fetch < src.find("vec3 b = col;").unwrap());
         assert!(!fragment_source("Invert").unwrap().contains(sample));
+    }
+
+    #[test]
+    fn pill_crt_blur_uses_both_profile_axes_and_intensity() {
+        for (effect, size, intensity) in [
+            ("OD", "3.000000, 3.000000", "0.267000"),
+            ("OD2", "3.000000, 3.000000", "1.000000"),
+            ("Psyche", "14.000000, 3.000000", "1.000000"),
+            ("PoemNoise", "16.000000, 26.000000", "0.659000"),
+        ] {
+            let src = fragment_source(effect).unwrap();
+            assert!(src.contains(&format!("radius = (vec2({size})")), "{effect}");
+            assert_eq!(src.matches("vec2(radius.x, 0.0)").count(), 2);
+            assert_eq!(src.matches("vec2(0.0, radius.y)").count(), 2);
+            assert!(src.contains(&format!("b/5.0, clamp({intensity}*0.5")));
+        }
+        assert!(!fragment_source("OD3").unwrap().contains("vec2 radius"));
     }
 
     #[test]
