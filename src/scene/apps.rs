@@ -593,13 +593,16 @@ pub(super) fn dinder_overrides(root: &Node, v: &DinderView, o: &mut Over) {
             o.shift.insert(n.id.clone(), (x, v.y));
         }
     }
-    if let Some(n) = find_by_name(root, "Matching") {
-        if v.chosen { o.on.insert(n.id.clone()); } else { o.off.insert(n.id.clone()); }
-    }
     if v.chosen {
         if let Some(n) = find_by_name(root, "ButtonRoot") { o.off.insert(n.id.clone()); }
     } else {
-        if let Some(n) = find_by_name(root, "Nope").filter(|_| !v.busy) { o.hit.insert(n.id.clone(), "dinder:nope".into()); }
+        if let Some(n) = find_by_name(root, "Nope") {
+            if v.busy {
+                o.img.insert(n.id.clone(), "BaseButtonDisabled_0.png".into());
+            } else {
+                o.hit.insert(n.id.clone(), "dinder:nope".into());
+            }
+        }
         if let Some(b) = find_by_name(root, "ButtonRoot").and_then(|r| find_by_name(r, "ActionButton")) { o.hit.insert(b.id.clone(), "dinder:like".into()); }
     }
 

@@ -233,6 +233,29 @@ mod tests {
     }
 
     #[test]
+    fn dinder_layers_and_motion_follow_prefab() {
+        use crate::scene::{prefabs, window_layout_dyn, Dyn, Rect};
+        let p = prefabs();
+        let mut deck = Deck::new(cards(4), &mut |_| 0).unwrap();
+        assert!(deck.reject_at(0));
+        let view = deck.frame(410, &mut |_| 0);
+        assert_eq!(view.front_x, -1440.);
+        let r = Rect { x: 0., y: 0., w: 500., h: 535. };
+        let (items, _) = window_layout_dyn(&p, "Dinder", "", r, &|_| None, &Dyn { dinder: Some(&view), ..Default::default() });
+        let layer = |name: &str| items.iter().position(|i| i.path.ends_with(name)).unwrap();
+        assert!(layer("Matching") < layer("otoko2"));
+        assert!(layer("otoko2") < layer("otoko1"));
+        for name in ["Matching", "otoko2", "otoko1", "Nope"] {
+            assert_eq!(items[layer(name)].alpha, 1.);
+        }
+        assert_eq!(items[layer("Nope")].sprite().unwrap().png, "BaseButtonDisabled_0.png");
+        deck.choose_at(610);
+        let returning = deck.frame(860, &mut |_| 0);
+        assert_eq!((returning.front_x, returning.back_x, returning.y), (0., -480., 810.));
+        assert_eq!(returning.back, view.front);
+    }
+
+    #[test]
     fn card_files_exist() {
         let root = env!("CARGO_MANIFEST_DIR");
         let f = card_files();
