@@ -66,6 +66,23 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_spinner_restarts_from_zero_when_restored() {
+        let clips = crate::anim::load();
+        let intro = "stream_ame_handspinner1";
+        let mut p = Playback::new(intro.into(), 0.0);
+        let end = clips[intro].stop;
+        p.play(&clips, "stream_ame_talk_c", end - 0.01);
+        p.tick(&clips, end);
+        assert_eq!(p.current, "stream_ame_talk_c");
+        p.reset(&clips, 2.0);
+        p.tick(&clips, 2.0 + 70.0 / 60.0);
+        assert_eq!(p.current, intro);
+        assert_eq!(clips[intro].frame_at(70.0 / 60.0), "stream_ame_handspinner_007.png");
+        p.tick(&clips, 2.0 + end);
+        assert_eq!(p.current, "stream_ame_handspinner2");
+    }
+
+    #[test]
     fn spinner_restarts_and_transitions_only_after_latest_intro() {
         let clips = crate::anim::load();
         let intro = "stream_ame_handspinner1";
