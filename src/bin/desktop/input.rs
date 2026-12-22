@@ -70,6 +70,7 @@ pub(super) struct Frame {
     pub extended_resize: bool,
     comment: Option<u32>,
     drag_ended: bool,
+    tap_after_drag: bool,
     scroll: Vec<(String, f32)>,
 }
 
@@ -83,12 +84,12 @@ impl Frame {
             return x;
         }
         *capture = (!self.drag_ended && (!self.touch || self.drag.is_some())).then(|| (action.into(), rect));
-        self.drag.map_or(x, |p| p.0)
+        if self.tap_after_drag { x } else { self.drag.map_or(x, |p| p.0) }
     }
 
     pub(super) fn slider_update(&self, capture: &mut Option<(String, SRect)>, point: Option<Point>, cp: Option<&mut super::Cp>) -> Option<&'static str> {
         let (action, rect) = capture.take()?;
-        if self.press.is_some() { return None; }
+        if self.press.is_some() && !self.tap_after_drag { return None; }
         let (x, _) = point?;
         let cp = cp?;
         let old = (cp.bgm, cp.se);
@@ -108,6 +109,10 @@ impl Frame {
             self.drag = current.drag;
             self.extended_resize = current.extended_resize;
             self.drag_ended = current.drag_ended;
+        } else if self.drag_ended && self.press.is_none() && current.press.is_some() && current.drag.is_none() {
+            self.press = current.press;
+            self.comment = current.comment;
+            self.tap_after_drag = true;
         }
         for (app, delta) in current.scroll.drain(..) {
             if let Some((_, dy)) = self.scroll.iter_mut().find(|(name, _)| *name == app) {
@@ -751,6 +756,30 @@ mod tests {
         let frame = input.consume(|p| p);
         assert_eq!(frame.press, Some((50.0, 50.0)));
         assert_eq!(frame.delta("Jine"), 20.0);
+    }
+
+    #[test]
+    fn release_then_short_tap_keeps_both_positions() {
+        let mut input = PointerInput::default();
+        let header = scene::ActionHit { action: "win:grab:Jine".into(), rect: AREA };
+        input.window("Jine", AREA, &[header], None);
+        input.touch_event(TouchPhase::Started, 0, 50., 50.);
+        assert_eq!(input.take_press(), Some((50., 50.)));
+        input.touch_event(TouchPhase::Ended, 0, 90., 60.);
+        input.mouse_button_down_event(MouseButton::Left, 300., 40.);
+        input.touch_event(TouchPhase::Started, 0, 300., 40.);
+        input.mouse_button_up_event(MouseButton::Left, 302., 40.);
+        input.touch_event(TouchPhase::Ended, 0, 302., 40.);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.drag, Some((90., 60.)));
+        assert!(frame.touch && frame.drag_ended);
+        assert_eq!(frame.press, Some((300., 40.)));
+        let mut capture = Some(("cp:se".into(), AREA));
+        let mut cp = super::super::Cp { bgm: 17, se: 0, lang: 0, res: 0 };
+        assert_eq!(frame.slider_update(&mut capture, frame.drag, Some(&mut cp)), Some("cp:se"));
+        assert_eq!(cp.se, 45);
+        assert!(capture.is_none());
+        assert_eq!(input.take_press(), None);
     }
 
     #[test]
