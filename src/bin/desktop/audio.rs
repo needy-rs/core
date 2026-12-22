@@ -106,6 +106,20 @@ mod decoder_tests {
     }
 
     #[test]
+    fn repeated_music_updates_pending_loop_without_restarting_decode() {
+        let (tx, rx) = mpsc::channel();
+        let mut pending = Some(("BANK_bank".to_owned(), false, rx));
+        update_pending_loop(&mut pending, "BANK_bank", true);
+        update_pending_loop(&mut pending, "BGM_event_emo", false);
+        assert!(pending.as_ref().unwrap().1);
+        update_pending_loop(&mut pending, "BANK_bank", false);
+        let (_, looped, rx) = pending.unwrap();
+        assert!(!looped);
+        tx.send(vec![0.5]).unwrap();
+        assert_eq!(rx.try_recv().unwrap(), vec![0.5]);
+    }
+
+    #[test]
     fn playback_rejects_empty_and_unknown_mixer_categories() {
         let mut catalog = needy::audio::catalog();
         for category in ["", "VOICE"] {
@@ -226,6 +240,12 @@ fn playback_route(catalog: &[needy::audio::Sound], id: &str) -> Option<needy::au
         .then(|| needy::audio::stop_target(&sound.category))
 }
 
+fn update_pending_loop(pending: &mut Option<(String, bool, std::sync::mpsc::Receiver<Vec<f32>>)>, id: &str, looped: bool) {
+    if let Some((track, flag, _)) = pending {
+        if track == id { *flag = looped; }
+    }
+}
+
 impl Audio {
     fn playback_gain(&self, id: &str) -> f32 {
         needy::audio::find(&self.catalog, id)
@@ -334,7 +354,10 @@ impl Audio {
 
     async fn play_music(&mut self, id: &str, looped: bool) {
         let previous = match self.channels.switch_bgm(id) {
-            needy::audio::BgmUpdate::Unchanged => return,
+            needy::audio::BgmUpdate::Unchanged => {
+                update_pending_loop(&mut self.pending_bgm, id, looped);
+                return;
+            }
             needy::audio::BgmUpdate::Switched { previous } => previous,
         };
         self.cancel_bgm_decode();
