@@ -646,3 +646,58 @@ fn fresh_work_to_gallery() {
         check_gallery(&mut g, &mut Settings::default(), id, "Ending_Work");
     }
 }
+
+#[test]
+fn fresh_lust_to_gallery() {
+    let tweets = needy::master::tweet();
+    for choice in 0..2 {
+        let (mut r, mut g) = play_until_morning(choice, Route::Stress);
+        for day in 11..=23 {
+            let event = match g.day_event() {
+                DayEvent::Event(name) => name,
+                DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
+                other => panic!("day {day}: {other:?}"),
+            };
+            play_events(&mut r, &mut g, vec![event]);
+            fresh_route::morning(&mut r, &mut g, day);
+            if day % 2 == 1 {
+                let count = (day - 11) / 2;
+                assert_eq!(g.status.get(MadeLoveCounter), count);
+                fresh_route::command(&mut r, &mut g, "PlayMakeLove");
+                assert_eq!(g.executing_action.as_deref(), Some("PlayMakeLove"));
+                let post = g.love_tweet(&tweets, "PlayMakeLove", &mut |_| 0);
+                r.enqueue("Action_PlayMakeLove");
+                fresh_route::play(&mut r, &mut g, "Action_PlayMakeLove", 0);
+                if count == 6 {
+                    assert!(post.is_none());
+                    assert_eq!(g.status.get(MadeLoveCounter), 7);
+                    assert_eq!(r.queued(), ["Ending_Lust"]);
+                    let events = r.queued().iter().map(|id| id.to_string()).collect();
+                    through_gallery(&mut g, events, "Lust", "Ending_Lust");
+                    break;
+                }
+                assert!(r.queued().is_empty() && !g.flags.now_ending);
+                let post = post.unwrap();
+                assert_eq!(post, format!("Tweet{}", 158 + count));
+                g.add_tweet(&tweets, &post);
+            } else {
+                fresh_route::command(&mut r, &mut g, "InternetDeai");
+            }
+            g.shoot_all_tweets();
+            fresh_route::advance_slots(&mut r, &mut g, 2);
+            let night = g.enter_night(&mut |_| 0);
+            play_events(&mut r, &mut g, night);
+            fresh_route::command(&mut r, &mut g, "Internet2ch");
+            fresh_route::advance_slots(&mut r, &mut g, 1);
+            let expected = match day {
+                11 => &["Event_jinsei2"][..],
+                14 => &["Scenario_start_follower_low", "DayPassing"],
+                15 => &["Event_Dialog", "DayPassing"],
+                17 => &["NightKaiwaSeparator", "Scenario_happa_kenhate"],
+                22 => &["NightKaiwaSeparator", "Scenario_topstreamer_trakenjo"],
+                _ => &["DayPassing"],
+            };
+            fresh_route::finish_night(&mut r, &mut g, day, expected);
+        }
+    }
+}
