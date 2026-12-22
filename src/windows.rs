@@ -703,7 +703,7 @@ impl Windows {
         if is2d {
             let hw = ((PARENT2D.0 - w) / 2.0 + extra / 0.926).max(0.0);
             let hh = ((PARENT2D.1 - h) / 2.0).max(0.0);
-            (x.clamp(-hw, hw).round(), y.clamp(-hh, hh).round())
+            (x.round().clamp(-hw, hw), y.round().clamp(-hh, hh))
         } else {
             let x_max = (BORDER_W + extra - w).max(-extra);
             
@@ -716,38 +716,22 @@ impl Windows {
 
     
     
-    fn fit_resize(orig: (f32, f32, f32, f32), edge: Edge, x: f32, y: f32, w: f32, h: f32, extra: f32) -> (f32, f32, f32, f32) {
-        let (ox, oy, ow, oh) = orig;
-
-        
-        let (x, w) = if edge.left {
-            let right = ox + ow;
-            let x = x.clamp(-extra, (right - MIN_W).max(-extra));
-            (x, right - x)
-        } else if edge.right {
-            let x = ox.clamp(-extra, BORDER_W + extra - MIN_W);
-            (x, w)
+    fn resize_axis(
+        start: f32, size: f32, delta: f32, low: bool, high: bool,
+        min_size: f32, lower: f32, upper: f32,
+    ) -> (f32, f32) {
+        if low {
+            let end = (start + size).clamp(lower + min_size, upper);
+            let start = (start + delta).clamp(lower, (end - min_size).max(lower));
+            (start, end - start)
+        } else if high {
+            let start = start.clamp(lower, upper - min_size);
+            let size = (size + delta).clamp(min_size, (upper - start).max(min_size));
+            (start, size)
         } else {
-            let x = x.clamp(-extra, (BORDER_W + extra - w).max(-extra));
-            (x, w)
-        };
-        let w = w.min(BORDER_W + extra - x);
-
-        
-        
-        let (y, h) = if edge.top {
-            let bottom = oy - oh;
-            let y = y.clamp((bottom + MIN_H).min(CANVAS.1), CANVAS.1);
-            (y, (y - bottom).max(MIN_H))
-        } else if edge.bottom {
-            let y = oy.clamp((BORDER_BOTTOM + MIN_H).min(CANVAS.1), CANVAS.1);
-            (y, h.min((y - BORDER_BOTTOM).max(MIN_H)))
-        } else {
-            let y_min = (h + BORDER_BOTTOM).min(CANVAS.1);
-            let y = y.clamp(y_min, CANVAS.1);
-            (y, h.min(y.max(MIN_H)))
-        };
-        (x, y, w, h)
+            let size = size.clamp(min_size, upper - lower);
+            (start.clamp(lower, (upper - size).max(lower)), size)
+        }
     }
 
     pub fn move_window(&mut self, app: &str, dx: f32, dy: f32) -> bool {
@@ -763,47 +747,31 @@ impl Windows {
         true
     }
 
-    
-    
-    
-    
-    
-    
-    fn min_size(app: &str) -> (f32, f32) {
-        match app {
-            "TaskManager" => (400.0, 357.0),
-            "Webcam" => (716.0, 508.0),
-            "Jine" => (620.0, 680.0),
-            _ => (MIN_W, MIN_H),
-        }
-    }
-
     pub fn resize_window(&mut self, app: &str, orig: (f32, f32, f32, f32), edge: Edge, tdx: f32, tdy: f32, is2d: bool) -> bool {
         let Some(i) = self.idx(app) else { return false };
         if !is2d && !self.list[i].movable {
             return false;
         }
-        let (mw, mh) = Self::min_size(app);
-        let (tdx, tdy) = if app == "Webcam" {
-            let dx = if edge.left { tdx.min(orig.2 - mw) } else { tdx.max(mw - orig.2) };
-            let dy = if edge.bottom { tdy.min(orig.3 - mh) } else { tdy.max(mh - orig.3) };
-            (dx, dy)
-        } else { (tdx, tdy) };
-        let win = &mut self.list[i];
-        let (x, y, w, h) = if is2d {
-            let (mut x, mut y, mut w, mut h) = edge.apply(orig, tdx, tdy, true);
-            
-            w = w.min(PARENT2D.0 + 2.0 * self.margin_extension / 0.926);
-            h = h.min(PARENT2D.1);
-            (x, y) = Self::clamp_in_desktop(true, w, h, x, y, self.margin_extension);
-            (x, y, w, h)
-        } else {
-            let (x, y, w, h) = edge.apply(orig, tdx, tdy, false);
-            Self::fit_resize(orig, edge, x, y, w, h, self.margin_extension)
-        };
-        if w + 0.01 < mw || h + 0.01 < mh {
+        let (x, y, w, h) = orig;
+        if ![x, y, w, h, tdx, tdy].iter().all(|v| v.is_finite()) {
             return false;
         }
+        let extra = self.margin_extension;
+        let (left, bottom, xmin, xmax, ymin, ymax) = if is2d {
+            let hw = PARENT2D.0 / 2.0 + extra / 0.926;
+            let hh = PARENT2D.1 / 2.0;
+            (x - w / 2.0, y - h / 2.0, -hw, hw, -hh, hh)
+        } else {
+            (x, y - h, -extra, BORDER_W + extra, BORDER_BOTTOM, CANVAS.1)
+        };
+        let (left, w) = Self::resize_axis(left, w, tdx, edge.left, edge.right, MIN_W, xmin, xmax);
+        let (bottom, h) = Self::resize_axis(bottom, h, tdy, edge.bottom, edge.top, MIN_H, ymin, ymax);
+        let (x, y) = if is2d {
+            (left + w / 2.0, bottom + h / 2.0)
+        } else {
+            (left, bottom + h)
+        };
+        let win = &mut self.list[i];
         (win.x, win.y, win.w, win.h) = (x, y, w, h);
         true
     }
@@ -1318,21 +1286,26 @@ mod tests {
     }
 
     #[test]
-    fn webcam_resize_stops_at_default_size() {
+    fn initial_app_sizes_are_not_resize_limits() {
         let mut windows = Windows::new();
-        let w = windows.new_window("Webcam", false).unwrap();
-        let orig = (w.x, w.y, w.w, w.h);
-        let corner = edge(false, true, false, true);
-        windows.resize_window("Webcam", orig, corner, 100.0, -100.0, false);
-        let w = windows.get("Webcam").unwrap();
-        assert_eq!((w.w, w.h), (816.0, 608.0));
-        let enlarged = (w.x, w.y, w.w, w.h);
-        windows.resize_window("Webcam", enlarged, corner, -5000.0, 5000.0, false);
-        let w = windows.get("Webcam").unwrap();
-        assert_eq!((w.x, w.y, w.w, w.h), orig);
-        windows.resize_window("Webcam", enlarged, edge(true, false, true, false), 5000.0, -5000.0, false);
-        let w = windows.get("Webcam").unwrap();
-        assert_eq!((w.x, w.y, w.w, w.h), (orig.0 + 100.0, orig.1 - 100.0, orig.2, orig.3));
+        for app in ["Webcam", "Jine", "TaskManager", "Poketter"] {
+            let is2d = windows.data[app].is2d;
+            windows.new_window(app, false).unwrap();
+            let orig = if is2d { (0.0, 0.0, 800.0, 700.0) } else { (100.0, 900.0, 800.0, 700.0) };
+            for left in [true, false] {
+                let delta = if left { 5000.0 } else { -5000.0 };
+                assert!(windows.resize_window(app, orig, edge(left, !left, left, !left), delta, -delta, is2d));
+                let w = windows.get(app).unwrap();
+                assert_eq!((w.w, w.h), (120.0, 60.0));
+                let expected = match (is2d, left) {
+                    (true, true) => (340.0, -320.0),
+                    (true, false) => (-340.0, 320.0),
+                    (false, true) => (780.0, 260.0),
+                    (false, false) => (100.0, 900.0),
+                };
+                assert_eq!((w.x, w.y), expected);
+            }
+        }
     }
 
     #[test]
@@ -1361,8 +1334,8 @@ mod tests {
         w.new_window("Poketter", false);
         assert!(w.move_window("Poketter", 9999.0, 9999.0));
         let p = w.get("Poketter").unwrap();
-        let hw = ((PARENT2D.0 - p.w) / 2.0).round();
-        let hh = ((PARENT2D.1 - p.h) / 2.0).round();
+        let hw = (PARENT2D.0 - p.w) / 2.0;
+        let hh = (PARENT2D.1 - p.h) / 2.0;
         assert_eq!((p.x, p.y), (hw, hh));
         
         assert!(p.x + p.w / 2.0 <= PARENT2D.0 / 2.0 + 0.51 && p.y + p.h / 2.0 <= PARENT2D.1 / 2.0 + 0.51);
@@ -1433,9 +1406,9 @@ mod tests {
     }
 
     #[test]
-    fn window2d_center_clamp_is_unchanged() {
-        let hw = ((PARENT2D.0 - 820.0) / 2.0).round();
-        let hh = ((PARENT2D.1 - 600.0) / 2.0).round();
+    fn window2d_center_clamp_respects_fractional_bounds() {
+        let hw = (PARENT2D.0 - 820.0) / 2.0;
+        let hh = (PARENT2D.1 - 600.0) / 2.0;
         assert_eq!(Windows::clamp_position(true, 820.0, 600.0, 5000.0, 5000.0), (hw, hh));
         assert_eq!(Windows::clamp_position(true, 820.0, 600.0, -5000.0, -5000.0), (-hw, -hh));
     }
@@ -1762,18 +1735,26 @@ mod tests {
 
     
     #[test]
-    fn task_manager_cannot_be_resized_below_prefab_size() {
-        let mut w = Windows::new();
-        w.new_window("TaskManager", false);
-        w.move_window("TaskManager", -40.0, 0.0);
-        let o = { let t = w.get("TaskManager").unwrap(); (t.x, t.y, t.w, t.h) };
-        assert!(!w.resize_window("TaskManager", o, edge(false, true, false, true), -500.0, -500.0, false), "не даём сжать ниже контента");
-        let t = w.get("TaskManager").unwrap();
-        assert_eq!((t.x, t.y, t.w, t.h), o);
-        
-        assert!(w.resize_window("TaskManager", o, edge(false, true, false, true), 40.0, -20.0, false));
-        let t = w.get("TaskManager").unwrap();
-        assert!(t.w > o.2 && t.h > o.3);
+    fn resize_bounds_preserve_anchors_and_recover_offscreen_origins() {
+        let mut windows = Windows::new();
+        windows.new_window("Poketter", false).unwrap();
+        let corner = edge(true, false, true, false);
+        for extra in [0.0, 150.0] {
+            windows.extend_desktop(extra);
+            let orig = (0.0, 0.0, 800.0, 600.0);
+            assert!(windows.resize_window("Poketter", orig, corner, -5000.0, 5000.0, true));
+            let p = windows.get("Poketter").unwrap();
+            assert!((p.x + p.w / 2.0 - 400.0).abs() < 0.001);
+            assert!((p.y - p.h / 2.0 + 300.0).abs() < 0.001);
+            assert!((p.x - p.w / 2.0 + PARENT2D.0 / 2.0 + extra / 0.926).abs() < 0.001);
+            assert!((p.y + p.h / 2.0 - PARENT2D.1 / 2.0).abs() < 0.001);
+        }
+        windows.extend_desktop(0.0);
+        windows.new_window("Asobu", false).unwrap();
+        let orig = (-2000.0, 3000.0, 400.0, 300.0);
+        assert!(windows.resize_window("Asobu", orig, corner, 0.0, 0.0, false));
+        let w = windows.get("Asobu").unwrap();
+        assert_eq!((w.x, w.y, w.w, w.h), (0.0, CANVAS.1, MIN_W, MIN_H));
     }
 
     
