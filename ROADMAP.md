@@ -18,8 +18,8 @@ Current estimates are subjective planning ranges reviewed through `d814f2d`. Rev
 | JINE, chats and stickers | 80% | 87–89% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 84–87% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 82–86% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
-| Desktop and apps | 80–85% | 86–89% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
-| Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
+| Desktop and apps | 80–85% | 87–90% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
+| Saves and loading | 80% | 83–85% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
 | Animation and visual effects | 65–75% | 81–85% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
 | Sound and music | 80–85% | 85–88% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 80–85% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
@@ -114,6 +114,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `three_overlapping_windows_restore_and_close_in_original_focus_order` compares Webcam, TaskManager and Jine hit order and active frame sprites through minimize, background click, restore and close with WindowManager.ActivateFirst, Touched and Close. Host layout and motion checks only.
 
 **Saves and loading**
+- [x] `queued_posts_keep_dates_and_publish_once_across_reloads` (`e5fccf6`) preserves queued public and private posts, dates and notifications across two prepared reloads without duplicate publication. The estimate reflects added coverage, not a runtime change.
 - [x] `tomorrow_notices_keep_distinct_watch_icons_after_reload` (`a95f705`) checks that identical tomorrow labels preserve distinct time and day icons.
 - [x] `restored_system_notices_follow_language_without_replaying_or_reordering` checks localized time, Maturo and Poketter notices after load. Literal messages keep their saved text. Timing, IDs and click events survive the change.
 - [x] `restored_timeline_uses_current_language_without_rerolling_posts`: all four desktop restore paths apply the active language, matching PoketterCell2D. A Japanese save restored in Russian retains the original publication day, avatar and engagement counts.
