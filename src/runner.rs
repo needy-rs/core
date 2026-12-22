@@ -1349,6 +1349,36 @@ mod tests {
     }
 
     #[test]
+    fn next_date_choices_apply_four_stress_and_two_love_once() {
+        use crate::status::StatusType::{Love, Stress};
+        for choice in 0..3 {
+            let mut runner = Runner::new();
+            let mut g = Game::new();
+            g.status.set(Stress, 40);
+            g.status.set(Love, 40);
+            runner.enqueue("Event_NextDate");
+            runner.start_next(&mut g);
+            let mut prompts = 0;
+            let mut lines = vec![];
+            while let Some(step) = runner.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
+                match step {
+                    Step::Say(l) => { lines.push(l.id.clone()); runner.advance(); }
+                    Step::Choice(opts) => {
+                        assert_eq!(opts.len(), 3);
+                        runner.choose(&mut g, choice).unwrap();
+                        prompts += 1;
+                    }
+                }
+                assert!(lines.len() + prompts < 24);
+            }
+            assert_eq!(prompts, 4);
+            assert_eq!(lines.last().unwrap(), "Event_NextDate014");
+            assert_eq!(runner.finish(&mut g).as_deref(), Some("Event_NextDate"));
+            assert_eq!((g.status.get(Stress), g.status.get(Love)), (36, 42));
+        }
+    }
+
+    #[test]
     fn yutabon_final_choice_restores_stamps_and_ends_after_delay() {
         let branches = load_branches();
         let ops = &branches["Event_Yutabon"]["Event_Yutabon004_Option001"];
