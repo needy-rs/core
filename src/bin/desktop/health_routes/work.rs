@@ -1,6 +1,69 @@
 use super::*;
 use needy::game::Ending;
 
+#[test]
+fn fresh_ginga_to_station() {
+    for choice in 0..2 {
+        let (mut r, mut g) = before_av(choice);
+        let tweets = needy::master::tweet();
+        for day in 20..=26 {
+            if day > 20 {
+                let event = match g.day_event() {
+                    DayEvent::Event(name) => name,
+                    DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
+                    other => panic!("day {day}: {other:?}"),
+                };
+                play_events(&mut r, &mut g, vec![event]);
+                fresh_route::morning(&mut r, &mut g, day);
+                let action = match day {
+                    23 => "OdekakeIchigaya",
+                    24 => "InternetPoketter",
+                    26 => "OkusuriDaypassOverdose",
+                    _ => "Internet2ch",
+                };
+                if day == 26 {
+                    assert!(g.neta.used_alpha.contains(&("Kaidan", 5)));
+                    assert!(!needy::goout::ginga_visible(g.status.is_today_gangimari, true));
+                    assert!(needy::neta::shortcut_actions("okusuri", g.status.get(Yami)).contains(&action));
+                }
+                fresh_route::command(&mut r, &mut g, action);
+                if action.starts_with("Internet") {
+                    fresh_route::advance_slots(&mut r, &mut g, 1);
+                    let event = g.afternoon_dialog(&mut |_| 0).unwrap();
+                    play_events(&mut r, &mut g, vec![event]);
+                    fresh_route::command(&mut r, &mut g, "PlayIchatuku");
+                    fresh_route::advance_slots(&mut r, &mut g, 1);
+                } else {
+                    fresh_route::advance_slots(&mut r, &mut g, 2);
+                }
+                let night = g.enter_night(&mut |_| 0);
+                play_events(&mut r, &mut g, night);
+            }
+            if day == 26 {
+                assert!(needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))));
+                assert_eq!(g.status.get(Follower), 496_766);
+                fresh_route::command(&mut r, &mut g, "OdekakeGinga");
+                assert_eq!(g.day_action_history.last().map(String::as_str), Some("OdekakeGinga"));
+                break;
+            }
+            let (alpha, level) = if day == 20 { ("Angel", 1) } else { ("Kaidan", day - 20) };
+            assert!(g.neta_choose_enabled());
+            assert!(g.neta.got_alpha.contains(&(alpha, level)), "day {day} {}", g.status.get(Follower));
+            assert!(!g.neta.used_alpha.contains(&(alpha, level)));
+            assert_eq!(g.start_haishin(alpha, level).unwrap(), ["Action_HaishinStart"]);
+            g.stream_started();
+            assert!(g.end_haishin(&tweets, &mut |_| 0).unwrap().is_empty());
+            g.shoot_all_tweets();
+            fresh_route::advance_slots(&mut r, &mut g, 1);
+            let expected = match day {
+                22 => &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjoikeike"][..],
+                _ => &["DayPassing"],
+            };
+            fresh_route::finish_night(&mut r, &mut g, day, expected);
+        }
+    }
+}
+
 fn play_events(r: &mut Runner, g: &mut Game, events: Vec<String>) {
     for event in events { r.enqueue(&event); }
     for _ in 0..16 {
