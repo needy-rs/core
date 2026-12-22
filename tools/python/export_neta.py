@@ -14,9 +14,9 @@ cmds = E.enum_names("decomp/ngov3/CmdType.cs")
 tens = E.enum_names("decomp/ngov3/TenCommentType.cs")
 t = open(E.A + "Resources/AlphaNetas.asset", encoding="utf-8").read()
 out = []
-for blk in t.split("\n  - NetaGenreJP: ")[1:]:
+for blk in t.split("\n  - NetaGenreJP:")[1:]:
     genre, rest = blk.split("\n", 1)
-    f = lambda k: re.search(r"^    %s: (.*)$" % k, rest, re.M).group(1).strip()
+    f = lambda k: re.search(r"^    %s:(.*)$" % k, rest, re.M).group(1).strip()
     out.append({
         "alpha": names[int(f("NetaType"))], "level": int(f("level")),
         "genre": genre.strip(), "name": f("NetaNameJP"),

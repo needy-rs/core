@@ -294,6 +294,21 @@ mod tests {
     }
 
     #[test]
+    fn imbouron_six_keeps_the_unnamed_psyche_hint() {
+        let mut n = Neta::default();
+        let hint = |n: &Neta, followers| next_hints(n, followers).into_iter().find(|(_, a, _)| *a == "Imbouron");
+        for (used, threshold) in [(3, 100_000), (4, 250_000)] {
+            n.used_alpha.insert(("Imbouron", used));
+            assert_eq!(hint(&n, threshold - 1), None);
+            assert_eq!(hint(&n, threshold), Some(("OkusuriPsyche".into(), "Imbouron", used + 1)));
+        }
+        n.used_alpha.insert(("Imbouron", 5));
+        assert_eq!(hint(&n, 386_632), Some(("OkusuriPsyche".into(), "Imbouron", 6)));
+        n.got_alpha.insert(("Imbouron", 6));
+        assert_eq!(hint(&n, 386_632), None);
+    }
+
+    #[test]
     fn hints_unlock_first_chips_by_action() {
         let n = Neta::default();
         let h = next_hints(&n, 1);
