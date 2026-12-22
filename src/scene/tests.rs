@@ -1431,6 +1431,31 @@ fn stream_jimaku_is_typed_by_chars() {
 }
 
 #[test]
+fn stream_jimaku_russian_reference_crop() {
+    let p = prefabs();
+    let mut v = stream_view();
+    set_jimaku(&mut v, "Всем привет с небес!", 100);
+    let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };
+    let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
+    let item = |suffix: &str| items.iter().find(|i| i.path.ends_with(suffix)).unwrap();
+    let video = item("/eizo/tenBg").rect;
+    let plate = item("/eizo/jimaku");
+    let text = item("/eizo/jimaku/Text (TMP)");
+    let k = 702.0 / video.w;
+    let x = |v: f32| 17.0 + (v - video.x) * k;
+    let y = |v: f32| 214.0 - (v - video.y) * k;
+    let b = plate.rect;
+    assert!((x(b.x) - 136.0).abs() < 1.0 && (x(b.x + b.w) - 600.0).abs() < 1.0);
+    assert!((y(b.y) - 161.0).abs() < 2.0 && (y(b.y + b.h) - 110.0).abs() < 2.0);
+    assert!(matches!(plate.kind, Kind::Image { color: [0.3019608, 0.13725491, 0.8117647, 0.8], .. }));
+    assert!(matches!(text.kind, Kind::Text { color: [1.0, 1.0, 1.0, 1.0], .. }));
+    assert!((x(text.rect.x + text.rect.w / 2.0) - 368.0).abs() < 1.0);
+    assert!((y(text.rect.y + text.rect.h / 2.0) - 133.0).abs() < 1.0);
+    let track = item("/Slider/Background").rect;
+    assert!((y(track.y + track.h / 2.0) - 179.0).abs() < 2.0);
+}
+
+#[test]
 fn stream_jimaku_plate_is_sized_and_placed_by_content() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };
@@ -1441,23 +1466,23 @@ fn stream_jimaku_plate_is_sized_and_placed_by_content() {
     let text = items.iter().find(|i| i.path.ends_with("/eizo/jimaku/Text (TMP)")).expect("текст").rect;
     let eizo = items.iter().find(|i| i.path.ends_with("/eizo/tenBg")).expect("eizo").rect;
 
-    let eizo_bottom = eizo.y - 1.5258789;
+    let eizo_bottom = eizo.y;
     let widest = crate::ui::text_width("строка подлиннее", 24.0).max(crate::ui::text_width("короткая", 24.0));
-    assert!((plate.w - (widest + 20.0)).abs() < 0.5, "ширина = max(строки)+20: {plate:?} widest={widest}");
+    assert!((plate.w - (widest + 60.0).max(460.0)).abs() < 0.5, "ширина = max(460, строки+60): {plate:?} widest={widest}");
     assert!((plate.h - (2.0 * 30.0 + 20.0)).abs() < 0.5, "высота = строки*30+20: {plate:?}");
 
-    assert!((plate.y + plate.h / 2.0 - (eizo_bottom + 55.0)).abs() < 0.5, "≤3 строк: центр на 55 от низа eizo: {plate:?} {eizo:?}");
+    assert!((plate.y + plate.h / 2.0 - (eizo_bottom + 93.0)).abs() < 0.5, "2 строки: центр на 93 от низа eizo: {plate:?} {eizo:?}");
     assert!(plate.y >= eizo_bottom && plate.y + plate.h <= eizo_bottom + eizo.h / 2.0, "плашка в нижней половине кадра: {plate:?} {eizo:?}");
     assert!((plate.x + plate.w / 2.0 - (eizo.x + eizo.w / 2.0)).abs() < 0.5, "плашка по центру eizo");
-    assert!(text.x >= plate.x + 10.0 - 0.01 && text.x + text.w <= plate.x + plate.w - 10.0 + 0.01, "текст внутри по X: {text:?} {plate:?}");
-    assert!(text.y >= plate.y + 10.0 - 0.01 && text.y + text.h <= plate.y + plate.h - 10.0 + 0.01, "текст внутри по Y: {text:?} {plate:?}");
+    assert!(text.x >= plate.x + 30.0 - 0.01 && text.x + text.w <= plate.x + plate.w - 30.0 + 0.01, "текст внутри по X: {text:?} {plate:?}");
+    assert!(text.y >= plate.y && text.y + text.h <= plate.y + plate.h, "текст внутри по Y: {text:?} {plate:?}");
 
     let fill_i = items.iter().position(|i| i.path.ends_with("/Slider/Fill Area/Fill")).expect("fill");
     let jim_i = items.iter().position(|i| i.path.ends_with("/eizo/jimaku")).expect("jimaku");
     assert!(jim_i > fill_i, "субтитр рисуется поверх слайдера");
     let fill = items[fill_i].rect;
     assert!(fill.y >= eizo.y && fill.y + fill.h <= eizo.y + eizo.h * 0.25, "слайдер в нижней части eizo: {fill:?} {eizo:?}");
-    assert!(plate.y < fill.y && fill.y < plate.y + plate.h, "плашка перекрывает дорожку снизу: {fill:?} {plate:?}");
+    assert!(plate.y > fill.y + fill.h, "плашка над дорожкой: {fill:?} {plate:?}");
 }
 
 #[test]
@@ -1472,19 +1497,19 @@ fn stream_jimaku_long_line_wraps_inside_eizo() {
         let plate = items.iter().find(|i| i.path.ends_with("/eizo/jimaku")).expect("плашка").rect;
         let text_item = items.iter().find(|i| i.path.ends_with("/eizo/jimaku/Text (TMP)")).expect("текст");
         let eizo = items.iter().find(|i| i.path.ends_with("/eizo/tenBg")).expect("eizo").rect;
-        assert!(plate.w <= JIMAKU_TEXT_W + 20.0 + 0.5, "плашка не шире eizo: {plate:?}");
+        assert!(plate.w <= JIMAKU_TEXT_W + 60.0 + 0.5, "плашка не шире eizo: {plate:?}");
         assert!(plate.x >= eizo.x - 0.01 && plate.x + plate.w <= eizo.x + eizo.w + 0.01, "плашка внутри eizo: {plate:?} {eizo:?}");
         assert!((plate.x + plate.w / 2.0 - (eizo.x + eizo.w / 2.0)).abs() < 0.5, "центр плашки = центр eizo");
         let shown = match &text_item.kind { Kind::Text { text, .. } => text.clone(), _ => panic!() };
         assert!(shown.contains('\n'), "длинная строка переносится по словам: {shown:?}");
         for line in shown.split('\n') {
             let lw = m(line, 24.0);
-            assert!(lw <= plate.w - 20.0 + 0.01, "строка шире плашки: {line:?} {plate:?}");
+            assert!(lw <= plate.w - 60.0 + 0.01, "строка шире плашки: {line:?} {plate:?}");
 
             let lx = text_item.rect.x + (text_item.rect.w - lw) / 2.0;
-            assert!(lx >= plate.x + 10.0 - 0.01, "строка левее плашки: {line:?} lx={lx} plate={plate:?}");
+            assert!(lx >= plate.x + 30.0 - 0.01, "строка левее плашки: {line:?} lx={lx} plate={plate:?}");
         }
-        assert!(text_item.rect.x >= plate.x + 10.0 - 0.01 && text_item.rect.x + text_item.rect.w <= plate.x + plate.w - 10.0 + 0.01);
+        assert!(text_item.rect.x >= plate.x + 30.0 - 0.01 && text_item.rect.x + text_item.rect.w <= plate.x + plate.w - 30.0 + 0.01);
     }
 }
 
@@ -1493,14 +1518,14 @@ fn stream_jimaku_y_follows_line_count() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };
 
-    for (lines, y) in [(1usize, 55.0f32), (3, 55.0), (4, 75.0), (5, 95.0), (6, 115.0), (7, 115.0)] {
+    for (lines, y) in [(1usize, 78.0f32), (3, 108.0), (4, 123.0), (5, 138.0), (6, 153.0), (7, 168.0)] {
         let text = (0..lines).map(|i| format!("строка {i}")).collect::<Vec<_>>().join("\n");
         let mut v = stream_view();
         set_jimaku(&mut v, &text, 9999);
         let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
         let plate = items.iter().find(|i| i.path.ends_with("/eizo/jimaku")).unwrap().rect;
         let eizo = items.iter().find(|i| i.path.ends_with("/eizo/tenBg")).unwrap().rect;
-        let eizo_bottom = eizo.y - 1.5258789;
+        let eizo_bottom = eizo.y;
         assert!((plate.y + plate.h / 2.0 - (eizo_bottom + y)).abs() < 0.5, "{lines} строк: {plate:?} {eizo:?}");
         assert!((plate.h - (lines as f32 * 30.0 + 20.0)).abs() < 0.5, "{lines} строк: {plate:?}");
         assert!(plate.y >= eizo_bottom - 0.01 && plate.y + plate.h <= eizo_bottom + eizo.h, "{lines} строк выходит за кадр: {plate:?} {eizo:?}");

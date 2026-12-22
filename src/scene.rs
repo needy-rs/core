@@ -1821,11 +1821,11 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
     if let Some(j) = &over.jimaku {
         if n.name == "jimaku" {
             
-            let cy = parent.y + j.y.max(j.h / 2.0);
+            let cy = parent.y + j.y.max(54.5 + j.h / 2.0);
             rect = Rect { x: parent.x + ((parent.w - j.w) / 2.0).max(0.0), y: cy - j.h / 2.0, w: j.w, h: j.h };
         } else if n.tmp.is_some() && path.ends_with("/eizo/jimaku") {
             
-            rect = Rect { x: parent.x + 10.0, y: parent.y + 10.0, w: (parent.w - 20.0).max(0.0), h: (parent.h - 20.0).max(0.0) };
+            rect = Rect { x: parent.x + 30.0, y: parent.y + 12.5, w: (parent.w - 60.0).max(0.0), h: (parent.h - 20.0).max(0.0) };
         }
     }
     let action_hit = n.action_button.as_ref().and_then(|ab| {
@@ -3713,7 +3713,7 @@ pub fn jimaku_display(text: &str) -> String {
 }
 
 
-pub const JIMAKU_TEXT_W: f32 = 656.0;
+pub const JIMAKU_TEXT_W: f32 = 636.0;
 
 
 
@@ -3731,7 +3731,7 @@ pub fn jimaku_plate_from(lines: &[String], measure: &dyn Fn(&str, f32) -> f32) -
     let line_h = 24.0 * 1.25;
     
     let y = if n == 6 { 115.0 } else if n == 5 { 95.0 } else if n == 4 { 75.0 } else { 55.0 };
-    JimakuPlate { w: (widest + 20.0).min(JIMAKU_TEXT_W + 20.0), h: n as f32 * line_h + 20.0, y }
+    JimakuPlate { w: (widest + 60.0).clamp(460.0, JIMAKU_TEXT_W + 60.0), h: n as f32 * line_h + 20.0, y }
 }
 
 
