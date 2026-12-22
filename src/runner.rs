@@ -143,6 +143,10 @@ fn phone_call(event: &str) -> bool {
     matches!(event, "Event_Amecalling_Kawaii" | "Event_Amecalling_Kowai")
 }
 
+fn after_message(event: &str) -> bool {
+    phone_call(event) || matches!(event, "Event_Wishlist_day2_1" | "Event_Wishlist_day2_2" | "Event_Wishlist_day2_3")
+}
+
 fn automatic_command(event: &str) -> Option<(&'static str, u32, u32)> {
     let middle = wait_ms("Constants.MIDDLE");
     match event {
@@ -294,7 +298,7 @@ impl Runner {
         let love_action = matches!(name.as_str(), "Action_PlayMakeLove" | "Action_PlayKimeLove");
         let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
         let chat = pc.then(|| Dialogue::pc_chat(&name, &self.lines, self.en)).flatten();
-        if chat.is_none() && !phone_call(&name) { effects::on_event_start(&self.effects, &name, &mut g.status); }
+        if chat.is_none() && !after_message(&name) { effects::on_event_start(&self.effects, &name, &mut g.status); }
         let meta = self.meta.get(&name).cloned().unwrap_or_default();
         for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
             if k == "nowEnding" && (name == "Scenario_horror_day5_day" || love_action && !love_ending) {
@@ -590,11 +594,14 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.pc_chat || a.is_phone_call() || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback")) && !a.finished()) {
+        if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
-        if a.is_phone_call() {
+        if after_message(&a.event) {
+            if let Some(id) = actionfx::wishlist_post(&a.event) {
+                g.add_tweet(&crate::master::tweet(), id);
+            }
             effects::on_event_start(&self.effects, &a.event, &mut g.status);
         }
         if a.event == "Event_Rentan_Comeback" {
@@ -958,6 +965,35 @@ mod tests {
                 } else {
                     assert!(!fx.iter().any(|(_, f)| matches!(f, Fx::Tweet(_))));
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn wishlist_posts_follow_the_reply_once_on_day_six() {
+        for gift in 1..=3 {
+            let mut g = Game::new();
+            g.status.set(StatusType::DayIndex, 6);
+            g.status.set(StatusType::Stress, 40);
+            let mut r = Runner::new();
+            let event = format!("Event_Wishlist_day2_{gift}");
+            r.enqueue(&event);
+            r.start_next_pc(&mut g).unwrap();
+            assert!(actionfx::event_effects(&event, &g.status, false).is_empty());
+            r.advance();
+            assert!(r.finish(&mut g).is_none());
+            assert!(g.tweet_queue.is_empty());
+            assert_eq!(g.status.get(StatusType::Stress), 40);
+            r.advance();
+            r.finish(&mut g).unwrap();
+            assert!(r.finish(&mut g).is_none());
+            assert_eq!(g.status.get(StatusType::Stress), 39);
+            let posts = g.shoot_all_tweets();
+            if gift == 3 { assert!(posts.is_empty()); } else {
+                let id = format!("Event_Wishlist_Tweet00{gift}");
+                assert!(!posts.is_empty());
+                assert!(posts.iter().all(|(name, _, day)| name == &id && *day == 6));
+                assert_eq!(posts.len(), crate::tweetfetch::valid_variants(&crate::master::tweet(), &id).len());
             }
         }
     }

@@ -343,11 +343,22 @@ fn ops_to_fx(ops: &[Value], st: &StatusManager, horror: bool) -> Vec<(u32, Fx)> 
 
 
 
+pub(crate) fn wishlist_post(event: &str) -> Option<&'static str> {
+    match event {
+        "Event_Wishlist_day2_1" => Some("Event_Wishlist_Tweet001"),
+        "Event_Wishlist_day2_2" => Some("Event_Wishlist_Tweet002"),
+        _ => None,
+    }
+}
+
 pub fn event_effects(event: &str, st: &StatusManager, horror: bool) -> Vec<(u32, Fx)> {
     if event == crate::mail::crash_mail_submit() || matches!(event, "Scenario_Yachin" | "Event_DateHolic") { return vec![]; }
     let all: HashMap<String, Value> = serde_json::from_str(EVENT_OPS).expect("data/event_ops.json");
     let Some(ops) = all.get(event).and_then(Value::as_array) else { return vec![] };
     let mut fx = ops_to_fx(ops, st, horror);
+    if let Some(id) = wishlist_post(event) {
+        fx.retain(|(_, cue)| !matches!(cue, Fx::Tweet(name) if name == id));
+    }
     if event == "Event_Rentan_Comeback" {
         fx.retain(|(_, cue)| !matches!(cue, Fx::Window(app) if app == "Webcam"));
     }

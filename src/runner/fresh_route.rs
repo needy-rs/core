@@ -28,6 +28,9 @@ pub(super) fn play(r: &mut Runner, g: &mut Game, name: &str, choice: usize) {
         }
     }
     assert_eq!(r.finish(g).as_deref(), Some(name));
+    if matches!(name, "Event_Wishlist_day2_1" | "Event_Wishlist_day2_2") {
+        assert!(!g.shoot_all_tweets().is_empty());
+    }
 }
 
 pub(super) fn morning(r: &mut Runner, g: &mut Game, day: i32) {
