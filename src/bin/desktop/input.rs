@@ -259,6 +259,15 @@ impl PointerInput {
         }
     }
 
+    fn target_at(regions: &[(SRect, Target)], p: Point) -> Option<&Target> {
+        regions.iter().rev().find_map(|(r, target)| {
+            if let Target::Edge(is2d) = target {
+                let sc = if *is2d { 0.926 } else { 1.0 };
+                Edge::hit(*is2d, r.w / sc, r.h / sc, (p.0 - r.x) / sc, (p.1 - r.y) / sc).map(|_| target)
+            } else { r.contains(p).then_some(target) }
+        })
+    }
+
     fn consume(&mut self, canvas: impl Fn(Point) -> Point) -> Frame {
         let mut frame = Frame::default();
         if !self.events.is_empty() || self.contact.is_some() {
@@ -279,11 +288,9 @@ impl PointerInput {
                     if active.id != id { continue; }
                     frame = Frame { touch: true, ..Frame::default() };
                 }
-                let target = self.regions.iter().rev().find_map(|(r, target)| {
-                    if let Target::Edge(is2d) = target {
-                        let sc = if *is2d { 0.926 } else { 1.0 };
-                        Edge::hit(*is2d, r.w / sc, r.h / sc, (p.0 - r.x) / sc, (p.1 - r.y) / sc).map(|_| Target::Drag)
-                    } else { r.contains(p).then(|| target.clone()) }
+                let target = Self::target_at(&self.regions, p).map(|target| match target {
+                    Target::Edge(_) => Target::Drag,
+                    _ => target.clone(),
                 }).unwrap_or_else(|| {
                     if self.regions.iter().rev().any(|(r, target)| {
                         matches!(target, Target::Edge(false)) && Edge::touch_extension(r.w, r.h, p.0 - r.x, p.1 - r.y).is_some()
@@ -323,8 +330,14 @@ impl PointerInput {
             if phase == TouchPhase::Ended {
                 frame.drag_ended = frame.drag.is_some();
                 if !c.moved && !matches!(c.target, Target::Drag | Target::Command) {
-                    frame.press.get_or_insert(c.start);
-                    if let Target::List(_, id) = c.target { frame.comment = id; }
+                    if let Target::List(app, id) = &c.target {
+                        if matches!(Self::target_at(&self.regions, c.start), Some(Target::List(name, _)) if name == app) {
+                            frame.press = Some(c.start);
+                            frame.comment = *id;
+                        }
+                    } else {
+                        frame.press.get_or_insert(c.start);
+                    }
                 }
                 completed.finish_contact(&mut frame);
                 self.contact = None;
@@ -590,6 +603,25 @@ mod tests {
     }
 
     #[test]
+    fn list_release_cannot_click_a_new_foreground_window() {
+        for covered in [true, false] {
+            let mut input = PointerInput::default();
+            input.window("Jine", AREA, &[], None);
+            input.touch_event(TouchPhase::Started, 1, 50., 50.);
+            assert_eq!(input.take_press(), None);
+            input.window("Jine", AREA, &[], None);
+            if covered { input.window("Poketter", AREA, &[], None); }
+            input.prepare_regions(false);
+            input.touch_event(TouchPhase::Ended, 1, 50., 50.);
+            assert_eq!(input.take_press(), (!covered).then_some((50., 50.)));
+            input.window("Poketter", AREA, &[], None);
+            input.touch_event(TouchPhase::Started, 1, 50., 50.);
+            input.touch_event(TouchPhase::Ended, 1, 50., 50.);
+            assert_eq!(input.take_press(), Some((50., 50.)));
+        }
+    }
+
+    #[test]
     fn closed_list_drops_pending_release() {
         let mut input = PointerInput::default();
         input.list(AREA, "Jine");
@@ -712,6 +744,7 @@ mod tests {
         input.mouse_button_down_event(MouseButton::Left, 50.0, 50.0);
         input.touch_event(TouchPhase::Started, 1, 50.0, 50.0);
         assert_eq!(input.take_press(), None);
+        input.list(AREA, "Dropdown");
         input.touch_event(TouchPhase::Moved, 1, 52.0, 53.0);
         input.touch_event(TouchPhase::Ended, 1, 51.0, 50.0);
         let frame = input.consume(|p| p);
