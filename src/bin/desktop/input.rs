@@ -56,6 +56,7 @@ struct Contact {
 #[derive(Clone)]
 enum Target {
     Tap,
+    Command,
     Drag,
     Edge(bool),
     OuterEdge,
@@ -232,6 +233,9 @@ impl PointerInput {
             if h.action == "live:scroll" { self.list(h.rect, app); }
         }
         for h in hits {
+            if !list && !h.action.contains(':') && needy::master::act_cached().find(&h.action).is_some() {
+                self.regions.push((h.rect, Target::Command));
+            }
             if let Some(id) = comment_id(&h.action) {
                 self.regions.push((h.rect, Target::List(app.into(), Some(id))));
             }
@@ -279,7 +283,7 @@ impl PointerInput {
                 if matches!(target, Target::Drag | Target::OuterEdge) && (completed.press.is_some() || completed.drag.is_some()) {
                     continue;
                 }
-                if matches!(target, Target::Drag) { frame.press = Some(p); }
+                if matches!(target, Target::Drag | Target::Command) { frame.press = Some(p); }
                 self.contact = Some(Contact { id, start: p, last: p, target, moved: false });
                 continue;
             }
@@ -309,7 +313,7 @@ impl PointerInput {
             if matches!(c.target, Target::Drag) { c.last = p; frame.drag = Some(p); }
             if phase == TouchPhase::Ended {
                 frame.drag_ended = frame.drag.is_some();
-                if !c.moved && !matches!(c.target, Target::Drag) {
+                if !c.moved && !matches!(c.target, Target::Drag | Target::Command) {
                     frame.press.get_or_insert(c.start);
                     if let Target::List(_, id) = c.target { frame.comment = id; }
                 }
@@ -651,6 +655,27 @@ mod tests {
             assert!((cx - 117.0).abs() < 0.001 && (cy - 345.0).abs() < 0.001);
             previous = view;
         }
+    }
+
+    #[test]
+    fn command_fires_on_touch_down_once_even_with_finger_drift() {
+        let mut input = PointerInput::default();
+        let hit = scene::ActionHit { action: "InternetYoutube".into(), rect: AREA };
+        input.window("Internet", AREA, &[hit], None);
+        input.touch_event(TouchPhase::Started, 1, 50.0, 60.0);
+        assert_eq!(input.take_press(), Some((50.0, 60.0)));
+        input.touch_event(TouchPhase::Moved, 1, 62.0, 60.0);
+        input.touch_event(TouchPhase::Ended, 1, 62.0, 60.0);
+        assert_eq!(input.take_press(), None);
+        let hit = scene::ActionHit { action: "InternetYoutube".into(), rect: AREA };
+        input.window("Internet", AREA, &[hit], None);
+        input.window("Jine", AREA, &[], None);
+        input.touch_event(TouchPhase::Started, 2, 50.0, 60.0);
+        assert_eq!(input.take_press(), None);
+        input.touch_event(TouchPhase::Ended, 2, 50.0, 90.0);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.press, None);
+        assert_eq!(frame.delta("Jine"), -30.0);
     }
 
     #[test]

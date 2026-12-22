@@ -324,7 +324,7 @@ impl Game {
     
     
     pub fn blocked_actions(&self) -> Vec<String> {
-        crate::master::act()
+        crate::master::act_cached()
             .0
             .iter()
             .filter(|r| self.action_status(r.id()) != ActionStatus::Executable)
@@ -334,7 +334,7 @@ impl Game {
 
     
     pub fn hidden_actions(&self) -> Vec<String> {
-        crate::master::act()
+        crate::master::act_cached()
             .0
             .iter()
             .filter(|r| self.action_status(r.id()) == ActionStatus::Invisible)

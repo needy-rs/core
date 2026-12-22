@@ -4099,8 +4099,7 @@ pub fn act_title(id: &str) -> Option<String> {
 
 
 pub fn act_title_lang(id: &str, lang: crate::stream::Lang) -> Option<String> {
-    static T: std::sync::OnceLock<crate::master::Table> = std::sync::OnceLock::new();
-    let r = T.get_or_init(crate::master::act).find(id)?;
+    let r = crate::master::act_cached().find(id)?;
     let t = crate::stream::body_with(r, "Title", lang);
     (!t.is_empty()).then(|| t.to_string())
 }

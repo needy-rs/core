@@ -53,6 +53,11 @@ tables! {
 }
 
 
+pub fn act_cached() -> &'static Table {
+    static T: std::sync::OnceLock<Table> = std::sync::OnceLock::new();
+    T.get_or_init(act)
+}
+
 pub fn system_text_cached() -> &'static Table {
     static T: std::sync::OnceLock<Table> = std::sync::OnceLock::new();
     T.get_or_init(system_text)
