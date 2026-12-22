@@ -276,6 +276,14 @@ impl Runner {
 
     fn start_next_mode(&mut self, g: &mut Game, pc: bool) -> Option<&Active> {
         let name = self.queue.pop_front()?;
+        let wake_after = match name.as_str() {
+            "Event_Okiru_Afternoon" => 1,
+            "Event_Okiru_Night" => 2,
+            _ => 0,
+        };
+        if wake_after > 0 {
+            self.queue.extend(g.advance_event_time(wake_after));
+        }
         let love_action = matches!(name.as_str(), "Action_PlayMakeLove" | "Action_PlayKimeLove");
         let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
         let chat = pc.then(|| Dialogue::pc_chat(&name, &self.lines, self.en)).flatten();
@@ -926,6 +934,41 @@ mod tests {
                 } else {
                     assert!(!fx.iter().any(|(_, f)| matches!(f, Fx::Tweet(_))));
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn okiru_advances_once_before_dialogue_in_both_runners() {
+        use StatusType::{DayPart, Stress, Yami};
+        for pc in [false, true] {
+            for (event, part, choice, stress, yami) in [
+                ("Event_Okiru_Afternoon", 1, 0, 34, 38),
+                ("Event_Okiru_Afternoon", 1, 1, 34, 38),
+                ("Event_Okiru_Night", 2, 0, 32, 37),
+            ] {
+                let mut g = Game::new();
+                g.status.set(DayPart, 0);
+                g.status.set(Stress, 40);
+                g.status.set(Yami, 40);
+                let mut r = Runner::new();
+                r.enqueue(event);
+                r.start_next_mode(&mut g, pc).unwrap();
+                assert_eq!(g.status.get(DayPart), part);
+                assert_eq!(g.status.day_part_remaining_ms, 1800);
+                assert!(!actionfx::event_effects(event, &g.status, false).iter().any(|(_, fx)| matches!(fx, Fx::Time(_))));
+                let mut prompts = 0;
+                for _ in 0..10 {
+                    match r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
+                        Some(Step::Say(_)) => { r.advance(); }
+                        Some(Step::Choice(_)) => { r.choose(&mut g, choice).unwrap(); prompts += 1; }
+                        None => break,
+                    }
+                }
+                assert_eq!(prompts, 1);
+                assert!(r.current.as_ref().unwrap().finished());
+                r.finish(&mut g).unwrap();
+                assert_eq!((g.status.get(DayPart), g.status.get(Stress), g.status.get(Yami)), (part, stress, yami));
             }
         }
     }
