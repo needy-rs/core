@@ -2146,6 +2146,14 @@ async fn main() {
         }
 
         let mut click = if mv_shown || dark_cast && !g.windows.is_app_open("EndingDialog") { None } else { pointer_press };
+        if let Some(p) = pending_goout.as_mut() {
+            if click.is_some() && viewer.is_none() && g.windows.is_app_open(p.train) {
+                click = None;
+                if fx_timing::skip_train(&mut fx_queue, p.train, &mut p.due, now_ms) && std::env::var("NEEDY_CUE_LOG").is_ok() {
+                    eprintln!("GOOUT skip train {}", p.id);
+                }
+            }
+        }
         click = click.filter(|&point| {
             let action = win_hits.iter().rev().find(|(rect, _)| rect.contains(point))
                 .and_then(|(_, targets)| targets.iter().rfind(|h| h.rect.contains(point)))
@@ -3500,14 +3508,6 @@ async fn main() {
         if pending_timepass.is_some() && !g.windows.is_app_open("TimePassDialog") { pending_timepass = None; }
 
 
-        if let Some(p) = pending_goout.as_mut() {
-            if now_ms < p.due && click.is_some() && g.windows.is_app_open(p.train) {
-                let due = p.due;
-                for e in fx_queue.iter_mut() { if e.0 > now_ms && e.0 <= due { e.0 = now_ms; } }
-                p.due = now_ms;
-                if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT skip train {}", p.id); }
-            }
-        }
 
 
         if runner.current.is_none() { fx_drain_gate = None; }
