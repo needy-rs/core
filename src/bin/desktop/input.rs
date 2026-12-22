@@ -56,6 +56,7 @@ struct Contact {
 #[derive(Clone)]
 enum Target {
     Tap,
+    WindowButton(String),
     Command,
     Drag,
     Edge(bool),
@@ -254,7 +255,7 @@ impl PointerInput {
         }
         for h in hits {
             if h.action.starts_with("win:") && !h.action.starts_with("win:grab:") {
-                self.regions.push((h.rect, Target::Tap));
+                self.regions.push((h.rect, Target::WindowButton(h.action.clone())));
             }
         }
     }
@@ -334,6 +335,10 @@ impl PointerInput {
                         if matches!(Self::target_at(&self.regions, c.start), Some(Target::List(name, _)) if name == app) {
                             frame.press = Some(c.start);
                             frame.comment = *id;
+                        }
+                    } else if let Target::WindowButton(action) = &c.target {
+                        if matches!(Self::target_at(&self.regions, c.start), Some(Target::WindowButton(current)) if current == action) {
+                            frame.press = Some(c.start);
                         }
                     } else {
                         frame.press.get_or_insert(c.start);
@@ -599,6 +604,24 @@ mod tests {
             assert_eq!(frame.press, None);
             assert_eq!(frame.delta("MyPicture"), expected);
             assert_eq!(frame.delta("Jine"), 0.);
+        }
+    }
+
+    #[test]
+    fn window_button_release_requires_the_original_action() {
+        let close = scene::ActionHit { rect: AREA, action: "win:close:Jine".into() };
+        for action in ["win:close:Jine", "win:min:Jine", "win:close:Poketter"] {
+            let mut input = PointerInput::default();
+            input.window("Jine", AREA, std::slice::from_ref(&close), None);
+            input.mouse_button_down_event(MouseButton::Left, 50., 50.);
+            assert_eq!(input.take_press(), Some((50., 50.)));
+            input.window("Jine", AREA, std::slice::from_ref(&close), None);
+            input.touch_event(TouchPhase::Started, 1, 50., 50.);
+            assert_eq!(input.take_press(), None);
+            let button = scene::ActionHit { rect: AREA, action: action.into() };
+            input.window(action.rsplit(':').next().unwrap(), AREA, &[button], None);
+            input.touch_event(TouchPhase::Ended, 1, 50., 50.);
+            assert_eq!(input.take_press(), (action == close.action).then_some((50., 50.)));
         }
     }
 
