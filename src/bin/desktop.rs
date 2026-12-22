@@ -790,15 +790,21 @@ async fn main() {
         audio.evict_se(clock);
         clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
         let view = viewport();
-        let pointer = pointer_input.next_frame(pointer_subscriber, view, viewer.is_some() || ending_screen.is_some());
+        let mut pointer = pointer_input.next_frame(pointer_subscriber, view, viewer.is_some() || ending_screen.is_some());
         let playable = view.playable_bounds(ADAPTIVE);
         let calendar_locked = needy::daypass::blocks_input(now_s, daypass.map(|d| d.3), yearspass.map(|y| y.1));
+        if calendar_locked {
+            pointer = pointer_input.block_calendar_input();
+            drag = None;
+            resize = None;
+            cp_drag = None;
+        }
         let pointer_press = pointer.press.filter(|&point| !calendar_locked && playable.contains(point));
         let drag_point = pointer.drag.or_else(|| (!pointer.touch && is_mouse_button_down(MouseButton::Left)).then(|| {
             let (x, y) = mouse_position();
             view.to_canvas(x, y)
         }));
-        let scroll_delta = |app: &str, rect| pointer.delta(app) + if mouse_in_canvas_rect(rect) { mouse_wheel().1 * 40.0 } else { 0.0 };
+        let scroll_delta = |app: &str, rect| pointer.delta(app) + if !calendar_locked && mouse_in_canvas_rect(rect) { mouse_wheel().1 * 40.0 } else { 0.0 };
         #[cfg(target_os = "android")]
         {
             let want_kb = if boot_stage < 3 {

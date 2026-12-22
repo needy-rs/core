@@ -146,6 +146,11 @@ fn comment_id(action: &str) -> Option<u32> {
 }
 
 impl PointerInput {
+    pub(super) fn block_calendar_input(&mut self) -> Frame {
+        self.window_minimized_event();
+        Frame { touch: true, ..Frame::default() }
+    }
+
     #[cfg(target_os = "android")]
     pub(super) fn discard_pending(&mut self, subscriber: usize) {
         macroquad::input::utils::repeat_all_miniquad_input(self, subscriber);
@@ -845,6 +850,24 @@ mod tests {
         input.mouse_button_down_event(MouseButton::Left, 50.0, 60.0);
         assert_eq!(input.take_press(), Some((50.0, 60.0)));
         assert_eq!(input.take_press(), None);
+    }
+
+    #[test]
+    fn calendar_discards_held_taps_and_drag_release_before_unlock() {
+        let mut input = PointerInput::default();
+        for target in [Target::Tap, Target::Drag] {
+            input.regions.push((AREA, target));
+            input.touch_event(TouchPhase::Started, 1, 50., 60.);
+            input.consume(|p| p);
+            let locked = input.block_calendar_input();
+            assert!(locked.touch && locked.drag.is_none() && locked.press.is_none());
+            input.touch_event(TouchPhase::Ended, 1, 50., 60.);
+            let released = input.consume(|p| p);
+            assert!(released.press.is_none() && released.drag.is_none());
+        }
+        input.touch_event(TouchPhase::Started, 2, 50., 60.);
+        input.touch_event(TouchPhase::Ended, 2, 50., 60.);
+        assert_eq!(input.take_press(), Some((50., 60.)));
     }
 
     #[test]

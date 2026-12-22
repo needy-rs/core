@@ -22,7 +22,7 @@ Current estimates are subjective planning ranges reviewed through `09e0a33` and 
 | Saves and loading | 80% | 84–86% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
 | Animation and visual effects | 65–75% | 82–86% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
 | Sound and music | 80–85% | 85–89% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
-| Android stability | 65–75% | 80–85% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
+| Android stability | 65–75% | 81–85% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
 | Small details and original presentation | 60–70% | 77–83% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
@@ -160,6 +160,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `calendar_discards_held_taps_and_drag_release_before_unlock` verifies that the calendar input lock cancels contacts before release and accepts a fresh tap. Desktop input simulation only; repeat on hardware.
 - [x] `release_then_short_tap_keeps_both_positions` (`ba94cd6`) and `command_fires_on_touch_down_once_even_with_finger_drift` cover same-frame drag release and direct command buttons. Lists keep release-based taps to allow scrolling.
 - [x] `alternating_windows_keep_small_sprites_until_byte_pressure` and `panel_reopen_renews_font_grace_then_releases_unused_metrics` (`bab351f`) cover warm reopens. `window_sounds_fit_one_megabyte_and_survive_idle_eviction` checks the four preloaded cues. Sharing the parsed action table reduced 1000 pairs of visibility checks from 128 ms to 1.6 ms on the Linux release host. This microbenchmark does not measure phone frame time.
 - [x] `broadcast_tap_rejects_replaced_comment_and_overlay` and `broadcast_comment_swipe_respects_foreground_window` (`3d0232c`) check comment identity across touch frames and preserve foreground scrolling. Desktop compares the current hit with the initial touch before dispatch.
