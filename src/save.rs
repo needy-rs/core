@@ -319,6 +319,28 @@ mod tests {
     }
 
     #[test]
+    fn queued_posts_keep_dates_and_publish_once_across_reloads() {
+        let tweets = crate::master::tweet();
+        let mut game = Game::new();
+        game.status.set(StatusType::DayIndex, 4);
+        game.add_tweet(&tweets, "Tweet_Midokumushi001");
+        game.status.set(StatusType::DayIndex, 5);
+        game.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        assert_eq!(game.tweet_queue.len(), 3);
+        assert_ne!(game.tweet_queue[1].1, game.tweet_queue[2].1);
+        let mut resumed = reload(&game);
+        assert_eq!(resumed.notifications.len(), 1);
+        assert_eq!(resumed.notifications.list()[0].text, game.notifications.list()[0].text);
+        let published = resumed.shoot_all_tweets();
+        assert_eq!(published, game.shoot_all_tweets());
+        assert_eq!(published.iter().map(|post| post.2).collect::<Vec<_>>(), [4, 5, 5]);
+        let mut after = reload(&resumed);
+        assert!(after.notifications.is_empty());
+        assert!(after.shoot_all_tweets().is_empty());
+        assert_eq!(after.tweet_history, ["Tweet_Midokumushi001", "AfterTweet_Zatudan2_2"]);
+    }
+
+    #[test]
     fn restored_timeline_uses_current_language_without_rerolling_posts() {
         use crate::{master, poketter::Timeline, stream::Lang};
         let mut game = Game::new();
