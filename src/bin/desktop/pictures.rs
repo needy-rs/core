@@ -4,6 +4,27 @@ use needy::{cursor, scene};
 use std::collections::HashMap;
 use super::textures::USED_TEX;
 
+pub(super) fn feed_cell_visible(post: &scene::PokeTweet, live: bool) -> bool {
+    if live {
+        !matches!(post.text.as_str(), "" | "N/A" | "”") && (post.text != "\"" || !post.image.is_empty())
+    } else {
+        !post.text.is_empty() || !post.image.is_empty()
+    }
+}
+
+#[test]
+fn live_and_history_cells_follow_separate_body_filters() {
+    for (body, image, live, history) in [
+        ("", "", false, false), ("", "photo", false, true), ("N/A", "photo", false, true),
+        ("”", "photo", false, true), ("\"", "", false, true), ("\"", "photo", true, true),
+        ("text", "", true, true),
+    ] {
+        let post = scene::PokeTweet { text: body.into(), image: image.into(), ..Default::default() };
+        assert_eq!(feed_cell_visible(&post, true), live);
+        assert_eq!(feed_cell_visible(&post, false), history);
+    }
+}
+
 pub(super) fn feed_post(t: &needy::poketter::TweetView, user: String) -> scene::PokeTweet {
     scene::PokeTweet {
         day: t.day, text: t.text.clone(), user, icon: t.icon.clone(),

@@ -15,15 +15,15 @@ Current estimates are subjective planning ranges reviewed through `09e0a33` and 
 | Core logic and stats | 85–90% | 90–91% | 90 / 100% | Compare remaining modifiers and event selection |
 | Actions and day transitions | 85% | 89–90% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
 | Endings and conditions | 85–90% | 91–93% | 90 / 100% | Verify Jikka persistence and ten remaining fresh-slot routes |
-| JINE, chats and stickers | 80% | 87–89% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
-| Streams and comments | 80% | 85–88% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
-| Poketter, forum and Dinder | 75–80% | 83–87% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
+| JINE, chats and stickers | 80% | 88–90% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
+| Streams and comments | 80% | 86–89% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
+| Poketter, forum and Dinder | 75–80% | 84–88% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 87–90% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
-| Saves and loading | 80% | 83–85% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
-| Animation and visual effects | 65–75% | 81–85% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
-| Sound and music | 80–85% | 85–88% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
+| Saves and loading | 80% | 84–86% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
+| Animation and visual effects | 65–75% | 82–86% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
+| Sound and music | 80–85% | 85–89% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 80–85% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
-| Small details and original presentation | 60–70% | 76–82% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 77–83% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -71,6 +71,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
 
 **JINE, chats and stickers**
+- [x] `stamp_reply_fires_at_exact_400ms_boundary` (`b97f9f9`) verifies the EventTekitouhenji delay at 399 and 400 ms and on repeat entry.
 - [x] `late_throttle_check_starts_full_delay_and_latches_conditions` (`7a1e562`) checks both sticker reply delays after a delayed frame against EventTekitouhenji.
 - [x] `latest_button_requires_delivery_while_reading_older_messages`: scrolling alone does not enable ToBottom. An ordinary incoming message while reading history enables it; LongLINE preserves position without enabling it. ForceScrollToLatest clears it.
 - [x] `chat_history_opens_at_latest_even_for_longline` and `chat_history_page_and_delivery_preserve_only_appended_height` (`15fcb96`) cover opening history and simultaneous delivery while paging.
@@ -81,6 +82,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
 
 **Streams and comments**
+- [x] `inactive_and_horror_comment_hover_does_not_hold_pending_cues` and `read_panel_keeps_last_two_and_consumes_late_pick_without_enqueueing` (`48177be`) check blocked hover and late selection against LiveComment and Live.
 - [x] `final_cue_waits_only_for_caption_playback` (`db4659d`) follows LiveScenario's empty queue exit without adding another base delay.
 - [x] `stream_jimaku_russian_reference_crop` (`26a5bc5`) checks the Russian first broadcast subtitle against the supplied crop. A Linux 1920 x 1080 capture confirms the plate above the progress bar. The debug scenario also showed an unrelated tutorial tip.
 - [x] `5a9539b`: `pick_comment_then_reading_inserts_quote_and_reply` keeps selected comments distinct from deleted comments, matching LiveComment.hirou and sakujo.
@@ -91,6 +93,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `live_and_history_cells_follow_separate_body_filters` and `restored_photo_only_post_opens_viewer_from_desktop_feed` cover PoketterCell2D's different live and history filters without deleting photos from history.
 - [x] `consecutive_rejections_keep_square_cover_and_button_order` checks two swipes at four sizes against App_Deai's three SetImageScale Cover components and TinderView timing. Linux capture confirms the card fills the window. Physical touch input remains unverified.
 - [x] `keijiban_read_only_clears_lower_left_offset_and_hides_post_controls` (`1613cc9`) verifies the read-only Kitsune viewport and button removal. The extra 10-unit left inset is gone.
 - [x] `dinder_layers_and_motion_follow_prefab` (`01ecaf3`) compares the Matching underlay, disabled Nope sprite, opacity and swipe midpoints to App_Deai and the original tweens.
@@ -118,6 +121,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `three_overlapping_windows_restore_and_close_in_original_focus_order` compares Webcam, TaskManager and Jine hit order and active frame sprites through minimize, background click, restore and close with WindowManager.ActivateFirst, Touched and Close. Host layout and motion checks only.
 
 **Saves and loading**
+- [x] `reload_preserves_remaining_day_part_delta_time` (`8fb2387`) verifies the remaining portion of StatusManager's 1,800 ms delta display survives a reload.
 - [x] `queued_posts_keep_dates_and_publish_once_across_reloads` (`e5fccf6`) preserves queued public and private posts, dates and notifications across two prepared reloads without duplicate publication. The estimate reflects added coverage, not a runtime change.
 - [x] `tomorrow_notices_keep_distinct_watch_icons_after_reload` (`a95f705`) checks that identical tomorrow labels preserve distinct time and day icons.
 - [x] `restored_system_notices_follow_language_without_replaying_or_reordering` checks localized time, Maturo and Poketter notices after load. Literal messages keep their saved text. Timing, IDs and click events survive the change.
@@ -127,6 +131,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `night_train_switches_on_exported_sample_70` (`23958d9`) verifies the rounded night train key against the original clip at 70/60 seconds.
 - [x] `calendar_cover_reaches_both_desktop_edges` checks the shared cover origin. Linux day transition capture at 1960 x 1080 confirms both 20 px side margins are covered. Verify year transitions and poem backgrounds separately.
 - [x] `viewer_reveals_from_top_with_cubic_mask_and_preserves_gallery` checks the one-second ImageViewer.Show mask for MyPicture and Poketter. Gallery and scripted ending views remain immediate. The port still uses a fullscreen container; the original uses a separate window.
 - [x] `egosa_search_moves_every_120_ms_then_hides` and `egosa_search_then_fade_then_scroll` verify the five-step search and OutQuad result reveal (`a69e803`). At 1700 ms the displayed opacity is 75%.
@@ -146,6 +151,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager. `d73b2aa` corrects UV sampling; shader tests do not compare rendered frames.
 
 **Sound and music**
+- [x] `playback_rejects_empty_and_unknown_mixer_categories` (`4e30eef`) matches AudioManager's category validation. Audible transition levels remain unverified.
 - [x] `repeated_loop_requests_keep_one_voice_until_release` (`2e8c194`) prevents duplicate looping effects while preserving one-shot overlap. Hardware resume remains open.
 - [x] `unread_sound_samples_actual_change_after_delay_once`: EventManager.MidokuMushiTweet starts two StatusManager.UpdateStatus calls. Desktop now schedules both renewal cues, reopens Task Manager and samples the actual stress and love differences 1250 ms later, including intervening stream rewards and clamped zero changes. Five unread tests passed; simultaneous playback remains unverified on hardware.
 - [x] `status_sound_tiers_match_original_and_catalog` checks StatusManager.StatusSound thresholds and clip IDs. Staged ordinary commands now play renewal and reveal each changed stat in source order. Scripted and live reward paths still need separate verification.
@@ -174,6 +180,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `manual_last_input_and_hits_fit_scroll_viewport` (`5a49f94`) keeps the last input and click targets inside the exported 441.23 px scroll region.
 - [x] `panel_language_labels_have_visible_glyphs_in_the_selected_fonts` checks all 11 language labels. Linux Xvfb at 1920 x 1080 reproduced the missing Korean label before the fix and confirmed it in both settings windows afterward. The boot menu now shares the desktop font loader and retains panel fonts. Toggle labels reserve room for the neighboring checkmark.
 - [x] `localized_login_accepts_every_tutorial_hint_and_keyboard_variant` now requires the exact password shown in the selected-language JINE hint. French accepts only `angelikawaii2`; other locales accept only `angelkawaii2`. Fullwidth Latin and Russian keyboard-layout forms normalize to that locale-specific value. Case and whitespace remain strict.
 - [x] `localized_login_accepts_every_tutorial_hint_and_keyboard_variant` checks Password and the tutorial hint across 11 languages, including the French spelling. The port also accepts fullwidth Latin and Russian keyboard equivalents. The prompt uses LoginWindow_000. These input accommodations extend the original exact matches.

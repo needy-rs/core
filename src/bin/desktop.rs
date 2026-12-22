@@ -1672,6 +1672,7 @@ async fn main() {
                     };
                     let post = if app == "Result" { find_post(id, *omote) } else { posts.get(index) };
                     let Some(t) = post.map(mk) else { continue };
+                    if app == "Poketter" && !pictures::feed_cell_visible(&t, age.is_some()) { continue; }
                     anims.push(match age {
                         Some(a) => scene::CellAnim::at(a, scene::poke_text_len(&t.text), t.replies.len()),
                         None => scene::CellAnim::default(),
