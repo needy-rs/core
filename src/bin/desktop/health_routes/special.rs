@@ -491,6 +491,12 @@ impl Dispatch {
         assert!(!g.windows.is_app_open("EndingDialog"));
         if dark {
             live::finish_dark_cast(g);
+        } else if name == "Ending_kyouso_haishin" {
+            let CastExit::Picture(file) = finish_broadcast(g, Some(&name)) else { panic!("{name}") };
+            assert_eq!(file, "kyouso_ending");
+            assert_eq!(cast_tail_ms(&name), 4400);
+            assert!(kyouso_picture_done(26400, false));
+            finish_cast_dialog(g, "Ending_Kyouso");
         } else if name == "Ending_Sucide_haishin" {
             assert!(matches!(finish_broadcast(g, Some(&name)), CastExit::Finished));
             assert_eq!(cast_tail_ms(&name), 2200);

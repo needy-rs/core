@@ -492,6 +492,84 @@ fn before_av(choice: usize) -> (Runner, Game) {
     (runner, g)
 }
 
+#[test]
+fn fresh_kyouso_to_gallery() {
+    for choice in 0..2 {
+        let (mut r, mut g) = before_av(choice);
+        let tweets = needy::master::tweet();
+        for day in 20..30 {
+            if day > 26 {
+                assert_eq!(g.day_event(), DayEvent::None);
+                assert_eq!(g.try_action("SleepToTomorrow"), Ok(needy::game::ActionResult::NeedsTimePassConfirm));
+                let id = needy::commands::choose_command("SleepToTomorrow", &g.status, g.status.is_today_gangimari).unwrap();
+                assert!(g.confirm_action(&id));
+                fresh_route::advance_slots(&mut r, &mut g, 3);
+                fresh_route::finish_night(&mut r, &mut g, day, &["DayPassing"]);
+                continue;
+            }
+            if day > 20 {
+                let event = match g.day_event() {
+                    DayEvent::Event(name) => name,
+                    DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
+                    other => panic!("day {day}: {other:?}"),
+                };
+                play_events(&mut r, &mut g, vec![event]);
+                fresh_route::morning(&mut r, &mut g, day);
+                let action = if day < 24 { "OkusuriDaypassOverdose" } else { "OkusuriPsyche" };
+                assert!(needy::neta::shortcut_actions("okusuri", g.status.get(Yami)).contains(&action));
+                if day >= 24 {
+                    assert!(g.status.get(Follower) >= if day == 24 { 100_000 } else { 250_000 });
+                    assert!(g.neta.used_alpha.contains(&("Imbouron", day - 21)));
+                }
+                assert!(!g.is_gedatsu);
+                fresh_route::command(&mut r, &mut g, action);
+                assert_eq!(g.is_gedatsu, day == 26, "day {day}");
+                fresh_route::advance_slots(&mut r, &mut g, 2);
+                let night = g.enter_night(&mut |_| 0);
+                play_events(&mut r, &mut g, night);
+            }
+            if matches!(day, 23 | 26) {
+                fresh_route::command(&mut r, &mut g, "SleepToTomorrow");
+            } else {
+                let (alpha, level) = if day <= 21 { ("Angel", day - 19) }
+                    else if day == 22 { ("Imbouron", 3) } else { ("Imbouron", day - 20) };
+                assert!(g.neta_choose_enabled());
+                assert!(g.neta.got_alpha.contains(&(alpha, level)));
+                assert!(!g.neta.used_alpha.contains(&(alpha, level)));
+                assert_eq!(g.start_haishin(alpha, level).unwrap(), ["Action_HaishinStart"]);
+                g.stream_started();
+                assert!(g.end_haishin(&tweets, &mut |_| 0).unwrap().is_empty());
+                g.shoot_all_tweets();
+            }
+            fresh_route::advance_slots(&mut r, &mut g, 1);
+            let expected = match day {
+                22 => &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjoikeike"][..],
+                _ => &["DayPassing"],
+            };
+            fresh_route::finish_night(&mut r, &mut g, day, expected);
+        }
+        assert_eq!(g.day_event(), DayEvent::ChooseEnding);
+        let (selected, before) = g.choose_ending_queue();
+        assert_eq!(selected, Ending::Kyouso);
+        assert_eq!(g.status.get(DayPart), 3);
+        assert_eq!(before, ["EndingSeparator"]);
+        let mut d = Dispatch { runner: r, queue: vec![] };
+        d.push(&before[0]);
+        d.push(needy::endings::class_id(selected));
+        fresh_route::play(&mut d.runner, &mut g, "EndingSeparator", 0);
+        d.script(&mut g, "Ending_Kyouso");
+        assert_eq!(d.runner.queued(), ["Action_HaishinStart"]);
+        assert!(d.runner.start_ending_bank(&mut g));
+        assert!(g.windows.is_app_open("Bank"));
+        g.windows.close_app("Bank");
+        open_broadcast(&mut g);
+        g.stream_started();
+        d.cast(&mut g, "Ending_kyouso_haishin");
+        assert!(d.queue.is_empty() && d.runner.queued().is_empty());
+        check_gallery(&mut g, &mut Settings::default(), "Ending_Kyouso".into(), "Ending_Kyouso");
+    }
+}
+
 fn popular(choice: usize, ending: Ending) {
     let (mut r, mut g) = before_av(choice);
     let tweets = needy::master::tweet();
