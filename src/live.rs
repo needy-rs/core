@@ -736,7 +736,7 @@ impl Session {
                 let c = self.new_comment(t.clone(), st, hen, anims, color, click, add);
                 self.comments.push(c.clone());
                 
-                self.progress = 1.0 - (self.queue.len() + 1) as f32 / self.scenario_len.max(1) as f32;
+                self.progress = (1.0 - (self.queue.len() + 1) as f32 / self.scenario_len as f32).max(0.0);
                 self.update_detail(roll);
                 
                 let mut speed = (self.start_speed / 14) * t.encode_utf16().count() as i32;
@@ -1401,6 +1401,16 @@ mod tests {
         assert!(got_quote && got_reply);
         
         assert!(!s.delete_comment(1, &mut st));
+    }
+
+    #[test]
+    fn rainbow_queue_expansion_keeps_slider_at_zero_until_it_catches_up() {
+        let (mut s, ten, kuso, mobs) = session();
+        s.add_mob("rainbow", 1000, &mobs, &mut |_| 0);
+        for _ in 0..7 {
+            s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+            assert_eq!(s.progress(), 0.0);
+        }
     }
 
     #[test]
