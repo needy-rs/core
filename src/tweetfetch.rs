@@ -101,7 +101,7 @@ pub fn command_tweet<'a>(
     roll: &mut dyn FnMut(u32) -> u32,
 ) -> Option<&'a Row> {
     let pairs = actions.get(action_id)?;
-    let (cmd, res) = pairs.iter().find(|(_, r)| r == "success").or_else(|| pairs.first())?;
+    let (cmd, res) = pairs.iter().find(|(_, r)| r == "success")?;
     choose(&fetch_available(t, cmd, res, day_part), history, roll)
 }
 
@@ -195,6 +195,17 @@ mod tests {
         let r = command_tweet(&t, &acts, "InternetYoutube", 1, &[], &mut |_| 0).unwrap();
         assert_eq!(r.str("CommandID"), "InternetYoutube");
         assert!(command_tweet(&t, &acts, "Zatudan_1", 1, &[], &mut |_| 0).is_none());
+    }
+
+    #[test]
+    fn generic_command_does_not_assume_a_zero_counter() {
+        let t = master::tweet();
+        let acts = action_tweets();
+        for action in ["PlayMakeLove", "PlayKimeLove"] {
+            assert!(command_tweet(&t, &acts, action, 1, &[], &mut |_| panic!("unexpected draw")).is_none());
+            let row = counter_tweet(&t, &acts, action, 2, 1, &[], &mut |_| 0).unwrap();
+            assert_eq!(row.str("Result"), result_name("times2"));
+        }
     }
 
     #[test]
