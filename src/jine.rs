@@ -249,6 +249,10 @@ pub struct Tekitouhenji {
     pools: HashMap<&'static str, Vec<Reply>>,
 }
 
+fn deadline_reached(now: f64, due: f64) -> bool {
+    due - now <= f64::EPSILON * due.abs()
+}
+
 impl Tekitouhenji {
     pub fn try_stamp(&mut self, index: usize, now_ms: u64, now: f64) -> bool {
         let Some(unlock) = self.unlock_ms.get_mut(index) else { return false };
@@ -283,7 +287,7 @@ impl Tekitouhenji {
     pub fn tick(&mut self, now: f64, ctx: &Ctx, mut rng: impl FnMut(u32) -> u32) -> Vec<Reply> {
         
         if let Some(t) = self.last {
-            if now >= t + THROTTLE_SEC {
+            if deadline_reached(now, t + THROTTLE_SEC) {
                 let counter = self.count;
                 self.count = 0;
                 self.last = None;
@@ -310,7 +314,7 @@ impl Tekitouhenji {
         let mut out = Vec::new();
         let mut rest = Vec::with_capacity(self.pending.len());
         for (due, p) in self.pending.drain(..) {
-            if due > now {
+            if !deadline_reached(now, due) {
                 rest.push((due, p));
                 continue;
             }
@@ -355,6 +359,20 @@ mod tests {
         assert!(t.try_stamp(2, 600, 0.6));
         assert!(t.tick(2.1, &ok_ctx(), |_| unreachable!()).is_empty());
         assert_eq!(t.tick(3.1, &ok_ctx(), |_| 0), [Reply::Line("renda_add1")]);
+    }
+
+    #[test]
+    fn stamp_reply_fires_at_exact_400ms_boundary() {
+        let mut t = Tekitouhenji::new();
+        for start in [2_u64, 3002] {
+            let seconds = |ms: u64| (start + ms) as f64 / 1000.0;
+            t.on_stamp(seconds(0), "OK");
+            assert!(t.tick(seconds(1500), &ok_ctx(), mid).is_empty());
+            assert_eq!(t.pending(), 1);
+            assert!(t.tick(seconds(1899), &ok_ctx(), mid).is_empty());
+            assert_eq!(t.tick(seconds(1900), &ok_ctx(), mid).len(), 1);
+            assert_eq!(t.pending(), 0);
+        }
     }
 
     #[test]
