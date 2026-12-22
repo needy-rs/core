@@ -381,9 +381,26 @@ mod tests {
         let st = StatusManager::new();
         let mut roll = |_| 0;
         let fx = effects("EntameGame", &st, false, &mut roll);
+        assert_eq!(fx.len(), 3);
+        assert!(shader_ops("Action_EntameGame").is_empty());
         assert_eq!(fx[0], (0, Fx::Se("SE_gamePlay".into())));
         assert!(matches!(&fx[1], (0, Fx::Anim(c)) if c.starts_with("stream_ame_game")), "{fx:?}");
         assert_eq!(fx[2], (4400, Fx::Stop("SE_gamePlay".into())));
+    }
+
+    #[test]
+    fn limit_sleep_fades_after_middle_and_resets_at_action_end() {
+        use crate::status::StatusType::{Love, Yami};
+        let st = StatusManager::new();
+        let clip = webcam::action_clip(Action::GoOut, st.get(Yami), st.get(Love), false);
+        assert_eq!(effects("SleepToTomorrow3", &st, false, &mut |_| 0), vec![(0, Fx::Anim(clip))]);
+        let end = duration_ms("SleepToTomorrow3", &st, false);
+        assert_eq!(end, 4400);
+        let shaders = shader_ops("Action_SleepToTomorrow3");
+        assert!(matches!(shaders.as_slice(), [
+            (2200, Fx::Shader { op, weight, .. }),
+            (at, Fx::Shader { op: reset, .. }),
+        ] if op == "anmaku" && *weight == 1.0 && *at == end && reset == "reset"), "{shaders:?}");
     }
 
     #[test]
