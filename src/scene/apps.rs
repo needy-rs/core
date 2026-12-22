@@ -257,18 +257,31 @@ pub(super) fn manual_lines(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits
 
 
 pub(super) fn manual_categories(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
-    let h = 34.0;
-    let keep = ((area.h / h) as usize).max(1);
     let mut rows: Vec<(String, Option<String>, String)> = v.categories.iter().map(|(label, icon)| (label.clone(), Some(icon.clone()), String::new())).collect();
     rows.push((sys_text("live_gen_history").unwrap_or_default(), None, "mh:hist".into()));
     rows.push((sys_text("live_gen_unlock").unwrap_or_default(), None, "mh:ret".into()));
-    for (i, (label, icon, action)) in rows.into_iter().enumerate().take(keep) {
-        let row = Rect { x: area.x + 6.0, y: area.y + area.h - 4.0 - (i + 1) as f32 * h, w: area.w - 32.0, h: h - 4.0 };
+    let columns = 4;
+    let lines = rows.len().div_ceil(columns);
+    let scale = (area.w / 680.0).min(area.h / (lines as f32 * 223.0 - 8.0)).clamp(0.0, 1.0);
+    for (i, (label, icon, action)) in rows.into_iter().enumerate() {
+        let row = Rect {
+            x: area.x + (i % columns) as f32 * 172.0 * scale,
+            y: area.y + area.h - ((i / columns) as f32 * 223.0 + 215.0) * scale,
+            w: 164.0 * scale,
+            h: 215.0 * scale,
+        };
+        let centered = |w: f32, h: f32, offset: f32| Rect {
+            x: row.x + (row.w - w * scale) / 2.0,
+            y: row.y + (row.h - h * scale) / 2.0 - offset * scale,
+            w: w * scale,
+            h: h * scale,
+        };
         out.push(Item { path: format!("manual/cat/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: [0.97, 0.94, 1.0, 1.0], sliced: false } });
         if let Some(icon) = icon {
-            out.push(Item { path: format!("manual/caticon/{i}"), rect: Rect { x: row.x + 4.0, y: row.y + 4.0, w: row.h - 8.0, h: row.h - 8.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(solid(&icon)), color: [1.0; 4], sliced: false } });
+            out.push(Item { path: format!("manual/caticon/{i}"), rect: centered(100.0, 100.0, 0.0), alpha: 1.0, kind: Kind::Image { sprite: Some(solid(&icon)), color: [1.0; 4], sliced: false } });
         }
-        out.push(Item { path: format!("manual/cattext/{i}"), rect: Rect { x: row.x + 34.0, y: row.y + row.h - 20.0, w: row.w - 38.0, h: 20.0 }, alpha: 1.0, kind: Kind::Text { text: label, size: 17.0, color: [0.3, 0.14, 0.8, 1.0], align: 0 } });
+        let offset = if i < v.categories.len() { 75.0 } else { 0.0 };
+        out.push(Item { path: format!("manual/cattext/{i}"), rect: centered(164.0, 48.0, offset), alpha: 1.0, kind: Kind::Text { text: label, size: 20.0 * scale, color: [0.3, 0.14, 0.8, 1.0], align: 4 } });
         hits.push(ActionHit { action: if action.is_empty() { format!("mh:catid:{i}") } else { action }, rect: row });
     }
 }

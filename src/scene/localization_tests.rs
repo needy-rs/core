@@ -48,6 +48,32 @@ fn load_days_match_data_prefab_icon_and_filename() {
 }
 
 #[test]
+fn manual_category_cards_follow_prefab_grid() {
+    let p = prefabs();
+    let scroll = find_by_name(&p.apps["ManualHaishin"].tree[0], "AnimationCategoryScrollView").unwrap();
+    let [w, h] = scroll.xf.size.unwrap();
+    let area = Rect { x: 10.0, y: 20.0, w, h };
+    let grid = find_by_name(scroll, "CategoryParent").unwrap().grid.as_ref().unwrap();
+    let expected = grid_slots(grid, area, 8);
+    let view = ManualView { categories: vec![("name".into(), "icon.png".into()); 6], ..Default::default() };
+    let (mut items, mut hits) = (vec![], vec![]);
+    manual_categories(&view, area, &mut items, &mut hits);
+    assert_eq!(hits.len(), 8);
+    for (i, hit) in hits.iter().enumerate() {
+        let r = hit.rect;
+        let e = expected[i];
+        assert_eq!((r.x, r.y, r.w, r.h), (e.x, e.y, e.w, e.h));
+        if i < 6 {
+            assert_eq!(hit.action, format!("mh:catid:{i}"));
+            let icon = items.iter().find(|it| it.path == format!("manual/caticon/{i}")).unwrap().rect;
+            assert_eq!((icon.x, icon.y, icon.w, icon.h), (r.x + 32.0, r.y + 57.5, 100.0, 100.0));
+        }
+    }
+    assert_eq!(hits[6].action, "mh:hist");
+    assert_eq!(hits[7].action, "mh:ret");
+}
+
+#[test]
 fn manual_last_input_and_hits_fit_scroll_viewport() {
     let p = prefabs();
     let scroll = find_by_name(&p.apps["ManualHaishin"].tree[0], "AnimationInputScroll").unwrap();
