@@ -40,6 +40,10 @@ pub struct SaveData {
     quick_slot: Option<u32>,
     statuses: Vec<StatusSave>,
     #[serde(default)]
+    day_part_delta: i32,
+    #[serde(default)]
+    day_part_remaining_ms: u64,
+    #[serde(default)]
     is_today_gangimari: bool,
     #[serde(default)]
     is_today_haishined: bool,
@@ -110,6 +114,8 @@ impl SaveData {
         Self {
             version: VERSION,
             quick_slot: None,
+            day_part_delta: g.status.day_part_delta,
+            day_part_remaining_ms: g.status.day_part_remaining_ms,
             is_today_gangimari: g.status.is_today_gangimari,
             is_today_haishined: g.status.is_today_haishined,
             statuses: g
@@ -169,6 +175,8 @@ impl SaveData {
             st.todays_delta = s.todays_delta;
         }
         g.status.is_today_gangimari = self.is_today_gangimari;
+        g.status.day_part_delta = self.day_part_delta;
+        g.status.day_part_remaining_ms = self.day_part_remaining_ms;
         g.status.is_today_haishined = self.is_today_haishined;
         g.flags = self.flags.clone();
         g.neta.got_alpha = alpha_from(&self.got_alpha);
@@ -316,6 +324,21 @@ mod tests {
     fn reload(g: &Game) -> Game {
         let json = serde_json::to_string(&SaveData::capture(g)).unwrap();
         serde_json::from_str::<SaveData>(&json).unwrap().restore().unwrap()
+    }
+
+    #[test]
+    fn reload_preserves_remaining_day_part_delta_time() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayPart, 0);
+        g.time_delta(1);
+        assert!(g.advance_event_time(1).is_empty());
+        g.tick_time_delta(700);
+        let mut restored = reload(&g);
+        restored.tick_time_delta(1099);
+        assert_eq!(restored.status.day_part_delta, 1);
+        restored.tick_time_delta(1);
+        assert_eq!(restored.status.day_part_delta, 0);
+        assert_eq!(restored.status.get(StatusType::DayPart), 1);
     }
 
     #[test]
