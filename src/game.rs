@@ -276,7 +276,7 @@ impl Game {
     pub fn finish_nade_body(&mut self) -> Option<()> {
         let id = self.executing_action.clone()?;
         let c = cmd::find(&self.cmds, &id)?.clone();
-        self.status.apply_cmd(&c, self.has_angel5);
+        self.apply_command_deltas(&c);
         self.apply_command_rewards(&c);
         Some(())
     }
@@ -373,7 +373,7 @@ impl Game {
 
     fn execute_confirmed_with(&mut self, c: &Cmd, event_command: bool) {
         self.begin_command(c, event_command);
-        self.status.apply_cmd(c, self.has_angel5);
+        self.apply_command_deltas(c);
         if self.commit_command(c) {
             self.time_pass();
         }
@@ -399,7 +399,7 @@ impl Game {
         if !self.moved || self.executing_action.as_deref() != Some(c.id.as_str()) {
             return None;
         }
-        self.status.apply_cmd(&c, self.has_angel5);
+        self.apply_command_deltas(&c);
         if !self.tweet_queue.is_empty() {
             self.windows.new_window("Result", true);
         }
@@ -434,6 +434,10 @@ impl Game {
         
         self.windows.clean_on_command(c.parent_act == "Internet2ch", c.parent_act == "InternetDeai");
         
+    }
+
+    fn apply_command_deltas(&mut self, c: &Cmd) {
+        self.status.apply_cmd(c, self.neta.used_alpha.contains(&("Angel", 5)));
     }
 
     fn commit_command(&mut self, c: &Cmd) -> bool {
@@ -889,7 +893,7 @@ impl Game {
         }
         
         self.executing_action = Some(id.clone());
-        self.status.apply_cmd(&c, self.has_angel5);
+        self.apply_command_deltas(&c);
         self.time_delta(c.passing_time);
         
         for tid in after_tweets(&alpha, level) {
@@ -942,6 +946,9 @@ impl Game {
 
 #[cfg(test)]
 mod ending_matrix;
+
+#[cfg(test)]
+mod stat_modifiers;
 
 #[cfg(test)]
 mod tests {
