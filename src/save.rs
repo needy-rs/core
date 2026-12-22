@@ -233,6 +233,13 @@ impl SaveData {
             let posted = self.tweet_days.get(i).copied().unwrap_or(day);
             (id.clone(), *public, crate::poketter::publication_day(id, posted))
         }).collect();
+        if self.notifications.is_none() && !g.tweet_queue.is_empty() {
+            let count = g.tweet_queue.len();
+            let mut notes = std::mem::take(&mut g.notifications);
+            notes.on_tweet_queued(&mut g, count, crate::master::system_text_cached(), false);
+            notes.take_sounds();
+            g.notifications = notes;
+        }
         g.desktop_history = self.desktop_history.clone();
         if g.wrist_event_pending() {
             g.shortcuts_enabled = false;
@@ -376,6 +383,27 @@ mod tests {
         restored.tick_time_delta(1);
         assert_eq!(restored.status.day_part_delta, 0);
         assert_eq!(restored.status.get(StatusType::DayPart), 1);
+    }
+
+    #[test]
+    fn legacy_queue_recovers_one_silent_notice_without_reviving_dismissed_notices() {
+        let mut game = Game::new();
+        game.status.set(StatusType::DayIndex, 4);
+        game.add_tweet(&crate::master::tweet(), "AfterTweet_Zatudan2_2");
+        let mut legacy = SaveData::capture(&game);
+        legacy.notifications = None;
+        let mut restored = legacy.restore().unwrap();
+        assert_eq!(restored.notifications.len(), 1);
+        assert_eq!(restored.notifications.list()[0].text, game.notifications.list()[0].text);
+        assert!(restored.notifications.take_sounds().is_empty());
+        restored = reload(&restored);
+        assert_eq!(restored.notifications.len(), 1);
+        restored.notifications.clean();
+        restored = reload(&restored);
+        assert!(restored.notifications.is_empty());
+        assert_eq!(restored.shoot_all_tweets(), game.shoot_all_tweets());
+        legacy.executing_action = Some("EntameGame".into());
+        assert!(legacy.restore().unwrap().notifications.is_empty());
     }
 
     #[test]
