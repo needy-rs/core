@@ -851,7 +851,7 @@ impl Session {
 
     
     pub fn pick_comment(&mut self, id: u32) -> bool {
-        if !self.active_reaction() || self.queue.is_empty() {
+        if !self.active_reaction() {
             return false;
         }
         let Some(c) = self.comments.iter_mut().find(|c| c.id == id) else { return false };
@@ -859,6 +859,9 @@ impl Session {
             return false;
         }
         c.picked = true;
+        if self.queue.is_empty() {
+            return false;
+        }
         if self.read_list.len() >= 2 {
             self.read_list.remove(0);
         }
@@ -1729,7 +1732,7 @@ mod tests {
     }
 
     #[test]
-    fn read_panel_keeps_last_two_picked() {
+    fn read_panel_keeps_last_two_and_consumes_late_pick_without_enqueueing() {
         
         let mut all = HashMap::new();
         let items: Vec<Item> = (0..4).map(|i| Item::Comment {
@@ -1759,6 +1762,7 @@ mod tests {
         assert_eq!(s.read_list.iter().map(|c| c.id).collect::<Vec<_>>(), vec![2, 3]);
         s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
         assert!(!s.pick_comment(4));
+        assert!(s.comments[3].picked);
         assert_eq!(s.read_list.iter().map(|c| c.id).collect::<Vec<_>>(), vec![2, 3]);
     }
 

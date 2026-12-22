@@ -20,6 +20,7 @@ impl Session {
     }
 
     pub fn cue_ready(&mut self, now: u64, hovering: bool, paused: bool) -> bool {
+        let hovering = hovering && self.active_reaction() && !self.delete_blocked;
         let clock = &mut self.clock;
         if clock.hovering != hovering {
             clock.hovering = hovering;
@@ -47,6 +48,22 @@ impl Session {
 mod tests {
     use super::*;
     use crate::{live, master, stream::Lang};
+
+    #[test]
+    fn inactive_and_horror_comment_hover_does_not_hold_pending_cues() {
+        let scenarios = live::scenarios();
+        let ten = master::ten_comment();
+        for mode in 0..4 {
+            let mut s = Session::new_lang("Netatip_Zatudan_Level1", &scenarios, &ten, "Zatudan", 1, Lang::Ru).unwrap();
+            assert!(!s.queue.is_empty());
+            s.is_start_read = mode == 0;
+            s.is_oiwai = mode == 1;
+            s.uncontrollable = mode == 2;
+            s.delete_blocked = mode == 3;
+            assert!(s.cue_ready(0, true, false));
+            assert!(!s.cue_ready(0, true, true));
+        }
+    }
 
     #[test]
     fn final_cue_waits_only_for_caption_playback() {
