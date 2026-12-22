@@ -36,7 +36,15 @@ impl Track {
 
 impl Clip {
     fn wrap(&self, t: f32) -> f32 {
-        if self.looped && self.stop > 0.0 { t.rem_euclid(self.stop) } else { t.max(0.0) }
+        if !self.looped || self.stop <= 0.0 {
+            return t.max(0.0);
+        }
+        let period = (self.stop * 60.0).round();
+        let sample = (t * 60.0).round();
+        if period > 0.0 && period / 60.0 == self.stop && sample / 60.0 == t {
+            return sample.rem_euclid(period) / 60.0;
+        }
+        t.rem_euclid(self.stop)
     }
 
     
@@ -54,6 +62,12 @@ impl Clip {
 pub fn load() -> HashMap<String, Clip> {
     let mut clips: HashMap<String, Clip> = serde_json::from_str(ANIMS_JSON).expect("data/anims.json invalid");
     for clip in clips.values_mut() {
+        if clip.looped {
+            let stop = (clip.stop * 60.0).round() / 60.0;
+            if (clip.stop - stop).abs() <= f32::EPSILON * clip.stop {
+                clip.stop = stop;
+            }
+        }
         for track in &mut clip.tracks {
             for (time, _) in &mut track.frames {
                 let sample = (*time * 60.0).round() / 60.0;
@@ -80,6 +94,22 @@ mod tests {
         let clip = &clips["OdekakeAnimation_night"];
         assert_eq!(clip.frame_at(1.16665), "odekake_train_001_0.png");
         assert_eq!(clip.frame_at(70.0 / 60.0), "odekake_train_000_1.png");
+    }
+
+    #[test]
+    fn spinner_repeats_on_the_sample_grid() {
+        let clips = load();
+        let clip = &clips["stream_ame_handspinner2"];
+        for cycle in [1, 2, 10] {
+            let start = cycle * 351;
+            for sample in [0, 4, 5, 10, 350] {
+                assert_eq!(
+                    clip.frames_at((start + sample) as f32 / 60.0),
+                    clip.frames_at(sample as f32 / 60.0),
+                    "cycle {cycle}, sample {sample}"
+                );
+            }
+        }
     }
 
     #[test]
