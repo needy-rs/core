@@ -333,6 +333,22 @@ fn remaining_windows_localize_action_and_dinder_labels() {
 }
 
 #[test]
+fn dinder_labels_follow_language_before_cards_are_loaded() {
+    let p = prefabs();
+    let rect = Rect { x: 0.0, y: 0.0, w: 900.0, h: 900.0 };
+    let cards = DinderView::default();
+    for dinder in [None, Some(&cards), None] {
+        let (items, _) = window_layout_dyn(&p, "Dinder", "D", rect, &|_| None, &Dyn { dinder, ..Default::default() });
+        for (button, key) in [("Nope", "Dinder_Nope"), ("ActionButton", "Dinder_Like")] {
+            let suffix = format!("/{button}/ButtonText");
+            let label = items.iter().find(|i| i.path.ends_with(&suffix)).unwrap();
+            let expected = sys_text(key).unwrap();
+            assert!(matches!(&label.kind, Kind::Text { text, .. } if text == &expected), "{suffix}: expected {expected}");
+        }
+    }
+}
+
+#[test]
 fn ending_dialog_uses_reason_and_submit_button() {
     let p = prefabs();
     let r = Rect { x: 300.0, y: 300.0, w: 812.0, h: 325.0 };

@@ -514,6 +514,13 @@ pub(super) fn localize_prefab_labels(root: &Node, lang: crate::stream::Lang, o: 
         }
     };
     match root.name.as_str() {
+        "App_Deai" => {
+            for (button, key) in [("Nope", "Dinder_Nope"), ("ActionButton", "Dinder_Like")] {
+                if let Some(label) = find_by_name(root, button).and_then(|n| find_by_name(n, "ButtonText")) {
+                    apply(label, key);
+                }
+            }
+        }
         "App_NetaChoose" => {
             if let Some(guide) = find_by_name(root, "Guide") {
                 apply(guide, "System_CollectNeta");
@@ -543,7 +550,7 @@ fn localize_buttons(n: &Node, o: &mut Over) {
         let target = n.children.iter().find(|c| c.name == "ButtonText" && c.sys.is_none())
             .or_else(|| n.children.iter().find(|c| (c.tmp.is_some() || c.text.is_some()) && c.sys.is_none()));
         if let (Some(t), Some(label)) = (target, act_title(&ab.action)) {
-            o.text.insert(t.id.clone(), label);
+            o.text.entry(t.id.clone()).or_insert(label);
         }
     }
     for c in &n.children {
@@ -691,11 +698,6 @@ pub(super) fn dinder_overrides(root: &Node, v: &DinderView, o: &mut Over) {
         if let Some(b) = find_by_name(root, "ButtonRoot").and_then(|r| find_by_name(r, "ActionButton")) { o.hit.insert(b.id.clone(), "dinder:like".into()); }
     }
 
-    for (node, id) in [("Nope", "Dinder_Nope"), ("ActionButton", "Dinder_Like")] {
-        if let (Some(t), Some(txt)) = (find_by_name(root, node).and_then(|n| n.children.iter().find(|c| c.name == "ButtonText")), sys_text(id)) {
-            o.text.insert(t.id.clone(), txt);
-        }
-    }
 }
 
 
