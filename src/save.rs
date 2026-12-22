@@ -113,8 +113,15 @@ fn sorted(set: &std::collections::HashSet<Alpha>) -> Vec<(String, i32)> {
 }
 
 fn alpha_from(v: &[(String, i32)]) -> std::collections::HashSet<Alpha> {
-    
-    v.iter().map(|(t, l)| (&*Box::leak(t.clone().into_boxed_str()), *l)).collect()
+    v.iter()
+        .map(|(name, level)| {
+            let topic = crate::neta::ALPHAS
+                .into_iter()
+                .find(|&topic| topic == name)
+                .unwrap_or_else(|| Box::leak(name.clone().into_boxed_str()));
+            (topic, *level)
+        })
+        .collect()
 }
 
 impl SaveData {
@@ -347,6 +354,24 @@ mod tests {
     fn reload(g: &Game) -> Game {
         let json = serde_json::to_string(&SaveData::capture(g)).unwrap();
         serde_json::from_str::<SaveData>(&json).unwrap().restore().unwrap()
+    }
+
+    #[test]
+    fn repeated_reload_reuses_topic_names_across_unlocks_and_history() {
+        let mut game = Game::new();
+        for topic in crate::neta::ALPHAS {
+            game.neta.got_alpha.insert((topic, 2));
+            game.neta.used_alpha.insert((topic, 1));
+        }
+        let first = reload(&game);
+        let second = reload(&first);
+        assert_eq!(second.neta.got_alpha, game.neta.got_alpha);
+        assert_eq!(second.neta.used_alpha, game.neta.used_alpha);
+        for topic in crate::neta::ALPHAS {
+            let unlocked = first.neta.got_alpha.get(&(topic, 2)).unwrap().0;
+            let used = second.neta.used_alpha.get(&(topic, 1)).unwrap().0;
+            assert!(std::ptr::eq(unlocked, used), "{topic}");
+        }
     }
 
     #[test]
