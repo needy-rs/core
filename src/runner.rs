@@ -136,6 +136,16 @@ impl Active {
     }
 }
 
+fn automatic_command(event: &str) -> Option<(&'static str, u32, u32)> {
+    let middle = wait_ms("Constants.MIDDLE");
+    match event {
+        "Event_Limit" => Some(("SleepToTomorrow3", middle, 0)),
+        "Event_Gameholic" => Some(("EntameGame", middle, 0)),
+        "Event_Wishlist_day2_4" => Some(("PlayMakeLove", 3 * middle, 4500)),
+        _ => None,
+    }
+}
+
 pub struct Runner {
     queue: VecDeque<String>,
     pub current: Option<Active>,
@@ -316,7 +326,7 @@ impl Runner {
         if name == "Event_LongLine" {
             g.pick_trauma();
         }
-        if matches!(name.as_str(), "Event_Sea" | "Event_LoveJINE" | "Event_Okusan") {
+        if automatic_command(&name).is_some() || matches!(name.as_str(), "Event_DateHolic" | "Event_Sea" | "Event_LoveJINE" | "Event_Okusan") {
             g.shortcuts_enabled = false;
         }
         
@@ -534,7 +544,29 @@ impl Runner {
         }
     }
 
+    pub fn schedule_automatic_command(&mut self, g: &Game) -> Option<u32> {
+        let a = self.current.as_mut()?;
+        let (id, delay, tail) = automatic_command(&a.event)?;
+        if !a.finished() || a.pending_action.is_some() || !g.notifications.list().is_empty() { return None; }
+        a.pending_action = Some(id.into());
+        let cues = actionfx::effects(id, &g.status, g.flags.is_horror, &mut |_| 0);
+        a.branch_fx.extend(cues.into_iter().chain(actionfx::shader_ops(&format!("Action_{id}")))
+            .map(|(at, fx)| (delay + at, fx)));
+        let duration = delay + actionfx::duration_ms(id, &g.status, g.flags.is_horror);
+        a.branch_duration_ms = duration.max(fx_duration(&a.branch_fx)) + tail;
+        Some(a.branch_duration_ms)
+    }
+
     pub fn finish(&mut self, g: &mut Game) -> Option<String> {
+        if let Some(a) = self.current.as_mut() {
+            if a.event == "Event_DateHolic" {
+                if !a.finished() || !g.notifications.list().is_empty() { return None; }
+                a.pending_unclose = Some("GoOut".into());
+            } else if let Some((id, _, _)) = automatic_command(&a.event) {
+                if !a.finished() || !g.notifications.list().is_empty() { return None; }
+                a.pending_action.get_or_insert_with(|| id.into());
+            }
+        }
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
@@ -894,6 +926,66 @@ mod tests {
                 } else {
                     assert!(!fx.iter().any(|(_, f)| matches!(f, Fx::Tweet(_))));
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn dateholic_locks_goout_only_after_messages_and_notifications() {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        r.enqueue("Event_DateHolic");
+        r.start_next_pc(&mut g).unwrap();
+        assert!(actionfx::event_effects("Event_DateHolic", &g.status, false).is_empty());
+        assert!(!g.shortcuts_enabled);
+        assert!(r.finish(&mut g).is_none());
+        for _ in 0..3 { r.advance(); }
+        g.notifications.add_day_passing_lang(crate::master::system_text_cached(), crate::stream::Lang::En);
+        assert!(r.finish(&mut g).is_none());
+        assert!(!g.windows.is_app_open("GoOut"));
+        g.notifications.clean();
+        r.finish(&mut g).unwrap();
+        assert!(!g.windows.get("GoOut").unwrap().closeable);
+    }
+
+    #[test]
+    fn automatic_events_wait_for_notifications_and_execute_once() {
+        for (event, cmd, count) in [("Event_Limit", "SleepToTomorrow3", 4), ("Event_Gameholic", "EntameGame", 1), ("Event_Wishlist_day2_4", "PlayMakeLove", 1)] {
+            let mut g = Game::new();
+            g.status.set(StatusType::DayIndex, 12);
+            let mut r = Runner::new();
+            r.enqueue(event);
+            r.start_next_pc(&mut g).unwrap();
+            assert!(!g.shortcuts_enabled);
+            assert!(r.finish(&mut g).is_none());
+            let mut lines = 0;
+            while !r.current.as_ref().unwrap().finished() {
+                r.advance();
+                lines += 1;
+                assert!(lines <= count + 1, "{event}");
+            }
+            assert_eq!(lines, count + 1, "{event}");
+            g.notifications.add_day_passing_lang(crate::master::system_text_cached(), crate::stream::Lang::En);
+            assert!(r.schedule_automatic_command(&g).is_none());
+            assert!(r.finish(&mut g).is_none());
+            g.notifications.clean();
+            assert!(r.schedule_automatic_command(&g).unwrap() >= wait_ms("Constants.MIDDLE"));
+            assert!(r.schedule_automatic_command(&g).is_none());
+            assert!(!r.take_branch_fx().is_empty());
+            assert_eq!(r.finish(&mut g).as_deref(), Some(event));
+            assert!(r.finish(&mut g).is_none());
+            assert_eq!(g.day_action_history, [cmd]);
+            assert!(g.awaiting_notification());
+            assert_eq!(g.midokumushi, 0);
+            if event == "Event_Limit" {
+                let mut notes = std::mem::take(&mut g.notifications);
+                let click = notes.click(notes.list()[0].id, &mut g).unwrap();
+                g.notifications = notes;
+                assert_eq!(click.events, ["TimePassing3"]);
+                for event in g.run_time_passing_event(3) { r.enqueue(&event); }
+                assert_eq!(r.start_next_pc(&mut g).unwrap().event, "DayPassing");
+                r.finish(&mut g).unwrap();
+                assert_eq!(g.status.get(StatusType::DayIndex), 13);
             }
         }
     }

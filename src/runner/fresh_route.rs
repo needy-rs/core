@@ -33,7 +33,7 @@ pub(super) fn play(r: &mut Runner, g: &mut Game, name: &str, choice: usize) {
 pub(super) fn morning(r: &mut Runner, g: &mut Game, day: i32) {
     assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (day, 0));
     assert!(r.queued().is_empty());
-    assert!(g.shortcuts_enabled && !g.neta_choose_enabled());
+    assert!(g.shortcuts_enabled && !g.neta_choose_enabled(), "day {day}: {:?}", g.events_history.last());
     assert_eq!(g.action_status("SleepToTwilight"), Executable, "day {day}");
     assert_eq!(g.action_status("SleepToNight"), Executable);
     assert!(!g.pending_day_notifier && g.notifications.is_empty());

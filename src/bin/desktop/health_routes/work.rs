@@ -39,8 +39,16 @@ fn play_until_morning(choice: usize, route: Route) -> (Runner, Game) {
             };
             play_events(&mut r, &mut g, vec![event]);
         }
-        fresh_route::morning(&mut r, &mut g, day);
-        for part in 0..3 {
+        let first = if g.executing_action.as_deref() == Some("EntameGame") {
+            assert_eq!(g.events_history.last().unwrap(), "Event_Gameholic");
+            g.shoot_all_tweets();
+            fresh_route::advance_slots(&mut r, &mut g, 1);
+            1
+        } else {
+            fresh_route::morning(&mut r, &mut g, day);
+            0
+        };
+        for part in first..3 {
             assert_eq!(g.status.get(DayPart), part);
             if part == 1 {
                 let event = g.afternoon_dialog(&mut |_| 0).unwrap();
@@ -653,7 +661,7 @@ fn day24_love_jine_restores_shortcuts_after_the_selected_action() {
     for reply in 0..3 {
         let (mut r, mut g) = play_until_morning(0, Route::LoveJine);
         fresh_route::morning(&mut r, &mut g, 24);
-        assert_eq!(g.status.get(Love), 61);
+        assert_eq!(g.status.get(Love), 63);
         assert_eq!(g.day_event(), DayEvent::Dialog);
         let event = g.morning_dialog(&mut |_| 0).unwrap();
         assert_eq!(event, "Event_LoveJINE");
@@ -765,7 +773,7 @@ fn fresh_sucide_to_gallery() {
 fn fresh_work_to_gallery() {
     for choice in 0..2 {
         let (_, mut g, mut queue) = day30(choice, Ending::Work);
-        assert_eq!((g.status.get(Follower), g.status.get(Love), g.status.get(Yami)), (28_942, 61, 30));
+        assert_eq!((g.status.get(Follower), g.status.get(Love), g.status.get(Yami)), (28_942, 63, 30));
         assert_eq!(queue, ["Ending_Work"]);
         let id = queue.remove(0);
         let mut pb = Playback::start(&id).unwrap();

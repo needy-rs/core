@@ -1753,7 +1753,8 @@ async fn main() {
             let jv = (app == "Jine").then(|| scene::JineView {
                 show_latest: chat_history.show_latest,
                 options_age: get_time() - jine_options_since,
-                stamps_hidden: pinojien_reply.is_some() || (runner.current.as_ref().is_some_and(|a| a.event == "Event_Yutabon" && a.finished()) && now_ms < event_hold_until),
+                stamps_hidden: pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| a.event == "Event_DateHolic"
+                    || (a.event == "Event_Yutabon" && a.finished() && now_ms < event_hold_until)),
                 msgs: jine_view_messages(&jine_msgs[first_message..], needy::settings::current_lang()),
                 births: jine_births[first_message..].to_vec(),
                 now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll,
@@ -4516,6 +4517,10 @@ async fn main() {
             }
         }
         runner.tick_mail(&mut g, now_ms);
+        if let Some(duration) = runner.schedule_automatic_command(&g) {
+            event_hold_until = now_ms + u64::from(duration);
+            for (ms, fx) in runner.take_branch_fx() { fx_queue.push((now_ms + u64::from(ms), fx)); }
+        }
         if now_ms >= event_hold_until
             && runner.current.as_ref().is_some_and(|a| a.finished()) { if let Some(done) = runner.finish(&mut g) {
             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE finish {done} at={now_ms} stress={}", g.status.get(StatusType::Stress)); }
