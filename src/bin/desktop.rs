@@ -359,6 +359,8 @@ async fn main() {
     let mut ten_t0 = 0f32;
     let mut audio = Audio { catalog: needy::audio::catalog(), loaded: HashMap::new(), ctx: None, pending_bgm: None, bgm_decoder: None, channels: needy::audio::Channels::default(), bgm_vol: 1.0, se_vol: 1.0, se_last: HashMap::new(), looping_se: HashSet::new(), keep_audio: std::env::var("NEEDY_AUDIO_KEEP").is_ok(), fx: needy::audio::AudioFx::default() };
 
+    #[cfg(target_os = "android")]
+    audio.preload_window_sounds().await;
     let mut want_bgm: Option<(String, bool)> = None;
 
     let mut bgm_cycle: Vec<String> = std::env::var("NEEDY_BGM_CYCLE").map(|v| v.split(',').filter(|s| !s.is_empty()).map(str::to_string).collect()).unwrap_or_default();

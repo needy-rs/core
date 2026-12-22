@@ -22,7 +22,7 @@ Current estimates are subjective planning ranges reviewed through `d814f2d`. Rev
 | Saves and loading | 80% | 82–84% | 90 / 100% | Resume each supported checkpoint and compare the next turn |
 | Animation and visual effects | 65–75% | 81–85% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
 | Sound and music | 80–85% | 85–88% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
-| Android stability | 65–75% | 79–84% | 90 / 100% | Device runs for streaming, gallery scrolling, rotation, IME composition, resume and fonts |
+| Android stability | 65–75% | 80–85% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
 | Small details and original presentation | 60–70% | 76–82% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
@@ -79,6 +79,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
 
 **Streams and comments**
+- [x] `stream_jimaku_russian_reference_crop` (`26a5bc5`) checks the Russian first broadcast subtitle against the supplied crop. A Linux 1920 x 1080 capture confirms the plate above the progress bar. The debug scenario also showed an unrelated tutorial tip.
 - [x] `5a9539b`: `pick_comment_then_reading_inserts_quote_and_reply` keeps selected comments distinct from deleted comments, matching LiveComment.hirou and sakujo.
 - [x] `stream_penalty_and_rewards_clamp_in_time_order_after_a_long_frame` checks a frame crossing both deadlines, a rounded zero follower gain, stress and love limits, and the final sound delay.
 - [x] `stream_preview_uses_angel_history_and_keeps_other_rows` checks Angel 5 history (`ca594ad`) and rendered follower arrows on both sides. `c4bad8b` separately verifies all 13 webcam idle pools and 18 ordinary trips; the desktop outing path already selected GoOut.
@@ -143,6 +144,8 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `release_then_short_tap_keeps_both_positions` (`ba94cd6`) and `command_fires_on_touch_down_once_even_with_finger_drift` cover same-frame drag release and direct command buttons. Lists keep release-based taps to allow scrolling.
+- [x] `alternating_windows_keep_small_sprites_until_byte_pressure` and `panel_reopen_renews_font_grace_then_releases_unused_metrics` (`bab351f`) cover warm reopens. `window_sounds_fit_one_megabyte_and_survive_idle_eviction` checks the four preloaded cues. Sharing the parsed action table reduced 1000 pairs of visibility checks from 128 ms to 1.6 ms on the Linux release host. This microbenchmark does not measure phone frame time.
 - [x] `broadcast_tap_rejects_replaced_comment_and_overlay` and `broadcast_comment_swipe_respects_foreground_window` (`3d0232c`) check comment identity across touch frames and preserve foreground scrolling. Desktop compares the current hit with the initial touch before dispatch.
 - [x] `dropdown_consumes_outside_tap_until_closed` and `dropdown_swipe_then_tap_selects_visible_day_only` (`4a166a3`) cover first swipe, tap isolation and selection. Four dropdown tests and the ARM64 compile check passed. Device testing remains open.
 - [x] `1661c41` and integration: `slider_short_touch_uses_release_without_losing_hit_or_repeating` and `slider_tracks_release_and_drops_cancelled_or_reused_contact` exercise single-frame taps and longer drags. Both boot and desktop use the same release coordinates. Host simulation only.
@@ -180,7 +183,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,018 tests**, with two opt-in movie tests ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Fifteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,025 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Fifteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 

@@ -170,10 +170,24 @@ mod decoder_tests {
     }
 }
 
+const WINDOW_SOUNDS: [&str; 4] = ["SE_kari", "SE_window_close", "SE_pirodown", "SE_command_execute"];
+
+#[test]
+fn window_sounds_fit_one_megabyte_and_survive_idle_eviction() {
+    let total: usize = WINDOW_SOUNDS.iter().map(|id| sound_pcm_bytes(id)).sum();
+    assert!(total > 0 && total < 1024 * 1024);
+    let mut last = HashMap::from([("SE_other".to_owned(), 0.0)]);
+    for id in WINDOW_SOUNDS {
+        assert!(sound_pcm_bytes(id) > 0);
+        last.insert(id.to_owned(), 0.0);
+    }
+    assert_eq!(stale_se(&last, None, &HashSet::new(), SE_TTL + 1.0), ["SE_other"]);
+}
+
 pub(super) fn stale_se(se_last: &HashMap<String, f64>, bgm: Option<&str>, looping: &HashSet<String>, now: f64) -> Vec<String> {
     let mut stale: Vec<String> = se_last
         .iter()
-        .filter(|(k, t)| now - **t > SE_TTL && bgm != Some(k.as_str()) && !looping.contains(k.as_str()))
+        .filter(|(k, t)| now - **t > SE_TTL && bgm != Some(k.as_str()) && !looping.contains(k.as_str()) && !WINDOW_SOUNDS.contains(&k.as_str()))
         .map(|(k, _)| k.clone())
         .collect();
     stale.sort();
@@ -225,12 +239,17 @@ impl Audio {
     fn release(&mut self, id: &str) {
         self.se_last.remove(id);
         self.looping_se.remove(id);
-        if self.keep_audio {
+        if self.keep_audio || WINDOW_SOUNDS.contains(&id) {
             if let (Some(ctx), Some(sound)) = (&self.ctx, self.loaded.get(id)) { sound.stop(ctx); }
         } else if let (Some(ctx), Some(sound)) = (&self.ctx, self.loaded.remove(id)) {
             sound.stop(ctx);
             sound.delete(ctx);
         }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(super) async fn preload_window_sounds(&mut self) {
+        for id in WINDOW_SOUNDS { self.load(id).await; }
     }
 
     pub(super) async fn load(&mut self, id: &str) -> Option<&quad_snd::Sound> {
@@ -439,12 +458,12 @@ impl Audio {
         self.cancel_bgm_decode();
         self.channels.stop_all();
         if let Some(ctx) = &self.ctx {
-            for s in self.loaded.values() {
+            for (id, s) in &self.loaded {
                 s.stop(ctx);
-                if !self.keep_audio { s.delete(ctx); }
+                if !self.keep_audio && !WINDOW_SOUNDS.contains(&id.as_str()) { s.delete(ctx); }
             }
         }
-        if !self.keep_audio { self.loaded.clear(); }
+        if !self.keep_audio { self.loaded.retain(|id, _| WINDOW_SOUNDS.contains(&id.as_str())); }
         self.se_last.clear();
         self.looping_se.clear();
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop-all"); }
