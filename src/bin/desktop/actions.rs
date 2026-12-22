@@ -1,5 +1,13 @@
 use needy::runner::Runner;
 
+pub(super) fn begin_ginga(g: &mut needy::game::Game, command: &str) {
+    if command != "OdekakeGinga" { return; }
+    g.flags.now_ending = true;
+    g.flags.now_ending_name = Some("Ginga".into());
+    g.windows.clean_all();
+    g.shortcuts_enabled = false;
+}
+
 #[derive(Default)]
 pub(super) struct StreamExit {
     pub(super) unread_sounds: super::status_reveal::UnreadSounds,

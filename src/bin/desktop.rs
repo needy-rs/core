@@ -3444,13 +3444,7 @@ async fn main() {
                         }
                     }
                     if r == Some(ActionResult::Done) {
-                        if id == "OdekakeGinga" {
-
-                            g.flags.now_ending = true;
-                            g.flags.now_ending_name = Some("Ginga".into());
-                            g.windows.clean_all();
-                            g.shortcuts_enabled = false;
-                        }
+                        begin_ginga(&mut g, &id);
                         if id.starts_with("Odekake") {
 
 

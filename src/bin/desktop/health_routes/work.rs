@@ -2,7 +2,7 @@ use super::*;
 use needy::game::Ending;
 
 #[test]
-fn fresh_ginga_to_station() {
+fn fresh_ginga_to_gallery() {
     for choice in 0..2 {
         let (mut r, mut g) = before_av(choice);
         let tweets = needy::master::tweet();
@@ -44,6 +44,7 @@ fn fresh_ginga_to_station() {
                 assert_eq!(g.status.get(Follower), 496_766);
                 fresh_route::command(&mut r, &mut g, "OdekakeGinga");
                 assert_eq!(g.day_action_history.last().map(String::as_str), Some("OdekakeGinga"));
+                finish_ginga(g, r);
                 break;
             }
             let (alpha, level) = if day == 20 { ("Angel", 1) } else { ("Kaidan", day - 20) };

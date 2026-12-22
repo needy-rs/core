@@ -525,15 +525,21 @@ fn finish_yami_route(mut g: Game, runner: Runner) {
 
 #[test]
 fn ginga_train_to_gallery() {
-    use needy::actionfx::Fx;
     let mut g = Game::new();
     g.status.set(DayIndex, 20);
     g.status.is_today_gangimari = true;
     g.neta.used_alpha.insert(("Kaidan", 5));
     assert!(needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))));
     assert!(g.execute_event_command("OdekakeGinga"));
-    g.flags.now_ending = true;
-    g.flags.now_ending_name = Some("Ginga".into());
+    finish_ginga(g, Runner::new());
+}
+
+fn finish_ginga(mut g: Game, runner: Runner) {
+    use needy::actionfx::Fx;
+    let command = g.day_action_history.last().unwrap().clone();
+    begin_ginga(&mut g, &command);
+    assert!(g.flags.now_ending && !g.shortcuts_enabled);
+    assert_eq!(g.flags.now_ending_name.as_deref(), Some("Ginga"));
     let mut train = false;
     for (_, fx) in needy::actionfx::effects("OdekakeGinga", &g.status, false, &mut |_| 0) {
         match fx {
@@ -546,7 +552,8 @@ fn ginga_train_to_gallery() {
             _ => {}
         }
     }
-    Dispatch::default().cast(&mut g, "Ending_Ginga_haishin");
+    assert!(train && g.windows.is_app_open("LiveDark"));
+    Dispatch { runner, queue: vec![] }.cast(&mut g, "Ending_Ginga_haishin");
     assert!(!g.windows.is_app_open("LiveDark"));
     check_gallery(&mut g, &mut Settings::default(), "Ending_Ginga".into(), "Ending_Ginga");
 }
