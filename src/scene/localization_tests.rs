@@ -2,6 +2,27 @@ use super::*;
 use crate::stream::Lang;
 
 #[test]
+fn manual_last_input_and_hits_fit_scroll_viewport() {
+    let p = prefabs();
+    let scroll = find_by_name(&p.apps["ManualHaishin"].tree[0], "AnimationInputScroll").unwrap();
+    let [w, h] = scroll.xf.size.unwrap();
+    let area = Rect { x: 10.0, y: 20.0, w, h };
+    let view = ManualView {
+        fields: vec![Default::default(); 12],
+        selected: 11,
+        ..Default::default()
+    };
+    let mut items = Vec::new();
+    let mut hits = Vec::new();
+    manual_lines(&view, area, &mut items, &mut hits);
+    assert!(items.iter().any(|i| i.path == "manual/field/11"));
+    assert!(hits.iter().any(|hit| hit.action == "mh:sel:11"));
+    for r in items.iter().map(|i| &i.rect).chain(hits.iter().map(|hit| &hit.rect)) {
+        assert!(r.y >= area.y && r.y + r.h <= area.y + h);
+    }
+}
+
+#[test]
 fn prefab_labels_match_original_japanese_and_localized_tables() {
     let p = prefabs();
     for app in ["NetaChoose", "TaskManagerforResult", "TaskManagerForDebug"] {

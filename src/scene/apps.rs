@@ -232,7 +232,7 @@ pub(super) fn manual_lines(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits
     for i in first..(first + keep).min(v.fields.len()) {
         let (text, anim) = &v.fields[i];
         let selected = i == v.selected;
-        let row = Rect { x: area.x + 4.0, y: area.y + area.h - 4.0 - (i - first + 1) as f32 * h, w: area.w - 32.0, h: h - 4.0 };
+        let row = Rect { x: area.x + 4.0, y: area.y + area.h - (i - first + 1) as f32 * h, w: area.w - 32.0, h: h - 4.0 };
         let bg = if selected { [1.0, 0.82, 0.93, 1.0] } else { [0.97, 0.94, 1.0, 1.0] };
         out.push(Item { path: format!("manual/field/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bg, sliced: false } });
 
