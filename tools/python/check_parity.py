@@ -24,6 +24,7 @@ def check():
         raise SystemExit("Parsed test names do not match cargo test totals")
     ignored = sum(int(count) for _, count in summaries)
     routes = sorted(set(re.findall(r"^health_routes::(?:\w+::)*fresh_(\w+)_to_gallery$", "\n".join(passed), re.M)))
+    achievements = sorted(set(re.findall(r"^health_routes::(?:\w+::)*fresh_(\w+)_to_achievement$", "\n".join(passed), re.M)))
     names = [name.split("::")[-1] for name in passed]
     errors = []
     for system, body in zip(systems, sections[2::2]):
@@ -40,6 +41,8 @@ def check():
         if not checks:
             errors.append(f"No tests for {system}")
     print(f"Fresh logical routes to gallery ({len(routes)}): {', '.join(routes)}")
+    print(f"Fresh logical routes to achievement ({len(achievements)}): {', '.join(achievements)}")
+    print(f"Distinct fresh logical routes: {len(set(routes).union(achievements))}")
     print(f"{len(passed)} tests passed, {ignored} ignored. Checklist counts are not parity percentages.")
     if errors:
         raise SystemExit("\n".join(errors))
