@@ -133,6 +133,7 @@ impl Frame {
 
 #[derive(Default)]
 pub(super) struct PointerInput {
+    overlay_active: bool,
     transform: Option<[f32; 4]>,
     suppress_mouse: bool,
     mouse: Option<Point>,
@@ -170,6 +171,11 @@ impl PointerInput {
     }
 
     fn prepare_regions(&mut self, blocked: bool) {
+        if self.overlay_active != blocked {
+            self.overlay_active = blocked;
+            self.contact = None;
+            self.regions.clear();
+        }
         if blocked { self.regions.clear(); }
         if let Some(Contact { target: Target::List(app, _), .. }) = &self.contact {
             if !self.regions.iter().any(|(_, t)| matches!(t, Target::List(name, _) if name == app)) {
@@ -550,6 +556,35 @@ mod tests {
             super::super::cp_action("cp:bgm", AREA, value, &mut cp);
             assert_eq!((cp.bgm, cp.se), (expected, 17));
             assert!(capture.is_none() && input.project(view, 2.).press.is_none());
+        }
+    }
+
+    #[test]
+    fn overlay_entry_stops_slider_but_allows_new_overlay_taps() {
+        let mut input = PointerInput::default();
+        let mut capture = None;
+        let mut cp = super::super::Cp { bgm: 17, se: 25, lang: 0, res: 0 };
+        input.window("ControlPanel", AREA, &[scene::ActionHit { rect: AREA, action: "cp:se".into() }], None);
+        input.touch_event(TouchPhase::Started, 0, 50., 80.);
+        input.prepare_regions(false);
+        let f = input.consume(|p| p);
+        f.slider_start(&mut capture, "cp:se", AREA, f.press.unwrap().0);
+        assert!(capture.is_some());
+        input.touch_event(TouchPhase::Moved, 0, 180., 80.);
+        input.prepare_regions(true);
+        let f = input.consume(|p| p);
+        assert_eq!(f.slider_update(&mut capture, f.drag, Some(&mut cp)), None);
+        assert_eq!(cp.se, 25);
+        assert!(capture.is_none());
+        input.touch_event(TouchPhase::Ended, 0, 180., 80.);
+        assert_eq!(input.take_press(), None);
+        for blocked in [true, false, true] {
+            input.touch_event(TouchPhase::Started, 0, 50., 80.);
+            input.prepare_regions(blocked);
+            assert_eq!(input.take_press(), None);
+            input.touch_event(TouchPhase::Ended, 0, 50., 80.);
+            input.prepare_regions(blocked);
+            assert_eq!(input.take_press(), Some((50., 80.)));
         }
     }
 
