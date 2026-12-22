@@ -350,7 +350,7 @@ impl EventHandler for PointerInput {
     }
 
     fn window_minimized_event(&mut self) {
-        *self = Self { suppress_mouse: true, ..Self::default() };
+        *self = Self { suppress_mouse: true, gallery_scroll: self.gallery_scroll, ..Self::default() };
     }
 }
 
@@ -594,6 +594,24 @@ mod tests {
         input.prepare_regions(false);
         input.touch_event(TouchPhase::Ended, 1, 50., 50.);
         assert_eq!(input.take_press(), None);
+    }
+
+    #[test]
+    fn resume_preserves_gallery_scroll_but_cancels_pending_swipe() {
+        let mut input = PointerInput::default();
+        let area = SRect { x: 0., y: 0., w: 284., h: 240. };
+        let pics = vec![(String::new(), String::new())];
+        input.gallery(area, -120., &pics, &mut vec![], &mut vec![]);
+        input.touch_event(TouchPhase::Started, 1, 50., 50.);
+        input.consume(|p| p);
+        input.window_minimized_event();
+        input.touch_event(TouchPhase::Ended, 1, 50., 100.);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.delta("Omake"), 0.);
+        assert_eq!(frame.press, None);
+        assert_eq!(input.gallery_scroll, 120.);
+        input.reset_gallery();
+        assert_eq!(input.gallery_scroll, 0.);
     }
 
     #[test]
