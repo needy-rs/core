@@ -57,9 +57,8 @@ pub fn default_weight(effect: &str) -> f32 {
 
 pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
     fn add(a: &mut Vec<&'static str>, k: &'static str) {
-        if !a.contains(&k) {
-            a.push(k);
-        }
+        a.retain(|&active| active != k);
+        a.push(k);
     }
     match effect {
         "Kenjo" => active.clear(),
@@ -693,6 +692,20 @@ mod tests {
         switch_enable(&mut e, "Psyche");
         assert_eq!(e, vec!["Otona", "Psyche"]);
         
+    }
+
+    #[test]
+    fn reselecting_a_stacked_effect_updates_the_current_tween_owner() {
+        let mut active = Vec::new();
+        for effect in ["OD2", "Otona", "Noisy", "Otona"] {
+            switch_enable(&mut active, effect);
+        }
+        assert_eq!(active, ["OD2", "Noisy", "Otona"]);
+        switch_enable(&mut active, "Noisy");
+        assert_eq!(active, ["OD2", "Otona", "Noisy"]);
+        assert_eq!(default_weight(active.last().unwrap()), 0.0);
+        switch_enable(&mut active, "OD2");
+        assert_eq!(active, ["Otona", "Noisy", "OD2"]);
     }
 
     #[test]
