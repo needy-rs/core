@@ -46,7 +46,7 @@ pub(super) fn load_day_items(slot: usize, days: &[u32], area: Rect, out: &mut Ve
         let icon = Rect { x: x + (w - 64.0) / 2.0, y: rect.y + h - 64.0, w: 64.0, h: 64.0 };
         out.push(Item { path: format!("load/day{slot}_{d}"), rect: icon, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("icon_desktop_text_0.png")), color: [1.0; 4], sliced: false } });
         out.push(Item { path: "load/label".into(), rect: Rect { h: 27.0, ..rect }, alpha: 1.0, kind: Kind::Text { text: format!("Data{}_Day{d}", slot + 1), size: 16.0, color: [0.302, 0.137, 0.812, 1.0], align: 1 } });
-        hits.push(ActionHit { action: format!("ld:load:{}:{d}", slot + 1), rect });
+        hits.push(ActionHit { action: format!("ld:load:{}:{d}", slot + 1), rect: icon });
     }
 }
 
