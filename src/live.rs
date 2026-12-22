@@ -99,6 +99,10 @@ pub fn scenarios() -> HashMap<String, Scenario> {
 
 
 pub fn read_animation(alpha: &str, level: i32) -> String {
+    if level == 5 || alpha == "Angel" {
+        return String::new();
+    }
+    let level = if alpha == "Kaisetu" { 1 } else { level };
     let m: HashMap<String, String> = serde_json::from_str(READ_ANIM_JSON).expect("data/read_anim.json invalid");
     m.get(&format!("{alpha}_{level}")).cloned().unwrap_or_else(|| "stream_cho_reaction1".into())
 }
@@ -1189,6 +1193,15 @@ mod tests {
             c.alpha = a;
             let _ = choose_scenario(&c, &all);
         }
+    }
+
+    #[test]
+    fn read_animation_applies_unconditional_rules_outside_the_generated_table() {
+        assert_eq!(read_animation("Angel", 0), "");
+        assert_eq!(read_animation("None", 5), "");
+        assert_eq!(read_animation("Kaisetu", 5), "");
+        assert_eq!(read_animation("Kaisetu", 7), "stream_cho_reaction_yukkuri1");
+        assert_eq!(read_animation("ASMR", 7), "stream_cho_reaction1");
     }
 
     #[test]
