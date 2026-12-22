@@ -40,9 +40,11 @@ impl Clip {
             return t.max(0.0);
         }
         let period = (self.stop * 60.0).round();
-        let sample = (t * 60.0).round();
-        if period > 0.0 && period / 60.0 == self.stop && sample / 60.0 == t {
-            return sample.rem_euclid(period) / 60.0;
+        if period > 0.0 && period / 60.0 == self.stop {
+            let ticks = f64::from(t) * 60.0;
+            let nearest = ticks.round();
+            let sample = if (nearest / 60.0) as f32 == t { nearest } else { ticks };
+            return (sample.rem_euclid(f64::from(period)) / 60.0) as f32;
         }
         t.rem_euclid(self.stop)
     }
@@ -94,6 +96,16 @@ mod tests {
         let clip = &clips["OdekakeAnimation_night"];
         assert_eq!(clip.frame_at(1.16665), "odekake_train_001_0.png");
         assert_eq!(clip.frame_at(70.0 / 60.0), "odekake_train_000_1.png");
+    }
+
+    #[test]
+    fn happy_idle_holds_last_sprite_until_third_loop_boundary() {
+        let clips = load();
+        let clip = &clips["stream_ame_idle_happy_f"];
+        let boundary = 1512.0_f32 / 60.0;
+        let before = f32::from_bits(boundary.to_bits() - 1);
+        assert_eq!(clip.frame_at(before), "stream_ame_idle_happy_006_5.png");
+        assert_eq!(clip.frame_at(boundary), clip.frame_at(0.0));
     }
 
     #[test]
