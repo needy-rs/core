@@ -15,6 +15,32 @@ fn enq(r: &mut Runner, q: &mut Vec<String>, n: &str) {
     }
 }
 
+fn action_post(g: &mut Game, tweets: &needy::master::Table, id: &str, roll: &mut dyn FnMut(u32) -> u32) -> bool {
+    let love = matches!(id, "PlayMakeLove" | "PlayKimeLove");
+    let ending = love && g.status.get(MadeLoveCounter) >= 6;
+    let post = if love {
+        let post = if ending { None } else { g.love_tweet(tweets, id, roll) };
+        g.status.update(MadeLoveCounter, 1);
+        post
+    } else {
+        g.command_tweet(tweets, id, roll)
+    };
+    if let Some(t) = post { g.add_tweet(tweets, &t); }
+    ending
+}
+
+#[test]
+fn autoplay_uses_six_counter_posts_before_lust() {
+    let mut g = Game::new();
+    let tweets = needy::master::tweet();
+    for n in 151..=156 {
+        assert!(!action_post(&mut g, &tweets, "PlayKimeLove", &mut |_| 0));
+        assert_eq!(g.tweet_history.last().unwrap(), &format!("Tweet{n}"));
+    }
+    assert!(action_post(&mut g, &tweets, "PlayMakeLove", &mut |_| 0));
+    assert_eq!(g.tweet_history.len(), 6);
+}
+
 fn load_history(path: &std::path::Path) -> usize {
     needy::settings::Settings::load(path).map_or(0, |settings| settings.distinct_seen())
 }
@@ -189,10 +215,20 @@ fn main() {
         let mut acted = false;
         for a in wish {
             if let Some(id) = choose_command(a, &g.status, g.status.is_today_gangimari) {
-                match g.execute_action(&id) {
-                    Some(ActionResult::Done) => { for e in g.get_hinted_chip(a) { println!("  плашка открыта через {a}: {e}"); enq(&mut runner, &mut ending_q, &e); } if let Some(t) = g.command_tweet(&tweets, &id, &mut roll) { g.add_tweet(&tweets, &t); } acted = true; }
-                    Some(ActionResult::NeedsTimePassConfirm) => { if g.confirm_action(&id) { acted = true; } }
-                    None => {}
+                acted = match g.execute_action(&id) {
+                    Some(ActionResult::Done) => true,
+                    Some(ActionResult::NeedsTimePassConfirm) => g.confirm_action(&id),
+                    None => false,
+                };
+                if acted {
+                    if action_post(&mut g, &tweets, &id, &mut roll) {
+                        enq(&mut runner, &mut ending_q, "Ending_Lust");
+                    } else {
+                        for e in g.get_hinted_chip(a) {
+                            println!("  плашка открыта через {a}: {e}");
+                            enq(&mut runner, &mut ending_q, &e);
+                        }
+                    }
                 }
                 if acted { break; }
             }
