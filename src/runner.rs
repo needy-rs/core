@@ -422,7 +422,7 @@ impl Runner {
             }
         } else if a.event == "Event_MV_shuroku" {
             effects::option_stats(&self.effects, &a.event, &picked.id, &mut g.status);
-        } else if a.event != "Event_Sea" {
+        } else if !matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview") {
             effects::on_option(&self.effects, &a.event, &picked.id, &mut g.status);
         }
         let Some(branches) = self.branches.get(&a.event) else { return Some(picked) };
@@ -578,10 +578,13 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.pc_chat || a.event == "Event_Sea") && !a.finished()) {
+        if self.current.as_ref().is_some_and(|a| (a.pc_chat || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
+        if a.event == "Event_MailInterview" {
+            g.status.update(crate::status::StatusType::Stress, -1);
+        }
         if let Some((_, delta)) = a.pc_before_line { g.status.update(crate::status::StatusType::Stress, delta); }
         if a.pc_stress != 0 { g.status.update(crate::status::StatusType::Stress, a.pc_stress); }
         apply_branch_state(&a.pending_state, g, &mut self.queue);
@@ -935,6 +938,36 @@ mod tests {
                     assert!(!fx.iter().any(|(_, f)| matches!(f, Fx::Tweet(_))));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn interview_stress_drops_once_after_the_shared_final_reply() {
+        for choice in 0..3 {
+            let mut g = Game::new();
+            g.status.set(StatusType::Stress, 50);
+            let mut r = Runner::new();
+            r.enqueue("Event_MailInterview");
+            r.start_next_pc(&mut g).unwrap();
+            let mut prompts = 0;
+            let mut last = String::new();
+            for _ in 0..16 {
+                match r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
+                    Some(Step::Say(line)) => { last = line.id.clone(); r.advance(); }
+                    Some(Step::Choice(opts)) => {
+                        assert_eq!(opts.len(), 3);
+                        r.choose(&mut g, choice).unwrap();
+                        prompts += 1;
+                    }
+                    None => break,
+                }
+                assert_eq!(g.status.get(StatusType::Stress), 50);
+            }
+            assert_eq!(prompts, 4);
+            assert_eq!(last, "Event_MailInterbiew_JINE005");
+            r.finish(&mut g).unwrap();
+            assert!(r.finish(&mut g).is_none());
+            assert_eq!(g.status.get(StatusType::Stress), 49);
         }
     }
 
