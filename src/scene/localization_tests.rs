@@ -2,6 +2,23 @@ use super::*;
 use crate::stream::Lang;
 
 #[test]
+fn load_days_match_data_prefab_icon_and_filename() {
+    let area = Rect { x: 10.0, y: 20.0, w: 400.0, h: 120.0 };
+    let (mut items, mut hits) = (vec![], vec![]);
+    load_day_items(1, &[7, 3], area, &mut items, &mut hits);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[1].action, "ld:load:2:3");
+    let cell = hits[1].rect;
+    assert_eq!((cell.x, cell.y, cell.w, cell.h), (210.0, 40.0, 200.0, 100.0));
+    let icon = items[2].rect;
+    assert_eq!((icon.x, icon.y, icon.w, icon.h), (278.0, 76.0, 64.0, 64.0));
+    assert!(matches!(&items[2].kind, Kind::Image { sprite: Some(s), sliced: false, .. } if s.png == "icon_desktop_text_0.png"));
+    let label = items[3].rect;
+    assert_eq!((label.x, label.y, label.w, label.h), (210.0, 40.0, 200.0, 27.0));
+    assert!(matches!(&items[3].kind, Kind::Text { text, size, align: 1, .. } if text == "Data2_Day3" && *size == 16.0));
+}
+
+#[test]
 fn manual_last_input_and_hits_fit_scroll_viewport() {
     let p = prefabs();
     let scroll = find_by_name(&p.apps["ManualHaishin"].tree[0], "AnimationInputScroll").unwrap();

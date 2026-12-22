@@ -38,14 +38,14 @@ pub(super) fn load_overrides(root: &Node, v: &LoadView, o: &mut Over) {
 
 
 pub(super) fn load_day_items(slot: usize, days: &[u32], area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
-    let (w, h, gap) = (170.0f32, 36.0f32, 8.0f32);
+    let (w, h) = (200.0, 100.0);
     for (k, d) in days.iter().enumerate() {
-        let x = area.x + 4.0 + k as f32 * (w + gap);
+        let x = area.x + k as f32 * w;
         if x + w > area.x + area.w { break; }
-        let rect = Rect { x, y: area.y + area.h - h - 10.0, w, h };
-        let sprite = SpriteRef { png: "BaseButton_0.png".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
-        out.push(Item { path: format!("load/day{slot}_{d}"), rect, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: true } });
-        out.push(Item { path: "load/label".into(), rect: Rect { x: rect.x, y: rect.y + 6.0, w, h: h - 8.0 }, alpha: 1.0, kind: Kind::Text { text: format!("Data{}_Day{d}", slot + 1), size: 18.0, color: [0.3, 0.14, 0.8, 1.0], align: 4 } });
+        let rect = Rect { x, y: area.y + area.h - h, w, h };
+        let icon = Rect { x: x + (w - 64.0) / 2.0, y: rect.y + h - 64.0, w: 64.0, h: 64.0 };
+        out.push(Item { path: format!("load/day{slot}_{d}"), rect: icon, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("icon_desktop_text_0.png")), color: [1.0; 4], sliced: false } });
+        out.push(Item { path: "load/label".into(), rect: Rect { h: 27.0, ..rect }, alpha: 1.0, kind: Kind::Text { text: format!("Data{}_Day{d}", slot + 1), size: 16.0, color: [0.302, 0.137, 0.812, 1.0], align: 1 } });
         hits.push(ActionHit { action: format!("ld:load:{}:{d}", slot + 1), rect });
     }
 }
