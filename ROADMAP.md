@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `f8f32fb`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `a08b8fb`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -19,11 +19,11 @@ Current estimates are subjective planning ranges reviewed through `f8f32fb`. Rev
 | Streams and comments | 80% | 87–89% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 84–88% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 87–90% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
-| Saves and loading | 80% | 85–87% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
-| Animation and visual effects | 65–75% | 83–87% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
+| Saves and loading | 80% | 86–88% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
+| Animation and visual effects | 65–75% | 84–87% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
 | Sound and music | 80–85% | 86–89% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
-| Android stability | 65–75% | 81–86% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
-| Small details and original presentation | 60–70% | 78–84% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Android stability | 65–75% | 82–86% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
+| Small details and original presentation | 60–70% | 79–84% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -43,6 +43,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `task_manager_displays_clamped_trip_then_unread_totals` checks actual Task Manager text items before the trip (3/98), after clamping (0/100), and after the unread penalty (4/95), following StatusManager and GraphManager. Prepared layout test, not a screenshot.
 
 **Actions and day transitions**
+- [x] `okiru_advances_once_before_dialogue_in_both_runners` (`fd815c6`) checks both wake-up times and all three choices, without replaying the time change through desktop effects.
 - [x] `day22_topstreamer_recovers_unreachable_posts_after_last_line` reaches the reported line and checks recovery with an injected orphaned post, one day notification and day 23. The user's exact stalled state remains unconfirmed.
 - [x] `train_skip_preserves_other_cues_and_galaxy_deadline` (`dd86c9e`) isolates the four return cues when cancelling an ordinary train. NgoEvent.GoOut gives the galaxy train a fixed delay.
 - [x] `rent_letter_waits_twice_before_jine_and_skips_one_stage_per_click`: Scenario_Yachin opens Mail, waits 4400 ms, opens YachinMail and waits another 4400 ms before JINE. Each wait is skippable independently. The extracted duplicate sound and window operations are suppressed. Logic-only routes fast-forward the waits.
@@ -53,6 +54,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- Happy remains open: the Angel 4 route reached 741,408 followers. Another attempt hit Action_HaishinDark on day 29. Reach one million followers and Love 80 while excluding earlier endings before counting this route.
 - [x] `fresh_normal_to_gallery` and `fresh_yarisute_to_gallery` (`501e8d6`) reach day 30 with 672,958 followers on both tutorial branches. Love separates the two outcomes. Intermediate streams are simulated.
 - [x] `fresh_megaten_to_achievement` (`b40eb95`): both tutorial choices reach day 25, three Psyche commands, maximum Yami, controlled roll 66, 30 JINE messages and the achievement. BIOS return and persistence remain unverified. Count separately from gallery routes.
 - [x] `fresh_lust_to_gallery` (`c2a4495`): both tutorial choices reach day 23, six counter-specific posts and the seventh action triggers Lust. Tutorial, stream and finale handoffs are simulated.
@@ -75,6 +77,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
 
 **JINE, chats and stickers**
+- [x] `interview_stress_drops_once_after_the_shared_final_reply` (`690517d`) checks all three final responses across four prompts. Stress falls after JINE005.
 - [x] `automatic_events_wait_for_notifications_and_execute_once` checks Limit, Gameholic and Wishlist day2_4 after the last line, including the sleep notification and day 12 to 13 transition. `275b3bd` covers sleep and gaming audiovisual schedules. Click-to-skip timing remains unverified.
 - [x] `dateholic_locks_goout_only_after_messages_and_notifications` checks the delayed GoOut window and close lock. Verify stamp visibility on device.
 - [x] `next_date_waits_for_all_four_three_button_prompts` (`6ecf746`) and `next_date_choices_apply_four_stress_and_two_love_once` check all four prompts and the final Stress -4 and Love +2 across three paths.
@@ -129,6 +132,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `three_overlapping_windows_restore_and_close_in_original_focus_order` compares Webcam, TaskManager and Jine hit order and active frame sprites through minimize, background click, restore and close with WindowManager.ActivateFirst, Touched and Close. Host layout and motion checks only.
 
 **Saves and loading**
+- [x] `reload_keeps_night_stream_locked_until_time_click` (`c60fafc`) checks command locks across repeated loads and time passage.
 - [x] `reload_preserves_status_minimum_and_percent_display` (`264766a`) covers two fields persisted by SaveRelayer and fallback defaults for older saves.
 - [x] `reload_preserves_remaining_day_part_delta_time` (`8fb2387`) verifies the remaining portion of StatusManager's 1,800 ms delta display survives a reload.
 - [x] `queued_posts_keep_dates_and_publish_once_across_reloads` (`e5fccf6`) preserves queued public and private posts, dates and notifications across two prepared reloads without duplicate publication. The estimate reflects added coverage, not a runtime change.
@@ -140,6 +144,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `spinner_repeats_on_the_sample_grid` (`87cba40`) checks repeated 351-sample loops at 60 Hz.
 - [x] `kenjo_clears_stacked_effects_on_each_entry` (`dce3930`) checks PostEffectManager reset behavior, pending visual comparison.
 - [x] `night_train_switches_on_exported_sample_70` (`23958d9`) verifies the rounded night train key against the original clip at 70/60 seconds.
 - [x] `calendar_cover_reaches_both_desktop_edges` checks the shared cover origin. Linux day transition capture at 1960 x 1080 confirms both 20 px side margins are covered. Verify year transitions and poem backgrounds separately.
@@ -171,6 +176,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `list_release_cannot_click_a_new_foreground_window` (`a08b8fb`) prevents a JINE contact from activating Poketter after a window change. Simulated input only.
 - [x] `slot_change_discards_old_window_contacts_and_gallery_offset` checks input reset on slot changes. The desktop reset also clears pending window resizing.
 - [x] `resume_preserves_gallery_scroll_but_cancels_pending_swipe` (`ee0f31e`) simulates background and resume. No hardware run.
 - [x] `calendar_discards_held_taps_and_drag_release_before_unlock` verifies that the calendar input lock cancels contacts before release and accepts a fresh tap. Desktop input simulation only; repeat on hardware.
@@ -194,6 +200,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `picture_folders_match_prefab_grid_and_label_anchor` (`1bb6205`) verifies four visible folders, locks, scrolling and label anchors against MyPicture prefabs.
 - [x] `load_days_match_data_prefab_icon_and_filename` (`cb7ecb9`) checks DataPrefab's 64 x 64 icon and filename within the 200 x 100 target.
 - [x] `manual_last_input_and_hits_fit_scroll_viewport` (`5a49f94`) keeps the last input and click targets inside the exported 441.23 px scroll region.
 - [x] `panel_language_labels_have_visible_glyphs_in_the_selected_fonts` checks all 11 language labels. Linux Xvfb at 1920 x 1080 reproduced the missing Korean label before the fix and confirmed it in both settings windows afterward. The boot menu now shares the desktop font loader and retains panel fonts. Toggle labels reserve room for the neighboring checkmark.
@@ -215,7 +222,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,061 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated desktop binary including automatic JINE actions passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **19 distinct fresh logical routes** cover 18 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,067 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated desktop binary through `a08b8fb` passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **19 distinct fresh logical routes** cover 18 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
