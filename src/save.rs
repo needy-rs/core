@@ -72,6 +72,10 @@ pub struct SaveData {
     #[serde(default)]
     executing_action: Option<String>,
     #[serde(default)]
+    shortcuts_enabled: Option<bool>,
+    #[serde(default)]
+    commands_enabled: Option<bool>,
+    #[serde(default)]
     notifications: Option<crate::notifications::SavedNotifications>,
     #[serde(default)]
     day_action_history: Vec<String>,
@@ -146,6 +150,8 @@ impl SaveData {
             this_turn_midoku: g.this_turn_midoku,
             pending_day_notifier: g.pending_day_notifier,
             executing_action: g.executing_action.clone(),
+            shortcuts_enabled: Some(g.shortcuts_enabled),
+            commands_enabled: Some(g.commands_enabled),
             notifications: Some(g.notifications.capture()),
             day_action_history: g.day_action_history.clone(),
             events_history: g.events_history.clone(),
@@ -201,6 +207,8 @@ impl SaveData {
         g.this_turn_midoku = self.this_turn_midoku;
         g.pending_day_notifier = self.pending_day_notifier;
         g.executing_action = self.executing_action.clone();
+        g.shortcuts_enabled = self.shortcuts_enabled.unwrap_or(g.executing_action.is_none());
+        g.commands_enabled = self.commands_enabled.unwrap_or(g.executing_action.is_none());
         if let Some(notifications) = &self.notifications {
             g.notifications = notifications.restore();
         }
@@ -421,6 +429,25 @@ mod tests {
     }
 
     #[test]
+    fn reload_keeps_night_stream_locked_until_time_click() {
+        let mut game = Game::new();
+        game.status.set(DayIndex, 4);
+        game.status.set(DayPart, 2);
+        assert!(game.neta_choose_enabled());
+        assert!(game.confirm_action("EntameGame"));
+        assert!(game.awaiting_notification());
+        assert!(!game.neta_choose_enabled() && !game.commands_enabled);
+        let loaded = reload(&reload(&game));
+        assert_eq!(loaded.neta_choose_enabled(), game.neta_choose_enabled());
+        assert_eq!(loaded.commands_enabled, game.commands_enabled);
+        let mut legacy = SaveData::capture(&game);
+        legacy.shortcuts_enabled = None;
+        legacy.commands_enabled = None;
+        let loaded = legacy.restore().unwrap();
+        assert!(!loaded.neta_choose_enabled() && !loaded.commands_enabled);
+    }
+
+    #[test]
     fn reload_time_click_continues_same_turn_and_rng_once() {
         let mut game = Game::new();
         game.status.set(DayIndex, 4);
@@ -443,6 +470,7 @@ mod tests {
         assert_eq!(loaded.roll(u32::MAX), game.roll(u32::MAX));
         let resumed = reload(&loaded);
         assert_eq!(resumed.status.get(DayPart), 1);
+        assert!(resumed.commands_enabled && resumed.shortcuts_enabled);
         assert!(!resumed.moved && resumed.executing_action.is_none());
         assert!(resumed.notifications.is_empty());
     }
