@@ -221,7 +221,9 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
             seen_opts.push(id.clone());
             match out.last_mut() {
                 Some(Step::Choice(v)) => v.push(l),
-                _ if id == "Event_NextDate013_Optuin001" => out.push(Step::Choice(vec![l; 3])),
+                _ if matches!(id.as_str(), "Event_NextDate013_Optuin001" | "Event_Yutabon004_Option001") => {
+                    out.push(Step::Choice(vec![l; 3]));
+                }
                 _ => out.push(Step::Choice(vec![l])),
             }
         } else {
@@ -275,6 +277,24 @@ mod tests {
         assert_eq!(ame.speaker, "ame");
         assert_eq!(ame.text, body);
         assert_eq!(PINOJIEN_REPLY_DELAY_MS, 1600);
+    }
+
+    #[test]
+    fn yutabon_repeats_only_the_final_reply_across_three_buttons() {
+        let mut d = Dialogue::start("Event_Yutabon", &load_lines(), true).unwrap();
+        for prompt in 1..=4 {
+            while matches!(d.current(), Some(Step::Say(_))) {
+                d.advance();
+            }
+            let expected: Vec<_> = (1..=3).map(|button| {
+                let reply = if prompt == 4 { 1 } else { button };
+                format!("Event_Yutabon00{prompt}_Option00{reply}")
+            }).collect();
+            assert_eq!(d.choice_ids().unwrap(), expected);
+            assert!(!d.advance());
+            assert_eq!(d.choose(2).unwrap().id, expected[2]);
+        }
+        assert!(d.finished());
     }
 
     #[test]
