@@ -8,14 +8,14 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `501e8d6`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `f8f32fb`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 90–91% | 90 / 100% | Compare remaining modifiers and event selection |
 | Actions and day transitions | 85% | 90–91% | 90 / 100% | Verify overnight handoffs and train cancellation on hardware |
 | Endings and conditions | 85–90% | 92–94% | 90 / 100% | Verify Jikka persistence and seven remaining fresh-slot routes |
-| JINE, chats and stickers | 80% | 89–91% | 90 / 100% | Compare fallback messages, scrolling, localization and read state |
+| JINE, chats and stickers | 80% | 90–91% | 90 / 100% | Compare automatic event timing, fallback messages, scrolling and read state |
 | Streams and comments | 80% | 87–89% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 84–88% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 87–90% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
@@ -64,7 +64,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `fresh_meta_to_gallery` (`75f76ce`): tenth distinct logical route. Both tutorial branches reach Meta on day 27 through five Psyche commands. Controlled RNG avoids Megaten. Earlier streams and tutorial handoffs are simulated.
 - [x] `fresh_needy_to_gallery` (`22d3dd1`): ninth fresh logic route, both tutorial choices, five broadcasts, day 30 at Love 61 and Yami 60. The zero-counter branch reaches the gallery. The Alive branch and real focus switching remain open.
 - [x] `fresh_sucide_to_gallery` (`a74f08d`): eighth fresh logical route, both tutorial choices and day 30 at Yami 60. The final stream runs logically; earlier broadcasts use simulated handoffs.
-- [x] `fresh_work_to_gallery` (`04cfc87`): seventh fresh logical route. Both tutorial branches reach day 30 with 28,942 followers, Love 61 and Yami 30. One final dialogue path checked; intermediate cast handoffs simulated.
+- [x] `fresh_work_to_gallery` (`f8f32fb`): both tutorial branches reach day 30 with 28,942 followers, Love 63 and Yami 30 after automatic gaming on day 29. One final dialogue path checked; intermediate cast handoffs simulated.
 - [x] `fresh_ntr_to_gallery` (`f91c37c`): both tutorial branches, four InternetDeai2 commands down to Love 0, Bank, Ntr broadcast, final post and gallery. Sixth distinct logical route. Dinder input, real-time animation and disk restart remain open.
 - [x] `fresh_sukisuki_to_gallery` (`536ee39`): fifth fresh logic route, both tutorial choices and 14 PlayIchatuku actions through Love 100 on day 7. Login and tutorial handoffs are simulated. No live LoveOut rendering or disk reload checked.
 - [x] `fresh_healthy_to_gallery` (`ec59c1d`): both tutorial branches, two hospital visits and sleep take Yami from 15 to 5 to 1 to 0 without stat overrides. Healthy is the fourth distinct fresh logical route. Travel animation and disk reload remain unverified.
@@ -75,6 +75,8 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
 
 **JINE, chats and stickers**
+- [x] `automatic_events_wait_for_notifications_and_execute_once` checks Limit, Gameholic and Wishlist day2_4 after the last line, including the sleep notification and day 12 to 13 transition. `275b3bd` covers sleep and gaming audiovisual schedules. Click-to-skip timing remains unverified.
+- [x] `dateholic_locks_goout_only_after_messages_and_notifications` checks the delayed GoOut window and close lock. Verify stamp visibility on device.
 - [x] `next_date_waits_for_all_four_three_button_prompts` (`6ecf746`) and `next_date_choices_apply_four_stress_and_two_love_once` check all four prompts and the final Stress -4 and Love +2 across three paths.
 - [x] `stamp_reply_fires_at_exact_400ms_boundary` (`b97f9f9`) verifies the EventTekitouhenji delay at 399 and 400 ms and on repeat entry.
 - [x] `late_throttle_check_starts_full_delay_and_latches_conditions` (`7a1e562`) checks both sticker reply delays after a delayed frame against EventTekitouhenji.
@@ -213,7 +215,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,058 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated desktop binary including day 22 recovery passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **19 distinct fresh logical routes** cover 18 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,061 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated desktop binary including automatic JINE actions passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **19 distinct fresh logical routes** cover 18 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
