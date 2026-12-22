@@ -37,7 +37,8 @@ pub(super) fn draw_calendar(
         if t >= needy::daypass::NOTIFY_AT && !notified { notified = true; want_se.push(needy::daypass::SE_NOTIFICATION.into()); }
         *daypass = if f.done { None } else { Some((prev, day, part, t0, notified)) };
         let a = f.alpha;
-        draw_rectangle(super::cover_left(), 0.0, screen_width(), screen_height(), Color::new(0.145, 0.137, 0.169, a));
+        let left = super::cover_left();
+        draw_rectangle(left, 0.0, screen_width(), screen_height(), Color::new(0.145, 0.137, 0.169, a));
         let sc = needy::daypass::COVER_SCALE * k;
         let label = scene::day_text(f.label_day, false);
         let size = 170.0 * k;
@@ -51,7 +52,7 @@ pub(super) fn draw_calendar(
         }
         for i in 1..=30 {
             let cx = (960.0 + (f.scroll + 252.0 + 188.0 * (i as f32 - 1.0)) * needy::daypass::COVER_SCALE) * k;
-            let screen_x = cx - super::cover_left();
+            let screen_x = cx - left;
             if screen_x < -200.0 * k || screen_x > screen_width() + 200.0 * k { continue; }
             let n = if g.flags.is_horror {
                 horror_bakes.as_ref().and_then(|b| b.get((i - 1) as usize)).cloned().unwrap_or_else(|| i.to_string())

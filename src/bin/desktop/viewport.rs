@@ -52,7 +52,7 @@ pub(super) fn adapt_shell(nodes: &mut [needy::scene::Node], extra: f32) {
 }
 
 pub(super) fn cover_left() -> f32 {
-    if ADAPTIVE { -viewport().ox } else { 0.0 }
+    -viewport().ox
 }
 
 pub(super) fn screen_rect(view: Viewport) -> SRect {

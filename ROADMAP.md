@@ -122,6 +122,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] Linux day transition capture at 1960 x 1080 confirms both 20 px side margins are covered. Year transitions and poem backgrounds share the same horizontal origin; verify those scenes separately.
 - [x] `viewer_reveals_from_top_with_cubic_mask_and_preserves_gallery` checks the one-second ImageViewer.Show mask for MyPicture and Poketter. Gallery and scripted ending views remain immediate. The port still uses a fullscreen container; the original uses a separate window.
 - [x] `egosa_search_moves_every_120_ms_then_hides` and `egosa_search_then_fade_then_scroll` verify the five-step search and OutQuad result reveal (`a69e803`). At 1700 ms the displayed opacity is 75%.
 - [x] `superchat_growth_finishes_before_shake_and_relative_fall` and `broadcast_scroll_background_tracks_reading_state` cover `763e3ae` and desktop integration. Five sprites replace placeholder rectangles on the next broadcast draw. Rotation and parent bounds are approximate; frame comparisons remain open.
