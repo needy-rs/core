@@ -476,6 +476,15 @@ fn fresh_yami_to_gallery() {
 
 #[test]
 fn fresh_meta_to_gallery() {
+    psyche_route(false);
+}
+
+#[test]
+fn fresh_megaten_to_achievement() {
+    psyche_route(true);
+}
+
+fn psyche_route(megaten: bool) {
     for choice in 0..2 {
         let (mut runner, mut g) = play_until_morning(choice, Route::HighYami);
         assert_eq!(g.flags.psyche_count, 0);
@@ -493,6 +502,23 @@ fn fresh_meta_to_gallery() {
             assert_eq!(g.flags.psyche_count, day - 22);
             fresh_route::advance_slots(&mut runner, &mut g, 2);
             assert_eq!(g.status.get(DayPart), 2);
+            if megaten && day == 25 {
+                assert_eq!(g.status.get(Yami), g.status.get_max(Yami));
+                let night = g.enter_night(&mut |range| {
+                    assert_eq!(range, 100);
+                    66
+                });
+                assert_eq!(night, ["Ending_Megaten"]);
+                let mut d = Dispatch::default();
+                d.push(&night[0]);
+                let cues = d.script(&mut g, "Ending_Megaten");
+                assert_eq!(cues.iter().filter(|cue| matches!(cue,
+                    Cue::JineRaw { id, count: 1 } if id == "Ending_Megaten_JINE001"
+                )).count(), 30);
+                assert!(g.achievements.iter().any(|id| id == "Ending_Megaten"));
+                assert!(!g.windows.is_app_open("EndingDialog"));
+                break;
+            }
             if day == 27 { break; }
             let night = g.enter_night(&mut |_| 0);
             play_events(&mut runner, &mut g, night);
@@ -500,6 +526,7 @@ fn fresh_meta_to_gallery() {
             fresh_route::advance_slots(&mut runner, &mut g, 1);
             fresh_route::finish_night(&mut runner, &mut g, day, &["DayPassing"]);
         }
+        if megaten { continue; }
         assert!(!g.is_gedatsu && !g.flags.now_ending);
         assert_eq!(g.status.get(Yami), g.status.get_max(Yami));
         assert!(g.status.get(Love) > 0);
