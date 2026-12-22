@@ -125,6 +125,9 @@ pub struct Active {
 }
 
 impl Active {
+    pub fn is_phone_call(&self) -> bool {
+        phone_call(&self.event)
+    }
     pub fn branch_duration_ms(&self) -> u32 {
         self.branch_duration_ms
     }
@@ -134,6 +137,10 @@ impl Active {
     pub fn finished(&self) -> bool {
         self.rent.is_none() && self.popups.is_none() && self.dialogue.as_ref().is_none_or(Dialogue::finished)
     }
+}
+
+fn phone_call(event: &str) -> bool {
+    matches!(event, "Event_Amecalling_Kawaii" | "Event_Amecalling_Kowai")
 }
 
 fn automatic_command(event: &str) -> Option<(&'static str, u32, u32)> {
@@ -287,7 +294,7 @@ impl Runner {
         let love_action = matches!(name.as_str(), "Action_PlayMakeLove" | "Action_PlayKimeLove");
         let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
         let chat = pc.then(|| Dialogue::pc_chat(&name, &self.lines, self.en)).flatten();
-        if chat.is_none() { effects::on_event_start(&self.effects, &name, &mut g.status); }
+        if chat.is_none() && !phone_call(&name) { effects::on_event_start(&self.effects, &name, &mut g.status); }
         let meta = self.meta.get(&name).cloned().unwrap_or_default();
         for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
             if k == "nowEnding" && (name == "Scenario_horror_day5_day" || love_action && !love_ending) {
@@ -583,10 +590,13 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.pc_chat || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback")) && !a.finished()) {
+        if self.current.as_ref().is_some_and(|a| (a.pc_chat || a.is_phone_call() || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
+        if a.is_phone_call() {
+            effects::on_event_start(&self.effects, &a.event, &mut g.status);
+        }
         if a.event == "Event_Rentan_Comeback" {
             g.windows.toggle_maximize("Webcam");
             let part = g.status.get(crate::status::StatusType::DayPart);

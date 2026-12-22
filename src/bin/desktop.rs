@@ -4142,8 +4142,11 @@ async fn main() {
             jine_send = false;
         }
         let rent_wait = runner.wait_for_rent(&mut g, now_ms, any_click || forced_adv);
-        if rent_wait { adv = false; }
-        let dialogue_ready = !rent_wait && !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait && !pc_wait;
+        let call_wait = runner.current.as_ref().is_some_and(|a| a.is_phone_call()
+            && matches!(a.dialogue.as_ref().and_then(|d| d.current()), Some(needy::dialogue::Step::Say(line)) if !line.speaker.eq_ignore_ascii_case("separator")))
+            && fx_timing::call_pending(&mut fx_queue, any_click || forced_adv, now_ms);
+        if rent_wait || call_wait { adv = false; }
+        let dialogue_ready = !rent_wait && !call_wait && !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait && !pc_wait;
         if dialogue_ready { runner.begin_pc_line(&mut g); }
         if let Some(act) = runner.current.as_ref().filter(|_| dialogue_ready) {
             if let Some(d) = act.dialogue.as_ref() {
