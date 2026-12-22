@@ -8,22 +8,22 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `98aff19`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `c08fc56`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 90–91% | 90 / 100% | Compare remaining modifiers and event selection |
 | Actions and day transitions | 85% | 90–91% | 90 / 100% | Verify overnight handoffs and train cancellation on hardware |
-| Endings and conditions | 85–90% | 92–95% | 90 / 100% | Verify Jikka persistence and six remaining fresh-slot routes |
-| JINE, chats and stickers | 80% | 90–92% | 90 / 100% | Compare automatic event timing, fallback messages, scrolling and read state |
+| Endings and conditions | 85–90% | 93–95% | 90 / 100% | Verify Jikka persistence and five remaining fresh-slot routes |
+| JINE, chats and stickers | 80% | 91–92% | 90 / 100% | Compare automatic event timing, fallback messages, scrolling and read state |
 | Streams and comments | 80% | 87–89% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
-| Poketter, forum and Dinder | 75–80% | 85–88% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
+| Poketter, forum and Dinder | 75–80% | 86–88% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 87–90% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 87–89% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
 | Animation and visual effects | 65–75% | 85–88% | 90 / 100% | Compare independent stacked effect weights, photo masks and CRT blur against Unity |
-| Sound and music | 80–85% | 86–89% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
+| Sound and music | 80–85% | 87–89% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 83–87% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
-| Small details and original presentation | 60–70% | 81–85% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 82–85% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -55,7 +55,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
-- Kyouso attempt: 36,890 followers on day 24 after Imbouron 3. Reach the 100,000 and 250,000 hint thresholds before Psyche for levels 4 and 5 respectively.
+- [x] `imbouron_six_keeps_the_unnamed_psyche_hint` and `fresh_kyouso_to_gallery` (`c5a74f2`, `ceb0682`): regenerate neta.json with tools/python/export_neta.py to retain the unnamed 65th entry. Both tutorial branches reach Gedatsu on day 26 and the gallery on day 30 with simulated streams.
 - [x] `fresh_ginga_to_gallery` (`f9df6d8`, `74e9326`) reaches day 26 with 496,766 followers on both tutorial branches. Five simulated Kaidan streams unlock the station; the desktop handoff leads to the train, LiveDark and gallery.
 - Happy remains open: the Angel 4 route reached 741,408 followers. Another attempt hit Action_HaishinDark on day 29. Reach one million followers and Love 80 while excluding earlier endings before counting this route.
 - [x] `fresh_normal_to_gallery` and `fresh_yarisute_to_gallery` (`501e8d6`) reach day 30 with 672,958 followers on both tutorial branches. Love separates the two outcomes. Intermediate streams are simulated.
@@ -80,6 +80,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
 
 **JINE, chats and stickers**
+- [x] `short_jine_events_apply_stress_only_after_the_last_message` and `suki10_accepts_messages_until_timeout_or_skip_and_finishes_once` (`f6369f0`) check 19 events and the six-second input window. Suki10 runs once despite duplicate platform scripts.
 - [x] `phone_call_closes_before_reply_and_applies_stress_once` (`be53365`) checks both call variants, skipped and normal deadlines, and stress after dialogue completion.
 - [x] `yutabon_repeats_only_the_final_reply_across_three_buttons` (`737f414`) checks four prompts against Event_Yutabon.cs.
 - [x] `interview_stress_drops_once_after_the_shared_final_reply` (`690517d`) checks all three final responses across four prompts. Stress falls after JINE005.
@@ -110,6 +111,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `generic_command_does_not_assume_a_zero_counter` and `autoplay_uses_six_counter_posts_before_lust` (`8395748`, `c08fc56`) cover counter-based post selection.
 - [x] `wishlist_posts_follow_the_reply_once_on_day_six` (`98aff19`) covers both posts and the third gift without a post. Fresh route helpers simulate reading these posts.
 - [x] `live_and_history_cells_follow_separate_body_filters` and `restored_photo_only_post_opens_viewer_from_desktop_feed` cover PoketterCell2D's different live and history filters without deleting photos from history.
 - [x] `consecutive_rejections_keep_square_cover_and_button_order` checks two swipes at four sizes against App_Deai's three SetImageScale Cover components and TinderView timing. Linux capture confirms the card fills the window. Physical touch input remains unverified.
@@ -177,6 +179,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager. `d73b2aa` corrects UV sampling; shader tests do not compare rendered frames.
 
 **Sound and music**
+- [x] `empty_music_decode_signals_failure_and_worker_accepts_retry` (`661d57b`) checks retry after empty audio output.
 - [x] `repeated_music_updates_pending_loop_without_restarting_decode` (`fa5451a`) covers pending music only. Check already playing loops separately.
 - [x] `playback_rejects_empty_and_unknown_mixer_categories` (`4e30eef`) matches AudioManager's category validation. Audible transition levels remain unverified.
 - [x] `repeated_loop_requests_keep_one_voice_until_release` (`2e8c194`) prevents duplicate looping effects while preserving one-shot overlap. Hardware resume remains open.
@@ -187,6 +190,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `ignored_second_finger_release_preserves_fresh_mouse_press` (`8d90163`) checks mixed mouse and touch input only.
 - [x] `overlay_entry_stops_slider_but_allows_new_overlay_taps` (`e439ea6`) checks simulated touch cancellation on overlay entry.
 - [x] `window_button_release_requires_the_original_action` (`0d0b600`) rejects replacement controls on delayed touch release. Hardware test pending.
 - [x] `list_release_cannot_click_a_new_foreground_window` (`a08b8fb`) prevents a JINE contact from activating Poketter after a window change. Simulated input only.
@@ -216,7 +220,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `manual_category_cards_follow_prefab_grid` (`3acb116`) checks the four-column picker and 100 x 100 icons. Visual comparison pending.
 - [x] `dinder_labels_follow_language_before_cards_are_loaded` (`8c63415`) checks TinderView button localization before the first card appears.
 - [x] `picture_folders_match_prefab_grid_and_label_anchor` (`1bb6205`) verifies four visible folders, locks, scrolling and label anchors against MyPicture prefabs.
-- [x] `load_days_match_data_prefab_icon_and_filename` (`cb7ecb9`) checks DataPrefab's 64 x 64 icon and filename within the 200 x 100 target.
+- [x] `load_days_match_data_prefab_icon_and_filename` (`80ee6ae`) checks that only the 64 x 64 icon receives clicks inside each 200 x 100 cell.
 - [x] `manual_last_input_and_hits_fit_scroll_viewport` (`5a49f94`) keeps the last input and click targets inside the exported 441.23 px scroll region.
 - [x] `panel_language_labels_have_visible_glyphs_in_the_selected_fonts` checks all 11 language labels. Linux Xvfb at 1920 x 1080 reproduced the missing Korean label before the fix and confirmed it in both settings windows afterward. The boot menu now shares the desktop font loader and retains panel fonts. Toggle labels reserve room for the neighboring checkmark.
 - [x] `localized_login_accepts_every_tutorial_hint_and_keyboard_variant` now requires the exact password shown in the selected-language JINE hint. French accepts only `angelikawaii2`; other locales accept only `angelkawaii2`. Fullwidth Latin and Russian keyboard-layout forms normalize to that locale-specific value. Case and whitespace remain strict.
@@ -237,7 +241,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,081 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated desktop binary through `98aff19` passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **20 distinct fresh logical routes** cover 19 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,089 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary with regenerated Imbouron data passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
