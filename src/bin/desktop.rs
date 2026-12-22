@@ -4134,7 +4134,8 @@ async fn main() {
             adv = false;
         }
         let mut pc_sent = None;
-        let pc_wait = pc_chat.frame(&mut runner, &mut timeline, now_ms, false, &mut pinojien_input, &mut pc_sent);
+        let pc_wait = pc_chat.frame(&mut runner, &mut timeline, now_ms, false, &mut pinojien_input, &mut pc_sent)
+            || (forced_adv || (click.is_some() && !ui_click && !jine_send)) && pc_chat.skip_suki(&mut runner, &mut pinojien_input);
         if pc_wait {
             if any_click || forced_adv { pc_chat.skip_delay(now_ms); }
             adv = false;

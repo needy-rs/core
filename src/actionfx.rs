@@ -351,10 +351,24 @@ pub(crate) fn wishlist_post(event: &str) -> Option<&'static str> {
     }
 }
 
+fn event_ops(event: &str) -> Option<&'static Vec<Value>> {
+    static OPS: std::sync::OnceLock<HashMap<String, Value>> = std::sync::OnceLock::new();
+    OPS.get_or_init(|| serde_json::from_str(EVENT_OPS).expect("data/event_ops.json"))
+        .get(event).and_then(Value::as_array)
+}
+
+pub(crate) fn closing_stress(event: &str) -> Option<i32> {
+    if !event.starts_with("Event_") { return None; }
+    let ops = event_ops(event)?;
+    let last = ops.last()?.as_array()?;
+    if last.len() != 3 || last[0] != "stat" || last[1] != "Stress" { return None; }
+    if !ops.iter().any(|op| op[0] == "jine") || ops.iter().filter(|op| op[0] == "stat").count() != 1 { return None; }
+    i32::try_from(last[2].as_i64()?).ok()
+}
+
 pub fn event_effects(event: &str, st: &StatusManager, horror: bool) -> Vec<(u32, Fx)> {
     if event == crate::mail::crash_mail_submit() || matches!(event, "Scenario_Yachin" | "Event_DateHolic") { return vec![]; }
-    let all: HashMap<String, Value> = serde_json::from_str(EVENT_OPS).expect("data/event_ops.json");
-    let Some(ops) = all.get(event).and_then(Value::as_array) else { return vec![] };
+    let Some(ops) = event_ops(event) else { return vec![] };
     let mut fx = ops_to_fx(ops, st, horror);
     if let Some(id) = wishlist_post(event) {
         fx.retain(|(_, cue)| !matches!(cue, Fx::Tweet(name) if name == id));
@@ -372,8 +386,7 @@ pub fn event_effects(event: &str, st: &StatusManager, horror: bool) -> Vec<(u32,
 
 
 pub fn event_duration_ms(event: &str, st: &StatusManager, horror: bool) -> u32 {
-    let all: HashMap<String, Value> = serde_json::from_str(EVENT_OPS).expect("data/event_ops.json");
-    let Some(ops) = all.get(event).and_then(Value::as_array) else { return 0 };
+    let Some(ops) = event_ops(event) else { return 0 };
     let mut t = 0u32;
     for o in ops {
         let a = o.as_array().cloned().unwrap_or_default();

@@ -1,5 +1,6 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FreeformPrompt {
+    Suki10,
     Fetish,
     Haiku,
     Instead,
@@ -22,6 +23,7 @@ pub struct FreeformReply {
 impl FreeformPrompt {
     pub fn after_line(id: &str) -> Option<Self> {
         Some(match id {
+            "Event_Suki10_JINE001" => Self::Suki10,
             "Event_Fetish_JINE001" => Self::Fetish,
             "Event_Haikuwoyome_JINE001" => Self::Haiku,
             "Event_Instead_JINE001" => Self::Instead,
@@ -54,8 +56,12 @@ impl FreeformPrompt {
         if self == YamiSuki && elapsed_since_open_ms >= 6000 {
             return Some(reply(0, &["YamiHi_SukiHi4_005", "YamiHi_SukiHi4_006"], 2));
         }
+        if self == Suki10 && elapsed_since_open_ms >= 6000 {
+            return Some(reply(0, &["Event_Suki10_JINE002"], 0));
+        }
         let body = body.filter(|s| !s.is_empty())?;
         Some(match self {
+            Suki10 => return None,
             Fetish => reply(0, &["Event_Fetish_JINE002"], -1),
             Haiku => reply(1100, &["Event_Haikuwoyome_JINE002"], -2),
             Instead => reply(1600, &["Event_Instead_JINE002"], -2),

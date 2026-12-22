@@ -14,6 +14,13 @@ impl Chat {
         if self.due > now { self.due = now; }
     }
 
+    pub(super) fn skip_suki(&mut self, runner: &mut Runner, input: &mut String) -> bool {
+        if self.prompt != Some(FreeformPrompt::Suki10) || runner.resolve_pc(6000, None).is_none() { return false; }
+        input.clear();
+        self.prompt = None;
+        true
+    }
+
     pub(super) fn frame(&mut self, runner: &mut Runner, timeline: &mut Timeline, now: u64,
         send: bool, input: &mut String, sent: &mut Option<String>) -> bool {
         let Some(active) = runner.current.as_ref() else {
@@ -30,6 +37,10 @@ impl Chat {
         let elapsed = now - self.due;
         let timeout = prompt.poll(elapsed, None).is_some();
         let body = (send && !timeout).then_some(input.as_str());
+        if prompt == FreeformPrompt::Suki10 && !timeout {
+            if send && !input.is_empty() { *sent = Some(std::mem::take(input)); }
+            return false;
+        }
         let Some(reply) = runner.resolve_pc(elapsed, body) else { return false };
         if let Some(text) = body {
             if reply.tweet_body {
@@ -79,6 +90,28 @@ mod tests {
         say(&mut r);
         assert_eq!(g.status.get(Stress), 50);
         (g, r, Chat::default(), Timeline::default())
+    }
+
+    #[test]
+    fn suki10_accepts_messages_until_timeout_or_skip_and_finishes_once() {
+        for skip in [false, true] {
+            let (mut g, mut r, mut chat, mut t) = start("Event_Suki10");
+            let mut input = String::new();
+            assert!(!chat.frame(&mut r, &mut t, 100, false, &mut input, &mut None));
+            let mut sent = None;
+            input.push_str("ok");
+            chat.frame(&mut r, &mut t, 6099, true, &mut input, &mut sent);
+            assert_eq!(sent.as_deref(), Some("ok"));
+            assert!(!r.current.as_ref().unwrap().finished());
+            if skip {
+                assert!(chat.skip_suki(&mut r, &mut input));
+            } else {
+                assert!(chat.frame(&mut r, &mut t, 6100, true, &mut "late".into(), &mut None));
+            }
+            assert_eq!(say(&mut r), ["Event_Suki10_JINE002"]);
+            r.finish(&mut g).unwrap();
+            assert_eq!(g.status.get(Stress), 49);
+        }
     }
 
     #[test]

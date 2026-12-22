@@ -144,7 +144,7 @@ fn phone_call(event: &str) -> bool {
 }
 
 fn after_message(event: &str) -> bool {
-    phone_call(event) || matches!(event, "Event_Wishlist_day2_1" | "Event_Wishlist_day2_2" | "Event_Wishlist_day2_3")
+    actionfx::closing_stress(event).is_some()
 }
 
 fn automatic_command(event: &str) -> Option<(&'static str, u32, u32)> {
@@ -598,11 +598,11 @@ impl Runner {
             return None;
         }
         let a = self.current.take()?;
-        if after_message(&a.event) {
+        if let Some(delta) = actionfx::closing_stress(&a.event) {
             if let Some(id) = actionfx::wishlist_post(&a.event) {
                 g.add_tweet(&crate::master::tweet(), id);
             }
-            effects::on_event_start(&self.effects, &a.event, &mut g.status);
+            g.status.update(crate::status::StatusType::Stress, delta);
         }
         if a.event == "Event_Rentan_Comeback" {
             g.windows.toggle_maximize("Webcam");
@@ -966,6 +966,35 @@ mod tests {
                     assert!(!fx.iter().any(|(_, f)| matches!(f, Fx::Tweet(_))));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn short_jine_events_apply_stress_only_after_the_last_message() {
+        let mut r = Runner::new();
+        for (event, messages, delta) in [
+            ("4timesJINE", 4, 2), ("Antherline", 3, -1), ("Anxiety", 6, 2),
+            ("Approval", 2, -1), ("Brokenphone", 2, 3), ("Choudare", 1, 1),
+            ("Chyoroin", 4, -1), ("Damon", 3, 1), ("Doubt", 2, 1),
+            ("Dox", 3, -1), ("HelpJINE", 3, -1), ("Kasoworry", 1, 1),
+            ("Nickname", 6, -1), ("OpenGinga", 4, -1), ("Singlebed", 2, 1),
+            ("Sokubaku", 4, -1), ("Suggest", 3, 1), ("Suki10", 2, -1), ("Urge", 1, -1),
+        ] {
+            let mut g = Game::new();
+            g.status.set(StatusType::Stress, 50);
+            let name = format!("Event_{event}");
+            r.enqueue(&name);
+            r.start_next(&mut g).unwrap();
+            let mut count = 0;
+            while let Some(Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
+                if !line.id.starts_with("Jine_Label") { count += 1; }
+                assert_eq!(g.status.get(StatusType::Stress), 50, "{event}");
+                assert!(r.finish(&mut g).is_none());
+                assert!(r.advance());
+            }
+            assert_eq!(count, messages, "{event}");
+            r.finish(&mut g).unwrap();
+            assert_eq!(g.status.get(StatusType::Stress), 50 + delta, "{event}");
         }
     }
 

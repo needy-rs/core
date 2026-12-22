@@ -58,6 +58,12 @@ pub struct Dialogue {
 
 impl Dialogue {
     pub(crate) fn pc_chat(event: &str, lines: &Table, en: bool) -> Option<Self> {
+        if event == "Event_Suki10" {
+            let mut d = Self::start(event, lines, en)?;
+            d.steps.pop();
+            d.steps.push(Step::Choice(vec![]));
+            return Some(d);
+        }
         if !matches!(event, "Event_Fetish" | "Event_Haikuwoyome" | "Event_Instead" | "Event_Kurorekishi"
             | "StressHi_FollowHi_1" | "YamiHi_SukiHi_4" | "Event_Yandeiru") {
             return None;
@@ -93,7 +99,10 @@ impl Dialogue {
     }
     
     pub fn start(event: &str, lines: &Table, en: bool) -> Option<Self> {
-        let ids = scenario_ids().remove(event)?;
+        let mut ids = scenario_ids().remove(event)?;
+        if event == "Event_Suki10" {
+            ids.truncate(ids.iter().position(|id| id == "Event_Suki10_JINE002")? + 1);
+        }
         let steps = if event == "Event_Pinojien" {
             let row = lines.find("Event_Pinojien_JINE001")?;
             vec![Step::Say(line_of(row, en)), Step::Choice(vec![])]
