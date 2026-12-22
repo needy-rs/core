@@ -8,13 +8,13 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `d814f2d`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `09e0a33` and `c2a4495`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 90–91% | 90 / 100% | Compare remaining modifiers and event selection |
 | Actions and day transitions | 85% | 89–90% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
-| Endings and conditions | 85–90% | 90–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
+| Endings and conditions | 85–90% | 91–93% | 90 / 100% | Verify Jikka persistence and ten remaining fresh-slot routes |
 | JINE, chats and stickers | 80% | 87–89% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
 | Streams and comments | 80% | 85–88% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 83–87% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
@@ -51,6 +51,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- [x] `fresh_lust_to_gallery` (`c2a4495`): both tutorial choices reach day 23, six counter-specific posts and the seventh action triggers Lust. Tutorial, stream and finale handoffs are simulated.
 - [x] `fresh_kowai_internet_to_gallery` (`d814f2d`): fifteenth fresh logical route, both tutorial choices, two stress events and five horror scenarios through the final cast and gallery. Tutorial handoffs, intermediate casts and some UI actions are simulated.
 - [x] `fresh_av_to_gallery` (`57365df`): both tutorial choices reach day 20 and unlock all five Hnahaisin levels without changing stats directly. Intermediate casts are simulated. An initial run during development selected a different day-17 branch. Ten isolated runs and the full suite subsequently passed; the initial difference remains unexplained.
 - [x] `fresh_yami_to_gallery` (`14294f4`): both tutorial choices and five Yamihaishin levels through day 18 with 280,625 followers. Thirteenth fresh logical route. Intermediate stream and tutorial handoffs simulated.
@@ -126,7 +127,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
-- [x] Linux day transition capture at 1960 x 1080 confirms both 20 px side margins are covered. Year transitions and poem backgrounds share the same horizontal origin; verify those scenes separately.
+- [x] `calendar_cover_reaches_both_desktop_edges` checks the shared cover origin. Linux day transition capture at 1960 x 1080 confirms both 20 px side margins are covered. Verify year transitions and poem backgrounds separately.
 - [x] `viewer_reveals_from_top_with_cubic_mask_and_preserves_gallery` checks the one-second ImageViewer.Show mask for MyPicture and Poketter. Gallery and scripted ending views remain immediate. The port still uses a fullscreen container; the original uses a separate window.
 - [x] `egosa_search_moves_every_120_ms_then_hides` and `egosa_search_then_fade_then_scroll` verify the five-step search and OutQuad result reveal (`a69e803`). At 1700 ms the displayed opacity is 75%.
 - [x] `superchat_growth_finishes_before_shake_and_relative_fall` and `broadcast_scroll_background_tracks_reading_state` cover `763e3ae` and desktop integration. Five sprites replace placeholder rectangles on the next broadcast draw. Rotation and parent bounds are approximate; frame comparisons remain open.
@@ -192,7 +193,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,029 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Fifteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,036 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Sixteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 

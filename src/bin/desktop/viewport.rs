@@ -52,7 +52,17 @@ pub(super) fn adapt_shell(nodes: &mut [needy::scene::Node], extra: f32) {
 }
 
 pub(super) fn cover_left() -> f32 {
-    -viewport().ox
+    viewport().cover_origin()
+}
+
+#[test]
+fn calendar_cover_reaches_both_desktop_edges() {
+    for (w, h) in [(1960., 1080.), (3440., 1440.), (1920., 1080.)] {
+        let view = viewport_for(w, h);
+        let left = view.cover_origin();
+        assert_eq!(left + view.ox, 0.);
+        assert_eq!(left + w + view.ox, w);
+    }
 }
 
 pub(super) fn screen_rect(view: Viewport) -> SRect {
@@ -101,6 +111,8 @@ pub(super) fn camera_for_rt(sw: f32, sh: f32, v: Viewport, rt: RenderTarget) -> 
 }
 
 impl Viewport {
+    fn cover_origin(self) -> f32 { -self.ox }
+
     pub(super) fn playable_bounds(self, adaptive: bool) -> SRect {
         let extra = if adaptive { self.ox.max(0.0) / self.k } else { 0.0 };
         SRect { x: -extra, y: 0.0, w: CANVAS_W + 2.0 * extra, h: CANVAS_H }
