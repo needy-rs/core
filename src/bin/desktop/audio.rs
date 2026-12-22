@@ -29,7 +29,9 @@ impl BgmDecoder {
                 state.latest.take().unwrap()
             };
             if let Ok(Ok(samples)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decode(&job.0))) {
-                let _ = job.1.send(samples);
+                if !samples.is_empty() {
+                    let _ = job.1.send(samples);
+                }
             }
         });
         Self { queue }
@@ -89,6 +91,18 @@ mod decoder_tests {
     use super::*;
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn empty_music_decode_signals_failure_and_worker_accepts_retry() {
+        let decoder = BgmDecoder::new(|bytes| Ok(vec![0.5; bytes.len()]));
+        let (tx, rx) = mpsc::channel();
+        decoder.submit(Vec::new(), tx);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)), Err(mpsc::RecvTimeoutError::Disconnected));
+
+        let (tx, rx) = mpsc::channel();
+        decoder.submit(vec![1, 2], tx);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), [0.5, 0.5]);
+    }
 
     #[test]
     fn repeated_loop_requests_keep_one_voice_until_release() {
