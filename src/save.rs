@@ -15,6 +15,10 @@ struct StatusSave {
     name: String,
     current: i32,
     max: i32,
+    #[serde(default)]
+    min: Option<i32>,
+    #[serde(default)]
+    disp_as_percent: Option<bool>,
     todays_delta: i32,
 }
 
@@ -126,6 +130,8 @@ impl SaveData {
                     name: format!("{:?}", s.ty),
                     current: s.current,
                     max: s.max,
+                    min: Some(s.min),
+                    disp_as_percent: Some(s.disp_as_percent),
                     todays_delta: s.todays_delta,
                 })
                 .collect(),
@@ -172,6 +178,8 @@ impl SaveData {
                 .ok_or_else(|| format!("неизвестный статус: {}", s.name))?;
             st.current = s.current;
             st.max = s.max;
+            st.min = s.min.unwrap_or(st.min);
+            st.disp_as_percent = s.disp_as_percent.unwrap_or(st.disp_as_percent);
             st.todays_delta = s.todays_delta;
         }
         g.status.is_today_gangimari = self.is_today_gangimari;
@@ -324,6 +332,27 @@ mod tests {
     fn reload(g: &Game) -> Game {
         let json = serde_json::to_string(&SaveData::capture(g)).unwrap();
         serde_json::from_str::<SaveData>(&json).unwrap().restore().unwrap()
+    }
+
+    #[test]
+    fn reload_preserves_status_minimum_and_percent_display() {
+        let mut game = Game::new();
+        let status = &mut game.status.statuses[0];
+        let defaults = (status.min, status.disp_as_percent);
+        status.min -= 1;
+        status.disp_as_percent = !status.disp_as_percent;
+        let restored = reload(&game);
+        let status = &restored.status.statuses[0];
+        assert_eq!((status.min, status.disp_as_percent), (defaults.0 - 1, !defaults.1));
+
+        let mut legacy = serde_json::to_value(SaveData::capture(&game)).unwrap();
+        let row = legacy["statuses"][0].as_object_mut().unwrap();
+        row.remove("min");
+        row.remove("disp_as_percent");
+        let data: SaveData = serde_json::from_value(legacy).unwrap();
+        let restored = data.restore().unwrap();
+        let status = &restored.status.statuses[0];
+        assert_eq!((status.min, status.disp_as_percent), defaults);
     }
 
     #[test]
