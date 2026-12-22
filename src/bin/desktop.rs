@@ -1863,6 +1863,7 @@ async fn main() {
             if matches!((g.flags.now_ending_name.as_deref(), app.as_str()), (Some("Work"), "Jine") | (Some("Normal"), "Poketter")) {
                 hits_w.retain(|h| !matches!(h.action.as_str(), "win:min" | "win:max"));
             }
+            scene::clip_window_hits(&items, &mut hits_w);
             if ADAPTIVE { adapt_header(rect, &mut items, &mut hits_w); }
             if scene::TEXT_PAGES.contains(&app.as_str()) {
                 if let Some(e) = text_scroll.get_mut(app.as_str()) {

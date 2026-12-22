@@ -2995,7 +2995,22 @@ pub fn clip_px_at(c: Rect, k: f32, d: f32, ox: f32, oy: f32) -> (i32, i32, i32, 
 
 
 pub fn clip_for<'a>(views: &'a [(String, Rect)], path: &str) -> Option<Rect> {
-    views.iter().rev().find(|(p, _)| path.starts_with(p.as_str())).map(|(_, r)| *r)
+    views.iter().filter(|(p, _)| path.starts_with(p.as_str())).map(|(_, r)| *r).reduce(visible_overlap)
+}
+
+pub fn clip_window_hits(items: &[Item], hits: &mut Vec<ActionHit>) {
+    let Some(area) = items.iter().find(|i| i.path.ends_with("/winclip")) else { return };
+    hits.retain_mut(|hit| {
+        if hit.action.starts_with("win:") { return true; }
+        hit.rect = visible_overlap(hit.rect, area.rect);
+        hit.rect.w > 0.0 && hit.rect.h > 0.0
+    });
+}
+
+fn visible_overlap(a: Rect, b: Rect) -> Rect {
+    let x = a.x.max(b.x);
+    let y = a.y.max(b.y);
+    Rect { x, y, w: ((a.x + a.w).min(b.x + b.w) - x).max(0.0), h: ((a.y + a.h).min(b.y + b.h) - y).max(0.0) }
 }
 
 fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {

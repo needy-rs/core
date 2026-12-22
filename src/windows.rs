@@ -764,8 +764,11 @@ impl Windows {
         } else {
             (x, y - h, -extra, BORDER_W + extra, BORDER_BOTTOM, CANVAS.1)
         };
-        let (left, w) = Self::resize_axis(left, w, tdx, edge.left, edge.right, MIN_W, xmin, xmax);
-        let (bottom, h) = Self::resize_axis(bottom, h, tdy, edge.bottom, edge.top, MIN_H, ymin, ymax);
+        let (mw, mh) = self.data.get(app).map_or((MIN_W, MIN_H), |d| {
+            (d.w.clamp(MIN_W, xmax - xmin), d.h.clamp(MIN_H, ymax - ymin))
+        });
+        let (left, w) = Self::resize_axis(left, w, tdx, edge.left, edge.right, mw, xmin, xmax);
+        let (bottom, h) = Self::resize_axis(bottom, h, tdy, edge.bottom, edge.top, mh, ymin, ymax);
         let (x, y) = if is2d {
             (left + w / 2.0, bottom + h / 2.0)
         } else {
@@ -1286,21 +1289,22 @@ mod tests {
     }
 
     #[test]
-    fn initial_app_sizes_are_not_resize_limits() {
+    fn resize_preserves_app_content_and_fixed_corner() {
         let mut windows = Windows::new();
-        for app in ["Webcam", "Jine", "TaskManager", "Poketter"] {
+        for app in ["Webcam", "Jine", "TaskManager", "Poketter", "Internet", "Asobu", "ControlPanel"] {
             let is2d = windows.data[app].is2d;
+            let (mw, mh) = (windows.data[app].w, windows.data[app].h);
             windows.new_window(app, false).unwrap();
-            let orig = if is2d { (0.0, 0.0, 800.0, 700.0) } else { (100.0, 900.0, 800.0, 700.0) };
+            let orig = if is2d { (0.0, 0.0, 900.0, 800.0) } else { (100.0, 900.0, 900.0, 800.0) };
             for left in [true, false] {
                 let delta = if left { 5000.0 } else { -5000.0 };
                 assert!(windows.resize_window(app, orig, edge(left, !left, left, !left), delta, -delta, is2d));
                 let w = windows.get(app).unwrap();
-                assert_eq!((w.w, w.h), (120.0, 60.0));
+                assert_eq!((w.w, w.h), (mw, mh));
                 let expected = match (is2d, left) {
-                    (true, true) => (340.0, -320.0),
-                    (true, false) => (-340.0, 320.0),
-                    (false, true) => (780.0, 260.0),
+                    (true, true) => (450.0 - mw / 2.0, mh / 2.0 - 400.0),
+                    (true, false) => (mw / 2.0 - 450.0, 400.0 - mh / 2.0),
+                    (false, true) => (1000.0 - mw, 100.0 + mh),
                     (false, false) => (100.0, 900.0),
                 };
                 assert_eq!((w.x, w.y), expected);
@@ -1754,7 +1758,7 @@ mod tests {
         let orig = (-2000.0, 3000.0, 400.0, 300.0);
         assert!(windows.resize_window("Asobu", orig, corner, 0.0, 0.0, false));
         let w = windows.get("Asobu").unwrap();
-        assert_eq!((w.x, w.y, w.w, w.h), (0.0, CANVAS.1, MIN_W, MIN_H));
+        assert_eq!((w.x, w.y, w.w, w.h), (0.0, CANVAS.1, 578.0, 321.0));
     }
 
     

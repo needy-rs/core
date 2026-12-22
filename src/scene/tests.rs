@@ -2661,6 +2661,41 @@ fn webcam_ame_and_bg_follow_set_image_scale() {
 }
 
 #[test]
+fn default_window_sizes_keep_map_and_load_actions_visible() {
+    let p = prefabs();
+    let data = crate::windows::app_data();
+    let load = LoadView { slots: [(vec![5, 1], true), (vec![], false), (vec![], false)] };
+    for app in ["GoOut", "LoadData", "Internet", "Asobu"] {
+        let d = &data[app];
+        for (dw, dh) in [(0., 0.), (100., 0.), (0., 80.)] {
+            let rect = Rect { x: 10., y: 30., w: d.w + dw, h: d.h + dh };
+            let (items, mut hits) = window_layout_dyn(&p, app, "", rect, &|_| None, &Dyn { load: (app == "LoadData").then_some(&load), ..Default::default() });
+            let count = hits.len();
+            clip_window_hits(&items, &mut hits);
+            assert_eq!(hits.len(), count, "{app} {rect:?}");
+        }
+    }
+}
+
+#[test]
+fn resized_window_clips_nested_scroll_views_and_webcam_input() {
+    let outer = Rect { x: 10., y: 30., w: 200., h: 100. };
+    let inner = Rect { x: 50., y: 20., w: 200., h: 80. };
+    let masks = vec![("app/".into(), outer), ("app/list/".into(), inner)];
+    let c = clip_for(&masks, "app/list/item").unwrap();
+    assert_eq!((c.x, c.y, c.w, c.h), (50., 30., 160., 70.));
+    let p = prefabs();
+    for (w, h) in [(1400., 508.), (716., 1010.)] {
+        let rect = Rect { x: 0., y: 0., w, h };
+        let (items, mut hits) = window_layout_dyn(&p, "Webcam", "", rect, &|_| None, &Dyn { webcam: Some("test"), ..Default::default() });
+        clip_window_hits(&items, &mut hits);
+        let area = items.iter().find(|i| i.path.ends_with("/winclip")).unwrap().rect;
+        let r = hits.iter().find(|h| h.action == "ame:nade").unwrap().rect;
+        assert!(r.x >= area.x && r.y >= area.y && r.x + r.w <= area.x + area.w + 0.01 && r.y + r.h <= area.y + area.h + 0.01);
+    }
+}
+
+#[test]
 fn webcam_scale_is_smooth_and_covers_nakami_on_resize() {
 
 
