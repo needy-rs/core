@@ -53,14 +53,12 @@ impl Clip {
 
 pub fn load() -> HashMap<String, Clip> {
     let mut clips: HashMap<String, Clip> = serde_json::from_str(ANIMS_JSON).expect("data/anims.json invalid");
-    for (name, clip) in &mut clips {
-        if name.starts_with("stream_ame_") {
-            for track in &mut clip.tracks {
-                for (time, _) in &mut track.frames {
-                    let sample = (*time * 60.0).round() / 60.0;
-                    if (*time - sample).abs() <= 0.00005 {
-                        *time = sample;
-                    }
+    for clip in clips.values_mut() {
+        for track in &mut clip.tracks {
+            for (time, _) in &mut track.frames {
+                let sample = (*time * 60.0).round() / 60.0;
+                if (*time - sample).abs() <= 0.00005 {
+                    *time = sample;
                 }
             }
         }
@@ -75,6 +73,14 @@ pub fn tex_path(file: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn night_train_switches_on_exported_sample_70() {
+        let clips = load();
+        let clip = &clips["OdekakeAnimation_night"];
+        assert_eq!(clip.frame_at(1.16665), "odekake_train_001_0.png");
+        assert_eq!(clip.frame_at(70.0 / 60.0), "odekake_train_000_1.png");
+    }
 
     #[test]
     fn spinner_keys_switch_on_exported_samples() {
