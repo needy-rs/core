@@ -3,7 +3,7 @@ use super::*;
 pub(super) fn source(p: &Prefabs, app: &str, rect: Rect) -> Option<Rect> {
     static DATA: std::sync::OnceLock<std::collections::HashMap<String, crate::windows::AppData>> = std::sync::OnceLock::new();
     let d = DATA.get_or_init(crate::windows::app_data).get(app)?;
-    if d.is2d || matches!(app, "Webcam" | "TaskManager" | "TaskManagerforResult" | "TaskManagerForDebug"
+    if d.is2d || matches!(app, "Webcam" | "Dinder" | "TaskManager" | "TaskManagerforResult" | "TaskManagerForDebug"
         | "MyPicture" | "ImageViewer" | "medamaImage" | "Keijiban" | "KeijibanMini" | "Mail" | "CrashMail")
         || TEXT_PAGES.contains(&app) || app.starts_with("Ideon_") && app != "Ideon_taiki" {
         return None;

@@ -12,12 +12,12 @@ Current estimates are subjective planning ranges reviewed through `d814f2d`. Rev
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
-| Core logic and stats | 85–90% | 89–90% | 90 / 100% | Compare stat limits, thresholds, modifiers and event selection |
+| Core logic and stats | 85–90% | 90–91% | 90 / 100% | Compare remaining modifiers and event selection |
 | Actions and day transitions | 85% | 89–90% | 90 / 100% | Exercise trip cancellation, simultaneous cues and overnight handoffs |
 | Endings and conditions | 85–90% | 90–92% | 90 / 100% | Verify Jikka persistence and additional fresh-slot routes |
 | JINE, chats and stickers | 80% | 87–89% | 90 / 100% | Compare fallback messages, choices, scrolling, localization and read state |
-| Streams and comments | 80% | 84–87% | 90 / 100% | Replay scripts with comment actions, reactions and exit timing |
-| Poketter, forum and Dinder | 75–80% | 82–86% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
+| Streams and comments | 80% | 85–88% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
+| Poketter, forum and Dinder | 75–80% | 83–87% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 87–90% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 83–85% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
 | Animation and visual effects | 65–75% | 81–85% | 90 / 100% | Compare photo masks, superchat placement and CRT blur against Unity |
@@ -36,6 +36,7 @@ Android reproducibility, 2026-12-20: separate build directories with original an
 Run `python3 tools/python/check_parity.py` to execute the suite and validate each checked row against uniquely named passing tests. Reference names refer to local C# classes or exported prefabs. Unchecked lines require runtime comparisons. This is a starting sample, not the full denominator for any system.
 
 **Core logic and stats**
+- [x] `stream_stress_follows_used_angel_level_even_with_stale_flag` and `angel_five_preserves_non_stream_stress_changes` (`16ea3fe`) compare four command paths to StatusManager's Angel level 5 history check.
 - [x] `trip_reveals_clamped_stats_before_unread_penalty` checks staged Akihabara rewards at 1250 ms and 800 ms intervals, clamping stress and love to 0/100 before an unread penalty produces 4/95.
 - [x] CommandManager: select the correct Poketter variant at intersecting follower and mental health thresholds — `command_thresholds_and_poketter_intersections`.
 - [x] StatusManager: compute follower growth — `follower_gain_formula`.
@@ -79,6 +80,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
 
 **Streams and comments**
+- [x] `final_cue_waits_only_for_caption_playback` (`db4659d`) follows LiveScenario's empty queue exit without adding another base delay.
 - [x] `stream_jimaku_russian_reference_crop` (`26a5bc5`) checks the Russian first broadcast subtitle against the supplied crop. A Linux 1920 x 1080 capture confirms the plate above the progress bar. The debug scenario also showed an unrelated tutorial tip.
 - [x] `5a9539b`: `pick_comment_then_reading_inserts_quote_and_reply` keeps selected comments distinct from deleted comments, matching LiveComment.hirou and sakujo.
 - [x] `stream_penalty_and_rewards_clamp_in_time_order_after_a_long_frame` checks a frame crossing both deadlines, a rounded zero follower gain, stress and love limits, and the final sound delay.
@@ -88,6 +90,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `consecutive_rejections_keep_square_cover_and_button_order` checks two swipes at four sizes against App_Deai's three SetImageScale Cover components and TinderView timing. Linux capture confirms the card fills the window. Physical touch input remains unverified.
 - [x] `keijiban_read_only_clears_lower_left_offset_and_hides_post_controls` (`1613cc9`) verifies the read-only Kitsune viewport and button removal. The extra 10-unit left inset is gone.
 - [x] `dinder_layers_and_motion_follow_prefab` (`01ecaf3`) compares the Matching underlay, disabled Nope sprite, opacity and swipe midpoints to App_Deai and the original tweens.
 - [x] `restored_photo_only_post_opens_viewer_from_desktop_feed`: serialized Grand photo-only post reaches the desktop layout and maps to the correct viewer asset after changing languages. No GPU capture.

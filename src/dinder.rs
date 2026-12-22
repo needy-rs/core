@@ -256,6 +256,33 @@ mod tests {
     }
 
     #[test]
+    fn consecutive_rejections_keep_square_cover_and_button_order() {
+        use crate::scene::{prefabs, window_layout_dyn, nakami_rect, Dyn, Rect};
+        let p = prefabs();
+        for (w, h) in [(500., 535.), (1436., 535.), (500., 1030.), (1436., 1030.)] {
+            let rect = Rect { x: 25., y: 30., w, h };
+            let area = nakami_rect(&p, "Dinder", rect).unwrap();
+            let side = (area.w.max(area.h) / 240.).ceil() * 240.;
+            let mut deck = Deck::new(card_files(), &mut |_| 0).unwrap();
+            for start in [0, 910] {
+                assert!(deck.reject_at(start));
+                for elapsed in [0, 10, 410, 810, 909, 910] {
+                    let view = deck.frame(start + elapsed, &mut |_| 0);
+                    let (items, hits) = window_layout_dyn(&p, "Dinder", "", rect, &|_| None, &Dyn { dinder: Some(&view), ..Default::default() });
+                    for (name, offset) in [("Matching", 0.), ("otoko1", view.front_x), ("otoko2", view.back_x)] {
+                        let r = items.iter().find(|i| i.path.ends_with(name)).unwrap().rect;
+                        assert_eq!((r.w, r.h), (side, side));
+                        assert!((r.x + side / 2. - area.x - area.w / 2. - offset).abs() < 0.01);
+                    }
+                    assert_eq!(hits.iter().any(|h| h.action == "dinder:nope"), !(10..910).contains(&elapsed));
+                    assert!(hits.iter().any(|h| h.action == "dinder:like"));
+                }
+            }
+            assert_eq!(deck.front(), "tinder_cameraman.png");
+        }
+    }
+
+    #[test]
     fn card_files_exist() {
         let root = env!("CARGO_MANIFEST_DIR");
         let f = card_files();

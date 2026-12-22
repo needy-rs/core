@@ -1317,6 +1317,8 @@ fn image_scale_rect(n: &Node, parent: Rect) -> Option<Rect> {
     let size = n.xf.size?;
     let (native, whole_steps) = if near(size, [500.0, 300.0]) {
         ([500.0, 300.0], true)
+    } else if near(size, [240.0, 240.0]) {
+        ([240.0, 240.0], true)
     } else if near(size, [348.0, 227.0]) {
         ([348.0, 227.0], false)
     } else {
