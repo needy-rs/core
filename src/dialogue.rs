@@ -212,13 +212,16 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
     for id in ids {
         let Some(row) = lines.find(id) else { continue };
         let l = line_of(row, en);
-        if id.contains("_Option") || id.starts_with("Event_Yandeiru001_Optuion") || id.starts_with("Day0_JINE023_Oprtion") || id == "Event_Song_LINE004_pi" {
+        if id.contains("_Option") || id.starts_with("Event_Yandeiru001_Optuion")
+            || id.starts_with("Event_NextDate006_Optuion") || id == "Event_NextDate013_Optuin001"
+            || id.starts_with("Day0_JINE023_Oprtion") || id == "Event_Song_LINE004_pi" {
             if seen_opts.contains(id) {
                 continue; 
             }
             seen_opts.push(id.clone());
             match out.last_mut() {
                 Some(Step::Choice(v)) => v.push(l),
+                _ if id == "Event_NextDate013_Optuin001" => out.push(Step::Choice(vec![l; 3])),
                 _ => out.push(Step::Choice(vec![l])),
             }
         } else {
@@ -272,6 +275,24 @@ mod tests {
         assert_eq!(ame.speaker, "ame");
         assert_eq!(ame.text, body);
         assert_eq!(PINOJIEN_REPLY_DELAY_MS, 1600);
+    }
+
+    #[test]
+    fn next_date_waits_for_all_four_three_button_prompts() {
+        let mut d = Dialogue::start("Event_NextDate", &load_lines(), true).unwrap();
+        for prefix in ["001_Option", "006_Optuion", "012_Option", "013_Optuin"] {
+            while matches!(d.current(), Some(Step::Say(_))) {
+                d.advance();
+            }
+            let expected: Vec<_> = (1..=3).map(|i| {
+                let n = if prefix == "013_Optuin" { 1 } else { i };
+                format!("Event_NextDate{prefix}00{n}")
+            }).collect();
+            assert!(!d.advance());
+            assert_eq!(d.choice_ids().unwrap(), expected);
+            assert_eq!(d.choose(2).unwrap().id, expected[2]);
+        }
+        assert!(matches!(d.current(), Some(Step::Say(l)) if l.id == "Event_NextDate014"));
     }
 
     #[test]
