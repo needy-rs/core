@@ -106,6 +106,15 @@ mod decoder_tests {
     }
 
     #[test]
+    fn playback_rejects_empty_and_unknown_mixer_categories() {
+        let mut catalog = needy::audio::catalog();
+        for category in ["", "VOICE"] {
+            catalog[0].category = category.into();
+            assert_eq!(playback_route(&catalog, &catalog[0].id), None);
+        }
+    }
+
+    #[test]
     fn playback_route_uses_catalog_category_before_switching_music() {
         let catalog = needy::audio::catalog();
         for id in ["BANK_bank", "BGM_event_emo"] {
@@ -212,7 +221,9 @@ fn begin_effect(loops: &mut HashSet<String>, id: &str, looped: bool) -> bool {
 }
 
 fn playback_route(catalog: &[needy::audio::Sound], id: &str) -> Option<needy::audio::StopTarget> {
-    needy::audio::find(catalog, id).map(|sound| needy::audio::stop_target(&sound.category))
+    let sound = needy::audio::find(catalog, id)?;
+    (sound.is_bgm() || sound.category.contains("CLICK") || sound.category.contains("SE"))
+        .then(|| needy::audio::stop_target(&sound.category))
 }
 
 impl Audio {
