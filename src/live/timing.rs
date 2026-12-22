@@ -11,7 +11,11 @@ pub(super) struct CueClock {
 impl Session {
     pub fn schedule_cue(&mut self, now: u64, step: &Step) {
         self.clock.caption = step.typing.is_some();
-        let duration = step.typing.map_or(step.delay_ms, |t| t.duration_ms() + FAST / 8);
+        let duration = match step.typing {
+            Some(t) => t.duration_ms() + FAST / 8,
+            None if self.queue.is_empty() => 0,
+            None => step.delay_ms,
+        };
         self.clock.deadline = now + u64::from(duration);
     }
 
@@ -43,6 +47,31 @@ impl Session {
 mod tests {
     use super::*;
     use crate::{live, master, stream::Lang};
+
+    #[test]
+    fn final_cue_waits_only_for_caption_playback() {
+        let ten = master::ten_comment();
+        let kuso = master::kusocomment_alias();
+        let mobs = master::mob_comment();
+        let scenarios = live::scenarios();
+        let session = || Session::new_lang("Netatip_Zatudan_Level1", &scenarios, &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        let mut s = session();
+        let next = |s: &mut Session| s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+        s.queue.truncate(2);
+        let mut caption_only = session();
+        caption_only.queue.truncate(1);
+        let caption = next(&mut caption_only);
+        caption_only.schedule_cue(100, &caption);
+        let end = 100 + u64::from(caption.typing.unwrap().duration_ms() + FAST / 8);
+        assert!(!caption_only.cue_ready(end - 1, false, false));
+        assert!(caption_only.cue_ready(end, false, false));
+
+        next(&mut s);
+        let comment = next(&mut s);
+        assert!(comment.delay_ms > 0);
+        s.schedule_cue(5000, &comment);
+        assert!(s.cue_ready(5001, true, true));
+    }
 
     #[test]
     fn zatudan_russian_trace_across_speeds() {
