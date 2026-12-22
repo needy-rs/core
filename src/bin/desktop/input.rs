@@ -146,6 +146,10 @@ fn comment_id(action: &str) -> Option<u32> {
 }
 
 impl PointerInput {
+    pub(super) fn reset_slot(&mut self) {
+        *self = Self { suppress_mouse: true, ..Self::default() };
+    }
+
     pub(super) fn block_calendar_input(&mut self) -> Frame {
         self.window_minimized_event();
         Frame { touch: true, ..Frame::default() }
@@ -886,6 +890,20 @@ mod tests {
         input.touch_event(TouchPhase::Started, 2, 50., 60.);
         input.touch_event(TouchPhase::Ended, 2, 50., 60.);
         assert_eq!(input.take_press(), Some((50., 60.)));
+    }
+
+    #[test]
+    fn slot_change_discards_old_window_contacts_and_gallery_offset() {
+        let mut input = PointerInput::default();
+        input.gallery_scroll = 120.0;
+        input.touch_event(TouchPhase::Started, 3, 50., 60.);
+        input.consume(|p| p);
+        input.regions.push((AREA, Target::Command));
+        input.reset_slot();
+        input.touch_event(TouchPhase::Ended, 3, 50., 60.);
+        assert!(input.regions.is_empty());
+        assert_eq!(input.take_press(), None);
+        assert_eq!(input.gallery_scroll, 0.);
     }
 
     #[test]

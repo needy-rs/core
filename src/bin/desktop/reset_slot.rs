@@ -1,6 +1,8 @@
 {
     motion = window_motion::WindowMotion::default();
     drag.take();
+    resize.take();
+    pointer_input.reset_slot();
     cp_drag.take();
     text_scroll.clear();
     poem_show.take();
