@@ -62,6 +62,7 @@ pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
         }
     }
     match effect {
+        "Kenjo" => active.clear(),
         "OD" => {
             active.retain(|k| *k != "Psyche" && *k != "Weed");
             add(active, "OD");
@@ -651,6 +652,19 @@ mod tests {
         
         assert_ne!(d["OD"]["profile"], d["OD2"]["profile"]);
         assert_ne!(d["OD2"]["profile"], d["OD3"]["profile"]);
+    }
+
+    #[test]
+    fn kenjo_clears_stacked_effects_on_each_entry() {
+        let mut active = Vec::new();
+        for effect in ["OD", "Yugami"] {
+            switch_enable(&mut active, effect);
+            switch_enable(&mut active, "BloomLight");
+            switch_enable(&mut active, "Gatagata");
+            assert_eq!(active, [effect, "BloomLight"]);
+            switch_enable(&mut active, "Kenjo");
+            assert!(active.is_empty());
+        }
     }
 
     #[test]
