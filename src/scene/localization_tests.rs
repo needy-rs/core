@@ -2,6 +2,35 @@ use super::*;
 use crate::stream::Lang;
 
 #[test]
+fn picture_folders_match_prefab_grid_and_label_anchor() {
+    let area = Rect { x: 10.0, y: 20.0, w: 384.0, h: 320.0 };
+    let mut view = PicView {
+        folders: vec![("A".into(), false), ("1".into(), true), ("B".into(), false), ("C".into(), false), ("D".into(), false)],
+        ..Default::default()
+    };
+    for scroll in [0.0, 999.0, 0.0] {
+        view.scroll = scroll;
+        let (mut items, mut hits) = (vec![], vec![]);
+        pic_items(&view, area, &mut items, &mut hits);
+        let icons: Vec<_> = items.iter().filter(|i| i.path == "pic/icon").collect();
+        assert!(!hits.iter().any(|h| h.action == "pic:folder:1"));
+        if scroll > 0.0 {
+            assert_eq!(hits.last().unwrap().action, "pic:folder:4");
+            assert_eq!(icons.last().unwrap().rect.y, 84.0);
+            continue;
+        }
+        assert_eq!(icons.len(), 4);
+        let r = hits[0].rect;
+        assert_eq!((r.x, r.y, r.w, r.h), (74.0, 212.0, 64.0, 64.0));
+        assert_eq!((icons[1].rect.x, icons[2].rect.y), (266.0, 88.0));
+        let label = items.iter().find(|i| i.path == "pic/title").unwrap();
+        assert_eq!((label.rect.x, label.rect.w, label.rect.h), (6.0, 200.0, 50.0));
+        assert!((label.rect.y - 164.29).abs() < 0.001);
+        assert!(matches!(label.kind, Kind::Text { size: 20.0, align: 1, .. }));
+    }
+}
+
+#[test]
 fn load_days_match_data_prefab_icon_and_filename() {
     let area = Rect { x: 10.0, y: 20.0, w: 400.0, h: 120.0 };
     let (mut items, mut hits) = (vec![], vec![]);

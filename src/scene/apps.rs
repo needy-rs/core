@@ -341,15 +341,20 @@ pub fn picture_folder_cells(n: usize, seen: &dyn Fn(&str, &str) -> bool) -> Vec<
 
 
 pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
-    let (cw, ch, gap) = (284.0f32, 240.0f32, 8.0f32);
-    let cols = (((area.w - 20.0) / (cw + gap)).floor() as usize).max(1);
+    let (cw, ch, gap_x, gap_y, pad) = if v.open.is_none() {
+        (64.0, 64.0, 128.0, 60.0, 64.0)
+    } else {
+        (284.0, 240.0, 8.0, 8.0, 10.0)
+    };
+    let width = area.w - 2.0 * pad + if v.open.is_none() { gap_x } else { 0.0 };
+    let cols = ((width / (cw + gap_x)).floor() as usize).max(1);
     let count = v.open.as_ref().map_or(v.folders.len(), |(_, cells)| cells.len() + 1);
-    let height = count.div_ceil(cols) as f32 * (ch + gap) - gap + 20.0;
+    let height = count.div_ceil(cols) as f32 * (ch + gap_y) - gap_y + 2.0 * pad;
     let scroll = v.scroll.clamp(0.0, (height - area.h).max(0.0));
     let icon = |name: &str| SpriteRef { png: name.into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
     let place = |i: usize| {
         let (col, row) = (i % cols, i / cols);
-        Rect { x: area.x + 10.0 + col as f32 * (cw + gap), y: area.y + area.h - 10.0 - ch - row as f32 * (ch + gap) + scroll, w: cw, h: ch }
+        Rect { x: area.x + pad + col as f32 * (cw + gap_x), y: area.y + area.h - pad - ch - row as f32 * (ch + gap_y) + scroll, w: cw, h: ch }
     };
 
     let visible = |r: &Rect| r.y >= area.y && r.y + r.h <= area.y + area.h;
@@ -363,8 +368,16 @@ pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut
             for (i, (name, locked)) in v.folders.iter().enumerate() {
                 let r = place(i);
                 if !visible(&r) { continue; }
-                folder_icon(r, if *locked { "icon_desktop_folder_zip_0.png" } else { "icon_desktop_folder_open1_0.png" }, out);
-                label(r, name, out);
+                let sprite = icon(if *locked { "icon_desktop_folder_zip_0.png" } else { "icon_desktop_folder_open1_0.png" });
+                out.push(Item {
+                    path: "pic/icon".into(), rect: r, alpha: 1.0,
+                    kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false },
+                });
+                out.push(Item {
+                    path: "pic/title".into(), alpha: 1.0,
+                    rect: Rect { x: r.x + (r.w - 200.0) / 2.0, y: r.y - 22.71 - 25.0, w: 200.0, h: 50.0 },
+                    kind: Kind::Text { text: name.clone(), size: 20.0, color: purple, align: 1 },
+                });
                 if !locked { hits.push(ActionHit { action: format!("pic:folder:{i}"), rect: r }); }
             }
         }
