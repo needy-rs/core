@@ -4,7 +4,7 @@ use needy::scene;
 use std::collections::{HashMap, HashSet};
 use super::{audio::{Audio, sound_pcm_bytes}, fonts::{EMOJI_TEX, FONTS}};
 
-pub(super) const TEX_MAX_COUNT: usize = 128;
+pub(super) const TEX_MAX_COUNT: usize = 256;
 pub(super) const TEX_MAX_BYTES: usize = 96 * 1024 * 1024;
 const RETRY_FRAMES: u64 = 120;
 
@@ -84,20 +84,20 @@ impl TexCache {
         let mut keep_bytes = self.bytes;
         let mut keep_count = self.map.len();
         if keep_count > TEX_MAX_COUNT || keep_bytes > TEX_MAX_BYTES {
-            let mut rest: Vec<(String, u64)> = self
+            let mut rest: Vec<_> = self
                 .last_used
                 .iter()
                 .filter(|(k, _)| !used.contains(*k) && !pinned.contains(*k))
-                .map(|(k, v)| (k.clone(), *v))
+                .map(|(k, v)| (k, *v))
                 .collect();
             rest.sort_by_key(|(_, v)| *v);
             for (k, _) in rest {
                 if keep_count <= TEX_MAX_COUNT && keep_bytes <= TEX_MAX_BYTES { break; }
-                let bytes = self.sizes[&k];
+                let bytes = self.sizes[k];
                 if keep_count <= TEX_MAX_COUNT && bytes == 0 { continue; }
                 keep_bytes = keep_bytes.saturating_sub(bytes);
                 keep_count = keep_count.saturating_sub(1);
-                plan.push(k);
+                plan.push(k.clone());
             }
         }
         plan
@@ -136,14 +136,18 @@ pub(super) async fn ensure_tex(tex: &mut TexCache, png: &str) {
 
 
 pub(super) async fn ensure_window_assets(items: &[scene::Item], tex: &mut TexCache) {
-    ensure_item_tex(items, tex).await;
+    let mut fonts = Vec::new();
     for item in items {
-        if matches!(item.kind, scene::Kind::Text { .. }) {
+        if let Some(sp) = item.sprite() {
+            ensure_tex(tex, &sp.png).await;
+        } else if matches!(item.kind, scene::Kind::Text { .. }) {
             if let Some(key) = super::fonts::label_font_key(&item.path) {
-                super::fonts::ensure_font(key).await;
+                if !fonts.contains(&key) { fonts.push(key); }
             }
         }
     }
+    if !fonts.is_empty() { super::fonts::panel_fonts_used(); }
+    for key in fonts { super::fonts::ensure_font(key).await; }
 }
 
 pub(super) async fn ensure_item_tex(items: &[scene::Item], tex: &mut TexCache) {
@@ -198,7 +202,8 @@ pub(super) fn finish_frame(tex: &mut TexCache, audio: &Audio, clips: usize) {
         mem_log(tex, audio, clips);
         return;
     }
-    let evicted = tex.finish_frame(used, &pinned_textures());
+    static PINNED: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(pinned_textures);
+    let evicted = tex.finish_frame(used, &PINNED);
     if evicted > 0 && std::env::var("NEEDY_TEX_LOG").is_ok() {
         eprintln!("TEX evict {evicted} t={:.3} left={} ({:.1}MB)", get_time(), tex.len(), tex.total_bytes() as f64 / 1048576.0);
     }
@@ -213,6 +218,28 @@ thread_local! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alternating_windows_keep_small_sprites_until_byte_pressure() {
+        let mut cache = TexCache::new();
+        let mut loads = 0;
+        for frame in 0..20 {
+            let mut used = HashSet::new();
+            for n in 0..96 {
+                let key = format!("{}-{n}", frame % 2);
+                if cache.needs_load(&key) {
+                    loads += 1;
+                    cache.insert_sized(key.clone(), None, 64 * 64 * 4);
+                }
+                used.insert(key);
+            }
+            cache.finish_frame(used, &HashSet::new());
+        }
+        assert_eq!(loads, 192);
+        cache.insert_sized("large".into(), None, TEX_MAX_BYTES);
+        assert_eq!(cache.finish_frame(HashSet::from(["large".into()]), &HashSet::new()), 192);
+        assert_eq!(cache.total_bytes(), TEX_MAX_BYTES);
+    }
 
     #[test]
     fn visible_failure_retries_without_resetting_backoff_on_draw() {

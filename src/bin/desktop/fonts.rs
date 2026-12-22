@@ -474,7 +474,25 @@ pub(super) async fn ensure_emoji_tex() {
 
 
 
+const PANEL_GRACE_FRAMES: u16 = 600;
+
+thread_local! {
+    static PANEL_GRACE: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
+}
+
+pub(super) fn panel_fonts_used() {
+    PANEL_GRACE.set(PANEL_GRACE_FRAMES);
+}
+
+fn panel_fonts_warm() -> bool {
+    let remaining = PANEL_GRACE.get();
+    if remaining == 0 { return false; }
+    PANEL_GRACE.set(remaining - 1);
+    true
+}
+
 pub(super) fn retain_current_font() {
+    if panel_fonts_warm() { return; }
     let keep = font_key(needy::settings::current_lang());
     FONTS.with(|m| {
         let mut m = m.borrow_mut();
@@ -487,6 +505,19 @@ pub(super) fn retain_current_font() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn panel_reopen_renews_font_grace_then_releases_unused_metrics() {
+        let key = if font_key(needy::settings::current_lang()) == "ko" { "latin" } else { "ko" };
+        assert!(coverage_has(key, 'A'));
+        panel_fonts_used();
+        for _ in 0..PANEL_GRACE_FRAMES { retain_current_font(); }
+        panel_fonts_used();
+        for _ in 0..PANEL_GRACE_FRAMES { retain_current_font(); }
+        assert!(COVERAGE.with(|m| m.borrow().contains_key(key)));
+        retain_current_font();
+        assert!(!COVERAGE.with(|m| m.borrow().contains_key(key)));
+    }
 
     #[test]
     fn panel_language_labels_have_visible_glyphs_in_the_selected_fonts() {
