@@ -277,7 +277,7 @@ impl PointerInput {
 
     fn consume(&mut self, canvas: impl Fn(Point) -> Point) -> Frame {
         let mut frame = Frame::default();
-        if !self.events.is_empty() || self.contact.is_some() {
+        if self.contact.is_some() || self.events.iter().any(|(phase, _, _)| *phase == TouchPhase::Started) {
             self.suppress_mouse = true;
         } else if self.mouse.is_some() {
             self.suppress_mouse = false;
@@ -728,6 +728,21 @@ mod tests {
             }
             assert_eq!(first.last().unwrap().rect, hits.last().unwrap().rect);
         }
+    }
+
+    #[test]
+    fn ignored_second_finger_release_preserves_fresh_mouse_press() {
+        let mut input = PointerInput::default();
+        input.touch_event(TouchPhase::Started, 1, 50., 50.);
+        input.touch_event(TouchPhase::Started, 2, 70., 70.);
+        input.touch_event(TouchPhase::Ended, 1, 50., 50.);
+        assert_eq!(input.take_press(), Some((50., 50.)));
+        input.touch_event(TouchPhase::Ended, 2, 70., 70.);
+        input.mouse_button_down_event(MouseButton::Left, 120., 80.);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.press, Some((120., 80.)));
+        assert!(!frame.touch);
+        assert_eq!(input.take_press(), None);
     }
 
     #[test]
