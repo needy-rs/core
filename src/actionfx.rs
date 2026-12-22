@@ -348,6 +348,9 @@ pub fn event_effects(event: &str, st: &StatusManager, horror: bool) -> Vec<(u32,
     let all: HashMap<String, Value> = serde_json::from_str(EVENT_OPS).expect("data/event_ops.json");
     let Some(ops) = all.get(event).and_then(Value::as_array) else { return vec![] };
     let mut fx = ops_to_fx(ops, st, horror);
+    if event == "Event_Rentan_Comeback" {
+        fx.retain(|(_, cue)| !matches!(cue, Fx::Window(app) if app == "Webcam"));
+    }
     if matches!(event, "Event_Okiru_Afternoon" | "Event_Okiru_Night") {
         fx.retain(|(_, cue)| !matches!(cue, Fx::Time(_)));
     }

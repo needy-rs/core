@@ -296,6 +296,11 @@ impl Runner {
             apply_flag(g, k, v);
         }
         g.events_history.push(name.clone());
+        if name == "Event_Rentan_Comeback" {
+            g.shortcuts_enabled = false;
+            g.windows.new_window("Webcam", true);
+            g.windows.toggle_maximize("Webcam");
+        }
         let rent = (pc && name == "Scenario_Yachin").then(crate::mail::RentIntro::default);
         let popups = if pc && name == crate::mail::crash_mail_submit() {
             Some(crate::mail::PopupBurst::new(g))
@@ -578,10 +583,16 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.pc_chat || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview")) && !a.finished()) {
+        if self.current.as_ref().is_some_and(|a| (a.pc_chat || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
+        if a.event == "Event_Rentan_Comeback" {
+            g.windows.toggle_maximize("Webcam");
+            let part = g.status.get(crate::status::StatusType::DayPart);
+            let lang = g.notifications.lang.unwrap_or(if self.en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
+            g.notifications.add_time_passing_lang(3, part, crate::master::system_text_cached(), lang);
+        }
         if a.event == "Event_MailInterview" {
             g.status.update(crate::status::StatusType::Stress, -1);
         }
@@ -939,6 +950,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn rentan_comeback_restores_webcam_and_offers_next_day_after_nine_lines() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 12);
+        g.status.set(StatusType::DayPart, 0);
+        g.flags.now_ending = true;
+        let mut r = Runner::new();
+        r.enqueue("Event_Rentan_Comeback");
+        r.start_next_pc(&mut g).unwrap();
+        assert!(!g.flags.now_ending && !g.shortcuts_enabled);
+        let id = g.windows.get("Webcam").unwrap().id;
+        assert!(g.windows.is_maximized(id));
+        for n in 1..=9 {
+            assert!(!g.awaiting_notification());
+            assert!(r.finish(&mut g).is_none());
+            let Some(Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() else { panic!() };
+            assert_eq!(line.id, format!("Event_Rentan_Comeback{n:03}"));
+            r.advance();
+        }
+        r.finish(&mut g).unwrap();
+        assert!(!g.windows.is_maximized(id));
+        let mut notes = std::mem::take(&mut g.notifications);
+        assert_eq!(notes.list().len(), 1);
+        let click = notes.click(notes.list()[0].id, &mut g).unwrap();
+        g.notifications = notes;
+        assert_eq!(click.events, ["TimePassing3"]);
+        for event in g.run_time_passing_event(3) { r.enqueue(&event); }
+        assert_eq!(r.start_next_pc(&mut g).unwrap().event, "DayPassing");
+        r.finish(&mut g).unwrap();
+        assert_eq!(g.status.get(StatusType::DayIndex), 13);
+        assert!(g.shortcuts_enabled);
     }
 
     #[test]
