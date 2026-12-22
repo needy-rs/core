@@ -1465,6 +1465,8 @@ pub fn tutorial_by_id(id: &str) -> Option<HoverTip> {
 
 
 
+mod resize;
+
 pub fn window_hovers(p: &Prefabs, app: &str, rect: Rect, hinted: &[String]) -> Vec<HoverTip> {
     let Some(defs) = tooltip_defs().get(app) else { return vec![] };
     if defs.is_empty() {
@@ -1472,8 +1474,12 @@ pub fn window_hovers(p: &Prefabs, app: &str, rect: Rect, hinted: &[String]) -> V
     }
     let area = base_for(p, app).first().and_then(|b| find_by_name(b, "Nakami")).map(|n| layout(&n.xf, rect)).unwrap_or(rect);
     let mut out = vec![];
+    let source = resize::source(p, app, rect);
     for n in p.apps.get(app).map_or(&[][..], |a| &a.tree) {
-        hover_walk(n, area, None, defs, hinted, &mut out);
+        hover_walk(n, source.unwrap_or(area), None, defs, hinted, &mut out);
+    }
+    if let Some(src) = source {
+        for tip in &mut out { resize::place(&mut tip.rect, src, area); }
     }
     out
 }
@@ -1496,7 +1502,13 @@ pub fn pill_sheet_rect(p: &Prefabs, app: &str, rect: Rect) -> Option<Rect> {
     ["DaypassSheet_Layout", "BronLayout", "HiporonSheet_Layout"]
         .iter()
         .find_map(|name| find_by_name(base, name))
-        .map(|n| layout(&n.xf, rect))
+        .map(|n| {
+            let area = nakami_rect(p, app, rect).unwrap_or(rect);
+            let src = resize::source(p, app, rect).unwrap_or(area);
+            let mut r = layout(&n.xf, src);
+            resize::place(&mut r, src, area);
+            r
+        })
 }
 
 
@@ -1696,8 +1708,10 @@ pub fn action_at(p: &Prefabs, app: &str, rect: Rect, point: (f32, f32)) -> Optio
 pub fn action_at_dyn(p: &Prefabs, app: &str, rect: Rect, point: (f32, f32), goout: Option<&GoOutView>) -> Option<String> {
     let area = base_for(p, app).first().and_then(|b| find_by_name(b, "Nakami")).map(|n| layout(&n.xf, rect)).unwrap_or(rect);
     let mut out = None;
+    let src = resize::source(p, app, rect).unwrap_or(area);
+    let point = (src.x + (point.0 - area.x) * src.w / area.w, src.y + (point.1 - area.y) * src.h / area.h);
     for n in p.apps.get(app).map_or(&[][..], |a| &a.tree) {
-        action_walk(n, area, None, point, goout, None, &mut out);
+        action_walk(n, src, None, point, goout, None, &mut out);
     }
     out
 }
@@ -2093,8 +2107,13 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
             out.push(Item { path: format!("{path}/winclip"), rect, alpha: 0.0, kind: Kind::Image { sprite: None, color: [0.0; 4], sliced: false } });
         }
         
+        let (start, first) = (out.len(), hits.len());
+        let src = content_over.resize_source.unwrap_or(rect);
         for c in content {
-            collect_window(c, rect, None, &[], title, a, &format!("{path}/content"), out, hits, content_over, content_over);
+            collect_window(c, src, None, &[], title, a, &format!("{path}/content"), out, hits, content_over, content_over);
+        }
+        if content_over.resize_source.is_some() {
+            resize::content(&mut out[start..], &mut hits[first..], src, rect);
         }
     }
     
@@ -2350,6 +2369,7 @@ pub fn window_layout(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: &dyn
 
 #[derive(Default)]
 pub struct Over {
+    pub resize_source: Option<Rect>,
     pub text: std::collections::HashMap<String, String>,
     pub on: std::collections::HashSet<String>,
     pub off: std::collections::HashSet<String>,
@@ -4710,7 +4730,8 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
     let (neta, stream, jine, poke, lines) = (d.neta, d.stream, d.jine, d.poke, d.lines);
     let mut over = Over::default();
     over.win_kind = d.win_kind.unwrap_or_default();
-    over.bounds = base_for_kind(p, app, over.win_kind).first().and_then(|b| find_by_name(b, "Nakami")).map(|n| layout(&n.xf, rect));
+    if over.win_kind == crate::windows::WinKind::Normal { over.resize_source = resize::source(p, app, rect); }
+    over.bounds = over.resize_source.or_else(|| base_for_kind(p, app, over.win_kind).first().and_then(|b| find_by_name(b, "Nakami")).map(|n| layout(&n.xf, rect)));
 
     over.disabled_actions = d.disabled.unwrap_or(&[]).iter().cloned().collect();
     over.hidden_actions = d.hidden.unwrap_or(&[]).iter().cloned().collect();

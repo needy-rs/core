@@ -98,6 +98,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `all_app_templates_handle_axis_and_desktop_resizes` checks finite geometry for 76 templates at five sizes and action alignment for Asobu, Sleep and GoOut. Linux captures confirm expanded Asobu and GoOut layouts. Fixed layouts scale inside the frame; scrolling views retain their own layout. Check dynamic states and extreme aspect ratios on hardware.
 - [x] `resize_preserves_app_content_and_fixed_corner` and `resize_bounds_preserve_anchors_and_recover_offscreen_origins` cover both coordinate systems. The port raises the original 120 x 60 floor to each app's initial dimensions within desktop bounds to keep fixed controls usable.
 - [x] `resized_window_clips_nested_scroll_views_and_webcam_input` and `default_window_sizes_keep_map_and_load_actions_visible` cover nested masks and visible input after resizing. Check remaining applications interactively on desktop and Android.
 - [x] `desktop_sidebars_cover_horizontal_margins_without_moving_windows` covers a 20 px desktop margin and ultrawide layouts. Verify the side art during effects on hardware.
@@ -186,7 +187,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,027 tests**, with two opt-in movie tests and one Windows bundle test ignored. The additional default window action visibility test passed separately. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Fifteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,029 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The integrated ARM64 desktop target passed Rust 1.87 cargo check. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. Fifteen have fresh logical routes. Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
