@@ -126,6 +126,52 @@ fn stream_unread_delay_skip_and_cleanup() {
     }
 }
 
+pub(super) fn orphaned_overnight_posts(g: &needy::game::Game, runner: &Runner) -> bool {
+    g.pending_day_notifier && !g.flags.now_ending && !g.in_night_bonus
+        && runner.current.is_none() && runner.queued().is_empty()
+        && !g.tweet_queue.is_empty() && !g.windows.is_app_open("Result")
+        && !g.notifications.list().iter().any(|n| n.kind == needy::notifications::Kind::Poketter)
+}
+
+#[test]
+fn day22_topstreamer_recovers_unreachable_posts_after_last_line() {
+    use needy::status::StatusType::{DayIndex, DayPart, Follower};
+    let mut g = needy::game::Game::new();
+    g.status.set(DayIndex, 22);
+    g.status.set(DayPart, 2);
+    g.status.set(Follower, 1_099_250);
+    let mut runner = Runner::new();
+    for event in g.run_time_passing_event(1) { runner.enqueue(&event); }
+    assert!(g.pending_day_notifier);
+    let mut last = String::new();
+    while runner.start_next_pc(&mut g).is_some() {
+        while let Some(step) = runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).and_then(|d| d.current()) {
+            let needy::dialogue::Step::Say(line) = step else { panic!("unexpected prompt") };
+            last = line.id.clone();
+            runner.advance();
+        }
+        runner.finish(&mut g).unwrap();
+    }
+    assert_eq!(last, "Scenario_topstreamer_yadakenjoikeike_LINE005");
+    g.tweet_queue.push(("Tweet180".into(), true, 22));
+    g.day_notifier_tick(true, false);
+    assert!(!g.awaiting_notification());
+    assert!(orphaned_overnight_posts(&g, &runner));
+    assert_eq!(g.shoot_all_tweets().len(), 1);
+    g.day_notifier_tick(true, true);
+    g.day_notifier_tick(true, true);
+    assert_eq!(g.notifications.list().len(), 1);
+    let mut notes = std::mem::take(&mut g.notifications);
+    let id = notes.list()[0].id;
+    let click = notes.click(id, &mut g).unwrap();
+    g.notifications = notes;
+    assert_eq!(click.events, ["DayPassing"]);
+    runner.enqueue(&click.events[0]);
+    runner.start_next_pc(&mut g).unwrap();
+    runner.finish(&mut g).unwrap();
+    assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (23, 0));
+}
+
 pub(super) fn result_queue_stalled(game: &needy::game::Game, feed: Option<&super::PokeFeed>) -> bool {
     if game.tweet_queue.is_empty() { return false; }
     if !game.windows.is_app_open("Result") { return true; }

@@ -1106,8 +1106,9 @@ async fn main() {
         chip_next_rect = None;
 
         let result_open = g.windows.is_app_open("Result");
-        if matches!(pending_rest, Some(RestStage::Rewards(..) | RestStage::Nade(_) | RestStage::Chips))
-            && result_queue_stalled(&g, poke_feeds.get("Result"))
+        let stalled_rest = matches!(pending_rest, Some(RestStage::Rewards(..) | RestStage::Nade(_) | RestStage::Chips))
+            && result_queue_stalled(&g, poke_feeds.get("Result"));
+        if (stalled_rest || actions::orphaned_overnight_posts(&g, &runner))
             && !fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::ShootTweets))
         {
             fx_queue.push((now_ms, needy::actionfx::Fx::ShootTweets));
