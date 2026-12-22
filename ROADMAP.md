@@ -98,6 +98,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `desktop_sidebars_cover_horizontal_margins_without_moving_windows` covers a 20 px desktop margin and ultrawide layouts. Verify the side art during effects on hardware.
 - [x] `goout_map_icons_select_their_destinations` (`8390263`) checks 19 destinations, pin and symbol centers, hidden entries and both Ginga visibility states.
 - [x] `viewer_centers_integer_upscales_and_fractional_downscales_inside_letterbox` (`b4a6186`) verifies photo geometry. The port retains a fullscreen viewer instead of the original 700 x 480 window.
 - [x] `egosa_horror_grid_places_last_created_row_first`, `egosa_hidden_body_keeps_icon_row` and `egosa_avatars_follow_creation_order_and_stay_fixed_on_scroll` cover `3df4489` and desktop integration. Egosa now uses the prefab text color and rolls a stable icon per row from the 32-entry TweetFetcher pool. The additional RNG draws can change later random choices.

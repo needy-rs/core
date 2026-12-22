@@ -2005,7 +2005,7 @@ async fn main() {
             draw_items(&mc, &tex, k);
         }
 
-        let (margin, width) = sidebar_bounds(view, shell_extra, ADAPTIVE);
+        let (margin, width) = sidebar_bounds(view, shell_extra);
         let mut drew_effect = false;
         if let Some((id, clip_name, t0)) = effect.clone() {
             let mut rr = roots.clone();
@@ -2018,7 +2018,7 @@ async fn main() {
             };
             if visible {
                 let mut el = scene::draw_list(&rr, Some(&format!("ChanceEffect_{id}Layout")));
-                if ADAPTIVE { fit_effect_panels(&mut el, margin, width); }
+                if ADAPTIVE || margin > 0.0 { fit_effect_panels(&mut el, margin, width); }
                 drew_effect = !el.is_empty();
                 for it in &el { if let Kind::Image { sprite: Some(sp), .. } = &it.kind { ensure_tex(&mut tex, &sp.png).await; } }
                 draw_items(&el, &tex, k);
@@ -4886,7 +4886,8 @@ async fn main() {
 
 
         {
-            draw_letterbox(Viewport { ox: if ADAPTIVE { 0.0 } else { view.ox }, ..view });
+            let keep_sides = viewer.is_some() || g.flags.now_ending_name.as_deref() == Some("Meta");
+            draw_letterbox(Viewport { ox: if keep_sides && !ADAPTIVE { view.ox } else { 0.0 }, ..view });
             let pt = cursor_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
             let edge = resize.as_ref().map(|r| r.1).or_else(|| edge_at(&hits, pt.0, pt.1).map(|(_, e, _)| e));
             let inside = |r: SRect| pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= r.y && pt.1 <= r.y + r.h;

@@ -162,6 +162,17 @@ fn run_final_cast(g: &mut Game, runner: &mut Runner, settings: &mut needy::setti
 }
 
 #[test]
+fn desktop_sidebars_cover_horizontal_margins_without_moving_windows() {
+    for (sw, sh) in [(1960., 1080.), (1280., 698.), (3440., 1440.), (1920., 1080.)] {
+        let v = viewport_for(sw, sh);
+        let (margin, width) = sidebar_bounds(v, 0.0);
+        assert!(v.to_screen(-margin, 0.).0.abs() < 0.001);
+        assert!((v.to_screen(CANVAS_W + margin, 0.).0 - sw).abs() < 0.001);
+        assert!((width - margin - scene::SIDE_BAR_W).abs() < 0.001);
+    }
+}
+
+#[test]
 fn gothic_replaces_phone_sidebars_at_both_screen_edges() {
     for (sw, sh) in [(2400., 1080.), (980., 442.), (1920., 1080.), (2160., 1080.)] {
         let view = viewport_for(sw, sh);
@@ -170,7 +181,7 @@ fn gothic_replaces_phone_sidebars_at_both_screen_edges() {
         adapt_shell(&mut roots, extra);
         assert!(scene::gothic::apply(&mut roots, "win", 0.5));
         let mut items = scene::draw_list(&roots, Some("ChanceEffect_GothicLayout"));
-        let (margin, width) = sidebar_bounds(view, extra, true);
+        let (margin, width) = sidebar_bounds(view, extra);
         fit_effect_panels(&mut items, margin, width);
         for (group, edge) in [("LeftGroup", 0.), ("RightGroup", sw - width * view.k)] {
             let r = items.iter().find(|i| i.path.ends_with(group)).unwrap().rect;

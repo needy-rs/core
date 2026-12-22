@@ -5,8 +5,8 @@ use std::collections::HashMap;
 pub(super) const ADAPTIVE: bool = cfg!(target_os = "android");
 const PHONE_BORDER: f32 = 96.0;
 
-pub(super) fn sidebar_bounds(view: Viewport, extra: f32, adaptive: bool) -> (f32, f32) {
-    let margin = if adaptive { view.ox / view.k } else { 0.0 };
+pub(super) fn sidebar_bounds(view: Viewport, extra: f32) -> (f32, f32) {
+    let margin = view.ox.max(0.0) / view.k;
     (margin, needy::scene::SIDE_BAR_W - extra + margin)
 }
 
