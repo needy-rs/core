@@ -2505,6 +2505,7 @@ async fn main() {
                 do_action = None;
                 if playback.is_none() {
                     playback = needy::ending_script::Playback::lust_step(&g);
+                    if playback.is_some() { tips.hide("lust action"); }
                     pb_wait = 0.0;
                 }
             } else if act == "ending:Needy" {

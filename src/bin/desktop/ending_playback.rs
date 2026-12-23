@@ -11,6 +11,9 @@
             let cue = pb.next(&mut g, &mut roll);
             if std::env::var("NEEDY_CUE_LOG").is_ok() { if let Some(c) = &cue { eprintln!("CUE frame {frame}: {c:?}"); } }
             match cue {
+                Some(needy::ending_script::Cue::HomingTip(id)) => {
+                    tips.show_homing(id);
+                }
                 Some(needy::ending_script::Cue::Panel(id, phase)) => {
                     effect = Some((id.into(), phase.into(), now_s));
                 }

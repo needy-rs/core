@@ -217,12 +217,31 @@ enum TipPhase {
 
 #[derive(Default)]
 pub(super) struct Tips {
+    homing: Option<scene::HoverTip>,
     hover: Option<scene::HoverTip>,
     pending: Option<(scene::HoverTip, TipPhase)>,
 
     pub(super) tutorial: Option<scene::HoverTip>,
 
     pub(super) nade: Option<NadeTip>,
+}
+
+#[test]
+fn lust_homing_tip_reappears_after_each_action_with_the_normal_pop() {
+    let mut tips = Tips::default();
+    let mut sounds = vec![];
+    let expected = scene::tooltip_by_id("Tooltip_yaru").unwrap();
+    for now in [0.0, 10.0] {
+        tips.show_homing("Tooltip_yaru");
+        assert!(tips.frame(now, None, None, &mut sounds).is_none());
+        assert!(tips.frame(now + 0.099, None, None, &mut sounds).is_none());
+        let visible = tips.frame(now + 0.100, None, None, &mut sounds).unwrap();
+        assert_eq!(visible.body, expected.body);
+        assert!(!visible.tutorial);
+        tips.hide("lust action");
+        assert!(tips.frame(now + 0.2, None, None, &mut sounds).is_none());
+    }
+    assert_eq!(sounds, ["SE_pop_tooltip", "SE_pop_tooltip"]);
 }
 
 #[test]
@@ -327,7 +346,13 @@ impl Tips {
         Some(tip)
     }
 
+    pub(super) fn show_homing(&mut self, id: &str) {
+        self.hide("new homing tip");
+        self.homing = scene::tooltip_by_id(id);
+    }
+
     pub(super) fn show_tutorial(&mut self, tip: Option<scene::HoverTip>) {
+        self.homing = None;
         self.pending = None;
         if std::env::var("NEEDY_TIP_LOG").is_ok() {
             if let Some(t) = tip.as_ref() {
@@ -341,6 +366,7 @@ impl Tips {
 
 
     pub(super) fn hover_shown(&mut self) {
+        self.homing = None;
         self.tutorial = None;
         if let Some(nade) = self.nade.as_mut().filter(|n| n.visible) {
             nade.hide();
@@ -360,6 +386,7 @@ impl Tips {
 
 
     pub(super) fn hide(&mut self, why: &str) {
+        self.homing = None;
         self.pending = None;
         let had = self.tutorial.is_some() || self.nade.as_ref().is_some_and(|n| n.visible);
         self.tutorial = None;
@@ -374,7 +401,7 @@ impl Tips {
 
 
     pub(super) fn active<'a>(&'a self, hover: Option<&'a scene::HoverTip>) -> Option<&'a scene::HoverTip> {
-        self.tutorial.as_ref().or(hover).or_else(|| self.nade.as_ref().filter(|n| n.visible).map(|n| &n.tip))
+        self.tutorial.as_ref().or(self.homing.as_ref()).or(hover).or_else(|| self.nade.as_ref().filter(|n| n.visible).map(|n| &n.tip))
     }
 }
 

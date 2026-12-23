@@ -178,7 +178,7 @@ fn ending_panels_draw_both_sides_on_phone_and_desktop() {
         let view = viewport_for(sw, sh);
         let extra = desktop_extension(view);
         let (margin, width) = sidebar_bounds(view, extra);
-        for (id, phase) in [("Body", "in"), ("Body", "win"), ("Porori", "in"), ("Chainsaw", "in"), ("Chainsaw", "win")] {
+        for (id, phase) in [("Body", "in"), ("Body", "win"), ("Porori", "in"), ("Porori", "win"), ("Chainsaw", "in"), ("Chainsaw", "win")] {
             let mut roots = scene::main_scene();
             adapt_shell(&mut roots, extra);
             assert!(scene::gothic::apply_panel(&mut roots, id, phase, 1.2));

@@ -52,6 +52,7 @@
     fx_queue.clear();
     ending_q.clear();
     playback = None;
+    tips = Tips::default();
     pb_wait = 0.0;
     needy = None;
     needy_prompt = None;

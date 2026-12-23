@@ -1,4 +1,5 @@
 if let Some(scr) = ending_screen.as_mut() {
+    tips.hide("ending screen");
     effect = None;
     let k = view.k;
     let (mut items, blocks) = scene::ending_screen_items_at(&prefabs, &scr.id, &settings.mita_end, get_time() - scr.t0);

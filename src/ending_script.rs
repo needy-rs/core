@@ -110,6 +110,7 @@ pub enum Cue {
     ShaderWeight(f32),
     AnmakuWeight(f32),
     Panel(&'static str, &'static str),
+    HomingTip(&'static str),
     End,
 }
 
@@ -248,6 +249,9 @@ impl EndingScripts {
                 ("Ending_Normal", Cue::Wait(_)) if matches!(out.last(), Some(Cue::Panel("Body", "in"))) => {
                     out.extend([cue, Cue::Panel("Body", "win")]);
                     continue;
+                }
+                ("Ending_Lust", Cue::Window(app)) if app == "AsobuLust" => {
+                    out.push(Cue::HomingTip("Tooltip_yaru"));
                 }
                 ("Ending_Lust", Cue::Shader(kind)) if kind == "Otona" => {
                     out.extend([cue, Cue::Panel("Porori", "in")]);
@@ -410,18 +414,18 @@ impl Playback {
         if count > 8 {
             p.queue.push_back(Cue::Achievement("Ending_Lust".into()));
             p.queue.push_back(Cue::Osimai);
-        } else {
-            if count == 7 {
-                p.queue.push_back(Cue::Anim("stream_ame_out_e".into()));
-                p.queue.push_back(Cue::Wait(4000));
-            }
-            p.queue.push_back(Cue::Anim("stream_ame_h_heart".into()));
-            for _ in 0..8 {
-                p.queue.extend([Cue::Wait(200), Cue::Se("SE_piyo".into()), Cue::Wait(200)]);
-            }
-            p.queue.push_back(Cue::Wait(3400));
-            p.queue.push_back(Cue::SetStat { stat: "MadeLoveCounter".into(), range: None, value: Some(count + 1) });
         }
+        if count == 7 {
+            p.queue.push_back(Cue::Anim("stream_ame_out_e".into()));
+            p.queue.push_back(Cue::Wait(4000));
+        }
+        p.queue.push_back(Cue::Anim("stream_ame_h_heart".into()));
+        for _ in 0..8 {
+            p.queue.extend([Cue::Wait(200), Cue::Se("SE_piyo".into()), Cue::Wait(200)]);
+        }
+        p.queue.push_back(Cue::Wait(3400));
+        p.queue.push_back(Cue::SetStat { stat: "MadeLoveCounter".into(), range: None, value: Some(count + 1) });
+        p.queue.extend([Cue::Panel("Porori", "win"), Cue::HomingTip("Tooltip_yaru")]);
         Some(p)
     }
 
@@ -1398,16 +1402,21 @@ mod tests {
         g.status.set(MadeLoveCounter, 7);
         let mut p = Playback::start("Ending_Lust").unwrap();
         let cues = drain(&mut p, &mut g);
+        assert!(cues.windows(2).any(|w| w == [Cue::HomingTip("Tooltip_yaru"), Cue::Window("AsobuLust".into())]));
         assert!(cues.windows(3).any(|w| w == [Cue::Shader("Otona".into()), Cue::Panel("Porori", "in"), Cue::Wait(2200)]));
         assert!(!g.windows.get("AsobuLust").unwrap().closeable);
         for expected in [8, 9] {
             let mut action = Playback::lust_step(&g).unwrap();
-            run_all(&mut action, &mut g);
+            let cues = drain(&mut action, &mut g);
+            assert!(cues.ends_with(&[Cue::Panel("Porori", "win"), Cue::HomingTip("Tooltip_yaru")]));
             assert_eq!(g.status.get(MadeLoveCounter), expected);
             assert!(g.achievements.is_empty() && !g.windows.is_app_open("EndingDialog"));
         }
         let mut action = Playback::lust_step(&g).unwrap();
-        run_all(&mut action, &mut g);
+        let cues = drain(&mut action, &mut g);
+        assert!(cues.starts_with(&[Cue::Achievement("Ending_Lust".into()), Cue::Osimai]));
+        assert!(cues.ends_with(&[Cue::Panel("Porori", "win"), Cue::HomingTip("Tooltip_yaru")]));
+        assert_eq!(g.status.get(MadeLoveCounter), 10);
         assert_eq!(g.achievements, ["Ending_Lust"]);
         assert!(g.windows.is_app_active("EndingDialog"));
         assert!(Playback::lust_step(&g).is_none());
