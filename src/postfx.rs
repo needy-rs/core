@@ -405,8 +405,13 @@ fn component(name: &str, p: &Value) -> String {
             let smooth = pf(p, "smoothness", 0.2);
             let (color, _) = vec4(p, "color", [0.0, 0.0, 0.0, 1.0]);
             let c = vec2(p, "center", [0.5, 0.5]);
+            let aspect = if pf(p, "rounded", 0.0) != 0.0 {
+                "1280.0 / 720.0"
+            } else {
+                "1.0"
+            };
             format!(
-                "{{ vec2 d = (u - {c}) * vec2(1.0,0.9); float dist = clamp(length(d)*1.6, 0.0, 1.0); float v = smoothstep(1.0 - {}, 1.0, dist) * {}; col = mix(col, vec3({color}), v); }}",
+                "{{ vec2 d = (u - {c}) * vec2({aspect}, 1.0); float dist = clamp(length(d)*1.6, 0.0, 1.0); float v = smoothstep(1.0 - {}, 1.0, dist) * {}; col = mix(col, vec3({color}), v); }}",
                 fnum(smooth), fnum(inten)
             )
         }
@@ -608,6 +613,18 @@ mod tests {
         let src = fragment_source("DayPassingNoise").unwrap();
         assert!(src.contains("smoothstep"), "Vignette");
         assert!(src.contains("h1("), "HorizontalNoise");
+    }
+
+    #[test]
+    fn only_rounded_vignettes_correct_for_canvas_aspect() {
+        for effect in ["DayPassingNoise", "Kyouizon", "Otona"] {
+            let src = fragment_source(effect).unwrap();
+            assert!(src.contains(") * vec2(1280.0 / 720.0, 1.0); float dist"), "{effect}");
+        }
+        for effect in ["Psyche", "Weed", "SatujinNoise"] {
+            let src = fragment_source(effect).unwrap();
+            assert!(src.contains(") * vec2(1.0, 1.0); float dist"), "{effect}");
+        }
     }
 
     #[test]
