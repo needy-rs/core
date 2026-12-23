@@ -209,9 +209,9 @@ impl SaveData {
         g.status.is_today_haishined = self.is_today_haishined;
         g.flags = self.flags.clone();
         g.neta.got_alpha = alpha_from(&self.got_alpha);
-        
-        
-        g.neta.got_alpha.insert(("Zatudan", 1));
+        if self.notifications.is_none() {
+            g.neta.got_alpha.insert(("Zatudan", 1));
+        }
         g.neta.used_alpha = alpha_from(&self.used_alpha);
         g.in_night_bonus = self.in_night_bonus;
         g.is_gedatsu = self.is_gedatsu;
@@ -745,10 +745,19 @@ mod tests {
     }
 
     #[test]
+    fn reload_preserves_saved_topics_without_granting_a_chip() {
+        let mut game = Game::new();
+        game.neta.got_alpha.clear();
+        game.neta.got_alpha.insert(("Angel", 1));
+        assert_eq!(reload(&game).neta.got_alpha, game.neta.got_alpha);
+    }
+
+    #[test]
     fn old_saves_without_starting_chip_get_zatudan_level1() {
         let g = Game::new();
         let mut d = SaveData::capture(&g);
         d.got_alpha.clear();
+        d.notifications = None;
         assert!(d.restore().unwrap().neta.got_alpha.contains(&("Zatudan", 1)));
     }
 }
