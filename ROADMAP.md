@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `2f32882`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `1a71a87`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -23,7 +23,7 @@ Current estimates are subjective planning ranges reviewed through `2f32882`. Rev
 | Animation and visual effects | 65–75% | 86–89% | 90 / 100% | Compare Otona and Noisy weights, photo masks and CRT blur against Unity |
 | Sound and music | 80–85% | 87–89% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 84–87% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
-| Small details and original presentation | 60–70% | 82–86% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 83–86% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -223,6 +223,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `desktop_icon_hints_follow_shortcut_runtime_state` (`1a71a87`) checks Tooltip_Angel after using Angel 5, System_CollectNeta before evening, and the stream break override. ARM64 check passed. Verify the 2.5-second touch fallback on hardware.
 - [x] `power_dialog_prefabs_localize_before_desktop_rendering` (`869412f`) checks reboot and shutdown prompts and buttons before the desktop fallback.
 - [x] `manual_category_cards_follow_prefab_grid` (`3acb116`) checks the four-column picker and 100 x 100 icons. Visual comparison pending.
 - [x] `dinder_labels_follow_language_before_cards_are_loaded` (`8c63415`) checks TinderView button localization before the first card appears.
