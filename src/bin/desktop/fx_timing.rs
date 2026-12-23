@@ -1,5 +1,28 @@
 use needy::actionfx::Fx;
 
+pub(super) fn skip_day25(active: &needy::runner::Active, queue: &mut [(u64, Fx)], hold: &mut u64, now: u64) {
+    if active.event != "Scenario_horror_day1_day" || *hold <= now { return; }
+    let remaining = *hold - now;
+    let boundaries: &[u64] = match active.dialogue.as_ref().and_then(|d| d.current()) {
+        Some(needy::dialogue::Step::Say(line)) if line.id.ends_with("_LINE004") => {
+            if (50601..=59400).contains(&remaining) { return; }
+            &[59400, 41800, 39600, 37400, 35200, 17600, 0]
+        }
+        Some(needy::dialogue::Step::Say(line)) if line.id.ends_with("_LINE010") => &[0],
+        None if active.finished() => {
+            if (2201..=3400).contains(&remaining) { return; }
+            &[7800, 3400, 0]
+        }
+        _ => return,
+    };
+    let Some(&next) = boundaries.iter().find(|&&n| n < remaining) else { return };
+    let skipped = remaining - next;
+    for (at, _) in queue.iter_mut().filter(|(at, _)| *at > now && *at <= *hold) {
+        *at = at.saturating_sub(skipped).max(now);
+    }
+    *hold -= skipped;
+}
+
 pub(super) fn horror_day25(line: &str, now: u64, queue: &mut Vec<(u64, Fx)>) -> u64 {
     let mut push = |delay, fx| queue.push((now + delay, fx));
     match line {
@@ -62,6 +85,32 @@ pub(super) fn resume<T>(queue: &mut [(u64, T)], hold: &mut u64, gate: u64, relea
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn day25_click_skips_one_delay_but_keeps_egosa_and_shader_tween() {
+        let mut game = needy::game::Game::new();
+        let mut runner = needy::runner::Runner::new();
+        runner.enqueue("Scenario_horror_day1_day");
+        runner.start_next_pc(&mut game).unwrap();
+        for _ in 0..3 { assert!(runner.advance()); }
+        let mut queue = vec![];
+        let mut end = horror_day25("Ending_KowaiInternet_Day1_LINE003", 0, &mut queue);
+        let active = runner.current.as_ref().unwrap();
+        for (now, expected) in [(100,59500), (8899,59500), (8900,50700), (9000,48600)] {
+            skip_day25(active, &mut queue, &mut end, now);
+            assert_eq!(end, expected);
+        }
+        assert_eq!(queue.iter().find(|(_, fx)| matches!(fx, Fx::ShootTweets)).unwrap().0, 8900);
+        while !runner.current.as_ref().unwrap().finished() {
+            if !runner.advance() { runner.choose(&mut game, 0).unwrap(); }
+        }
+        queue.clear();
+        let mut end = horror_day25("Ending_KowaiInternet_Day1_LINE011", 0, &mut queue);
+        for (now, expected) in [(100,7900), (200,3600), (1399,3600), (1400,1400)] {
+            skip_day25(runner.current.as_ref().unwrap(), &mut queue, &mut end, now);
+            assert_eq!(end, expected);
+        }
+    }
 
     #[test]
     fn horror_day25_posts_six_tweets_before_resuming_chat() {

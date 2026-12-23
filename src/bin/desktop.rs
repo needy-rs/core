@@ -3531,6 +3531,11 @@ async fn main() {
                 fx_drain_gate = None;
             }
         }
+        if (any_click || forced_adv) && fx_drain_gate.is_none() {
+            if let Some(a) = runner.current.as_ref() {
+                fx_timing::skip_day25(a, &mut fx_queue, &mut event_hold_until, now_ms);
+            }
+        }
         fx_queue.sort_by_key(|(at, _)| *at);
         let due: Vec<_> = if fx_drain_gate.is_some() { Vec::new() } else { let (d, rest): (Vec<_>, Vec<_>) = fx_queue.drain(..).partition(|(t, _)| *t <= now_ms); fx_queue = rest; d };
         for (at, fx) in due {
