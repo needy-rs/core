@@ -284,6 +284,7 @@ pub struct AudioFx {
     pub echo_delay_ms: f32,
     pub echo_decay: f32,
     pub highpass_cutoff: f32,
+    pub distortion: f32,
 }
 
 impl Default for AudioFx {
@@ -297,6 +298,7 @@ impl Default for AudioFx {
             echo_delay_ms: 500.0,
             echo_decay: 0.0,
             highpass_cutoff: 10.0,
+            distortion: 0.0,
         }
     }
 }
@@ -334,6 +336,7 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
             
         }
         "WristCut" => {
+            fx.distortion = w / 2.0;
             fx.pitch = 1.0 - w * 0.9;
             fx.pitch_shift = 1.0 + w;
             fx.highpass_cutoff = 10.0 + w * 3_000.0;
@@ -342,6 +345,7 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
             fx.echo_decay = 0.6;
         }
         "GoCrazy" | "Kyouizon" => {
+            fx.distortion = w / 4.0;
             fx.pitch = 1.0 + w / 10.0;
             fx.pitch_shift = 1.0 + w * 2.0;
             fx.highpass_cutoff = 10.0 + w * 5_000.0;
@@ -386,6 +390,19 @@ mod tests {
 
     
     
+    #[test]
+    fn shader_distortion_follows_audio_fader_and_resets() {
+        for effect in SHADER_AUDIO_EFFECTS {
+            let expected = match effect {
+                "WristCut" => 0.25,
+                "GoCrazy" | "Kyouizon" => 0.125,
+                _ => 0.0,
+            };
+            assert_eq!(shader_fx(Some(effect), 0.5).distortion, expected);
+        }
+        assert_eq!(shader_fx(None, 1.0).distortion, 0.0);
+    }
+
     #[test]
     fn zero_sliders_use_minus_96_db_except_for_clicks() {
         for sound in catalog() {

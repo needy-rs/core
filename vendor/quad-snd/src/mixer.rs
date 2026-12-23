@@ -341,9 +341,16 @@ impl Mixer {
             * SAMPLE_RATE) as usize;
         let delay_frames = delay_frames.clamp(1, MAX_DELAY_FRAMES - 1);
         let delay_mask = self.delay_buf.len() / 2;
+        let level = fx.distortion.clamp(0.0, 0.99);
+        let drive = 2.0 * level / (1.0 - level);
 
         for f in 0..frames {
             let [mut l, mut r] = self.shifter.process([output[f * 2], output[f * 2 + 1]], fx.pitch_shift);
+            if drive > 0.0 {
+                let shape = |x: f32| (1.0 + drive) * x / (1.0 + drive * x.abs());
+                l = shape(l);
+                r = shape(r);
+            }
 
             if hp_active {
                 l = self.highpass_l.highpass(l, hp_g, hp_k);
@@ -626,6 +633,17 @@ mod tests {
 
         let left: Vec<f32> = buf.chunks_exact(2).map(|f| f[0]).collect();
         assert_eq!(left, vec![0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]);
+    }
+
+    #[test]
+    fn distortion_shapes_both_channels_and_bypasses_at_zero() {
+        let (mut m, _) = mixer();
+        let mut buf = [0.25, -0.25];
+        m.apply_fx(&mut buf, 1);
+        assert_eq!(buf, [0.25, -0.25]);
+        m.fx.distortion = 0.5;
+        m.apply_fx(&mut buf, 1);
+        assert_eq!(buf, [0.5, -0.5]);
     }
 
     #[test]

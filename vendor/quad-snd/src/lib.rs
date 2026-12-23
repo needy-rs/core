@@ -62,6 +62,7 @@ pub struct AudioFxParams {
     pub echo_delay_ms: f32,
     pub echo_decay: f32,
     pub highpass_cutoff: f32,
+    pub distortion: f32,
 }
 
 impl Default for AudioFxParams {
@@ -75,6 +76,7 @@ impl Default for AudioFxParams {
             echo_delay_ms: 800.0,
             echo_decay: 0.7,
             highpass_cutoff: 0.0,
+            distortion: 0.0,
         }
     }
 }
