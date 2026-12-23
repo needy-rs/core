@@ -193,10 +193,14 @@ impl PointerInput {
             self.regions.clear();
         }
         if blocked { self.regions.clear(); }
-        if let Some(Contact { target: Target::List(app, _), .. }) = &self.contact {
-            if !self.regions.iter().any(|(_, t)| matches!(t, Target::List(name, _) if name == app)) {
-                self.contact = None;
-            }
+        if let Some(c) = &self.contact {
+            let valid = match &c.target {
+                Target::List(app, _) => self.regions.iter().any(|(_, t)| matches!(t, Target::List(name, _) if name == app)),
+                Target::WindowButton(action) => matches!(Self::target_at(&self.regions, c.start), Some(Target::WindowButton(current)) if current == action),
+                Target::Window(app) => matches!(Self::target_at(&self.regions, c.start), Some(Target::Window(current)) if current == app),
+                _ => true,
+            };
+            if !valid { self.contact = None; }
         }
     }
 
@@ -983,6 +987,21 @@ mod tests {
         assert_eq!(frame.press, None);
         input.touch_event(TouchPhase::Ended, 0, 300.0, 80.0);
         assert_eq!(input.take_press(), Some((300.0, 80.0)));
+    }
+
+    #[test]
+    fn interrupted_window_button_hold_cannot_click_reopened_window() {
+        let mut input = PointerInput::default();
+        let close = scene::ActionHit { action: "win:close:Jine".into(), rect: AREA };
+        input.window("Jine", AREA, &[close.clone()], None);
+        input.touch_event(TouchPhase::Started, 0, 50., 50.);
+        input.consume(|p| p);
+        input.prepare_regions(false);
+        input.consume(|p| p);
+        input.window("Jine", AREA, &[close], None);
+        input.prepare_regions(false);
+        input.touch_event(TouchPhase::Ended, 0, 50., 50.);
+        assert_eq!(input.take_press(), None);
     }
 
     #[test]
