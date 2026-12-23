@@ -1083,6 +1083,7 @@ fn stream_view() -> StreamView {
         bg: None,
         no_chair: true,
         speed: 0,
+        speed_locked: false,
         paused: false,
         start_read: false,
         uncontrollable: false,
@@ -1091,6 +1092,15 @@ fn stream_view() -> StreamView {
     };
     set_jimaku(&mut v, "こんにちは", 5);
     v
+}
+
+#[test]
+fn ideon_hides_speed_and_skip_hits() {
+    let mut v = stream_view();
+    v.speed_locked = true;
+    let r = Rect { x: 0.0, y: 0.0, w: 1346.0, h: 952.0 };
+    let (_, hits) = window_layout_ex(&prefabs(), "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
+    assert!(!hits.iter().any(|h| matches!(h.action.as_str(), "live:speed" | "live:skip")));
 }
 
 #[test]

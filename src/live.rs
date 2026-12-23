@@ -595,6 +595,13 @@ impl Session {
     }
 
     
+    pub fn start_with_speed(&mut self, saved: i32) {
+        let speed = if self.name == "Ending_Ideon_haishin" {
+            if self.lang == Lang::En { 3 } else { 0 }
+        } else { saved };
+        self.set_speed(speed);
+    }
+
     pub fn set_speed(&mut self, speed: i32) {
         self.speed = speed;
         match speed {
@@ -1480,6 +1487,17 @@ mod tests {
         
         assert_eq!(s.watcher, -1);
         assert_eq!(s.progress(), 1.0 - (s.remaining() + 1) as f32 / 24.0);
+    }
+
+    #[test]
+    fn ideon_uses_language_speed_instead_of_saved_speed() {
+        for (lang, speed, delay) in [(Lang::En, 3, 2728), (Lang::Ru, 0, 3000), (Lang::Jp, 0, 3000)] {
+            let mut s = Session::new_lang("Ending_Ideon_haishin", &scenarios(), &master::ten_comment(), "Zatudan", 1, lang).unwrap();
+            s.start_with_speed(2);
+            s.toggle_speed();
+            s.down_speed();
+            assert_eq!((s.speed, s.start_speed), (speed, delay));
+        }
     }
 
     #[test]

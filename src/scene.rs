@@ -3717,6 +3717,7 @@ pub struct StreamView {
     pub no_chair: bool,
     
     pub speed: i32,
+    pub speed_locked: bool,
     
     pub paused: bool,
     
@@ -3826,7 +3827,8 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
     }
     
     if let Some(b) = find_by_name(root, "Button") {
-        o.hit.insert(b.id.clone(), "live:speed".into());
+        if v.speed_locked { o.off.insert(b.id.clone()); }
+        else { o.hit.insert(b.id.clone(), "live:speed".into()); }
         if let Some(image) = b.image.as_ref().filter(|_| v.speed_tint > 0.0) {
             let mut color = image.color;
             color[1] *= 1.0 - 0.2 * v.speed_tint;
@@ -3835,7 +3837,8 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
         }
     }
     if let Some(s) = find_by_name(root, "'SkipButton '") {
-        o.hit.insert(s.id.clone(), "live:skip".into());
+        if v.speed_locked { o.off.insert(s.id.clone()); }
+        else { o.hit.insert(s.id.clone(), "live:skip".into()); }
     }
     if let Some(b) = find_by_name(root, "Button").filter(|b| b.children.iter().any(|c| c.name.starts_with("Text"))) {
         let label = if v.paused {
@@ -3843,8 +3846,8 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
         } else {
             sys_text(match v.speed {
                 1 => "HaishinSpeed_2",
-                2 => "HaishinSpeed_3",
-                _ => "HaishinSpeed_1",
+                0 | 3 => "HaishinSpeed_1",
+                _ => "HaishinSpeed_3",
             })
         };
         if let (Some(t), Some(txt)) = (b.children.iter().find(|c| c.name.starts_with("Text")), label) { o.text.insert(t.id.clone(), txt); }

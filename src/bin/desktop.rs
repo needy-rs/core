@@ -629,7 +629,7 @@ async fn main() {
         if let Some(mut sess) = live::Session::new_lang(&name, &live_all, &ten_t, &alpha, level, needy::settings::current_lang()) {
 
             sess.delete_blocked = g.flags.is_horror && g.status.get(StatusType::DayIndex) == 29;
-            sess.set_speed(settings.haishin_speed);
+            sess.start_with_speed(settings.haishin_speed);
             sess.init_watcher(g.status.get(StatusType::Follower));
             sess.update_detail(&mut roll);
             live_title = sess.title.clone();
@@ -1363,7 +1363,7 @@ async fn main() {
             g.windows.minify_app("Jine");
             g.windows.minify_app("Poketter");
             if let Some(mut sess) = live::Session::new_lang("Haishin_Day0", &live_all, &ten_t, "", 0, needy::settings::current_lang()) {
-                sess.set_speed(settings.haishin_speed);
+                sess.start_with_speed(settings.haishin_speed);
                 sess.init_watcher(g.status.get(StatusType::Follower));
                 sess.update_detail(&mut roll);
                 live_title = sess.title.clone();
@@ -1581,6 +1581,7 @@ async fn main() {
                         live::stream_no_chair(g.status.get(StatusType::DayIndex), &al, g.flags.alpha_level)
                     },
                     speed: live_s.as_ref().map_or(settings.haishin_speed, |s| s.speed),
+                    speed_locked: live_s.as_ref().is_some_and(|s| s.speed_locked),
                     paused: live_paused,
                     start_read: live_s.as_ref().is_some_and(|s| s.is_start_read),
                     uncontrollable: live_s.as_ref().is_some_and(|s| s.uncontrollable || s.is_oiwai),
@@ -2535,7 +2536,7 @@ async fn main() {
             } else if act == "live:speed" {
 
                 do_action = None;
-                if let Some(sess) = live_s.as_mut() {
+                if let Some(sess) = live_s.as_mut().filter(|s| !s.speed_locked) {
                     sess.toggle_speed();
                     settings.haishin_speed = sess.speed;
                     let _ = settings.save(&settings_path);
@@ -2544,7 +2545,7 @@ async fn main() {
             } else if act == "live:skip" {
 
                 do_action = None;
-                if let Some(sess) = live_s.as_mut() { sess.skip(); }
+                if let Some(sess) = live_s.as_mut().filter(|s| !s.speed_locked) { sess.skip(); }
             } else if act == "chipget:next" {
 
                 do_action = None;
@@ -2971,7 +2972,7 @@ async fn main() {
                             let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
                             if let Some((name, mut sess)) = live::choose_scenario(&sctx, &live_all).and_then(|n| live::Session::new_lang(&n, &live_all, &ten_t, &al, g.flags.alpha_level, needy::settings::current_lang()).map(|s| (n, s))) {
                                 live::bind_cast_ending(&mut g, &mut sess);
-                                sess.set_speed(settings.haishin_speed);
+                                sess.start_with_speed(settings.haishin_speed);
                                 sess.init_watcher(g.status.get(StatusType::Follower));
                                 sess.update_detail(&mut roll);
 
@@ -3111,7 +3112,7 @@ async fn main() {
                     shader_tween = None;
                     shader_w = 0.17;
                 }
-                sess.set_speed(settings.haishin_speed);
+                sess.start_with_speed(settings.haishin_speed);
                 sess.init_watcher(g.status.get(StatusType::Follower));
                 sess.update_detail(&mut roll);
                 sess.delete_blocked = g.flags.is_horror && g.status.get(StatusType::DayIndex) == 29;
