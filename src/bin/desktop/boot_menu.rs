@@ -161,7 +161,29 @@ pub(super) fn autosave_needed(day_now: i32, last_saved_day: i32) -> bool {
 
 
 
-pub(super) fn load_scene_windows(g: &mut Game, roll: &mut dyn FnMut(u32) -> u32) -> String {
+pub(super) fn restore_scene_windows(g: &mut Game) {
+    if g.flags.now_ending_name.as_deref() == Some("Jine") && g.windows.is_app_open("EndingDialog") {
+        return;
+    }
     g.windows.clean_on_load(g.flags.is_horror);
+}
+
+#[test]
+fn desktop_load_preserves_restored_jine_prompt_and_webcam_visibility() {
+    for webcam in [true, false] {
+        let mut g = Game::new();
+        g.flags.now_ending_name = Some("Jine".into());
+        assert!(g.finish_jine_ending());
+        if !webcam { g.windows.close_app("Webcam"); }
+        let mut loaded = needy::save::SaveData::capture(&g).restore().unwrap();
+        load_scene_windows(&mut loaded, &mut |_| 0);
+        assert!(!loaded.windows.get("EndingDialog").unwrap().closeable);
+        assert_eq!(loaded.windows.is_app_open("Webcam"), webcam);
+        assert!(loaded.windows.take_sounds().is_empty());
+    }
+}
+
+pub(super) fn load_scene_windows(g: &mut Game, roll: &mut dyn FnMut(u32) -> u32) -> String {
+    restore_scene_windows(g);
     needy::webcam::randomize(&g.status, g.flags.is_horror, roll)
 }

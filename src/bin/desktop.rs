@@ -3836,7 +3836,7 @@ async fn main() {
 
 
                 load_entry = false;
-                if std::env::var("NEEDY_NOBASIC").is_err() { g.windows.clean_on_load(g.flags.is_horror); }
+                if std::env::var("NEEDY_NOBASIC").is_err() { restore_scene_windows(&mut g); }
                 if g.wrist_event_pending() {
                     g.windows.new_window("Darkness", false);
                     g.windows.uncloseable("Darkness");
