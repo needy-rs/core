@@ -109,6 +109,7 @@ pub enum Cue {
     Osimai,
     ShaderWeight(f32),
     AnmakuWeight(f32),
+    Chainsaw(&'static str),
     End,
 }
 
@@ -263,6 +264,13 @@ impl EndingScripts {
                     continue;
                 }
                 ("Ending_Yarisute", Cue::Bgm { id, .. }) if id == "BGM_event_yami" => out.push(Cue::ShaderWeight(0.3)),
+                ("Ending_Yarisute", Cue::Tweet { id, .. }) if id == "Ending_Yarisute_Tweet014" => {
+                    out.push(Cue::Chainsaw("in"));
+                }
+                ("Ending_Yarisute", Cue::Wait(_)) if matches!(out.as_slice(),
+                    [.., Cue::Tweet { id, .. }, Cue::Wait(_)] if id == "Ending_Yarisute_Tweet019") => {
+                    out.push(Cue::Chainsaw("win"));
+                }
                 ("Ending_Yarisute", Cue::Achievement(_)) => {
                     out.extend([cue, Cue::Osimai]);
                     continue;
@@ -1657,6 +1665,8 @@ mod tests {
         assert!(all.contains(&Cue::Osimai));
         assert!(g.windows.get("Webcam").is_none() && g.windows.get("Jine").is_none());
         assert_eq!(all.iter().filter(|c| matches!(c, Cue::Tweet { .. })).count(), 19);
+        assert!(all.windows(2).any(|w| matches!(w, [Cue::Chainsaw("in"), Cue::Tweet { id, .. }] if id == "Ending_Yarisute_Tweet014")));
+        assert!(all.windows(5).any(|w| matches!(w, [Cue::Tweet { id: a, .. }, Cue::Wait(4400), Cue::Chainsaw("win"), Cue::Wait(4400), Cue::Tweet { id: b, .. }] if a == "Ending_Yarisute_Tweet019" && b == "Ending_Yarisute_Tweet020")));
         assert_eq!(g.achievements, vec!["Ending_Yarisute".to_string()]);
         assert!(p.finished());
         

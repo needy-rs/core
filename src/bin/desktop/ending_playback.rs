@@ -11,6 +11,9 @@
             let cue = pb.next(&mut g, &mut roll);
             if std::env::var("NEEDY_CUE_LOG").is_ok() { if let Some(c) = &cue { eprintln!("CUE frame {frame}: {c:?}"); } }
             match cue {
+                Some(needy::ending_script::Cue::Chainsaw(phase)) => {
+                    effect = Some(("Chainsaw".into(), phase.into(), now_s));
+                }
                 Some(needy::ending_script::Cue::Anim(clip)) if clips.contains_key(&clip) => {
                     if pb.class() == "Ending_Jikka" {
                         ame.set_base(&clips, clip, now_s);
@@ -36,7 +39,7 @@
                     shader_tween = None;
                 }
                 Some(needy::ending_script::Cue::Shader(kind)) if matches!(pb.class(), "Ending_Normal" | "Ending_Bad" | "Ending_Yarisute" | "Ending_Ideon" | "Ending_Megaten" | "Ending_Needy" | "Ending_Lust" | "Ending_Stressful") => {
-                    if kind == "None" && pb.class() == "Ending_Stressful" {
+                    if kind == "None" && matches!(pb.class(), "Ending_Stressful" | "Ending_Yarisute") {
                         shader_fade_out = true;
                         shader_tween = Some(needy::postfx::Tween::new(shader_w, 0.0, 16.0, needy::postfx::Ease::Linear, get_time()));
                     } else if kind == "None" {
