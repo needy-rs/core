@@ -941,6 +941,10 @@ fn solid_sprite() -> SpriteRef {
 
 
 pub fn ending_screen_items(p: &Prefabs, id: &str, seen: &[String]) -> (Vec<Item>, Vec<EndingBlock>) {
+    ending_screen_items_at(p, id, seen, 0.0)
+}
+
+pub fn ending_screen_items_at(p: &Prefabs, id: &str, seen: &[String], elapsed: f64) -> (Vec<Item>, Vec<EndingBlock>) {
     let mut out = vec![];
     let mut hits = vec![];
     let screen = Rect { x: 0.0, y: 0.0, w: CANVAS_W, h: CANVAS_H };
@@ -981,13 +985,18 @@ pub fn ending_screen_items(p: &Prefabs, id: &str, seen: &[String]) -> (Vec<Item>
         let slots = layout_slots(&l, crect, &sizes);
         let white = p.ending_blocks.get("Achieved").and_then(|b| b.first()).and_then(|n| n.image.as_ref()).map_or([1.0, 1.0, 1.0, 1.0], |i| i.color);
         let blue = p.ending_blocks.get("Unachieved").and_then(|b| b.first()).and_then(|n| n.image.as_ref()).map_or([0.0902, 0.0, 0.996, 1.0], |i| i.color);
+        let current = p.ending_blocks.get("JustAchieved").and_then(|b| b.first()).and_then(|n| n.image.as_ref()).map_or(white, |i| i.color);
+        let phase = elapsed.max(0.0) % 2.0;
+        let t = (phase - 1.0).abs() as f32;
         for (slot, eid) in slots.into_iter().zip(ids) {
             let got = seen.iter().any(|s| s == eid);
-            let color = if got || eid == id { white } else { blue };
-            
-            
-            out.push(Item { path: format!("ending/block/{eid}/shadow"), rect: Rect { x: slot.x + 2.0, y: slot.y + 2.0, w: slot.w, h: slot.h }, alpha: 1.0, kind: Kind::Image { sprite: Some(solid_sprite()), color: [1.0, 1.0, 1.0, 1.0], sliced: false } });
-            out.push(Item { path: format!("ending/block/{eid}"), rect: slot, alpha: 1.0, kind: Kind::Image { sprite: Some(solid_sprite()), color, sliced: false } });
+            let color = if eid == id { current } else if got { white } else { blue };
+            let alpha = if eid == id { t * t } else { 1.0 };
+            for (dx, dy) in [(2., -2.), (2., 2.), (-2., -2.), (-2., 2.)] {
+                let rect = Rect { x: slot.x + dx, y: slot.y + dy, ..slot };
+                out.push(Item { path: format!("ending/block/{eid}/outline/{dx}/{dy}"), rect, alpha, kind: Kind::Image { sprite: Some(solid_sprite()), color: [1.0; 4], sliced: false } });
+            }
+            out.push(Item { path: format!("ending/block/{eid}"), rect: slot, alpha, kind: Kind::Image { sprite: Some(solid_sprite()), color, sliced: false } });
             hits.push(EndingBlock { rect: slot, id: eid.to_string() });
         }
     }

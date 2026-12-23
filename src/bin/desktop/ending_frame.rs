@@ -1,7 +1,7 @@
 if let Some(scr) = ending_screen.as_mut() {
     effect = None;
     let k = view.k;
-    let (mut items, blocks) = scene::ending_screen_items(&prefabs, &scr.id, &settings.mita_end);
+    let (mut items, blocks) = scene::ending_screen_items_at(&prefabs, &scr.id, &settings.mita_end, get_time() - scr.t0);
     if ADAPTIVE {
         if let Some(bg) = items.iter_mut().find(|i| i.path == "EndingBlue") {
             bg.rect = screen_rect(view);
@@ -12,7 +12,7 @@ if let Some(scr) = ending_screen.as_mut() {
 
     let (mx, my) = mouse_position();
     let pt = view.to_canvas(mx, my);
-    if let Some(b) = blocks.iter().find(|b| pt.0 >= b.rect.x && pt.0 <= b.rect.x + b.rect.w && pt.1 >= b.rect.y && pt.1 <= b.rect.y + b.rect.h) {
+    if let Some(b) = blocks.iter().find(|b| b.id != scr.id && pt.0 >= b.rect.x && pt.0 <= b.rect.x + b.rect.w && pt.1 >= b.rect.y && pt.1 <= b.rect.y + b.rect.h) {
         let t = needy::master::ending();
         let lang = needy::settings::current_lang();
         let name = needy::endings::title(&t, &b.id, lang).unwrap_or_default();

@@ -406,6 +406,27 @@ fn ending_dialog_uses_reason_and_submit_button() {
 }
 
 #[test]
+fn current_ending_fades_with_its_four_outline_copies() {
+    let p = prefabs();
+    let seen = ["Ending_Normal".into(), "Ending_Work".into()];
+    for (time, alpha) in [(0., 1.), (0.5, 0.25), (1., 0.), (1.5, 0.25), (2., 1.), (7., 0.)] {
+        let (items, blocks) = ending_screen_items_at(&p, "Ending_Normal", &seen, time);
+        assert_eq!(blocks.len(), 24);
+        for b in blocks {
+            let path = format!("ending/block/{}", b.id);
+            let parts: Vec<_> = items.iter().filter(|i| i.path.starts_with(&path)).collect();
+            assert_eq!(parts.len(), 5);
+            assert_eq!(parts[4].rect, b.rect);
+            for item in &parts[..4] {
+                assert_eq!((item.rect.x - b.rect.x).abs(), 2.0);
+                assert_eq!((item.rect.y - b.rect.y).abs(), 2.0);
+            }
+            assert!(parts.iter().all(|i| i.alpha == if b.id == "Ending_Normal" { alpha } else { 1.0 }));
+        }
+    }
+}
+
+#[test]
 fn ending_screen_draws_title_and_achievement_strip() {
     let p = prefabs();
     let (items, blocks) = ending_screen_items(&p, "Ending_Normal", &[]);
