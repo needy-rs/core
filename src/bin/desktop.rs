@@ -970,7 +970,7 @@ async fn main() {
         let dark_cast = horror_cast || ((ginga || grand) && g.windows.is_app_open("LiveDark"));
         let taskbar_locked = (live_s.is_some() && g.windows.is_app_open("Broadcast")) || wrist_red_since.is_some()
             || ginga || ending_alpha.is_some() || g.flags.now_ending_name.as_deref() == Some("KowaiInternet")
-            || runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day");
+            || runner.current.as_ref().is_some_and(|a| matches!(a.event.as_str(), "Scenario_horror_day1_day" | "Scenario_horror_day5_day"));
         if taskbar_locked {
             g.windows.close_app("LoadData");
             g.windows.close_app("LoadDialog");
@@ -4072,6 +4072,7 @@ async fn main() {
                         event_hold_until = u64::MAX;
                     } else {
                         for (ms, fx) in needy::actionfx::event_effects(&ev, &g.status, g.flags.is_horror).into_iter().chain(needy::actionfx::shader_ops(&ev)) {
+                            if ev == "Scenario_horror_day1_day" && ms > 0 { continue; }
                             if ev == "Scenario_horror_day5_day" && ms > 0 { continue; }
                             if ev == "Status_Stress1_Day" && matches!(&fx, needy::actionfx::Fx::Window(app) if app == "Darkness") { continue; }
                             fx_queue.push((now_ms + u64::from(ms), fx));
@@ -4144,7 +4145,9 @@ async fn main() {
         let was_finished = runner.current.as_ref().is_some_and(|a| a.finished());
         let sea_waiting_for_reply = runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea")
             && (now_ms < event_hold_until || fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::SeaReturn { .. })));
-        let horror_wait = horror_dialogue && now_ms < horror_wait_until;
+        let horror_wait = horror_dialogue && now_ms < horror_wait_until || runner.current.as_ref().is_some_and(|a|
+            a.event == "Scenario_horror_day1_day" && (now_ms < event_hold_until || fx_drain_gate.is_some()));
+        if horror_wait { pick = None; }
         let tutorial_reply_wait = runner.current.as_ref().is_some_and(|a| {
             (a.event == "Scenario_loop1_day0_night_AfterHaisin" || a.is_pc_chat()) && now_ms < event_hold_until
         });
@@ -4517,6 +4520,9 @@ async fn main() {
                     "011" | "020" => shader_w = 0.02,
                     _ => {}
                 }
+            }
+            if let Some(needy::dialogue::Step::Say(line)) = runner.current.as_ref().filter(|a| a.event == "Scenario_horror_day1_day").and_then(|a| a.dialogue.as_ref()?.current()) {
+                event_hold_until = fx_timing::horror_day25(&line.id, now_ms, &mut fx_queue);
             }
             runner.advance();
             pc_chat.advanced(&runner, now_ms, &mut event_hold_until);

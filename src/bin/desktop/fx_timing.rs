@@ -1,5 +1,38 @@
 use needy::actionfx::Fx;
 
+pub(super) fn horror_day25(line: &str, now: u64, queue: &mut Vec<(u64, Fx)>) -> u64 {
+    let mut push = |delay, fx| queue.push((now + delay, fx));
+    match line {
+        "Ending_KowaiInternet_Day1_LINE003" => {
+            push(2200, Fx::Anim("stream_ame_talk_c".into()));
+            push(2200, Fx::Window("EgosaResult".into()));
+            for n in 1..=5 {
+                push(19800, Fx::Tweet(format!("Ending_KowaiInternet_Day1_Tweet{n:03}")));
+            }
+            push(19800, Fx::Window("Poketter".into()));
+            push(19800, Fx::ShootTweets);
+            push(19800, Fx::Drain(needy::actionfx::DrainKind::Tweets));
+            push(24200, Fx::Window("Webcam".into()));
+            push(24200, Fx::Anim("stream_ame_drag_b".into()));
+            push(24200, Fx::Se("SE_takepill_lv1".into()));
+            push(26400, Fx::Anim("stream_ame_talk_c".into()));
+            push(26400, Fx::Tweet("Ending_KowaiInternet_Day1_Tweet006".into()));
+            push(26400, Fx::ShootTweets);
+            now + 61600
+        }
+        "Ending_KowaiInternet_Day1_LINE011" => {
+            push(2000, Fx::Window("Webcam".into()));
+            push(2000, Fx::Anim("stream_ame_drag_c".into()));
+            push(2000, Fx::Se("SE_takepill_lv3".into()));
+            let ops = needy::actionfx::shader_ops("Scenario_horror_day1_day");
+            let first = ops.first().map_or(0, |(t, _)| *t);
+            for (at, fx) in ops { push(6400 + u64::from(at - first), fx); }
+            now + 9800
+        }
+        _ => now,
+    }
+}
+
 pub(super) fn call_pending(queue: &mut [(u64, Fx)], skip: bool, now: u64) -> bool {
     let Some((at, _)) = queue.iter_mut().find(|(_, fx)| matches!(fx, Fx::Close(app) if app == "Calling")) else { return false };
     if skip { *at = (*at).min(now); }
@@ -29,6 +62,34 @@ pub(super) fn resume<T>(queue: &mut [(u64, T)], hold: &mut u64, gate: u64, relea
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn horror_day25_posts_six_tweets_before_resuming_chat() {
+        let mut queue = vec![];
+        assert_eq!(horror_day25("Ending_KowaiInternet_Day1_LINE003", 100, &mut queue), 61700);
+        let mut game = needy::game::Game::new();
+        let tweets = needy::master::tweet();
+        let replies = needy::master::krep();
+        let mut batches = vec![];
+        for (at, fx) in queue.drain(..) {
+            match fx {
+                Fx::Tweet(id) => game.add_tweet(&tweets, &id),
+                Fx::ShootTweets => batches.push((at, game.shoot_all_tweets())),
+                _ => {}
+            }
+        }
+        assert_eq!(batches[0].0, 19900);
+        assert_eq!(batches[1].0, 26500);
+        assert_eq!(game.tweet_history.len(), 6);
+        let (id, _, _) = batches[1].1.iter().find(|q| q.1).unwrap();
+        let ids = needy::poketter::pools().for_tweet(id, 1, true, &mut |_| panic!());
+        let mut timeline = needy::poketter::Timeline::default();
+        assert!(timeline.post_on(25, &tweets, &replies, id, &ids, true, needy::stream::Lang::Ru, 1, &mut |_| 0));
+        assert_eq!(timeline.tweets[0].replies.len(), 4);
+        assert_eq!(horror_day25("Ending_KowaiInternet_Day1_LINE011", 90000, &mut queue), 99800);
+        assert!(queue.iter().any(|(t, fx)| *t == 96400 && matches!(fx, Fx::Shader { kind, .. } if kind == "OD3")));
+        assert!(matches!(queue.last(), Some((99800, Fx::Shader { op, .. })) if op == "calm"));
+    }
 
     #[test]
     fn phone_call_closes_before_reply_and_applies_stress_once() {

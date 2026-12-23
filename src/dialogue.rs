@@ -223,7 +223,7 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
         let l = line_of(row, en);
         if id.contains("_Option") || id.starts_with("Event_Yandeiru001_Optuion")
             || id.starts_with("Event_NextDate006_Optuion") || id == "Event_NextDate013_Optuin001"
-            || id.starts_with("Day0_JINE023_Oprtion") || id == "Event_Song_LINE004_pi" {
+            || id.starts_with("Day0_JINE023_Oprtion") || matches!(id.as_str(), "Event_Song_LINE004_pi" | "Ending_KowaiInternet_Day1_LINE009_pi") {
             if seen_opts.contains(id) {
                 continue; 
             }

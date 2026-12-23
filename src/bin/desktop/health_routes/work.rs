@@ -6,7 +6,21 @@ fn fresh_ginga_to_gallery() {
     for choice in 0..2 {
         let (mut r, mut g) = before_av(choice);
         let tweets = needy::master::tweet();
-        for day in 20..=26 {
+        for day in 20..=29 {
+            assert!(!g.flags.is_horror);
+            if (21..=23).contains(&day) {
+                let event = match g.day_event() {
+                    DayEvent::Event(name) => name,
+                    DayEvent::Dialog => g.morning_dialog(&mut |_| 0).unwrap(),
+                    other => panic!("{other:?}"),
+                };
+                play_events(&mut r, &mut g, vec![event]);
+                assert_eq!(g.try_action("SleepToTomorrow"), Ok(needy::game::ActionResult::NeedsTimePassConfirm));
+                assert!(g.confirm_action("SleepToTomorrow3"));
+                fresh_route::advance_slots(&mut r, &mut g, 3);
+                fresh_route::finish_night(&mut r, &mut g, day, if day == 22 { &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjoikeike"] } else { &["DayPassing"] });
+                continue;
+            }
             if day > 20 {
                 let event = match g.day_event() {
                     DayEvent::Event(name) => name,
@@ -16,12 +30,12 @@ fn fresh_ginga_to_gallery() {
                 play_events(&mut r, &mut g, vec![event]);
                 fresh_route::morning(&mut r, &mut g, day);
                 let action = match day {
-                    23 => "OdekakeIchigaya",
-                    24 => "InternetPoketter",
-                    26 => "OkusuriDaypassOverdose",
+                    26 => "OdekakeIchigaya",
+                    27 => "InternetPoketter",
+                    29 => "OkusuriDaypassOverdose",
                     _ => "Internet2ch",
                 };
-                if day == 26 {
+                if day == 29 {
                     assert!(g.neta.used_alpha.contains(&("Kaidan", 5)));
                     assert!(!needy::goout::ginga_visible(g.status.is_today_gangimari, true));
                     assert!(needy::neta::shortcut_actions("okusuri", g.status.get(Yami)).contains(&action));
@@ -39,15 +53,15 @@ fn fresh_ginga_to_gallery() {
                 let night = g.enter_night(&mut |_| 0);
                 play_events(&mut r, &mut g, night);
             }
-            if day == 26 {
+            if day == 29 {
                 assert!(needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))));
-                assert_eq!(g.status.get(Follower), 496_766);
+                assert_eq!(g.status.get(Follower), 464_680);
                 fresh_route::command(&mut r, &mut g, "OdekakeGinga");
                 assert_eq!(g.day_action_history.last().map(String::as_str), Some("OdekakeGinga"));
                 finish_ginga(g, r);
                 break;
             }
-            let (alpha, level) = if day == 20 { ("Angel", 1) } else { ("Kaidan", day - 20) };
+            let (alpha, level) = if day == 20 { ("Angel", 1) } else { ("Kaidan", day - 23) };
             assert!(g.neta_choose_enabled());
             assert!(g.neta.got_alpha.contains(&(alpha, level)), "day {day} {}", g.status.get(Follower));
             assert!(!g.neta.used_alpha.contains(&(alpha, level)));
@@ -57,7 +71,8 @@ fn fresh_ginga_to_gallery() {
             g.shoot_all_tweets();
             fresh_route::advance_slots(&mut r, &mut g, 1);
             let expected = match day {
-                22 => &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjoikeike"][..],
+                27 => &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjo"][..],
+                28 => &["NightKaiwaSeparator", "Event_OpenGinga"],
                 _ => &["DayPassing"],
             };
             fresh_route::finish_night(&mut r, &mut g, day, expected);
@@ -498,13 +513,14 @@ fn fresh_kyouso_to_gallery() {
         let (mut r, mut g) = before_av(choice);
         let tweets = needy::master::tweet();
         for day in 20..30 {
+            assert!(!g.flags.is_horror);
             if day > 26 {
                 assert_eq!(g.day_event(), DayEvent::None);
                 assert_eq!(g.try_action("SleepToTomorrow"), Ok(needy::game::ActionResult::NeedsTimePassConfirm));
                 let id = needy::commands::choose_command("SleepToTomorrow", &g.status, g.status.is_today_gangimari).unwrap();
                 assert!(g.confirm_action(&id));
                 fresh_route::advance_slots(&mut r, &mut g, 3);
-                fresh_route::finish_night(&mut r, &mut g, day, &["DayPassing"]);
+                fresh_route::finish_night(&mut r, &mut g, day, if day == 27 { &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjo"] } else { &["DayPassing"] });
                 continue;
             }
             if day > 20 {
@@ -515,7 +531,12 @@ fn fresh_kyouso_to_gallery() {
                 };
                 play_events(&mut r, &mut g, vec![event]);
                 fresh_route::morning(&mut r, &mut g, day);
-                let action = if day < 24 { "OkusuriDaypassOverdose" } else { "OkusuriPsyche" };
+                let action = match day {
+                    21 => "OkusuriHiPuronOverdose",
+                    22 => "OkusuriHappa",
+                    23 => "OkusuriDaypassOverdose",
+                    _ => "OkusuriPsyche",
+                };
                 assert!(needy::neta::shortcut_actions("okusuri", g.status.get(Yami)).contains(&action));
                 if day >= 24 {
                     assert!(g.status.get(Follower) >= if day == 24 { 100_000 } else { 250_000 });

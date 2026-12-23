@@ -52,7 +52,7 @@ pub(super) fn overnight(r: &mut Runner, g: &mut Game, expected: &[&str]) {
 
 pub(super) fn finish_night(r: &mut Runner, g: &mut Game, day: i32, expected: &[&str]) {
     assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (day, 4));
-    assert_eq!(g.pending_day_notifier, !expected.contains(&"DayPassing"));
+    assert_eq!(g.pending_day_notifier, !expected.contains(&"DayPassing"), "day {day}: {:?}", r.queued());
     assert_eq!(r.queued(), expected);
     for event in expected {
         g.day_notifier_tick(r.queued().is_empty(), g.tweet_queue.is_empty());

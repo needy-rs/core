@@ -20,6 +20,9 @@ pub fn pools() -> Pools {
 
 impl Pools {
     pub fn for_tweet(&self, id: &str, followers: i32, omote: bool, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
+        if omote && id == "Ending_KowaiInternet_Day1_Tweet006" {
+            return (1..=4).map(|n| format!("Ending_KowaiInternet_Day1_KusoRep{n:03}")).collect();
+        }
         let angel = matches!(id.strip_prefix("AfterTweet_Angel"), Some("1" | "2" | "3" | "4" | "5"));
         pick_kusoreps(self, followers, angel, omote, roll)
     }

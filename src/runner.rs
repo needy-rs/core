@@ -287,6 +287,7 @@ impl Runner {
 
     fn start_next_mode(&mut self, g: &mut Game, pc: bool) -> Option<&Active> {
         let name = self.queue.pop_front()?;
+        if name == "Scenario_horror_day1_day" { g.shortcuts_enabled = false; }
         if name == "Status_Stress1_Night" {
             g.command_achievements.insert("Command_Wrist".into());
         }
@@ -465,7 +466,9 @@ impl Runner {
                 _ => {}
             }
         }
-        if a.event == "Event_Sea" {
+        if a.event == "Scenario_horror_day1_day" {
+            a.branch_duration_ms = branch_elapsed(ops, Some("jine"));
+        } else if a.event == "Event_Sea" {
             a.sea_trip = picked.id == "Event_Sea_JINE002_Option001";
             if a.sea_trip {
                 a.branch_fx = actionfx::sea_trip(&g.status, g.flags.is_horror, g.flags.now_ending_name.as_deref() == Some("Ginga"));
@@ -604,7 +607,7 @@ impl Runner {
         }
         if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(),
             "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night"
-            | "Event_Okusan" | "Event_LoveJINE" | "Event_Hairstyle")) && !a.finished()) {
+            | "Event_Okusan" | "Event_LoveJINE" | "Event_Hairstyle" | "Scenario_horror_day1_day")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
@@ -1900,6 +1903,34 @@ mod tests {
         assert!(g.shortcuts_enabled);
         assert!(!g.awaiting_notification());
         assert!(g.tweet_queue.is_empty());
+    }
+
+    #[test]
+    fn horror_day25_reply_advances_once_before_cast() {
+        let mut g = Game::new();
+        g.flags.is_horror = true;
+        g.status.set(StatusType::DayIndex, 25);
+        g.status.set(StatusType::DayPart, 0);
+        let mut r = Runner::new();
+        r.enqueue("Scenario_horror_day1_day");
+        r.start_next_pc(&mut g).unwrap();
+        assert!(!g.shortcuts_enabled);
+        assert!(r.finish(&mut g).is_none());
+        let mut choices = 0;
+        while !r.current.as_ref().unwrap().finished() {
+            if !r.advance() {
+                assert_eq!(r.choose(&mut g, 0).unwrap().id, "Ending_KowaiInternet_Day1_LINE009_pi");
+                choices += 1;
+                assert!(r.take_branch_fx().is_empty());
+            }
+        }
+        assert_eq!(choices, 1);
+        assert_eq!(g.status.get(StatusType::DayPart), 0);
+        r.finish(&mut g).unwrap();
+        assert!(r.finish(&mut g).is_none());
+        assert_eq!(g.status.get(StatusType::DayPart), 2);
+        assert_eq!(g.status.get(StatusType::DayIndex), 25);
+        assert_eq!(r.queued(), ["Action_HaishinStart"]);
     }
 
     #[test]
