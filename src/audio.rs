@@ -101,19 +101,28 @@ pub enum BgmUpdate {
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Channels {
     pub bgm: Option<String>,
+    stopped_bgm: Option<String>,
     pub se: Vec<String>,
 }
 
 impl Channels {
     pub fn switch_bgm(&mut self, id: &str) -> BgmUpdate {
-        if self.bgm.as_deref() == Some(id) {
+        if self.bgm.as_deref() == Some(id) || self.stopped_bgm.as_deref() == Some(id) {
             return BgmUpdate::Unchanged;
         }
+        self.stopped_bgm = None;
         BgmUpdate::Switched { previous: self.bgm.replace(id.to_string()) }
     }
 
     pub fn stop_bgm(&mut self) -> Option<String> {
+        self.stopped_bgm = None;
         self.bgm.take()
+    }
+
+    fn silence_bgm(&mut self) -> Option<String> {
+        let id = self.bgm.take()?;
+        self.stopped_bgm = Some(id.clone());
+        Some(id)
     }
 
     pub fn play_se(&mut self, id: &str) {
@@ -138,7 +147,7 @@ impl Channels {
         };
         let mut stopped = Vec::new();
         if self.bgm.as_deref().is_some_and(same_source) {
-            stopped.extend(self.stop_bgm());
+            stopped.extend(self.silence_bgm());
         }
         self.se.retain(|playing| {
             if same_source(playing) {
@@ -152,7 +161,7 @@ impl Channels {
     }
 
     pub fn stop_all(&mut self) {
-        self.bgm = None;
+        self.stop_bgm();
         self.se.clear();
     }
 }
@@ -512,12 +521,23 @@ mod tests {
         assert_eq!(ch.stop_by_type("BGM_chime", &c), ["BGM_Train"]);
         assert_eq!(ch.bgm, None);
         assert!(ch.stop_by_type("BGM_Train", &c).is_empty());
-        ch.switch_bgm("BGM_mainloop_kenjo");
+        assert_eq!(ch.switch_bgm("BGM_Train"), BgmUpdate::Unchanged);
+        assert_eq!(ch.switch_bgm("BGM_mainloop_kenjo"), BgmUpdate::Switched { previous: None });
         assert!(ch.stop_by_type("BANK_bank", &c).is_empty());
         assert_eq!(ch.bgm.as_deref(), Some("BGM_mainloop_kenjo"));
         assert_eq!(ch.stop_by_type("SE_gamePlay", &c), ["SE_gamePlay", "SE_pill_guiiin"]);
         assert!(ch.stop_by_type("SE_gamePlay", &c).is_empty());
         assert_eq!(ch.se, ["SE_Boot"]);
+    }
+
+    #[test]
+    fn stop_bgm_clears_registration_after_stop_by_type() {
+        let mut ch = Channels::default();
+        ch.switch_bgm("BGM_Train");
+        ch.stop_by_type("BGM_Train", &catalog());
+        assert_eq!(ch.switch_bgm("BGM_Train"), BgmUpdate::Unchanged);
+        assert_eq!(ch.stop_bgm(), None);
+        assert_eq!(ch.switch_bgm("BGM_Train"), BgmUpdate::Switched { previous: None });
     }
 
     #[test]
@@ -528,7 +548,6 @@ mod tests {
         ch.play_se("SE_Boot_Caution");
         ch.stop_all();
         assert_eq!(ch, Channels::default());
-        
         assert_eq!(ch.switch_bgm("BGM_OP_PV"), BgmUpdate::Switched { previous: None });
     }
 
