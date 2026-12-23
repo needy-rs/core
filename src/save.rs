@@ -29,7 +29,8 @@ where
 {
     let v = serde_json::Value::deserialize(d)?;
     let mut base = serde_json::to_value(EventFlags::default()).map_err(serde::de::Error::custom)?;
-    if let (Some(base), Some(saved)) = (base.as_object_mut(), v.as_object()) {
+    let saved = v.as_object().ok_or_else(|| serde::de::Error::custom("flags: ожидался объект"))?;
+    if let Some(base) = base.as_object_mut() {
         for (k, val) in saved {
             base.insert(k.clone(), val.clone());
         }
@@ -728,6 +729,21 @@ mod tests {
         let r = d.restore().unwrap();
         assert!(!r.status.is_today_gangimari && !r.status.is_today_haishined);
         assert_eq!(r.status.get(DayIndex), 1);
+    }
+
+    #[test]
+    fn malformed_flags_cannot_silently_reset_progress() {
+        let mut game = Game::new();
+        game.flags.is_horror = true;
+        let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
+        json["flags"] = serde_json::json!({"is_horror": true});
+        let partial: SaveData = serde_json::from_value(json.clone()).unwrap();
+        assert!(partial.restore().unwrap().flags.is_horror);
+        for invalid in [serde_json::Value::Null, serde_json::json!([]), serde_json::json!(false)] {
+            json["flags"] = invalid;
+            let err = serde_json::from_value::<SaveData>(json.clone()).unwrap_err();
+            assert!(err.to_string().contains("flags"));
+        }
     }
 
     #[test]
