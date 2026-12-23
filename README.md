@@ -117,7 +117,7 @@ The one-file Windows launcher includes its own Zstandard decoder. Players do not
 
 ### Keyboard shortcuts
 
-Use `Tab` and `Shift+Tab` to cycle through taskbar windows, including minimized ones. Press `F8` to open the first notification.
+Use `Tab` and `Shift+Tab` to cycle through taskbar windows, including minimized ones. Press `F7` to minimize taskbar windows except the webcam. Press it again to restore all minimized tasks, including ones minimized earlier. Press `F8` to open the first notification.
 
 ## Android (Linux + Docker)
 

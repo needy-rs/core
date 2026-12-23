@@ -811,6 +811,24 @@ impl Windows {
         }
     }
 
+    pub fn toggle_desktop(&mut self) {
+        let eligible = |w: &Window| w.task_button && !matches!(w.app.as_str(), "Webcam" | "WebcamMini");
+        let hide = self.list.iter().any(|w| eligible(w) && w.state == State::Opened);
+        for i in 0..self.list.len() {
+            let w = &self.list[i];
+            if !eligible(w) { continue; }
+            match (hide, w.state) {
+                (true, State::Opened) => self.minimize_at(i),
+                (false, State::Minimized) => self.restore_at(i),
+                _ => {}
+            }
+        }
+        let top = self.list.iter().rposition(|w| w.state == State::Opened);
+        for (i, w) in self.list.iter_mut().enumerate() {
+            w.active = Some(i) == top;
+        }
+    }
+
     pub fn cycle_task(&mut self, backwards: bool) {
         let mut tasks: Vec<_> = self.list.iter().enumerate()
             .filter(|(_, w)| w.task_button && w.state != State::Closed).collect();
@@ -1488,6 +1506,22 @@ mod tests {
         w.closeable("Jine");
         w.unmovable("Jine");
         assert!(w.get("Jine").unwrap().closeable && !w.get("Jine").unwrap().movable);
+    }
+
+    #[test]
+    fn desktop_toggle_preserves_camera_and_restores_every_task_in_order() {
+        let mut w = Windows::new();
+        for app in ["Webcam", "Jine", "Poketter", "TaskManager"] { w.new_window(app, false).unwrap(); }
+        w.minimize("Jine");
+        w.maximize("Poketter");
+        let order: Vec<_> = w.list().iter().map(|w| w.id).collect();
+        w.toggle_desktop();
+        assert!(w.is_app_active("Webcam"));
+        assert_eq!(w.list().iter().filter(|w| w.state == State::Minimized).count(), 3);
+        w.toggle_desktop();
+        assert!(w.list().iter().all(|w| w.state == State::Opened));
+        assert!(w.list().last().unwrap().active);
+        assert_eq!(order, w.list().iter().map(|w| w.id).collect::<Vec<_>>());
     }
 
     #[test]

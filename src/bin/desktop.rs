@@ -2178,6 +2178,8 @@ async fn main() {
             && !g.windows.is_app_open("LoadDialog") && !g.windows.is_app_open("Login") {
             if task_buttons_enabled && !task_hits.is_empty() && is_key_pressed(KeyCode::Tab) {
                 g.windows.cycle_task(is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift));
+            } else if task_buttons_enabled && !task_hits.is_empty() && is_key_pressed(KeyCode::F7) {
+                g.windows.toggle_desktop();
             } else if is_key_pressed(KeyCode::F8) {
                 forced_note = Some(0);
             }
