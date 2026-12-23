@@ -346,7 +346,7 @@ impl PointerInput {
                         if matches!(Self::target_at(&self.regions, c.start), Some(Target::WindowButton(current)) if current == action) {
                             frame.press = Some(c.start);
                         }
-                    } else if !matches!(Self::target_at(&self.regions, c.start), Some(Target::WindowButton(_))) {
+                    } else if matches!(Self::target_at(&self.regions, c.start), None | Some(Target::Tap)) {
                         frame.press.get_or_insert(c.start);
                     }
                 }
@@ -639,6 +639,19 @@ mod tests {
             assert_eq!(frame.press, None);
             assert_eq!(frame.delta("MyPicture"), expected);
             assert_eq!(frame.delta("Jine"), 0.);
+        }
+    }
+
+    #[test]
+    fn background_release_cannot_activate_new_commands_lists_or_sliders() {
+        for (app, action) in [("Internet", "InternetYoutube"), ("Jine", ""), ("ControlPanel", "cp:bgm")] {
+            let mut input = PointerInput::default();
+            input.touch_event(TouchPhase::Started, 1, 50., 50.);
+            assert_eq!(input.take_press(), None);
+            let hit = scene::ActionHit { rect: AREA, action: action.into() };
+            input.window(app, AREA, &[hit], None);
+            input.touch_event(TouchPhase::Ended, 1, 50., 50.);
+            assert_eq!(input.take_press(), None, "{app}");
         }
     }
 
