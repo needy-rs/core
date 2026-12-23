@@ -625,6 +625,12 @@ impl Session {
         self.set_speed((self.speed + 1) % 3);
     }
 
+    pub fn down_speed(&mut self) {
+        if !self.speed_locked {
+            self.set_speed((self.speed - 1) % 3);
+        }
+    }
+
     
     pub fn skip(&mut self) {
         self.base_speed = 1;
@@ -1474,6 +1480,21 @@ mod tests {
         
         assert_eq!(s.watcher, -1);
         assert_eq!(s.progress(), 1.0 - (s.remaining() + 1) as f32 / 24.0);
+    }
+
+    #[test]
+    fn down_speed_preserves_live_signed_remainder_and_lock() {
+        let (mut s, _, _, _) = session();
+        s.down_speed();
+        assert_eq!((s.speed, s.start_speed, s.hayakuti), (-1, 300, true));
+        s.speed_locked = true;
+        s.down_speed();
+        assert_eq!(s.speed, -1);
+        s.speed_locked = false;
+        s.down_speed();
+        assert_eq!(s.speed, -2);
+        s.down_speed();
+        assert_eq!((s.speed, s.start_speed, s.hayakuti), (0, 3000, false));
     }
 
     #[test]
