@@ -92,6 +92,10 @@ pub struct SaveData {
     #[serde(default)]
     achievements: Vec<String>,
     #[serde(default)]
+    jine_confirmation: bool,
+    #[serde(default)]
+    jine_webcam: bool,
+    #[serde(default)]
     midokumushi: i32,
     #[serde(default)]
     tweet_queue: Vec<(String, bool)>,
@@ -126,6 +130,8 @@ fn alpha_from(v: &[(String, i32)]) -> std::collections::HashSet<Alpha> {
 
 impl SaveData {
     pub fn capture(g: &Game) -> Self {
+        let jine_confirmation = g.flags.now_ending_name.as_deref() == Some("Jine")
+            && g.windows.is_app_open("EndingDialog");
         Self {
             version: VERSION,
             quick_slot: None,
@@ -167,6 +173,8 @@ impl SaveData {
             trauma: g.trauma,
             kitune_jien: g.kitune_jien.clone(),
             achievements: g.achievements.clone(),
+            jine_confirmation,
+            jine_webcam: jine_confirmation && g.windows.is_app_open("Webcam"),
             midokumushi: g.midokumushi,
             tweet_queue: g.tweet_queue.iter().map(|(id, public, _)| (id.clone(), *public)).collect(),
             tweet_days: g.tweet_queue.iter().map(|q| q.2).collect(),
@@ -248,6 +256,13 @@ impl SaveData {
             g.notifications = notes;
         }
         g.desktop_history = self.desktop_history.clone();
+        if self.jine_confirmation && g.flags.now_ending_name.as_deref() == Some("Jine") {
+            if self.jine_webcam {
+                g.windows.new_window("Webcam", false);
+            }
+            g.windows.new_window("EndingDialog", false);
+            g.windows.uncloseable("EndingDialog");
+        }
         if g.wrist_event_pending() {
             g.shortcuts_enabled = false;
             g.windows.new_window("Darkness", false);
@@ -354,6 +369,33 @@ mod tests {
     fn reload(g: &Game) -> Game {
         let json = serde_json::to_string(&SaveData::capture(g)).unwrap();
         serde_json::from_str::<SaveData>(&json).unwrap().restore().unwrap()
+    }
+
+    #[test]
+    fn reload_keeps_jine_confirmation_until_submitted() {
+        let mut live = Game::new();
+        live.flags.now_ending_name = Some("Jine".into());
+        let mut resumed = reload(&live);
+        assert!(!resumed.windows.is_app_open("EndingDialog"));
+        assert!(live.finish_jine_ending());
+        assert!(resumed.finish_jine_ending());
+        resumed = reload(&reload(&resumed));
+        assert!(!live.finish_jine_ending());
+        assert!(!resumed.finish_jine_ending());
+        assert_eq!(resumed.achievements, live.achievements);
+        for app in ["EndingDialog", "Webcam"] {
+            assert_eq!(
+                resumed.windows.get(app).map(|w| w.closeable),
+                live.windows.get(app).map(|w| w.closeable)
+            );
+        }
+        assert!(resumed.windows.take_sounds().is_empty());
+        resumed.windows.close_app("Webcam");
+        resumed = reload(&resumed);
+        assert!(!resumed.windows.is_app_open("Webcam"));
+        assert!(resumed.windows.is_app_open("EndingDialog"));
+        resumed.windows.clean_all();
+        assert!(!reload(&resumed).windows.is_app_open("EndingDialog"));
     }
 
     #[test]
