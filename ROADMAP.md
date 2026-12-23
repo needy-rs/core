@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `1a71a87`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `39f7157`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -20,7 +20,7 @@ Current estimates are subjective planning ranges reviewed through `1a71a87`. Rev
 | Poketter, forum and Dinder | 75–80% | 86–88% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 87–90% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 88–89% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
-| Animation and visual effects | 65–75% | 86–89% | 90 / 100% | Compare Otona and Noisy weights, photo masks and CRT blur against Unity |
+| Animation and visual effects | 65–75% | 87–89% | 90 / 100% | Compare Otona and Noisy weights, photo masks and CRT blur against Unity |
 | Sound and music | 80–85% | 87–89% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 84–87% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
 | Small details and original presentation | 60–70% | 83–86% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
@@ -159,6 +159,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `yarisute_two_replies_then_years_pass_and_tweets` (`39f7157`) checks Chainsaw entrance before tweet 014 and win between the two 4.4 s waits separating 019 and 020. ARM64 check passed. Verify both panels visually during playback on hardware.
 - [x] `anmaku_restarts_without_dimming_other_passes` (`b97a046`) checks 800 ms fades for sleep and Normal ending targets with BloomLight at 0.17. Compare rendered frames separately.
 - [x] `happy_idle_holds_last_sprite_until_third_loop_boundary` (`7676695`) checks the 8.4-second clip immediately before restart.
 - [x] `reselecting_a_stacked_effect_updates_the_current_tween_owner` (`f2e57d5`) checks reselection order. PostEffectManager.SetShaderWeight updates multiple volumes together, but AnmakuWeight changes only Anmaku. Verify dedicated tweens separately.
