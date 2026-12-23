@@ -301,6 +301,9 @@ impl Runner {
         if chat.is_none() && !after_message(&name) { effects::on_event_start(&self.effects, &name, &mut g.status); }
         let meta = self.meta.get(&name).cloned().unwrap_or_default();
         for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
+            if name == "Event_Nerarenai_Night" && k == "inNightBonus" {
+                continue;
+            }
             if k == "nowEnding" && (name == "Scenario_horror_day5_day" || love_action && !love_ending) {
                 continue;
             }
@@ -594,10 +597,14 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback")) && !a.finished()) {
+        if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
+        if a.event == "Event_Nerarenai_Night" {
+            g.shortcuts_enabled = true;
+            g.in_night_bonus = true;
+        }
         if let Some(delta) = actionfx::closing_stress(&a.event) {
             if let Some(id) = actionfx::wishlist_post(&a.event) {
                 g.add_tweet(&crate::master::tweet(), id);

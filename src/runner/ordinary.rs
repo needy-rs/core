@@ -7,6 +7,26 @@ use crate::events::DayEvent;
 use crate::status::StatusType::*;
 
 #[test]
+fn sleepless_night_unlocks_bonus_only_after_both_messages() {
+    let mut g = Game::new();
+    let mut r = Runner::new();
+    let event = "Event_Nerarenai_Night";
+    g.shortcuts_enabled = false;
+    r.enqueue(event);
+    r.start_next(&mut g).unwrap();
+    let mut messages = Vec::new();
+    while let Some(crate::dialogue::Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
+        if line.id.starts_with(event) { messages.push(line.id.clone()); }
+        assert!(!g.in_night_bonus && !g.shortcuts_enabled);
+        assert!(r.finish(&mut g).is_none());
+        assert!(r.advance());
+    }
+    assert_eq!(messages, ["Event_Nerarenai_Night001", "Event_Nerarenai_Night002"]);
+    assert_eq!(r.finish(&mut g).as_deref(), Some(event));
+    assert!(g.in_night_bonus && g.shortcuts_enabled);
+}
+
+#[test]
 fn tutorial_reply_waits_only_for_fast_before_day_passing() {
     let event = "Scenario_loop1_day0_night_AfterHaisin";
     for choice in 0..2 {
