@@ -599,7 +599,7 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night")) && !a.finished()) {
+        if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night" | "Event_Okusan")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
@@ -1192,6 +1192,28 @@ mod tests {
                 assert_eq!(g.status.get(StatusType::DayIndex), 13);
             }
         }
+    }
+
+    #[test]
+    fn okusan_waits_for_both_replies_before_opening_go_out() {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        r.enqueue("Event_Okusan");
+        r.start_next(&mut g).unwrap();
+        assert!(r.finish(&mut g).is_none());
+        while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+            r.advance();
+        }
+        assert_eq!(r.choose(&mut g, 0).unwrap().id, "Event_Okusan002_Option1");
+        for id in ["Event_Okusan004", "Event_Okusan005"] {
+            assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(line)) if line.id == id));
+            assert!(r.finish(&mut g).is_none());
+            assert!(!g.windows.is_app_open("GoOut"));
+            r.advance();
+        }
+        assert_eq!(r.finish(&mut g).as_deref(), Some("Event_Okusan"));
+        assert!(!g.windows.get("GoOut").unwrap().closeable);
+        assert!(!g.shortcuts_enabled);
     }
 
     #[test]
