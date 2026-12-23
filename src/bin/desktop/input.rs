@@ -56,6 +56,7 @@ struct Contact {
 #[derive(Clone)]
 enum Target {
     Tap,
+    Window(String),
     WindowButton(String),
     Command,
     Drag,
@@ -242,7 +243,7 @@ impl PointerInput {
 
     pub(super) fn window_area(&mut self, app: &str, r: SRect, hits: &[scene::ActionHit], resize: Option<bool>, area: Option<SRect>) {
         let list = scene::TEXT_PAGES.contains(&app) || matches!(app, "MyPicture" | "Jine" | "Poketter" | "Result" | "App_Ending_Grand" | "App_Ending_Netshut" | "EgosaResult" | "Keijiban");
-        self.regions.push((r, Target::Tap));
+        self.regions.push((r, Target::Window(app.into())));
         if list { self.list(area.unwrap_or(r), app); }
         if let Some(is2d) = resize { self.regions.push((r, Target::Edge(is2d))); }
         for h in hits {
@@ -346,7 +347,11 @@ impl PointerInput {
                         if matches!(Self::target_at(&self.regions, c.start), Some(Target::WindowButton(current)) if current == action) {
                             frame.press = Some(c.start);
                         }
-                    } else if matches!(Self::target_at(&self.regions, c.start), None | Some(Target::Tap)) {
+                    } else if let Target::Window(app) = &c.target {
+                        if matches!(Self::target_at(&self.regions, c.start), Some(Target::Window(current)) if current == app) {
+                            frame.press = Some(c.start);
+                        }
+                    } else if Self::target_at(&self.regions, c.start).is_none() {
                         frame.press.get_or_insert(c.start);
                     }
                 }
@@ -664,6 +669,21 @@ mod tests {
         input.window("Jine", AREA, &[close], None);
         input.touch_event(TouchPhase::Ended, 1, 50., 50.);
         assert_eq!(input.take_press(), None);
+    }
+
+    #[test]
+    fn ordinary_window_tap_requires_the_original_window() {
+        for current in [Some("Broadcast"), Some("ControlPanel"), None] {
+            let mut input = PointerInput::default();
+            input.window("Broadcast", AREA, &[], None);
+            input.touch_event(TouchPhase::Started, 1, 50., 50.);
+            assert_eq!(input.take_press(), None);
+            if let Some(app) = current {
+                input.window(app, AREA, &[], None);
+            }
+            input.touch_event(TouchPhase::Ended, 1, 50., 50.);
+            assert_eq!(input.take_press(), (current == Some("Broadcast")).then_some((50., 50.)));
+        }
     }
 
     #[test]
