@@ -25,11 +25,12 @@ impl Sound {
     }
 
     pub fn playback_gain(&self, bgm: f32, se: f32) -> f32 {
+        let slider = |value: f32| if value == 0.0 { db_to_gain(-96.0) } else { value };
         match self.category.as_str() {
-            "BANK" => MASTER_GAIN * bgm,
+            "BANK" => MASTER_GAIN * slider(bgm),
             "CLICK" => self.volume(),
-            _ if self.is_bgm() => self.volume() * bgm,
-            _ => self.volume() * se,
+            _ if self.is_bgm() => self.volume() * slider(bgm),
+            _ => self.volume() * slider(se),
         }
     }
 }
@@ -376,6 +377,16 @@ mod tests {
 
     
     
+    #[test]
+    fn zero_sliders_use_minus_96_db_except_for_clicks() {
+        for sound in catalog() {
+            let full = sound.playback_gain(1.0, 1.0);
+            let ratio = sound.playback_gain(0.0, 0.0) / full;
+            let expected = if sound.category == "CLICK" { 1.0 } else { 0.000_015_848_932 };
+            assert!((ratio - expected).abs() < 1e-10, "{}", sound.id);
+        }
+    }
+
     #[test]
     fn slider_gain_replaces_bank_snapshot_and_leaves_click_on_master() {
         let sounds = catalog();
