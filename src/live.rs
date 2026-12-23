@@ -722,6 +722,7 @@ impl Session {
                 
                 
                 
+                let color = color.filter(|kind| kind != "White");
                 let oiwai_pick = color.is_none() && (!reply.is_empty() || (self.is_oiwai && roll(3) < 2));
                 let click = if color.is_some() {
                     CommentKind::Super
@@ -1635,6 +1636,21 @@ mod tests {
         let mobs = master::mob_comment();
         s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
         s
+    }
+
+    #[test]
+    fn explicit_white_preserves_normal_comment_reactions() {
+        let all = one_comment(None, 0, false, vec![], Some("White".into()));
+        let mut s = play_comment(&all, false);
+        let id = s.comments[0].id;
+        assert_eq!(s.comments[0].color, None);
+        assert!(s.delete_comment(id, &mut StatusManager::new()));
+
+        let mut all = one_comment(None, 0, false, vec!["StartRead_001".into()], Some("White".into()));
+        all.get_mut("T").unwrap().items.push(Item::Read);
+        let mut s = play_comment(&all, false);
+        assert_eq!(s.comments[0].color.as_deref(), Some("Red"));
+        assert!(s.pick_comment(s.comments[0].id));
     }
 
     #[test]
