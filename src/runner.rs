@@ -668,6 +668,9 @@ impl Runner {
         for n in &a.next {
             self.enqueue(n);
         }
+        if a.event == "Scenario_horror_day3_day_AfterSine" {
+            self.queue.extend(g.advance_event_time(2));
+        }
         if let Some(name) = &a.pending_ending {
             apply_flag(g, "nowEnding", &format!("EndingType.Ending_{name}"));
             if let Some(achv) = &a.pending_achv {
@@ -1914,13 +1917,17 @@ mod tests {
         
         r.enqueue("Scenario_horror_day3_day_AfterSine");
         r.start_next(&mut g);
-        r.finish(&mut g);
+        g.moved = true;
+        r.finish(&mut g).unwrap();
+        assert!(r.finish(&mut g).is_none());
+        assert!(!g.moved);
+        assert_eq!(g.status.get(StatusType::DayPart), 0);
         assert_eq!(r.queued(), vec!["Action_HaishinStart"], "финал AfterSine — стрим дня 3");
         r.remove_queued("Action_HaishinStart");
 
         
         
-        g.status.set(StatusType::DayPart, 2);
+        assert_eq!(g.status.get(StatusType::DayPart), 2);
         r.enqueue("TimePassing1");
         r.start_next(&mut g);
         r.finish(&mut g);
