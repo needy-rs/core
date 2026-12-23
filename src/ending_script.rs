@@ -1276,6 +1276,76 @@ mod tests {
     }
 
     #[test]
+    fn ending_start_options_match_source_order() {
+        use crate::needy_end::{NeedyEnding, Prompt, LONG_MESSAGE_OPTIONS, odekake_label};
+
+        fn groups(class: &str) -> Vec<Vec<String>> {
+            let source = std::fs::read_to_string(format!("decomp/ngov3/{class}.cs")).unwrap();
+            let mut groups = Vec::new();
+            for (at, _) in source.match_indices(".StartOption(") {
+                let arg = source[at..].split_once('(').unwrap().1.split_once(')').unwrap().0;
+                let list = if arg == "resList" {
+                    source[..at].rsplit_once("resList = ").unwrap().1.split_once(';').unwrap().0
+                } else {
+                    arg
+                };
+                if list == "NgoEx_Temp.GetOdekakeResponseList()" {
+                    groups.push(Vec::new());
+                    continue;
+                }
+                let ids = list.split_once('{').unwrap().1.split_once('}').unwrap().0;
+                groups.push(ids.split(',').map(|s| s.trim().strip_prefix("JineType.").unwrap().to_owned()).collect());
+            }
+            groups
+        }
+
+        for (class, count) in [("Ending_Work", 4), ("Ending_Normal", 1), ("Ending_Yarisute", 2)] {
+            let expected = groups(class);
+            assert_eq!(expected.len(), count);
+            let mut g = Game::new();
+            g.trauma = Some(1);
+            let mut p = Playback::start(class).unwrap();
+            let mut actual = Vec::new();
+            while let Some(cue) = p.next(&mut g, &mut |_| 0) {
+                match cue {
+                    Cue::WaitNight => click_maturo(&mut g),
+                    Cue::Prompt(ids) => {
+                        actual.push(ids);
+                        assert!(p.choose(&g, 0));
+                    }
+                    _ => {}
+                }
+            }
+            assert_eq!(actual, expected, "{class}");
+        }
+
+        let expected = groups("Ending_Needy");
+        assert_eq!(expected.len(), 5);
+        assert!(expected[1].is_empty());
+        let mut g = Game::new();
+        g.first_date = Some("OdekakeShibuya".into());
+        g.trauma = Some(1);
+        g.status.set(StatusType::MadeLoveCounter, 1);
+        let (mut e, _) = NeedyEnding::start(&mut g);
+        g.status.set(StatusType::DayPart, 3);
+        let night = e.on_day_part(&g).unwrap();
+        assert_eq!(night.prompt, Some(Prompt::Options(expected[0].clone())));
+        let date = e.choose(&g, 0, &mut |_| 0).unwrap();
+        let Some(Prompt::Options(places)) = date.prompt else { panic!() };
+        assert_eq!(places.len(), 4);
+        assert!(places.windows(2).all(|pair| pair[0] <= pair[1]));
+        let answer = odekake_label("OdekakeShibuya", crate::settings::current_lang());
+        let mut idx = places.iter().position(|p| p == &answer).unwrap();
+        for ids in &expected[2..4] {
+            let step = e.choose(&g, idx, &mut |_| 0).unwrap();
+            assert_eq!(step.prompt, Some(Prompt::Options(ids.clone())));
+            idx = 0;
+        }
+        assert_eq!(e.choose(&g, 0, &mut |_| 0).unwrap().prompt, Some(Prompt::Text));
+        assert_eq!(expected[4], LONG_MESSAGE_OPTIONS);
+    }
+
+    #[test]
     fn work_last_choice_controls_music_and_award_time() {
         for choice in 0..3 {
             let mut g = Game::new();

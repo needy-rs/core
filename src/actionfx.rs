@@ -370,6 +370,14 @@ pub fn event_effects(event: &str, st: &StatusManager, horror: bool) -> Vec<(u32,
     if event == crate::mail::crash_mail_submit() || matches!(event, "Scenario_Yachin" | "Event_DateHolic") { return vec![]; }
     let Some(ops) = event_ops(event) else { return vec![] };
     let mut fx = ops_to_fx(ops, st, horror);
+    if event == "Scenario_horror_day2_day" {
+        use crate::status::StatusType::{Love, Yami};
+        let clip = webcam::action_clip(Action::WatchSp, st.get(Yami), st.get(Love), horror);
+        fx.insert(fx.partition_point(|(at, _)| *at == 0), (0, Fx::Anim(clip)));
+        if let Some((at, _)) = fx.last() {
+            fx.push((*at + 6 * wait_ms("Constants.SLOW"), Fx::Drain(DrainKind::Tweets)));
+        }
+    }
     if let Some(id) = wishlist_post(event) {
         fx.retain(|(_, cue)| !matches!(cue, Fx::Tweet(name) if name == id));
     }
@@ -399,6 +407,9 @@ pub fn event_duration_ms(event: &str, st: &StatusManager, horror: bool) -> u32 {
             "wait" if live => t += wait_ms(v),
             _ => {}
         }
+    }
+    if event == "Scenario_horror_day2_day" {
+        t += 6 * wait_ms("Constants.SLOW") + 2 * wait_ms("Constants.MIDDLE");
     }
     t
 }
@@ -481,7 +492,14 @@ mod tests {
         let t1 = pos(&Fx::Tweet("Ending_KowaiInternet_Day2_Tweet001".into())).expect("tweet001");
         let t2 = pos(&Fx::Tweet("Ending_KowaiInternet_Day2_Tweet002".into())).expect("tweet002");
         let win = pos(&Fx::Window("Poketter".into())).expect("Poketter");
-        assert!(t1 < t2 && t2 < win, "{fx:?}");
+        let t3 = pos(&Fx::Tweet("Ending_KowaiInternet_Day2_Tweet003".into())).unwrap();
+        assert!(t1 < t2 && t2 < t3 && t3 < win, "{fx:?}");
+        assert!(matches!(&fx[2], (0, Fx::Anim(_))));
+        assert_eq!(fx[win].0, 35200);
+        assert_eq!(fx.last(), Some(&(61600, Fx::Drain(DrainKind::Tweets))));
+        let event = "Scenario_horror_day2_day";
+        assert_eq!(event_duration_ms(event, &st, true), 66000);
+        assert!(matches!(shader_ops(event).as_slice(), [(66000, Fx::Shader { op, weight, .. })] if op == "anmaku" && *weight == 0.3));
     }
 
     #[test]

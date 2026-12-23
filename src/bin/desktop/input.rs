@@ -7,10 +7,7 @@ type Point = (f32, f32);
 
 pub(super) fn picture_area(items: &[scene::Item], view: &scene::PicView, scroll: &mut f32) -> Option<SRect> {
     let area = items.iter().find(|i| i.path.ends_with("/ChooseFolderView/Viewport") || i.path.ends_with("/PictureVIew/Viewport"))?.rect;
-    let cols = (((area.w - 20.0) / 292.0).floor() as usize).max(1);
-    let count = view.open.as_ref().map_or(view.folders.len(), |(_, cells)| cells.len() + 1);
-    let height = count.div_ceil(cols) as f32 * 248.0 + 12.0;
-    *scroll = scroll.clamp(0.0, (height - area.h).max(0.0));
+    *scroll = scroll.clamp(0.0, scene::picture_scroll_limit(view, area));
     Some(area)
 }
 
@@ -59,7 +56,7 @@ enum Target {
     Window(String),
     WindowButton(String),
     Command,
-    Drag,
+    Drag(Option<String>),
     Edge(bool, String),
     OuterEdge(String),
     List(String, Option<u32>),
@@ -199,6 +196,7 @@ impl PointerInput {
         if let Some(c) = &self.contact {
             let valid = match &c.target {
                 Target::Tap => Self::target_at(&self.regions, c.start).is_none(),
+                Target::Drag(Some(action)) => matches!(Self::target_at(&self.regions, c.start), Some(Target::Drag(Some(current))) if current == action),
                 Target::OuterEdge(app) => Self::target_at(&self.regions, c.start).is_none()
                     && Self::outer_edge_at(&self.regions, c.start) == Some(app.as_str()),
                 Target::List(app, _) if !c.moved => matches!(Self::target_at(&self.regions, c.start), Some(Target::List(name, _)) if name == app),
@@ -284,8 +282,10 @@ impl PointerInput {
             if let Some(id) = comment_id(&h.action) {
                 self.regions.push((h.rect, Target::List(app.into(), Some(id))));
             }
-            if h.action.starts_with("win:grab:") || matches!(h.action.as_str(), "cp:bgm" | "cp:se") {
-                self.regions.push((h.rect, Target::Drag));
+            if h.action.starts_with("win:grab:") {
+                self.regions.push((h.rect, Target::Drag(None)));
+            } else if matches!(h.action.as_str(), "cp:bgm" | "cp:se") {
+                self.regions.push((h.rect, Target::Drag(Some(h.action.clone()))));
             }
         }
         for h in hits {
@@ -366,15 +366,15 @@ impl PointerInput {
                 }
                 self.shortcut_tap = None;
                 let target = Self::target_at(&self.regions, p).map(|target| match target {
-                    Target::Edge(..) => Target::Drag,
+                    Target::Edge(..) => Target::Drag(None),
                     _ => target.clone(),
                 }).unwrap_or_else(|| {
                     Self::outer_edge_at(&self.regions, p).map_or(Target::Tap, |app| Target::OuterEdge(app.into()))
                 });
-                if matches!(target, Target::Drag | Target::OuterEdge(_)) && (completed.press.is_some() || completed.drag.is_some()) {
+                if matches!(target, Target::Drag(_) | Target::OuterEdge(_)) && (completed.press.is_some() || completed.drag.is_some()) {
                     continue;
                 }
-                if matches!(target, Target::Drag | Target::Command) { frame.press = Some(p); }
+                if matches!(target, Target::Drag(_) | Target::Command) { frame.press = Some(p); }
                 self.contact = Some(Contact { id, start: p, last: p, target, moved: false });
                 continue;
             }
@@ -389,7 +389,7 @@ impl PointerInput {
                 if matches!(c.target, Target::OuterEdge(_)) && frame.press.is_none() {
                     frame.press = Some(c.start);
                     frame.extended_resize = true;
-                    c.target = Target::Drag;
+                    c.target = Target::Drag(None);
                 }
                 if let Target::List(app, _) = &c.target {
                     let delta = c.last.1 - p.1;
@@ -401,10 +401,10 @@ impl PointerInput {
                 }
                 c.last = p;
             }
-            if matches!(c.target, Target::Drag) { c.last = p; frame.drag = Some(p); }
+            if matches!(c.target, Target::Drag(_)) { c.last = p; frame.drag = Some(p); }
             if phase == TouchPhase::Ended {
                 frame.drag_ended = frame.drag.is_some();
-                if !c.moved && !matches!(c.target, Target::Drag | Target::Command) {
+                if !c.moved && !matches!(c.target, Target::Drag(_) | Target::Command) {
                     if let Target::List(app, id) = &c.target {
                         if matches!(Self::target_at(&self.regions, c.start), Some(Target::List(name, _)) if name == app) {
                             frame.press = Some(c.start);
@@ -427,7 +427,7 @@ impl PointerInput {
             }
         }
         if let Some(c) = &self.contact {
-            if matches!(c.target, Target::Drag) { frame.drag = Some(c.last); }
+            if matches!(c.target, Target::Drag(_)) { frame.drag = Some(c.last); }
         }
         self.regions.clear();
         completed.finish_contact(&mut frame);
@@ -695,6 +695,34 @@ mod tests {
     }
 
     #[test]
+    fn covered_slider_stays_interrupted_until_fresh_touch() {
+        let mut input = PointerInput::default();
+        let mut capture = None;
+        let mut cp = super::super::Cp { bgm: 25, se: 17, lang: 0, res: 0 };
+        let slider = scene::ActionHit { rect: AREA, action: "cp:bgm".into() };
+        input.window("ControlPanel", AREA, &[slider.clone()], None);
+        input.touch_event(TouchPhase::Started, 0, 50., 80.);
+        let frame = input.consume(|p| p);
+        frame.slider_start(&mut capture, "cp:bgm", AREA, frame.press.unwrap().0);
+        assert!(capture.is_some());
+        input.window("ControlPanel", AREA, &[slider.clone()], None);
+        input.window("Jine", AREA, &[], None);
+        input.prepare_regions(false);
+        input.touch_event(TouchPhase::Moved, 0, 150., 80.);
+        let frame = input.consume(|p| p);
+        frame.slider_update(&mut capture, frame.drag, Some(&mut cp));
+        assert_eq!(cp.bgm, 25);
+        assert!(capture.is_none());
+        input.window("ControlPanel", AREA, &[slider], None);
+        input.prepare_regions(false);
+        input.touch_event(TouchPhase::Ended, 0, 160., 80.);
+        input.touch_event(TouchPhase::Started, 0, 100., 80.);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.press, Some((100., 80.)));
+        assert_eq!(frame.drag, frame.press);
+    }
+
+    #[test]
     fn slider_tracks_release_and_drops_cancelled_or_reused_contact() {
         for phase in [TouchPhase::Ended, TouchPhase::Cancelled, TouchPhase::Started] {
             let mut input = PointerInput::default();
@@ -925,7 +953,7 @@ mod tests {
         let mut input = PointerInput::default();
         let view = super::super::viewport_for(2400.0, 1080.0);
         let (x, y) = view.to_screen(60.0, 80.0);
-        input.regions.push((AREA, Target::Drag));
+        input.regions.push((AREA, Target::Drag(None)));
         input.mouse_button_down_event(MouseButton::Left, x, y);
         input.touch_event(TouchPhase::Started, 0, x, y);
         assert!(input.project(view, 1.0).drag.is_some());
@@ -1227,7 +1255,7 @@ mod tests {
     #[test]
     fn calendar_discards_held_taps_and_drag_release_before_unlock() {
         let mut input = PointerInput::default();
-        for target in [Target::Tap, Target::Drag] {
+        for target in [Target::Tap, Target::Drag(None)] {
             input.regions.push((AREA, target));
             input.touch_event(TouchPhase::Started, 1, 50., 60.);
             input.consume(|p| p);

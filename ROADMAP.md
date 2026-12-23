@@ -8,18 +8,18 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `5e4c677`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `38aa73e`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 90–91% | 90 / 100% | Compare remaining modifiers and event selection |
-| Actions and day transitions | 85% | 91–92% | 90 / 100% | Compare day 25 playback and overnight handoffs on hardware |
+| Actions and day transitions | 85% | 91–93% | 90 / 100% | Compare days 25–26 skip timing and overnight handoffs on hardware |
 | Endings and conditions | 85–90% | 93–95% | 90 / 100% | Verify Jikka persistence and five remaining fresh-slot routes |
-| JINE, chats and stickers | 80% | 92–93% | 90 / 100% | Compare overnight prompt timing, scrolling and read state |
+| JINE, chats and stickers | 80% | 93–94% | 90 / 100% | Compare scrolling, prompt focus and read state in live sessions |
 | Streams and comments | 80% | 89–91% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 89–91% | 90 / 100% | Compare page transitions with Unity and check swipe input on Android |
-| Desktop and apps | 80–85% | 89–91% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
-| Saves and loading | 80% | 89–92% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
+| Desktop and apps | 80–85% | 90–92% | 90 / 100% | Compare partially visible MyPicture rows and overlapping window input on hardware |
+| Saves and loading | 80% | 90–92% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
 | Animation and visual effects | 65–75% | 89–91% | 90 / 100% | Compare combined RGB offsets, photo masks and CRT blur against Unity |
 | Sound and music | 80–85% | 89–91% | 90 / 100% | Compare recorded distortion and flanger output with Unity |
 | Android stability | 65–75% | 87–89% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
@@ -43,6 +43,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `task_manager_displays_clamped_trip_then_unread_totals` checks actual Task Manager text items before the trip (3/98), after clamping (0/100), and after the unread penalty (4/95), following StatusManager and GraphManager. Prepared layout test, not a screenshot.
 
 **Actions and day transitions**
+- [x] `horror_day26_waits_for_tweets_then_advances_once_before_cast` (`36fbb5f`) checks the 61.6 s tweet barrier and earliest 66 s nighttime broadcast handoff. Click skipping remains unverified.
 - [x] `horror_day25_reply_advances_once_before_cast` checks the single JINE choice, deferred clock change and one queued broadcast. The original branch already contained timePassing(2).
 - [x] `command_achievements_follow_committed_rewards_and_night_event` (`a6d37f8`) covers OD, Weed, Psyche and Wrist, save restoration and local cross-slot settings. No Steam synchronization.
 - [x] `horror_day27_chain_reaches_day28` (`91cc5d5`, `30c3fc2`) verifies AfterSine advances the clock from morning to night once before the broadcast. Day 25 remains separate.
@@ -86,6 +87,11 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
 
 **JINE, chats and stickers**
+- [x] `ending_start_options_match_source_order` (`a70d49a`) checks 12 ending calls in prepared states. Needy's Consumer alternative has no confirmed PC route.
+- [x] `freeform_events_match_pc_prompts_and_consumer_alternatives` (`9c7007e`) separates four PC prompts from eight Consumer calls across six events.
+- [x] `horror_day29_prompts_match_source_and_focus_once` (`38aa73e`) checks five reply IDs and one focus request per prompt. Together these tests and the ordinary inventory account for 90 source calls; reachability remains separate.
+- [x] `static_jine_prompts_match_original_button_order` (`8c6d6a3`) compares all 61 ordinary static StartOption calls across 40 scenarios against Rust choice groups, including repeated buttons. Separate tests above cover the other 29 calls: 12 ending, 5 day 29 and 12 in events with freeform handling. This checks structure, not branch reachability.
+- [x] `pudding_only_plays_the_selected_reply_before_stress` (`8c6d6a3`) checks all three responses. Event_Pudding.cs:43 subscribes to a Sea response absent from the actual menu at lines 22–27.
 - [x] `overnight_prompt_requires_choice_before_final_message`, `line_branch_applies_fx_once` and `jikka_skip_keeps_the_pause_after_the_animation` (`5e4c677`) cover both trakenjoikeike variants and Scenario_jikka. LINE004_pi requires player input. Jikka raises the Love cap after LINE005. Check graphical playback separately.
 - [x] `message_previews_normalize_line_breaks_before_window_sync` and `notifier_text_resolves_line_tokens_and_skips_stamps` (`7b62ea2`, `87182d7`) check Notification.SetData carriage return replacement.
 - [x] `wishlist_commits_each_gift_only_after_the_shared_reply` (`ea0d61d`) checks all four day-six follow-ups after Wishlist JINE003.
@@ -111,6 +117,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
 
 **Streams and comments**
+- [x] `meta_comment_preserves_slider_but_updates_internal_watcher` (`44bbd5c`) checks the Live.cs:289–300 Meta exception. Compare displayed counts separately.
 - [x] `direct_comment_actions_restore_speed_without_moving_the_pending_deadline` (`d5b4054`) checks speed restoration on comment selection and deletion against LiveComment.cs:213–231.
 - [x] `skip_during_caption_consumes_piyo_but_between_cues_plays_it` (`6190450`) distinguishes a typing caption from the gap between cues in LiveScenario.cs:78–97.
 - [x] `yami_level_three_blocks_two_stream_nights_then_queues_recovery` (`8c3b9ac`, `16fe6a7`) checks the level 3 hiatus begins at scenario completion and queues Event_hukkatu on the third morning.
@@ -131,6 +138,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `none_tweet_skips_posting_and_replies_without_consuming_rng` (`375949d`) checks all three follower tiers against PoketterManager.cs:116–119,228–233.
 - [x] `finished_lift_keeps_match_without_extending_swipe_lock` (`0580a34`) checks the 500 ms lift and independent swipe completion against TinderView.cs:106–110.
 - [x] `horror_day25_posts_six_tweets_before_resuming_chat` verifies two publication batches, four scripted Russian replies and OD3 timing relative to the final message.
 - [x] `day25_click_skips_one_delay_but_keeps_egosa_and_shader_tween` (`acf36db`) preserves the first 8.8 s search wait and 1.2 s OD3 ramp. Prepared Linux captures show the search window and later webcam. Scripted advances logged six posts, four replies to the sixth, JINE choice, OD3 and Action_HaishinStart completion. Verify the actual broadcast and matched Unity frames separately.
@@ -153,6 +161,8 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `picture_back_hit_tracks_only_the_open_folder_icon` (`f51922a`) checks the MyPicture 64 px folder icon and scroll alignment.
+- [x] `picture_grid_wraps_at_prefab_width_and_reaches_last_row` (`35a13cb`) verifies App_MyPictureSplit's 40 px gaps, 16 px leading padding, wrapping at 948 px and final-row hits. Input and rendering share both grid limits. All 21 picture tests passed.
 - [x] `opening_and_closing_raise_the_active_window` (`6000dc7`) checks foreground layer 40 on open and close.
 - [x] `manual_animation_button_matches_left_indicator_and_clipped_hit_area` (`1b361e0`) checks the 25 px indicator, 35 px text inset and clipped animation control against TextInputItem.
 - [x] `mouse_scroll_lists_distinguish_click_drag_and_cover` (`c106011`) checks JINE and Poketter mouse drags, release clicks and covering windows. Linux captures with 65 prepared posts show a 160 px Poketter drag. Verify JINE visually separately.
@@ -175,6 +185,8 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `three_overlapping_windows_restore_and_close_in_original_focus_order` compares Webcam, TaskManager and Jine hit order and active frame sprites through minimize, background click, restore and close with WindowManager.ActivateFirst, Touched and Close. Host layout and motion checks only.
 
 **Saves and loading**
+- [x] `restore_refreshes_action_hints_and_freezes_followers_until_next_part` (`1ed0e64`) checks the 9,999 to 10,000 follower threshold before and after reload against EventManager.cs:1454.
+- [x] `restored_loop_selects_the_correct_day_one_broadcast` (`05db353`) verifies loop_count, the loop alias and the default first run for older saves. Both desktop stream paths now use the restored value (EventManager.cs:1341,1424).
 - [x] `legacy_gedatsu_flag_preserves_kyouso_on_resume` (`4380530`) checks a prepared legacy slot with Gedatsu in flags only and the precedence of explicit values.
 - [x] `missing_tweet_history_still_excludes_published_posts_after_reload` (`d979cbe`) restores chronological selection history from a prepared legacy timeline. Explicit history takes priority.
 - [x] `malformed_flags_cannot_silently_reset_progress` (`670b2c6`) rejects invalid flag containers while preserving partial legacy objects.
@@ -195,6 +207,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `fanservice_holds_each_sprite_for_one_12_hz_sample_across_loops` (`ae679ec`) checks 21 boundaries against a seven-frame Unity clip. Duplicate-name tracks still need disambiguation.
 - [x] `ginga_uses_the_departure_clip_without_returning_home` (`c99b9f7`) checks the Ginga webcam mapping. The scheduler already played the departure clip.
 - [x] `horizontal_shift_preserves_active_chromatic_aberration` (`763e18c`) checks combined offsets in generated GoCrazy and SatujinNoise shaders. GPU comparison remains open.
 - [x] `invert_master_uses_unweighted_key_tangents` (`f49c248`) checks interpolation against four exported Unity keys.
@@ -231,6 +244,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager. `d73b2aa` corrects UV sampling; shader tests do not compare rendered frames.
 
 **Sound and music**
+- [x] `stop_all_silences_both_channels_but_keeps_bgm_registration` (`6e0ba91`) checks duplicate playback suppression until StopBgm, per AudioManager.cs:272–276,314–324,371–374.
 - [x] `slow_one_shot_survives_cache_eviction_across_pitch_changes` (`eef1d00`) checks SE_wind retention across master pitch changes. Verify actual playback separately.
 - [x] `shader_distortion_follows_audio_fader_and_resets` (`7aa4680`) covers WristCut, GoCrazy and Kyouizon levels and reset. The separate quad-snd tests cover stereo waveshaping and bypass; the transfer curve is an approximation pending Unity audio comparison.
 - [x] `flange_follows_shader_weight_and_resets` (`fa97e25`, `776bd40`, `7e300b7`) checks Weed and Psyche parameters. Separate mixer tests cover stereo modulation, bypass and the 882-frame peak delay. The 0.25–20 ms range and opposite channel phases are approximations.
@@ -248,6 +262,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `covered_slider_stays_interrupted_until_fresh_touch` (`18981d0`) verifies cancellation of a covered volume slider in simulated input.
 - [x] `transient_window_cover_cancels_held_background_tap` (`129931b`) checks simulated touch cancellation even if the covering window disappears before release.
 - [x] `pending_outer_resize_requires_the_original_uncovered_window` (`91f278d`) simulates replacement and coverage of a window during resize. No physical device was attached.
 - [x] `covered_list_cannot_start_a_swipe_behind_foreground_window` (`436951b`) simulates Poketter covering JINE during a gesture.
@@ -283,6 +298,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `matching_hover_restarts_pending_homing_pop` (`d99e445`) checks the new 100 ms delay on tooltip replacement.
 - [x] `numeric_and_boolean_localizations_preserve_their_spelling` (`dbf89ee`) checks text retained through master export. Regenerating systemtext, cmd, kitune, mobcomment and kusocomment restored 27 local values; line was unchanged. Regenerate older tables with tools/python/convert_all.py.
 - [x] `paging_waits_then_preserves_the_visible_post_in_both_directions`, `poke_paging_renders_first_page_then_loads_ten` and `poke_loading_indicator_shows_with_pending_queue_and_shifts_cells` (`209c330`) check the 20 ms delay, 50-post window, ten-post steps, partial last step and loader placement. Scroll correction uses measured cell heights instead of Unity's normalized offsets.
 - [x] `hairstyle_waits_for_the_reply_on_all_four_branches` (`a475306`) checks completion after JINE002.
@@ -316,7 +332,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,157 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `5e4c677` passed Rust 1.87 cargo check for aarch64-linux-android. Linux captures of the Normal ending before and after the change showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 10 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,172 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `38aa73e` passed Rust 1.87 cargo check for aarch64-linux-android. Linux captures of the Normal ending before and after the change showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 10 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 

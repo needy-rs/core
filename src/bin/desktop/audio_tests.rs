@@ -91,7 +91,9 @@ fn drag_release_stops_the_whole_regular_source_before_the_next_cue() {
         assert_eq!(a.channels.se, ["CLICK_Click", "SE_poko"]);
         assert_eq!(a.channels.bgm.as_deref(), Some("BGM_mainloop_kenjo"));
         a.stop_all();
-        assert_eq!(a.channels, needy::audio::Channels::default());
+        assert_eq!(a.channels.bgm, None);
+        assert!(a.channels.se.is_empty());
+        assert_eq!(a.channels.switch_bgm("BGM_mainloop_kenjo"), needy::audio::BgmUpdate::Unchanged);
         assert!(a.se_last.is_empty());
     }
 }

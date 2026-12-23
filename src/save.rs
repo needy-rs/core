@@ -66,6 +66,8 @@ pub struct SaveData {
     moved: bool,
     #[serde(default)]
     rng: Option<u64>,
+    #[serde(default, alias = "loop")]
+    loop_count: Option<i32>,
     #[serde(default)]
     this_turn_midoku: bool,
     #[serde(default)]
@@ -163,6 +165,7 @@ impl SaveData {
             has_angel5: g.neta.used_alpha.contains(&("Angel", 5)),
             moved: g.moved,
             rng: Some(g.rng),
+            loop_count: Some(g.loop_count),
             this_turn_midoku: g.this_turn_midoku,
             pending_day_notifier: g.pending_day_notifier,
             executing_action: g.executing_action.clone(),
@@ -224,6 +227,7 @@ impl SaveData {
         
         
         g.rng = self.rng.unwrap_or(g.rng);
+        g.loop_count = self.loop_count.unwrap_or(g.loop_count);
         g.this_turn_midoku = self.this_turn_midoku;
         g.pending_day_notifier = self.pending_day_notifier;
         g.executing_action = self.executing_action.clone();
@@ -277,6 +281,7 @@ impl SaveData {
             g.windows.uncloseable("Darkness");
         }
         let _ = StatusType::DayIndex; 
+        g.capture_hint_followers();
         Ok(g)
     }
 }
@@ -333,6 +338,23 @@ fn read_save(path: &Path) -> Result<SaveData, String> {
 mod tests {
     use super::*;
     use crate::status::StatusType::*;
+
+    #[test]
+    fn restore_refreshes_action_hints_and_freezes_followers_until_next_part() {
+        let mut game = Game::new();
+        game.status.set(Follower, 9_999);
+        for level in 1..3 {
+            game.neta.got_alpha.insert(("Gamejikkyou", level));
+            game.neta.used_alpha.insert(("Gamejikkyou", level));
+        }
+        let has_hint = |g: &Game| g.action_hints().iter().any(|(_, a, l)| *a == "Gamejikkyou" && *l == 3);
+        let mut loaded = SaveData::capture(&game).restore().unwrap();
+        assert!(!has_hint(&loaded));
+        loaded.status.set(Follower, 10_000);
+        assert!(!has_hint(&loaded));
+        let reloaded = SaveData::capture(&loaded).restore().unwrap();
+        assert!(has_hint(&reloaded));
+    }
 
     #[test]
     fn quick_slot_roundtrip_and_legacy_save() {
@@ -737,6 +759,22 @@ mod tests {
         assert!(r.shortcuts_enabled);
         assert!(!r.windows.is_app_open("Darkness"));
         assert!(!Game::new().wrist_event_pending());
+    }
+
+    #[test]
+    fn restored_loop_selects_the_correct_day_one_broadcast() {
+        let mut game = Game::new();
+        game.loop_count = 2;
+        let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
+        let all = crate::live::scenarios();
+        for (field, expected) in [("loop_count", "Netatip_Zatudan_Level1"), ("loop", "Netatip_Zatudan_Level1"), ("", "Haishin_Day0")] {
+            if field == "loop" { json["loop"] = json.as_object_mut().unwrap().remove("loop_count").unwrap(); }
+            if field.is_empty() { json.as_object_mut().unwrap().remove("loop"); }
+            let restored = serde_json::from_value::<SaveData>(json.clone()).unwrap().restore().unwrap();
+            let ctx = crate::live::StreamCtx { day: restored.status.get(crate::status::StatusType::DayIndex),
+                loop_count: restored.loop_count, now_ending: None, is_gedatsu: false, is_horror: false, alpha: "Zatudan", level: 1 };
+            assert_eq!(crate::live::choose_scenario(&ctx, &all).as_deref(), Some(expected));
+        }
     }
 
     #[test]

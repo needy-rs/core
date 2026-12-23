@@ -20,6 +20,7 @@ pub fn pools() -> Pools {
 
 impl Pools {
     pub fn for_tweet(&self, id: &str, followers: i32, omote: bool, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
+        if id == "None" { return Vec::new(); }
         if omote && id == "Ending_KowaiInternet_Day1_Tweet006" {
             return (1..=4).map(|n| format!("Ending_KowaiInternet_Day1_KusoRep{n:03}")).collect();
         }
@@ -220,6 +221,7 @@ impl Timeline {
     
     #[allow(clippy::too_many_arguments)]
     pub fn post(&mut self, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, roll: &mut dyn FnMut(u32) -> u32) -> bool {
+        if tweet_id == "None" { return false; }
         let Some(r) = tweets.find(tweet_id) else { return false };
         let img = r.str(if omote { "OmoteImageId" } else { "UraImageId" });
         let no_body = matches!(tweet_body(r, omote, Lang::Jp), "" | "N/A");
@@ -289,6 +291,20 @@ fn lang_suffix(l: Lang) -> &'static str {
 mod tests {
     use super::*;
     use crate::master;
+
+    #[test]
+    fn none_tweet_skips_posting_and_replies_without_consuming_rng() {
+        let p = pools();
+        let (tw, kr) = (master::tweet(), master::krep());
+        let mut timeline = Timeline::default();
+        let mut roll = |_| panic!("unexpected roll for TweetType.None");
+        for followers in [9_999, 10_000, 100_000] {
+            let replies = p.for_tweet("None", followers, true, &mut roll);
+            assert!(replies.is_empty());
+            assert!(!timeline.post_on(1, &tw, &kr, "None", &replies, true, Lang::Jp, followers, &mut roll));
+        }
+        assert!(timeline.tweets.is_empty());
+    }
 
     #[test]
     fn angel_pool_is_guaranteed_only_for_public_levels_one_to_five() {

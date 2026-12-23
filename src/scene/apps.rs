@@ -358,29 +358,49 @@ pub fn picture_folder_cells(n: usize, seen: &dyn Fn(&str, &str) -> bool) -> Vec<
 
 
 
-pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
-    let (cw, ch, gap_x, gap_y, pad) = if v.open.is_none() {
-        (64.0, 64.0, 128.0, 60.0, 64.0)
+struct PictureGrid {
+    cols: usize,
+    cell: [f32; 2],
+    stride: [f32; 2],
+    pad: f32,
+    limit: f32,
+}
+
+fn picture_grid(v: &PicView, area: Rect) -> PictureGrid {
+    let (cw, ch, gap_x, gap_y, pad, end) = if v.open.is_none() {
+        (64.0, 64.0, 128.0, 60.0, 64.0, 64.0)
     } else {
-        (284.0, 240.0, 8.0, 8.0, 10.0)
+        (284.0, 240.0, 40.0, 40.0, 16.0, 0.0)
     };
-    let width = area.w - 2.0 * pad + if v.open.is_none() { gap_x } else { 0.0 };
+    let width = area.w - pad - end + gap_x;
     let cols = ((width / (cw + gap_x)).floor() as usize).max(1);
     let count = v.open.as_ref().map_or(v.folders.len(), |(_, cells)| cells.len() + 1);
-    let height = count.div_ceil(cols) as f32 * (ch + gap_y) - gap_y + 2.0 * pad;
-    let scroll = v.scroll.clamp(0.0, (height - area.h).max(0.0));
+    let height = count.div_ceil(cols) as f32 * (ch + gap_y) - gap_y + pad + end;
+    PictureGrid { cols, cell: [cw, ch], stride: [cw + gap_x, ch + gap_y], pad, limit: (height - area.h).max(0.0) }
+}
+
+pub fn picture_scroll_limit(v: &PicView, area: Rect) -> f32 {
+    picture_grid(v, area).limit
+}
+
+pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    let PictureGrid { cols, cell: [cw, ch], stride: [dx, dy], pad, limit } = picture_grid(v, area);
+    let scroll = v.scroll.clamp(0.0, limit);
     let icon = |name: &str| SpriteRef { png: name.into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
     let place = |i: usize| {
         let (col, row) = (i % cols, i / cols);
-        Rect { x: area.x + pad + col as f32 * (cw + gap_x), y: area.y + area.h - pad - ch - row as f32 * (ch + gap_y) + scroll, w: cw, h: ch }
+        Rect { x: area.x + pad + col as f32 * dx, y: area.y + area.h - pad - ch - row as f32 * dy + scroll, w: cw, h: ch }
     };
 
     let visible = |r: &Rect| r.y >= area.y && r.y + r.h <= area.y + area.h;
     let purple = [0.302, 0.137, 0.812, 1.0];
-    let label = |r: Rect, t: &str, out: &mut Vec<Item>| out.push(Item { path: "pic/title".into(), rect: Rect { x: r.x, y: r.y, w: r.w, h: 24.0 }, alpha: 1.0, kind: Kind::Text { text: t.to_string(), size: 18.0, color: [0.3, 0.14, 0.8, 1.0], align: 1 } });
+    let folder_label = |r: Rect, name: &str, out: &mut Vec<Item>| out.push(Item {
+        path: "pic/title".into(), alpha: 1.0,
+        rect: Rect { x: r.x + (r.w - 200.0) / 2.0, y: r.y - 22.71 - 25.0, w: 200.0, h: 50.0 },
+        kind: Kind::Text { text: name.into(), size: 20.0, color: purple, align: 1 },
+    });
 
     let pic_label = |r: Rect, t: &str, out: &mut Vec<Item>| out.push(Item { path: "pic/title".into(), rect: r, alpha: 1.0, kind: Kind::Text { text: t.to_string(), size: 20.0, color: purple, align: 4 } });
-    let folder_icon = |r: Rect, name: &str, out: &mut Vec<Item>| out.push(Item { path: "pic/icon".into(), rect: Rect { x: r.x + (r.w - 64.0) / 2.0, y: r.y + (r.h - 64.0) / 2.0 + 10.0, w: 64.0, h: 64.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(icon(name)), color: [1.0; 4], sliced: false } });
     match &v.open {
         None => {
             for (i, (name, locked)) in v.folders.iter().enumerate() {
@@ -391,19 +411,18 @@ pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut
                     path: "pic/icon".into(), rect: r, alpha: 1.0,
                     kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false },
                 });
-                out.push(Item {
-                    path: "pic/title".into(), alpha: 1.0,
-                    rect: Rect { x: r.x + (r.w - 200.0) / 2.0, y: r.y - 22.71 - 25.0, w: 200.0, h: 50.0 },
-                    kind: Kind::Text { text: name.clone(), size: 20.0, color: purple, align: 1 },
-                });
+                folder_label(r, name, out);
                 if !locked { hits.push(ActionHit { action: format!("pic:folder:{i}"), rect: r }); }
             }
         }
         Some((name, cells)) => {
-            let r = place(0);
+            let r = Rect { x: area.x + 130.0, y: area.y + area.h - 172.0 + scroll, w: 64.0, h: 64.0 };
             if visible(&r) {
-                folder_icon(r, "icon_desktop_folder_open2_0.png", out);
-                label(r, name, out);
+                out.push(Item {
+                    path: "pic/icon".into(), rect: r, alpha: 1.0,
+                    kind: Kind::Image { sprite: Some(icon("icon_desktop_folder_open2_0.png")), color: [1.0; 4], sliced: false },
+                });
+                folder_label(r, name, out);
                 hits.push(ActionHit { action: "pic:back".into(), rect: r });
             }
             for (i, (id, file, seen)) in cells.iter().enumerate() {
@@ -423,6 +442,46 @@ pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut
     }
 }
 
+
+#[test]
+fn picture_grid_wraps_at_prefab_width_and_reaches_last_row() {
+    let area = Rect { x: 0.0, y: 0.0, w: 948.0, h: 536.0 };
+    let cells = vec![("A".into(), "a".into(), true); 8];
+    let mut v = PicView { open: Some(("3".into(), cells)), ..Default::default() };
+    assert_eq!(picture_scroll_limit(&v, area), 280.0);
+    assert_eq!(picture_scroll_limit(&v, Rect { w: 947.0, ..area }), 840.0);
+    for (scroll, first, last) in [(0.0, "pic/0", "pic/4"), (9999.0, "pic/3", "pic/7")] {
+        v.scroll = scroll;
+        let (mut items, mut hits) = (vec![], vec![]);
+        pic_items(&v, area, &mut items, &mut hits);
+        for (path, x, y) in [(first, 342.0, 341.5), (last, 666.0, 61.5)] {
+            let r = items.iter().find(|i| i.path == path).unwrap().rect;
+            assert_eq!((r.x, r.y), (x, y));
+            assert!(hits.iter().any(|h| h.action == "pic:file:a" && (h.rect.x, h.rect.y) == (x, y)));
+        }
+    }
+}
+
+#[test]
+fn picture_back_hit_tracks_only_the_open_folder_icon() {
+    let area = Rect { x: 10.0, y: 20.0, w: 960.0, h: 480.0 };
+    let cells = vec![("A".into(), "a".into(), true); 11];
+    let mut view = PicView { open: Some(("3".into(), cells)), ..Default::default() };
+    for scroll in [0.0, 80.0] {
+        view.scroll = scroll;
+        let (mut items, mut hits) = (vec![], vec![]);
+        pic_items(&view, area, &mut items, &mut hits);
+        let icon = items.iter().find(|i| i.path == "pic/icon").unwrap().rect;
+        let back = hits.iter().find(|h| h.action == "pic:back").unwrap().rect;
+        for r in [icon, back] {
+            assert_eq!((r.x, r.y, r.w, r.h), (140.0, 328.0 + scroll, 64.0, 64.0));
+        }
+        let title = items.iter().find(|i| i.path == "pic/title").unwrap();
+        assert_eq!((title.rect.x, title.rect.w, title.rect.h), (72.0, 200.0, 50.0));
+        assert!((title.rect.y - (icon.y - 47.71)).abs() < 0.001);
+        assert!(matches!(&title.kind, Kind::Text { text, size: 20.0, align: 1, .. } if text == "3"));
+    }
+}
 
 pub struct PanelView {
     pub bgm: i32,

@@ -91,6 +91,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn fanservice_holds_each_sprite_for_one_12_hz_sample_across_loops() {
+        let clips = load();
+        let clip = &clips["stream_cho_fanservice"];
+        assert!(clip.looped);
+        assert_eq!(clip.stop, 7.0 / 12.0);
+        for sample in 1..=21 {
+            let boundary = sample as f32 / 12.0;
+            let before = f32::from_bits(boundary.to_bits() - 1);
+            let sprite = |index: i32| format!("stream_cho_smile_{:03}.png", index % 7 + 1);
+            assert_eq!(clip.frame_at(before), sprite(sample - 1));
+            assert_eq!(clip.frame_at(boundary), sprite(sample));
+        }
+    }
+
+    #[test]
     fn night_train_switches_on_exported_sample_70() {
         let clips = load();
         let clip = &clips["OdekakeAnimation_night"];

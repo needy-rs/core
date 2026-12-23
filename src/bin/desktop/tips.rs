@@ -245,6 +245,21 @@ fn lust_homing_tip_reappears_after_each_action_with_the_normal_pop() {
 }
 
 #[test]
+fn matching_hover_restarts_pending_homing_pop() {
+    let mut tips = Tips::default();
+    let mut sounds = vec![];
+    let hover = scene::tooltip_by_id("Tooltip_yaru").unwrap();
+    tips.show_homing("Tooltip_yaru");
+    assert!(tips.frame(0.0, None, None, &mut sounds).is_none());
+    for now in [0.050, 0.100, 0.149] {
+        assert!(tips.frame(now, Some(&hover), None, &mut sounds).is_none());
+    }
+    assert!(sounds.is_empty());
+    assert!(tips.frame(0.151, Some(&hover), None, &mut sounds).is_some());
+    assert_eq!(sounds, ["SE_pop_tooltip"]);
+}
+
+#[test]
 fn hover_cancels_pending_sound_and_does_not_repeat() {
     let mut tips = Tips::default();
     let tip = scene::tooltip_by_id("System_Clickme").unwrap();
@@ -310,6 +325,9 @@ impl Tips {
         match (self.hover.as_ref(), hover) {
             (Some(old), Some(new)) if Self::same_target(old, new) => {}
             (_, Some(new)) => {
+                if live.is_none() {
+                    self.pending = None;
+                }
                 self.hover_shown();
                 self.hover = Some(new.clone());
             }

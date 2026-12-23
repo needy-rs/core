@@ -291,7 +291,7 @@ impl Runner {
 
     fn start_next_mode(&mut self, g: &mut Game, pc: bool) -> Option<&Active> {
         let name = self.queue.pop_front()?;
-        if name == "Scenario_horror_day1_day" { g.shortcuts_enabled = false; }
+        if matches!(name.as_str(), "Scenario_horror_day1_day" | "Scenario_horror_day2_day") { g.shortcuts_enabled = false; }
         if name == "Status_Stress1_Night" {
             g.command_achievements.insert("Command_Wrist".into());
         }
@@ -455,6 +455,9 @@ impl Runner {
                     }
                 }
             }
+        } else if a.event == "Event_Pudding" {
+            a.pc_stress = self.effects.get(&a.event).and_then(|e| e.options.get(&picked.id))
+                .into_iter().flatten().filter(|(stat, _)| stat == "Stress").map(|(_, delta)| *delta).sum();
         } else if a.event == "Event_MV_shuroku" {
             effects::option_stats(&self.effects, &a.event, &picked.id, &mut g.status);
         } else if !matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview") {
@@ -492,7 +495,7 @@ impl Runner {
             if a.overnight_prompt() {
                 a.branch_fx.retain(|(_, fx)| !matches!(fx, Fx::BranchState(_)));
             }
-            let stop = (a.overnight_prompt() || a.event == "Scenario_loop1_day0_night_AfterHaisin").then_some("jine");
+            let stop = (a.overnight_prompt() || matches!(a.event.as_str(), "Event_Pudding" | "Scenario_loop1_day0_night_AfterHaisin")).then_some("jine");
             a.branch_duration_ms = branch_elapsed(ops, stop);
             if a.event == "Event_Dialog" && ops.iter().any(|op| op.get(0).and_then(Value::as_str) == Some("call") && op.get(1).and_then(Value::as_str) == Some("lastTweet")) {
                 let result = if a.dialog_points > 6 { "Good" } else if a.dialog_points >= 3 { "Normal" } else { "Bad" };
@@ -623,7 +626,7 @@ impl Runner {
             return None;
         }
         if self.current.as_ref().is_some_and(|a| (a.overnight_prompt() || a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(),
-            "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night"
+            "Event_Pudding" | "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night"
             | "Event_Okusan" | "Event_LoveJINE" | "Event_Hairstyle" | "Event_Wishlist_day1" | "Scenario_horror_day1_day"
             | "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed")) && !a.finished()) {
             return None;
@@ -689,7 +692,7 @@ impl Runner {
                 g.shortcuts_enabled = true;
             }
         }
-        if a.event == "Scenario_horror_day3_day_AfterSine" {
+        if matches!(a.event.as_str(), "Scenario_horror_day2_day" | "Scenario_horror_day3_day_AfterSine") {
             self.queue.extend(g.advance_event_time(2));
         }
         for n in &a.next {
@@ -1844,6 +1847,27 @@ mod tests {
     }
 
     #[test]
+    fn pudding_only_plays_the_selected_reply_before_stress() {
+        for index in 0..3 {
+            let mut g = Game::new();
+            let mut r = Runner::new();
+            r.enqueue("Event_Pudding");
+            r.start_next_pc(&mut g).unwrap();
+            while !r.current.as_ref().unwrap().finished() && r.advance() {}
+            let before = g.status.get(StatusType::Stress);
+            r.choose(&mut g, index).unwrap();
+            assert!(r.finish(&mut g).is_none());
+            let a = r.current.as_ref().unwrap();
+            assert_eq!(a.branch_duration_ms(), 1100);
+            assert!(matches!(a.dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == format!("Event_Pudding_JINE_Respond_{index:03}")));
+            assert_eq!(g.status.get(StatusType::Stress), before);
+            assert!(r.advance());
+            r.finish(&mut g).unwrap();
+            assert_eq!(g.status.get(StatusType::Stress), before + index as i32);
+        }
+    }
+
+    #[test]
     fn overnight_prompt_requires_choice_before_final_message() {
         for event in ["Scenario_topstreamer_trakenjoikeike", "Scenario_topstreamer_trakenjoikeikeatonobi"] {
             let mut g = Game::new();
@@ -1968,6 +1992,30 @@ mod tests {
         assert!(r.finish(&mut g).is_none());
         assert_eq!(g.status.get(StatusType::DayPart), 2);
         assert_eq!(g.status.get(StatusType::DayIndex), 25);
+        assert_eq!(r.queued(), ["Action_HaishinStart"]);
+    }
+
+    #[test]
+    fn horror_day26_waits_for_tweets_then_advances_once_before_cast() {
+        let mut g = Game::new();
+        g.flags.is_horror = true;
+        g.status.set(StatusType::DayIndex, 26);
+        g.status.set(StatusType::DayPart, 0);
+        g.shortcuts_enabled = true;
+        let mut r = Runner::new();
+        r.enqueue("Scenario_horror_day2_day");
+        assert!(r.start_next_pc(&mut g).unwrap().dialogue.is_none());
+        assert!(!g.shortcuts_enabled);
+        r.begin_drain(actionfx::DrainKind::Tweets);
+        assert!(!r.poll_drain(true, false));
+        assert!(r.finish(&mut g).is_none());
+        assert!(r.queued().is_empty());
+        assert_eq!(g.status.get(StatusType::DayPart), 0);
+        assert!(r.poll_drain(false, true));
+        r.finish(&mut g).unwrap();
+        assert!(r.finish(&mut g).is_none());
+        assert_eq!(g.status.get(StatusType::DayIndex), 26);
+        assert_eq!(g.status.get(StatusType::DayPart), 2);
         assert_eq!(r.queued(), ["Action_HaishinStart"]);
     }
 

@@ -38,6 +38,9 @@ use render::*;
 mod postfx;
 use postfx::*;
 
+#[path = "desktop/horror_reply.rs"]
+mod horror_reply;
+
 #[path = "desktop/poem.rs"]
 mod poem;
 use poem::*;
@@ -2963,7 +2966,7 @@ async fn main() {
                             runner.clear();
                             let al = g.flags.alpha.clone().unwrap_or_default();
 
-                            let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
+                            let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: g.loop_count, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
                             if let Some((name, mut sess)) = live::choose_scenario(&sctx, &live_all).and_then(|n| live::Session::new_lang(&n, &live_all, &ten_t, &al, g.flags.alpha_level, needy::settings::current_lang()).map(|s| (n, s))) {
                                 live::bind_cast_ending(&mut g, &mut sess);
                                 sess.start_with_speed(settings.haishin_speed);
@@ -3096,7 +3099,7 @@ async fn main() {
         let dark_playing = live::dark_cast_active(g.flags.now_ending_name.as_deref(), &g.windows);
         if live_s.is_none() && !bank_ad && !broadcast_after_bank && !tutorial_after_bank && (dark_playing || g.windows.is_app_open("Broadcast")) {
             let al = g.flags.alpha.clone().unwrap_or_default();
-            let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
+            let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: g.loop_count, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
             if let Some((name, mut sess)) = live::choose_scenario(&sctx, &live_all).and_then(|n| live::Session::new_lang(&n, &live_all, &ten_t, &al, g.flags.alpha_level, needy::settings::current_lang()).map(|s| (n, s))) {
                 live::bind_cast_ending(&mut g, &mut sess);
                 if horror_playing || grand { settings.haishin_speed = 0; }
@@ -4142,8 +4145,6 @@ async fn main() {
         let mut pick: Option<usize> = forced_pick;
         let mut adv = forced_adv;
         let mut line_fire: Option<String> = None;
-
-
         let mut webcam_reset = false;
 
         let was_finished = runner.current.as_ref().is_some_and(|a| a.finished());
@@ -4155,7 +4156,7 @@ async fn main() {
         if day28 && horror_wait && (any_click || forced_adv) { horror_wait_until = now_ms; }
         if horror_wait { pick = None; }
         let tutorial_reply_wait = runner.current.as_ref().is_some_and(|a| {
-            (a.overnight_prompt() || a.event == "Scenario_loop1_day0_night_AfterHaisin" || a.is_pc_chat()) && now_ms < event_hold_until
+            (a.overnight_prompt() || matches!(a.event.as_str(), "Scenario_loop1_day0_night_AfterHaisin" | "Event_Pudding") || a.is_pc_chat()) && now_ms < event_hold_until
         });
         if tutorial_reply_wait && (any_click || forced_adv) {
             fx_timing::skip_reply_wait(&runner, &mut fx_queue, &mut event_hold_until, now_ms);
@@ -4189,7 +4190,7 @@ async fn main() {
                 };
                 match d.current().cloned() {
                     Some(needy::dialogue::Step::Say(l)) if act.event == "Scenario_horror_day5_day" && l.id.ends_with("_pi") => {
-                        adv = pick.take() == Some(0);
+                        adv = horror_reply::prompt(&mut g.windows, &mut jine_option_touched, pick.take());
                         if adv {
                             line_fire = Some(l.id);
                         } else {
@@ -4478,8 +4479,6 @@ async fn main() {
             if std::env::var("NEEDY_CUE_LOG").is_ok() {
                 if let Some(a) = runner.current.as_ref() { eprintln!("CUE choose {} #{}", a.event, i); }
             }
-
-
 
             if was_day1_tutorial && picked.as_ref().is_some_and(|l| l.id.starts_with("Day1_JINE008_Option")) {
                 g.moved = false;

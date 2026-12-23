@@ -100,6 +100,9 @@ impl Dialogue {
     
     pub fn start(event: &str, lines: &Table, en: bool) -> Option<Self> {
         let mut ids = scenario_ids().remove(event)?;
+        if event == "Event_Pudding" {
+            ids.retain(|id| !id.starts_with("Event_Sea_"));
+        }
         if event == "Event_Suki10" {
             ids.truncate(ids.iter().position(|id| id == "Event_Suki10_JINE002")? + 1);
         }
@@ -324,6 +327,103 @@ mod tests {
             assert_eq!(d.choose(2).unwrap().id, expected[2]);
         }
         assert!(matches!(d.current(), Some(Step::Say(l)) if l.id == "Event_NextDate014"));
+    }
+
+    #[test]
+    fn freeform_events_match_pc_prompts_and_consumer_alternatives() {
+        let lines = crate::master::line();
+        let mut counts = [0; 2];
+        for event in ["Event_Pinojien", "Event_Instead", "Event_Kurorekishi", "Event_Yandeiru",
+            "StressHi_FollowHi_1", "YamiHi_SukiHi_4"] {
+            let source = std::fs::read_to_string(format!("decomp/ngov3/{event}.cs")).unwrap();
+            let (pc, consumer) = source.split_once("private async UniTask Consumer").unwrap();
+            let mut expected = Vec::new();
+            for call in pc.split(".Start").skip(1) {
+                if call.starts_with("Message()") {
+                    expected.push(vec![]);
+                } else if call.starts_with("Option(") {
+                    expected.push(option_ids(call));
+                    counts[0] += 1;
+                }
+            }
+            let mut d = if event == "Event_Pinojien" {
+                Dialogue::start(event, &lines, true)
+            } else {
+                Dialogue::pc_chat(event, &lines, true)
+            }.expect(event);
+            let mut actual = Vec::new();
+            let mut alternatives = consumer.split(".StartOption(").skip(1);
+            while !d.finished() {
+                if d.advance() { continue; }
+                actual.push(d.choice_ids().unwrap());
+                if !d.awaiting_freeform() {
+                    d.choose(0).unwrap();
+                    continue;
+                }
+                let Step::Say(previous) = &d.steps[d.pos - 1] else { panic!("{event}") };
+                let buttons = option_ids(alternatives.next().expect(event));
+                let ids = if event == "YamiHi_SukiHi_4" {
+                    vec![format!("{}_pi", previous.id)]
+                } else {
+                    (1..=3).map(|i| format!("{}_Option00{i}", previous.id)).collect()
+                };
+                assert_eq!(buttons, ids, "{event}");
+                counts[1] += 1;
+                if event == "Event_Pinojien" {
+                    d.submit_freeform("ok").unwrap();
+                } else {
+                    d.resolve_pc(0, Some("ok"), &lines, true).unwrap();
+                }
+            }
+            for extra in alternatives {
+                assert_eq!(event, "Event_Kurorekishi");
+                assert_eq!(option_ids(extra), *actual.last().unwrap());
+                counts[1] += 1;
+            }
+            assert_eq!(actual, expected, "{event}");
+        }
+        assert_eq!(counts, [4, 8]);
+    }
+
+    fn option_ids(call: &str) -> Vec<&str> {
+        call.split_once(");").unwrap().0.split("JineType.").skip(1).map(|s| {
+            s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').next().unwrap()
+        }).collect()
+    }
+
+    #[test]
+    fn static_jine_prompts_match_original_button_order() {
+        let lines = crate::master::line();
+        let mut counts = [0usize; 4];
+        let mut events = 0;
+        for entry in std::fs::read_dir("decomp/ngov3").unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|ext| ext != "cs") { continue; }
+            let event = path.file_stem().unwrap().to_str().unwrap();
+            let source = std::fs::read_to_string(&path).unwrap();
+            let mut expected = vec![];
+            for call in source.split(".StartOption(").skip(1) {
+                let ids = option_ids(call);
+                if event.starts_with("Ending_") { counts[1] += 1; }
+                else if event == "Scenario_horror_day5_day" { counts[2] += 1; }
+                else if matches!(event, "Event_Pinojien" | "Event_Instead" | "Event_Kurorekishi" | "Event_Yandeiru" | "StressHi_FollowHi_1" | "YamiHi_SukiHi_4") { counts[3] += 1; }
+                else {
+                    assert!(!ids.is_empty(), "{event}");
+                    expected.push(ids);
+                    counts[0] += 1;
+                }
+            }
+            if expected.is_empty() { continue; }
+            let dialogue = Dialogue::start(event, &lines, true).expect(event);
+            let actual: Vec<_> = dialogue.steps.iter().filter_map(|step| match step {
+                Step::Choice(options) => Some(options.iter().map(|line| line.id.as_str()).collect::<Vec<_>>()),
+                _ => None,
+            }).collect();
+            assert_eq!(actual, expected, "{event}");
+            events += 1;
+        }
+        eprintln!("JINE: {events} scenarios; static, endings, day 29, freeform: {counts:?}");
+        assert_eq!((events, counts), (40, [61, 12, 5, 12]));
     }
 
     #[test]

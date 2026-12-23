@@ -161,7 +161,7 @@ impl Channels {
     }
 
     pub fn stop_all(&mut self) {
-        self.stop_bgm();
+        self.silence_bgm();
         self.se.clear();
     }
 }
@@ -594,13 +594,18 @@ mod tests {
     }
 
     #[test]
-    fn stop_all_clears_both_channels() {
+    fn stop_all_silences_both_channels_but_keeps_bgm_registration() {
         let mut ch = Channels::default();
         ch.switch_bgm("BGM_OP_PV");
         ch.play_se("SE_Boot");
         ch.play_se("SE_Boot_Caution");
         ch.stop_all();
-        assert_eq!(ch, Channels::default());
+        assert_eq!(ch.bgm, None);
+        assert!(ch.se.is_empty());
+        assert_eq!(ch.switch_bgm("BGM_OP_PV"), BgmUpdate::Unchanged);
+        ch.stop_all();
+        assert_eq!(ch.switch_bgm("BGM_OP_PV"), BgmUpdate::Unchanged);
+        ch.stop_bgm();
         assert_eq!(ch.switch_bgm("BGM_OP_PV"), BgmUpdate::Switched { previous: None });
     }
 

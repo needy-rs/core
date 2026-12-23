@@ -761,7 +761,9 @@ impl Session {
                 let c = self.new_comment(t.clone(), st, hen, anims, color, click, add);
                 self.comments.push(c.clone());
                 
-                self.progress = (1.0 - (self.queue.len() + 1) as f32 / self.scenario_len as f32).max(0.0);
+                if self.ending.as_deref() != Some("Meta") {
+                    self.progress = (1.0 - (self.queue.len() + 1) as f32 / self.scenario_len as f32).max(0.0);
+                }
                 self.update_detail(roll);
                 
                 let mut speed = (self.start_speed / 14) * t.encode_utf16().count() as i32;
@@ -1502,6 +1504,18 @@ mod tests {
             assert!(n < 200);
         }
         assert_eq!(s.remaining(), 0);
+    }
+
+    #[test]
+    fn meta_comment_preserves_slider_but_updates_internal_watcher() {
+        let (mut s, ten, kuso, mobs) = session();
+        s.ending = Some("Meta".into());
+        s.progress = 0.5;
+        s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+        let step = s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+        assert!(matches!(step.outs.as_slice(), [Out::Comment(_)]));
+        assert_eq!(s.progress(), 0.5);
+        assert_eq!(s.watcher, -1);
     }
 
     #[test]

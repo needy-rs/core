@@ -101,6 +101,7 @@ pub struct Game {
     pub shortcuts_enabled: bool,
     pub commands_enabled: bool,
     pub(crate) rng: u64,
+    pub loop_count: i32,
 }
 
 impl Default for Game {
@@ -223,6 +224,7 @@ impl Game {
             commands_enabled: true,
             kitune_jien: String::new(),
             rng: 0x9E37_79B9_7F4A_7C15,
+            loop_count: 1,
         }
     }
 
@@ -485,7 +487,7 @@ impl Game {
 
     
     
-    fn capture_hint_followers(&mut self) {
+    pub(crate) fn capture_hint_followers(&mut self) {
         let part = self.status.get(StatusType::DayPart);
         if !matches!(self.hint_followers, Some((p, _)) if p == part) {
             self.hint_followers = Some((part, self.status.get(StatusType::Follower)));
