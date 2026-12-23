@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `4de8a22`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `a5b1c9d`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -18,12 +18,12 @@ Current estimates are subjective planning ranges reviewed through `4de8a22`. Rev
 | JINE, chats and stickers | 80% | 91–92% | 90 / 100% | Compare automatic event timing, fallback messages, scrolling and read state |
 | Streams and comments | 80% | 89–90% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 88–89% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
-| Desktop and apps | 80–85% | 88–90% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
+| Desktop and apps | 80–85% | 89–90% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 89–90% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
 | Animation and visual effects | 65–75% | 89–90% | 90 / 100% | Compare rendered ending panels, photo masks and CRT blur against Unity |
 | Sound and music | 80–85% | 88–90% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
-| Android stability | 65–75% | 86–88% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
-| Small details and original presentation | 60–70% | 86–87% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Android stability | 65–75% | 86–89% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
+| Small details and original presentation | 60–70% | 87–88% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -120,6 +120,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `empty_translation_keeps_reply_without_showing_another_language` (`c0d78d0`) covers a synthetic missing translation. The local reply table contains no empty translations.
 - [x] `like_picks_visible_card_during_return_on_either_layer` (`b92b2a7`) checks deck selection during the 100 ms return. Desktop uses a separate timed selection path.
 - [x] `poke_reply_picture_preserves_aspect_in_scroll_and_hits` (`d3e7d13`) checks portrait and landscape reply image bounds, scroll height and hit testing with local PNGs.
 - [x] `reply_files_and_avatars_survive_legacy_import_and_relocalization` (`8b64c92`) checks recovery of missing reply pictures from N/A placeholders.
@@ -137,6 +138,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `manual_line_colors_track_selection_and_animation_independently` (`b1ac051`) checks the manual editor against TextInputItem and its prefab.
 - [x] `login_button_sprite_tracks_password_validity` (`c29f11e`) checks the disabled sprite for empty and incorrect passwords and the enabled sprite for a correct password.
 - [x] `all_app_templates_handle_axis_and_desktop_resizes` checks finite geometry for 76 templates at five sizes and action alignment for Asobu, Sleep and GoOut. Linux captures confirm expanded Asobu and GoOut layouts. Fixed layouts scale inside the frame; scrolling views retain their own layout. Check dynamic states and extreme aspect ratios on hardware.
 - [x] `resize_preserves_app_content_and_fixed_corner` and `resize_bounds_preserve_anchors_and_recover_offscreen_origins` cover both coordinate systems. The port raises the original 120 x 60 floor to each app's initial dimensions within desktop bounds to keep fixed controls usable.
@@ -154,6 +156,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `three_overlapping_windows_restore_and_close_in_original_focus_order` compares Webcam, TaskManager and Jine hit order and active frame sprites through minimize, background click, restore and close with WindowManager.ActivateFirst, Touched and Close. Host layout and motion checks only.
 
 **Saves and loading**
+- [x] `malformed_flags_cannot_silently_reset_progress` (`670b2c6`) rejects invalid flag containers while preserving partial legacy objects.
 - [x] `reload_preserves_saved_topics_without_granting_a_chip` (`6c09aaa`) checks exact unlock restoration. A read-only local check restored 32 daily saves twice without changing unlocked or used topics. All 32 already contained Zatudan 1; the missing-chip case uses synthetic data.
 - [x] `desktop_load_preserves_restored_jine_prompt_and_webcam_visibility` (`2f32882`) checks desktop initialization after restore with and without the webcam. The integrated ARM64 check also passed at this revision.
 - [x] `reload_keeps_jine_confirmation_until_submitted` (`9853a54`) preserves the confirmation and webcam state in newly captured saves. Older saves lack this information.
@@ -171,6 +174,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `disabled_chromatic_aberration_preserves_lcd_blur` (`5545c78`) checks generated shader code for the LCD profile. Compare GPU output separately.
 - [x] `only_rounded_vignettes_correct_for_canvas_aspect` (`2fa045f`) checks six exported profiles against generated shader code.
 - [x] `day_passing_noise_uses_lcd_volume`, `poem_noise_uses_poem_volume` and `pill_crt_blur_uses_both_profile_axes_and_intensity` passed after regenerating profiles by asset name (`3bca892`). A clean bootstrap without legacy tables reproduced all six removed JSON files byte for byte. After rerunning the corrected profile extractor, 1,099 tests and the Android ARM64 check passed. Texture reference values still vary between exports.
 - [x] `normal_good_route`, `normal_wrong_answer_and_no_trauma` and `lust_waits_for_the_third_action_before_awarding` (`ce19c2b`) cover Body and Porori. Together with Chainsaw these account for all five direct ChanceEffectController calls in Ending*.cs.
@@ -215,6 +219,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `interrupted_window_button_hold_cannot_click_reopened_window` (`8a0ed70`) checks simulated target loss and reopening between touch events.
 - [x] `shortcut_hint_expires_and_cancels_on_input_or_scene_changes` (`7ba1f94`) checks the touch hint timeout, DPI change, covering window, new gesture and slot reset without hardware.
 - [x] `ordinary_window_tap_requires_the_original_window` (`9a0e554`) rejects a release over a replacement foreground app under simulated touch.
 - [x] `background_release_cannot_activate_new_commands_lists_or_sliders` (`6b85b54`) reproduced an unintended Internet command and verified cancellation for three kinds of controls with simulated touch.
@@ -246,6 +251,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `ending_first_click_starts_one_delay_and_counts_distinct_zips` (`a5b1c9d`) checks the first click, 1.4 s delay, duplicate ZIPs and Jisatu exception. Both achievement block prefabs disable tooltips.
 - [x] `okusan_waits_for_both_replies_before_opening_go_out` (`6af1a66`) checks the uncloseable window opens only after both messages.
 - [x] `lust_homing_tip_reappears_after_each_action_with_the_normal_pop` and `lust_waits_for_the_third_action_before_awarding` (`bba8390`) check the 100 ms prompt delay, repeated Porori win phase and continued action after the award. Check early confirmation during playback on hardware.
 - [x] `current_ending_fades_with_its_four_outline_copies` (`36a0b9f`) checks the JustAchieved two-second OutQuad yoyo cycle and four 2 px outline offsets across 24 slots. Compare rendered frames with Unity next.
@@ -275,7 +281,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,117 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `4de8a22` passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,123 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `a5b1c9d` passed Rust 1.87 cargo check for aarch64-linux-android. Linux captures of the Normal ending before and after the change showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
