@@ -9,6 +9,7 @@ pub struct Deck {
     pub front_is_first: bool,
     pub chosen: bool,
     swipe: Option<u64>,
+    returning: bool,
     lift: Option<u64>,
 }
 
@@ -28,7 +29,7 @@ impl Deck {
         }
         shuffle(&mut cards, roll);
         let shown = [cards[0].clone(), cards[1].clone()];
-        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false, swipe: None, lift: None })
+        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false, swipe: None, returning: false, lift: None })
     }
 
     pub fn reject_at(&mut self, now: u64) -> bool {
@@ -53,16 +54,16 @@ impl Deck {
             self.advance();
             self.swipe = None;
         }
+        self.returning = self.swipe.is_some() && elapsed >= 810;
         let ease = |ms: u64, duration: f32| 1.0 - (1.0 - (ms as f32 / duration).min(1.0)).powi(2);
         let mut view = crate::scene::DinderView {
-            front: self.front().into(), back: self.shown[usize::from(self.front_is_first)].clone(),
+            front: self.front().into(), back: self.shown[1 - self.front_slot()].clone(),
             chosen: self.chosen, busy: (self.swipe.is_some() && elapsed >= 10) || self.lift.is_some(), ..Default::default()
         };
         if let Some(start) = self.lift {
             view.y = 1080.0 * ease(now.saturating_sub(start), 500.0);
         }
-        if self.swipe.is_some() && elapsed >= 810 {
-            std::mem::swap(&mut view.front, &mut view.back);
+        if self.returning {
             view.back_x = -1920.0 * (1.0 - ease(elapsed - 810, 100.0));
         } else if self.swipe.is_some() {
             view.front_x = -1920.0 * ease(elapsed.saturating_sub(10), 800.0);
@@ -71,8 +72,12 @@ impl Deck {
     }
 
     
+    fn front_slot(&self) -> usize {
+        usize::from(self.front_is_first == self.returning)
+    }
+
     pub fn front(&self) -> &str {
-        &self.shown[if self.front_is_first { 0 } else { 1 }]
+        &self.shown[self.front_slot()]
     }
 
     
@@ -177,6 +182,19 @@ mod tests {
         for name in ["beetle", "cameraman", "gorilla", "horse", "robot"] {
             assert!(d.nope(&mut |_| 0));
             assert_eq!(d.front(), format!("tinder_{name}.png"));
+        }
+    }
+
+    #[test]
+    fn like_picks_visible_card_during_return_on_either_layer() {
+        for offset in 0..2 {
+            let mut deck = Deck::new(card_files(), &mut |_| 0).unwrap();
+            if offset == 1 { assert!(deck.nope(&mut |_| 0)); }
+            assert!(deck.reject_at(0));
+            assert_eq!(deck.frame(809, &mut |_| 0).front, deck.cards[offset]);
+            let view = deck.frame(810, &mut |_| 0);
+            assert_eq!(view.front, deck.cards[offset + 1]);
+            assert_eq!(deck.like(), view.front);
         }
     }
 
