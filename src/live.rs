@@ -445,6 +445,9 @@ pub fn finish_dark_cast(game: &mut crate::game::Game) {
 }
 
 pub fn bind_cast_ending(game: &mut crate::game::Game, session: &mut Session) {
+    if session.name == "Netatip_Yamihaishin_Level3" {
+        game.flags.kyuusi_count = 3;
+    }
     if session.name == "Ending_kyouso_haishin" {
         game.flags.now_ending = true;
         game.flags.now_ending_name = Some("Kyouso".into());
@@ -1228,6 +1231,29 @@ mod tests {
         assert!(!yomi_reaction_exists("ASMR", 3));
         assert!(!yomi_reaction_exists("Angel", 1));
         assert!(!yomi_reaction_exists("Imbouron", 5));
+    }
+
+    #[test]
+    fn yami_level_three_blocks_two_stream_nights_then_queues_recovery() {
+        let mut game = crate::game::Game::new();
+        game.status.set(StatusType::DayIndex, 12);
+        let all = scenarios();
+        let ten = crate::master::ten_comment();
+        for level in [2, 3] {
+            let name = format!("Netatip_Yamihaishin_Level{level}");
+            let mut cast = Session::new(&name, &all, &ten, "Yamihaishin", level, true).unwrap();
+            bind_cast_ending(&mut game, &mut cast);
+            assert_eq!(game.flags.kyuusi_count, if level == 3 { 3 } else { 0 });
+        }
+        for remaining in [2, 1, 0] {
+            game.status.set(StatusType::DayPart, 2);
+            let events = game.run_time_passing_event(1);
+            assert_eq!(game.flags.kyuusi_count, remaining);
+            assert_eq!(events.iter().any(|e| e == "Event_hukkatu"), remaining == 0);
+            game.pass_day();
+            game.status.set(StatusType::DayPart, 2);
+            assert_eq!(game.neta_choose_enabled(), remaining == 0);
+        }
     }
 
     #[test]
