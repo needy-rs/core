@@ -8,15 +8,15 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `88d1809`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `16fe6a7`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 90–91% | 90 / 100% | Compare remaining modifiers and event selection |
-| Actions and day transitions | 85% | 90–91% | 90 / 100% | Verify overnight handoffs and train cancellation on hardware |
+| Actions and day transitions | 85% | 90–92% | 90 / 100% | Compare day 25 horror progression and overnight handoffs |
 | Endings and conditions | 85–90% | 93–95% | 90 / 100% | Verify Jikka persistence and five remaining fresh-slot routes |
 | JINE, chats and stickers | 80% | 91–92% | 90 / 100% | Compare automatic event timing, fallback messages, scrolling and read state |
-| Streams and comments | 80% | 89–90% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
+| Streams and comments | 80% | 89–91% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
 | Poketter, forum and Dinder | 75–80% | 88–89% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 89–91% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 89–90% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
@@ -43,6 +43,8 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `task_manager_displays_clamped_trip_then_unread_totals` checks actual Task Manager text items before the trip (3/98), after clamping (0/100), and after the unread penalty (4/95), following StatusManager and GraphManager. Prepared layout test, not a screenshot.
 
 **Actions and day transitions**
+- [x] `command_achievements_follow_committed_rewards_and_night_event` (`a6d37f8`) covers OD, Weed, Psyche and Wrist, save restoration and local cross-slot settings. No Steam synchronization.
+- [x] `horror_day27_chain_reaches_day28` (`91cc5d5`, `30c3fc2`) verifies AfterSine advances the clock from morning to night once before the broadcast. Day 25 remains separate.
 - [x] `sleepless_night_unlocks_bonus_only_after_both_messages` (`66ccb82`) checks the shortcut and bonus handoff at the end of the JINE exchange.
 - [x] `rentan_comeback_restores_webcam_and_offers_next_day_after_nine_lines` (`20de967`) verifies both webcam toggles, shortcut lock, a single three-slot notification and day 13 after the click.
 - [x] `okiru_advances_once_before_dialogue_in_both_runners` (`fd815c6`) checks both wake-up times and all three choices, without replaying the time change through desktop effects.
@@ -103,6 +105,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
 
 **Streams and comments**
+- [x] `yami_level_three_blocks_two_stream_nights_then_queues_recovery` (`8c3b9ac`, `16fe6a7`) checks the level 3 hiatus begins at scenario completion and queues Event_hukkatu on the third morning.
 - [x] `ideon_uses_language_speed_instead_of_saved_speed` and `ideon_hides_speed_and_skip_hits` (`4de8a22`) check English, Russian and Japanese initial speed and locked Broadcast controls.
 - [x] `down_speed_preserves_live_signed_remainder_and_lock` (`1a866ab`) checks reverse cycling at the session level. Controller bindings remain deferred.
 - [x] `explicit_white_preserves_normal_comment_reactions` (`44ff30b`) checks deletion and reply selection for explicit White comments.
@@ -287,7 +290,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,129 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `88d1809` passed Rust 1.87 cargo check for aarch64-linux-android. Linux captures of the Normal ending before and after the change showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,131 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `16fe6a7` passed Rust 1.87 cargo check for aarch64-linux-android. Linux captures of the Normal ending before and after the change showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
