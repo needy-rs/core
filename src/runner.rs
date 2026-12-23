@@ -466,6 +466,8 @@ impl Runner {
             a.sea_trip = picked.id == "Event_Sea_JINE002_Option001";
             if a.sea_trip {
                 a.branch_fx = actionfx::sea_trip(&g.status, g.flags.is_horror, g.flags.now_ending_name.as_deref() == Some("Ginga"));
+            } else {
+                a.branch_duration_ms = branch_elapsed(ops, Some("jine"));
             }
         } else {
             a.branch_fx = branch_ops_fx(ops, g, &mut a.pending_ending, &mut a.pending_achv);
@@ -1850,6 +1852,7 @@ mod tests {
             assert!(r.advance());
         }
         r.choose(&mut g, 1).unwrap();
+        assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), wait_ms("Constants.FAST"));
         assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == "Event_Sea_JINE004"));
         assert!(!g.shortcuts_enabled);
         assert!(r.take_branch_fx().is_empty());
