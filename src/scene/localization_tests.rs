@@ -98,6 +98,23 @@ fn manual_last_input_and_hits_fit_scroll_viewport() {
 }
 
 #[test]
+fn power_dialog_prefabs_localize_before_desktop_rendering() {
+    let p = prefabs();
+    for (app, message) in [("RebootDialog", "System_Reboot"), ("ShutDownDialog", "Start_Alert_ShutDown")] {
+        let root = &p.apps[app].tree[0];
+        for lang in [Lang::Jp, Lang::Ru, Lang::En] {
+            let mut over = Over::default();
+            localize_prefab_labels(root, lang, &mut over);
+            for (parent, key) in [("Body", message), ("ConfirmButton", "Dialog_OK"), ("CloseButton", "Dialog_Cancell")] {
+                let parent = find_by_name(root, parent).unwrap();
+                let label = parent.children.iter().find(|c| c.name == "Text (TMP)").unwrap();
+                assert_eq!(over.text.get(&label.id), Some(&sys_text_lang(key, lang).unwrap()), "{app} {key}");
+            }
+        }
+    }
+}
+
+#[test]
 fn prefab_labels_match_original_japanese_and_localized_tables() {
     let p = prefabs();
     for app in ["NetaChoose", "TaskManagerforResult", "TaskManagerForDebug"] {

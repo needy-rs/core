@@ -527,6 +527,14 @@ pub(super) fn localize_prefab_labels(root: &Node, lang: crate::stream::Lang, o: 
         }
     };
     match root.name.as_str() {
+        "RebootDialog" | "ShutDowntDialog" => {
+            let message = if root.name == "RebootDialog" { "System_Reboot" } else { "Start_Alert_ShutDown" };
+            for (parent, key) in [("Body", message), ("ConfirmButton", "Dialog_OK"), ("CloseButton", "Dialog_Cancell")] {
+                if let Some(label) = find_by_name(root, parent).and_then(|n| n.children.iter().find(|c| c.name == "Text (TMP)")) {
+                    apply(label, key);
+                }
+            }
+        }
         "App_Deai" => {
             for (button, key) in [("Nope", "Dinder_Nope"), ("ActionButton", "Dinder_Like")] {
                 if let Some(label) = find_by_name(root, button).and_then(|n| find_by_name(n, "ButtonText")) {
