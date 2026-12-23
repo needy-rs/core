@@ -287,6 +287,9 @@ fn component(name: &str, p: &Value) -> String {
         }
         "ChromaticAberration" => {
             let inten = pf(p, "intensity", 0.0);
+            if inten == 0.0 {
+                return String::new();
+            }
             format!(
                 "{{ vec2 d = u - 0.5; float a = {} * 0.01; col.r = texture2D(Texture, u + vec2(a,0.0)).r; col.g = texture2D(Texture, u).g; col.b = texture2D(Texture, u - vec2(a,0.0)).b; }}",
                 fnum(inten)
@@ -613,6 +616,15 @@ mod tests {
         let src = fragment_source("DayPassingNoise").unwrap();
         assert!(src.contains("smoothstep"), "Vignette");
         assert!(src.contains("h1("), "HorizontalNoise");
+    }
+
+    #[test]
+    fn disabled_chromatic_aberration_preserves_lcd_blur() {
+        let lcd = fragment_source("DayPassingNoise").unwrap();
+        let (_, after_blur) = lcd.split_once("col = mix(col, b/5.0").unwrap();
+        assert!(!after_blur.contains("texture2D("));
+        let active = fragment_source("GoCrazy").unwrap();
+        assert!(active.contains("col.r = texture2D(Texture, u + vec2(a,0.0)).r"));
     }
 
     #[test]
