@@ -173,6 +173,30 @@ fn desktop_sidebars_cover_horizontal_margins_without_moving_windows() {
 }
 
 #[test]
+fn ending_panels_draw_both_sides_on_phone_and_desktop() {
+    for (sw, sh) in [(2400., 1080.), (980., 442.), (1920., 1080.)] {
+        let view = viewport_for(sw, sh);
+        let extra = desktop_extension(view);
+        let (margin, width) = sidebar_bounds(view, extra);
+        for (id, phase) in [("Body", "in"), ("Body", "win"), ("Porori", "in"), ("Chainsaw", "in"), ("Chainsaw", "win")] {
+            let mut roots = scene::main_scene();
+            adapt_shell(&mut roots, extra);
+            assert!(scene::gothic::apply_panel(&mut roots, id, phase, 1.2));
+            let mut items = scene::draw_list(&roots, Some(&format!("ChanceEffect_{id}Layout")));
+            fit_effect_panels(&mut items, margin, width);
+            for (group, edge) in [("LeftGroup", -margin), ("RightGroup", CANVAS_W + margin - width)] {
+                assert!(items.iter().any(|i| {
+                    let r = i.rect;
+                    i.path.contains(group) && matches!(i.kind, scene::Kind::Image { sprite: Some(_), .. })
+                        && r.x.min(r.x + r.w) < edge + width && r.x.max(r.x + r.w) > edge
+                        && r.y.min(r.y + r.h) < CANVAS_H && r.y.max(r.y + r.h) > 0.0
+                }), "{sw} {id} {phase} {group}");
+            }
+        }
+    }
+}
+
+#[test]
 fn gothic_replaces_phone_sidebars_at_both_screen_edges() {
     for (sw, sh) in [(2400., 1080.), (980., 442.), (1920., 1080.), (2160., 1080.)] {
         let view = viewport_for(sw, sh);
