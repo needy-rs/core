@@ -8,6 +8,8 @@ use std::sync::mpsc;
 const SAMPLE_RATE: f32 = 44100.0;
 const MAX_DELAY_SECONDS: f32 = 1.5;
 const MAX_DELAY_FRAMES: usize = (SAMPLE_RATE * MAX_DELAY_SECONDS) as usize;
+const FLANGE_MAX_DELAY_MS: f32 = 20.0;
+const FLANGE_MAX_DELAY_FRAMES: usize = (SAMPLE_RATE * FLANGE_MAX_DELAY_MS / 1000.0) as usize + 2;
 
 /// Topology-preserving state variable filter state (one per channel).
 #[derive(Debug, Default, Clone, Copy)]
@@ -130,6 +132,9 @@ pub struct Mixer {
     highpass_r: Svf,
     delay_buf: Vec<f32>,
     delay_write: usize,
+    flange_buf: Vec<[f32; 2]>,
+    flange_write: usize,
+    flange_phase: f32,
 }
 
 pub struct MixerBuilder {
@@ -231,6 +236,9 @@ impl MixerBuilder {
             highpass_r: Svf::default(),
             delay_buf: vec![0.0; MAX_DELAY_FRAMES * 2],
             delay_write: 0,
+            flange_buf: vec![[0.0; 2]; FLANGE_MAX_DELAY_FRAMES],
+            flange_write: 0,
+            flange_phase: 0.0,
         }
     }
 }
@@ -321,6 +329,43 @@ impl Mixer {
         }
     }
 
+    fn apply_flange(&mut self, input: [f32; 2], fx: AudioFxParams) -> [f32; 2] {
+        let wet = fx.flange_wet.clamp(0.0, 1.0);
+        let dry = fx.flange_dry.clamp(0.0, 1.0);
+        let depth = fx.flange_depth.clamp(0.0, 1.0);
+        let rate = fx.flange_rate.clamp(0.0, 20.0);
+        let len = self.flange_buf.len();
+        self.flange_buf[self.flange_write] = input;
+
+        let min_delay = SAMPLE_RATE * 0.25 / 1000.0;
+        let span = depth * (SAMPLE_RATE * FLANGE_MAX_DELAY_MS / 1000.0 - min_delay);
+        let phase = self.flange_phase;
+        if wet == 0.0 && dry == 1.0 {
+            self.flange_write = (self.flange_write + 1) % len;
+            return input;
+        }
+        let read = |phase: f32, buffer: &[[f32; 2]], write: usize| {
+            let delay = min_delay + (0.5 + 0.5 * phase.sin()) * span;
+            let position = write as f32 - delay;
+            let base = position.floor();
+            let frac = position - base;
+            let i0 = (base as isize).rem_euclid(buffer.len() as isize) as usize;
+            let i1 = (i0 + 1) % buffer.len();
+            [
+                buffer[i0][0] + (buffer[i1][0] - buffer[i0][0]) * frac,
+                buffer[i0][1] + (buffer[i1][1] - buffer[i0][1]) * frac,
+            ]
+        };
+        let delayed_l = read(phase, &self.flange_buf, self.flange_write)[0];
+        let delayed_r = read(phase + std::f32::consts::PI, &self.flange_buf, self.flange_write)[1];
+        self.flange_write = (self.flange_write + 1) % len;
+        self.flange_phase = (phase + std::f32::consts::TAU * rate / SAMPLE_RATE).rem_euclid(std::f32::consts::TAU);
+        [
+            input[0] * dry + delayed_l * wet,
+            input[1] * dry + delayed_r * wet,
+        ]
+    }
+
     fn apply_fx(&mut self, output: &mut [f32], frames: usize) {
         let fx = self.fx;
 
@@ -351,6 +396,8 @@ impl Mixer {
                 l = shape(l);
                 r = shape(r);
             }
+
+            [l, r] = self.apply_flange([l, r], fx);
 
             if hp_active {
                 l = self.highpass_l.highpass(l, hp_g, hp_k);
@@ -633,6 +680,37 @@ mod tests {
 
         let left: Vec<f32> = buf.chunks_exact(2).map(|f| f[0]).collect();
         assert_eq!(left, vec![0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]);
+    }
+
+    #[test]
+    fn flange_peak_delay_does_not_wrap_to_recent_samples() {
+        let (mut m, _) = mixer();
+        m.flange_phase = std::f32::consts::FRAC_PI_2;
+        let fx = AudioFxParams { flange_rate: 0.0, flange_wet: 1.0, flange_dry: 0.0, ..Default::default() };
+        for frame in 0..=882 {
+            let input = if frame == 0 { 1.0 } else { 0.0 };
+            let out = m.apply_flange([input, 0.0], fx);
+            assert_eq!(out[0], if frame == 882 { 1.0 } else { 0.0 });
+        }
+    }
+
+    #[test]
+    fn flange_is_stereo_modulated_and_bypasses_at_zero() {
+        let (mut m, _) = mixer();
+        let mut buf = [0.25, -0.5];
+        m.apply_fx(&mut buf, 1);
+        assert_eq!(buf, [0.25, -0.5]);
+
+        m.fx.flange_dry = 0.0;
+        m.fx.flange_wet = 1.0;
+        m.fx.flange_depth = 1.0;
+        m.fx.flange_rate = 0.5;
+        let mut impulse = vec![0.0; 2048 * 2];
+        impulse[0] = 1.0;
+        impulse[1] = -1.0;
+        m.apply_fx(&mut impulse, 2048);
+        assert!(impulse.iter().all(|sample| sample.is_finite()));
+        assert!(impulse.chunks_exact(2).any(|pair| (pair[0] - pair[1]).abs() > 1e-4));
     }
 
     #[test]
