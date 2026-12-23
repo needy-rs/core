@@ -220,6 +220,35 @@ pub(super) struct EndingScreenState {
     pub(super) clicked: Option<f64>,
 }
 
+impl EndingScreenState {
+    pub(super) fn begin_exit(&mut self, now: f64) -> bool {
+        if self.clicked.is_some() { return false; }
+        self.clicked = Some(now);
+        true
+    }
+
+    pub(super) fn exit_to_bios(&self, now: f64, unlocked: &[i32]) -> Option<bool> {
+        if self.jisatu || now < self.clicked? + 1.4 { return None; }
+        Some(unlocked.iter().collect::<std::collections::HashSet<_>>().len() == 30)
+    }
+}
+
+#[test]
+fn ending_first_click_starts_one_delay_and_counts_distinct_zips() {
+    let mut scr = EndingScreenState { id: "Ending_Normal".into(), jisatu: false, t0: 0.0, clicked: None };
+    let mut zips: Vec<_> = (1..30).collect();
+    zips.push(1);
+    assert_eq!(scr.exit_to_bios(0.0, &zips), None);
+    assert!(scr.begin_exit(0.1));
+    assert!(!scr.begin_exit(0.8));
+    assert_eq!(scr.exit_to_bios(1.499, &zips), None);
+    assert_eq!(scr.exit_to_bios(1.5, &zips), Some(false));
+    zips.push(30);
+    assert_eq!(scr.exit_to_bios(1.5, &zips), Some(true));
+    scr.jisatu = true;
+    assert_eq!(scr.exit_to_bios(3.0, &zips), None);
+}
+
 pub(super) fn submit_ending(game: &mut needy::game::Game, settings: &mut needy::settings::Settings) -> Option<String> {
     if !game.windows.is_app_open("EndingDialog") { return None; }
     let id = ending_full_id(game.flags.now_ending_name.as_deref()?);
