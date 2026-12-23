@@ -8,16 +8,16 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `16fe6a7`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `55c6cf7`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 90–91% | 90 / 100% | Compare remaining modifiers and event selection |
-| Actions and day transitions | 85% | 90–92% | 90 / 100% | Compare day 25 horror progression and overnight handoffs |
+| Actions and day transitions | 85% | 91–92% | 90 / 100% | Compare day 25 playback and overnight handoffs on hardware |
 | Endings and conditions | 85–90% | 93–95% | 90 / 100% | Verify Jikka persistence and five remaining fresh-slot routes |
 | JINE, chats and stickers | 80% | 91–92% | 90 / 100% | Compare automatic event timing, fallback messages, scrolling and read state |
 | Streams and comments | 80% | 89–91% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
-| Poketter, forum and Dinder | 75–80% | 88–89% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
+| Poketter, forum and Dinder | 75–80% | 88–90% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 89–91% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 89–90% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
 | Animation and visual effects | 65–75% | 89–90% | 90 / 100% | Compare rendered ending panels, photo masks and CRT blur against Unity |
@@ -43,6 +43,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `task_manager_displays_clamped_trip_then_unread_totals` checks actual Task Manager text items before the trip (3/98), after clamping (0/100), and after the unread penalty (4/95), following StatusManager and GraphManager. Prepared layout test, not a screenshot.
 
 **Actions and day transitions**
+- [x] `horror_day25_reply_advances_once_before_cast` checks the single JINE choice, deferred clock change and one queued broadcast. The original branch already contained timePassing(2).
 - [x] `command_achievements_follow_committed_rewards_and_night_event` (`a6d37f8`) covers OD, Weed, Psyche and Wrist, save restoration and local cross-slot settings. No Steam synchronization.
 - [x] `horror_day27_chain_reaches_day28` (`91cc5d5`, `30c3fc2`) verifies AfterSine advances the clock from morning to night once before the broadcast. Day 25 remains separate.
 - [x] `sleepless_night_unlocks_bonus_only_after_both_messages` (`66ccb82`) checks the shortcut and bonus handoff at the end of the JINE exchange.
@@ -60,7 +61,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 **Endings and conditions**
 - Happy remains open. A route with 704,144 followers before the day 28 broadcast entered Action_HaishinDark on day 29. A second route reached 659,677 on day 27 without Angel 4.
 - [x] `imbouron_six_keeps_the_unnamed_psyche_hint` and `fresh_kyouso_to_gallery` (`c5a74f2`, `ceb0682`): regenerate neta.json with tools/python/export_neta.py to retain the unnamed 65th entry. Both tutorial branches reach Gedatsu on day 26 and the gallery on day 30 with simulated streams.
-- [x] `fresh_ginga_to_gallery` (`f9df6d8`, `74e9326`) reaches day 26 with 496,766 followers on both tutorial branches. Five simulated Kaidan streams unlock the station; the desktop handoff leads to the train, LiveDark and gallery.
+- [x] `fresh_ginga_to_gallery` (`55c6cf7`) rests on days 21–23 and reaches day 29 with 464,680 followers on both tutorial branches. Five simulated Kaidan streams unlock the station; the desktop handoff leads to the train, LiveDark and gallery. Both Ginga and Kyouso now avoid the mandatory day 25 horror branch through earlier actions.
 - Happy remains open: the Angel 4 route reached 741,408 followers. Another attempt hit Action_HaishinDark on day 29. Reach one million followers and Love 80 while excluding earlier endings before counting this route.
 - [x] `fresh_normal_to_gallery` and `fresh_yarisute_to_gallery` (`501e8d6`) reach day 30 with 672,958 followers on both tutorial branches. Love separates the two outcomes. Intermediate streams are simulated.
 - [x] `fresh_megaten_to_achievement` (`b40eb95`, `ee04f8d`): both tutorial choices reach day 25, three Psyche commands, maximum Yami, controlled roll 66, 30 JINE messages, achievement and BIOS return cue. Count separately from gallery routes.
@@ -123,6 +124,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `horror_day25_posts_six_tweets_before_resuming_chat` verifies two publication batches, four scripted Russian replies and OD3 timing relative to the final message. Visual timing and click skipping remain open.
 - [x] `restore_clears_stale_private_counts_and_preserves_public_counts` (`9009e54`) checks both account types after reload.
 - [x] `empty_translation_keeps_reply_without_showing_another_language` (`c0d78d0`) covers a synthetic missing translation. The local reply table contains no empty translations.
 - [x] `like_picks_visible_card_during_return_on_either_layer` (`b92b2a7`) checks deck selection during the 100 ms return. Desktop uses a separate timed selection path.
@@ -290,7 +292,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,131 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `16fe6a7` passed Rust 1.87 cargo check for aarch64-linux-android. Linux captures of the Normal ending before and after the change showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,133 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `55c6cf7` passed Rust 1.87 cargo check for aarch64-linux-android. Linux captures of the Normal ending before and after the change showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
