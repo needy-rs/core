@@ -195,6 +195,7 @@ impl PointerInput {
         if blocked { self.regions.clear(); }
         if let Some(c) = &self.contact {
             let valid = match &c.target {
+                Target::List(app, _) if !c.moved => matches!(Self::target_at(&self.regions, c.start), Some(Target::List(name, _)) if name == app),
                 Target::List(app, _) => self.regions.iter().any(|(_, t)| matches!(t, Target::List(name, _) if name == app)),
                 Target::WindowButton(action) => matches!(Self::target_at(&self.regions, c.start), Some(Target::WindowButton(current)) if current == action),
                 Target::Window(app) => matches!(Self::target_at(&self.regions, c.start), Some(Target::Window(current)) if current == app),
@@ -743,6 +744,21 @@ mod tests {
             input.touch_event(TouchPhase::Ended, 1, 50., 50.);
             assert_eq!(input.take_press(), Some((50., 50.)));
         }
+    }
+
+    #[test]
+    fn covered_list_cannot_start_a_swipe_behind_foreground_window() {
+        let mut input = PointerInput::default();
+        input.list(AREA, "Jine");
+        input.touch_event(TouchPhase::Started, 1, 50., 50.);
+        input.consume(|p| p);
+        input.list(AREA, "Jine");
+        input.window("Poketter", AREA, &[], None);
+        input.prepare_regions(false);
+        input.touch_event(TouchPhase::Moved, 1, 50., 20.);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.delta("Jine"), 0.);
+        assert_eq!(frame.delta("Poketter"), 0.);
     }
 
     #[test]
