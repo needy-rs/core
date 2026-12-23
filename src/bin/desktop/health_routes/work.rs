@@ -775,6 +775,7 @@ fn psyche_route(megaten: bool) {
                     Cue::JineRaw { id, count: 1 } if id == "Ending_Megaten_JINE001"
                 )).count(), 30);
                 assert!(g.achievements.iter().any(|id| id == "Ending_Megaten"));
+                assert!(cues.contains(&Cue::ReturnToBios));
                 assert!(!g.windows.is_app_open("EndingDialog"));
                 break;
             }

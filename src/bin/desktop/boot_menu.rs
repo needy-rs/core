@@ -154,6 +154,18 @@ pub(super) fn dd_scroll_to_show(idx: usize, n: usize) -> f32 {
 
 
 
+pub(super) fn desktop_autosave(stage: u8, day: i32, saved: i32) -> bool {
+    stage == 3 && autosave_needed(day, saved)
+}
+
+#[test]
+fn bios_return_does_not_overwrite_the_first_day() {
+    for stage in 0..3 {
+        assert!(!desktop_autosave(stage, 1, -1));
+    }
+    assert!(desktop_autosave(3, 1, -1));
+}
+
 pub(super) fn autosave_needed(day_now: i32, last_saved_day: i32) -> bool {
     day_now != last_saved_day && day_now < 31
 }

@@ -416,6 +416,7 @@ async fn main() {
     let needy_text_env = std::env::var("NEEDY_TEXT").ok();
     let mut ending_q: Vec<String> = vec![];
     let mut playback: Option<needy::ending_script::Playback> = None;
+    let mut return_to_bios = false;
     let mut happy_probe = HappyProbe::default();
     let mut completed_departure_at = None;
 
@@ -2434,6 +2435,13 @@ async fn main() {
 
         if click_on_window(click.filter(|p| !shell_overlay(*p)), &win_rects) {
             tips.hide_tutorial("click on window");
+        }
+        if std::mem::take(&mut return_to_bios) {
+            click = None;
+            do_action = Some("reboot:ok".into());
+            poem_show = None;
+            tips.hide("return to BIOS");
+            want_stop_all = true;
         }
         if let Some(act) = do_action.clone() {
             if act == "timepass:ok" {
@@ -4654,7 +4662,7 @@ async fn main() {
 
 
         let day_now = g.status.get(StatusType::DayIndex);
-        let quicksave = is_key_pressed(KeyCode::F5) && !is_key_pressed(KeyCode::F9);
+        let quicksave = boot_stage == 3 && is_key_pressed(KeyCode::F5) && !is_key_pressed(KeyCode::F9);
         let busy = quicksave && (runner.current.is_some() || !runner.queued().is_empty()
             || pending_goout.is_some() || pending_action_post.is_some() || pending_rest.is_some() || pending_timepass.is_some()
             || stream_exit.busy() || pending_haishin.is_some() || pending_chip.is_some() || chip_get.is_some()
@@ -4663,11 +4671,12 @@ async fn main() {
             || live_s.is_some() || bank_t0.is_some() || pill_preroll_until.is_some()
             || g.flags.now_ending || !ending_q.is_empty() || playback.is_some()
             || poem_show.is_some() || video.is_some());
-        if autosave_needed(day_now, last_saved_day) || quicksave && !busy {
+        let autosave = desktop_autosave(boot_stage, day_now, last_saved_day);
+        if autosave || quicksave && !busy {
             g.desktop_history.jine.clone_from(&jine_msgs);
             g.desktop_history.tweets.clone_from(&timeline.tweets);
         }
-        if autosave_needed(day_now, last_saved_day) {
+        if autosave {
             match boot_slots.save_day(&g, boot_slot, day_now as u32) {
                 Ok(()) => last_saved_day = day_now,
                 Err(e) => status_line = format!("ошибка автосохранения Data{boot_slot}_Day{day_now}: {e}"),
@@ -4679,7 +4688,7 @@ async fn main() {
         } else if quicksave {
             status_line = match needy::save::save_quick(&g, boot_slot, std::path::Path::new("save.json")) { Ok(_) => "сохранено (save.json)".into(), Err(e) => format!("ошибка: {e}") };
         }
-        if is_key_pressed(KeyCode::F9) {
+        if boot_stage == 3 && is_key_pressed(KeyCode::F9) {
             status_line = match needy::save::load_quick(std::path::Path::new("save.json")) {
                 Ok((n, source)) => {
                     include!("desktop/reset_slot.rs");

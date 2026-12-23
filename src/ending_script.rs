@@ -111,6 +111,7 @@ pub enum Cue {
     AnmakuWeight(f32),
     Panel(&'static str, &'static str),
     HomingTip(&'static str),
+    ReturnToBios,
     End,
 }
 
@@ -559,6 +560,9 @@ impl Playback {
                 queue.push_back(Cue::Maximize("Webcam".into()));
             }
             if class == "Ending_Megaten" {
+                if matches!(cue, Cue::End) {
+                    queue.push_back(Cue::ReturnToBios);
+                }
                 if let Cue::JineRaw { id, count } = &cue {
                     for _ in 1..*count {
                         queue.push_back(Cue::JineRaw { id: id.clone(), count: 1 });
@@ -1703,7 +1707,9 @@ mod tests {
         let mut g = Game::new();
         let mut count = 0;
         let mut elapsed = 0;
+        let mut tail = Vec::new();
         while let Some(cue) = p.next(&mut g, &mut |_| 0) {
+            if count == 30 { tail.push(cue.clone()); }
             match cue {
                 Cue::JineRaw { count: 1, .. } => { assert_eq!(elapsed, count * 30); count += 1; }
                 Cue::Wait(ms) if count > 0 => elapsed += ms,
@@ -1712,6 +1718,7 @@ mod tests {
             }
         }
         assert_eq!(count, 30);
+        assert_eq!(tail, [Cue::Wait(30), Cue::Achievement("Ending_Megaten".into()), Cue::Shader("None".into()), Cue::ReturnToBios, Cue::End]);
     }
 
     #[test]

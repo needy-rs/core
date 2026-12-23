@@ -10,6 +10,8 @@ pub struct Settings {
     pub mita_end: Vec<String>,
     
     pub adieu: bool,
+    #[serde(default)]
+    pub megaten_achieved: bool,
     
     #[serde(default = "bgm_default")]
     pub bgm_volume: i32,
@@ -43,7 +45,7 @@ fn se_default() -> i32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: lang_name(language_from_locale(&system_locale())).into(), mita_end: vec![], adieu: false, bgm_volume: bgm_default(), se_volume: se_default(), image_history: vec![], unlocked_zip: vec![], haishin_speed: 0, manual_animation_history: vec![], resolution: res_default() }
+        Self { language: lang_name(language_from_locale(&system_locale())).into(), mita_end: vec![], adieu: false, megaten_achieved: false, bgm_volume: bgm_default(), se_volume: se_default(), image_history: vec![], unlocked_zip: vec![], haishin_speed: 0, manual_animation_history: vec![], resolution: res_default() }
     }
 }
 
@@ -255,6 +257,21 @@ mod tests {
         assert_eq!(language_from_locale("it_IT"), Lang::It);
         assert_eq!(language_from_locale("en_US"), Lang::En);
         assert_eq!(language_from_locale("pt_BR"), Lang::En);
+    }
+
+    #[test]
+    fn megaten_survives_restart_without_a_gallery_entry() {
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        old.as_object_mut().unwrap().remove("megaten_achieved");
+        let mut s: Settings = serde_json::from_value(old).unwrap();
+        assert!(!s.megaten_achieved);
+        s.megaten_achieved = true;
+        let path = std::env::temp_dir().join(format!("needy-megaten-{}.json", std::process::id()));
+        s.save(&path).unwrap();
+        let restored = Settings::load(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(restored.megaten_achieved);
+        assert_eq!(restored.distinct_seen(), 0);
     }
 
     #[test]

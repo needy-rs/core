@@ -11,6 +11,15 @@
             let cue = pb.next(&mut g, &mut roll);
             if std::env::var("NEEDY_CUE_LOG").is_ok() { if let Some(c) = &cue { eprintln!("CUE frame {frame}: {c:?}"); } }
             match cue {
+                Some(needy::ending_script::Cue::ReturnToBios) => {
+                    return_to_bios = true;
+                }
+                Some(needy::ending_script::Cue::Achievement(id)) if id == "Ending_Megaten" => {
+                    settings.megaten_achieved = true;
+                    if let Err(err) = settings.save(&settings_path) {
+                        eprintln!("Megaten achievement save failed: {err}");
+                    }
+                }
                 Some(needy::ending_script::Cue::HomingTip(id)) => {
                     tips.show_homing(id);
                 }
@@ -18,7 +27,7 @@
                     effect = Some((id.into(), phase.into(), now_s));
                 }
                 Some(needy::ending_script::Cue::Anim(clip)) if clips.contains_key(&clip) => {
-                    if pb.class() == "Ending_Jikka" {
+                    if matches!(pb.class(), "Ending_Jikka" | "Ending_Megaten") {
                         ame.set_base(&clips, clip, now_s);
                     } else {
                         ame.play(&clips, &clip, now_s);
