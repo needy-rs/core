@@ -56,12 +56,12 @@ Export the game with AssetRipper as an `ExportedProject`; the scripts hardcode
 - `Scenes/` (`WindowUITestScene.unity`, `BiosToLoad.unity`) and `ChooseZip.unity`
 - `GameObject/`, `MonoBehaviour/`, `Scripts/**/*.cs.meta`, `Sprite/`, `Texture2D/`
 - `AudioClip/`, `Font/`, `Resources/master/*.asset`, `Resources/localmaster/SoundMaster.asset`
-- `Resources_moved/Apps.asset`, `Resources/statuses.asset`, `Resources/AlphaNetas.asset`
+- `Resources/localmaster/ResourceLocalMaster.asset`, `Resources_moved/Apps.asset`, `Resources/statuses.asset`, `Resources/AlphaNetas.asset`
 - `Resources/cursor/`, `Resources/videos/`, `**/*.anim`
 
 `assets/scene/pics` (MyPicture images) is **not** produced by `bootstrap.sh`: those
 PNGs live in `StreamingAssets/aa/...` bundles. Export them separately, copy them
-into `assets/scene/pics`, and keep `data/pictures.json` (id -> file) in sync.
+into `assets/scene/pics`. Bootstrap generates the `data/pictures.json` mapping.
 
 The game version must match the sources the data was generated from: tests assert
 exact table sizes, sprite names and scenario parity.
@@ -77,8 +77,8 @@ python3 -m pip install pyyaml          # also required: ffmpeg/ffprobe
 cargo run --release --bin desktop
 ```
 
-`bootstrap.sh` generates `data/*.json` and `assets/{scene,tex,audio,font,cursor,videos,tinder}`,
-and copies hand-written tables from `tools/data_src/*.json` into `data/`.
+`bootstrap.sh` generates `data/*.json` and `assets/{scene,tex,audio,font,cursor,videos,tinder}`
+from local game inputs. The legacy `tools/data_src/` directory is ignored.
 
 ## Commands
 
@@ -149,8 +149,8 @@ NEEDY_FONT_SKIP=en NEEDY_TEX_LOG=1
 - `src/bin/cli.rs` and `src/bin/autoplay.rs` — windowless logic runs. `launcher.rs`
   (`launcher_win.rs` on Windows) unpacks the one-file `NEEDY_PKG_V1` bundle; keep it
   in sync with `tools/bundle*.sh` if you touch the format.
-- `tools/data_src/*.json` — the only hand-written tables. Edit those, **not**
-  `data/*.json` (generated, gitignored).
+- Fix table generation in `tools/python/` and regenerate `data/*.json` locally.
+  Never commit generated tables or restore the legacy copy step.
 - Assets are resolved relative to the executable: if `assets/` is not in the cwd,
   `desktop` switches to the binary's directory. `settings.json` and `saves/` are
   created in the cwd and can be modified by local runs — do not commit them.

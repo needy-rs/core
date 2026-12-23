@@ -2,6 +2,7 @@
 /assets_export
 /decomp
 /data/*.json
+/tools/data_src/
 /data/jien.txt
 /saves/
 /settings.json

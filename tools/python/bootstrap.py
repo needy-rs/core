@@ -45,14 +45,13 @@ def bootstrap():
         'extract_effects', 'extract_endings', 'extract_ending_bgm', 'extract_ending_reps',
         'extract_event_branches', 'extract_event_ops --write', 'extract_event_meta',
         'extract_event_ops2', 'extract_live', 'extract_profiles', 'extract_shaders',
-        'sound_pcm', 'export_emoji',
+        'sound_pcm', 'export_emoji', 'extract_actions', 'extract_scenarios',
+        'extract_pictures', 'extract_reactions',
     )
     for step in steps:
         script, *args = step.split()
         subprocess.run([sys.executable, '-X', 'utf8', TOOLS / 'python' / f'{script}.py', *args], check=True)
     shutil.copy2(EXPORT / 'Texture2D' / 'placeholder_no_image.png', 'assets/scene/pics/NoImagePicture.png')
-    for source in (TOOLS / 'data_src').glob('*.json'):
-        shutil.copy2(source, 'data')
     for source in (EXPORT / 'Texture2D').glob('*.png'):
         folders = ['scene', 'tex']
         if source.name.startswith('tinder_'):
@@ -73,7 +72,7 @@ def bootstrap():
     flipped = balloon.with_name('tooltip_balloon_l.png')
     if balloon.is_file() and not flipped.exists():
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', balloon, '-vf', 'hflip', flipped], check=True)
-    if not Path('assets/scene/pics/Credits_1.png').is_file():
+    if not Path('assets/scene/pics/Ngocredits_1.png').is_file():
         print('Export MyPicture images separately into assets/scene/pics. See AGENTS.md.', file=sys.stderr)
     print(f'Prepared {len(list(Path("data").glob("*.json")))} JSON files and assets/.')
 

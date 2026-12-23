@@ -74,7 +74,7 @@ For a byte comparison keep the source revision, Rust toolchain, linker, build pa
    cargo run --release --bin desktop
    ```
 
-Bootstrap generates `data/*.json` and the runtime assets. To include the MyPicture gallery, follow the separate export instructions in [`AGENTS.md`](AGENTS.md#2-assetripper-export---assets_export).
+Bootstrap generates `data/*.json` and the runtime assets. It extracts action events, action tweets, scenario messages, picture mappings, reply groups and reading animations locally. Older `tools/data_src/` copies are ignored. To include the MyPicture gallery images, follow the separate export instructions in [`AGENTS.md`](AGENTS.md#2-assetripper-export---assets_export).
 
 On desktop, the game uses `assets/` in the working directory if present and otherwise checks next to the executable. It writes `settings.json` and `saves/` in its working directory.
 
