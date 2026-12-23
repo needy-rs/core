@@ -675,6 +675,7 @@ async fn main() {
         .collect();
     let mut shader_w = 1.0f32;
     let mut anmaku = Anmaku::default();
+    let mut panel_fades = PanelFades::default();
     let mut shader_tween: Option<needy::postfx::Tween> = None;
     let mut shader_fade_out = false;
 
@@ -3591,16 +3592,15 @@ async fn main() {
                         shader_fade_out = false;
                         needy::postfx::switch_enable(&mut shader_active, &kind);
                         if let Some(effect) = needy::postfx::canonical(&kind.to_lowercase()) {
-                            shader_w = needy::postfx::default_weight(effect);
+                            if !panel_fades.start(effect, get_time()) {
+                                shader_w = needy::postfx::default_weight(effect);
+                            }
                         }
-                        shader_tween = match shader_active.last().copied() {
-                            Some("Otona") => Some(needy::postfx::Tween::new(0.0, 1.0, 1.0, needy::postfx::Ease::OutQuad, get_time())),
-                            Some("Noisy") => Some(needy::postfx::Tween::new(0.0, 1.0, 1.0, needy::postfx::Ease::InExpo, get_time())),
-                            _ => None,
-                        };
+                        shader_tween = None;
                     }
 
                     "tween" => {
+                        panel_fades = PanelFades::default();
                         anmaku.reset();
                         shader_w = 0.0;
                         shader_fade_out = false;
@@ -3608,6 +3608,7 @@ async fn main() {
                     }
 
                     "weight" => {
+                        panel_fades = PanelFades::default();
                         anmaku.reset();
                         shader_w = weight;
                         shader_tween = None;
@@ -4883,9 +4884,10 @@ async fn main() {
         audio.set_shader_fx(audio_fx);
 
 
-        if shader_fade_out { anmaku.reset(); }
+        if shader_fade_out { anmaku.reset(); panel_fades = PanelFades::default(); }
+        panel_fades.retain(&shader_active);
         let darkness = anmaku.sample(&shader_active, get_time());
-        composite(&post_fx, [&rt, post_rt2.as_ref().unwrap()], (sw, sh), &shader_active, shader_w, darkness, daypass_noise, poem_noise);
+        composite(&post_fx, [&rt, post_rt2.as_ref().unwrap()], (sw, sh), &shader_active, shader_w, darkness, &panel_fades, daypass_noise, poem_noise);
 
         if let Some(f) = &viewer { draw_viewer(&tex, f); }
 

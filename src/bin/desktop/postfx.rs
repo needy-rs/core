@@ -72,6 +72,55 @@ impl PostFx {
 }
 
 #[derive(Default)]
+pub(super) struct PanelFades {
+    otona: Option<needy::postfx::Tween>,
+    noisy: Option<needy::postfx::Tween>,
+}
+
+impl PanelFades {
+    pub(super) fn start(&mut self, kind: &str, now: f64) -> bool {
+        use needy::postfx::{Ease, Tween};
+        match kind {
+            "Otona" => self.otona = Some(Tween::new(0.0, 1.0, 1.0, Ease::OutQuad, now)),
+            "Noisy" => {
+                self.otona = Some(Tween::new(0.0, 0.0, 1.0, Ease::Linear, now));
+                self.noisy = Some(Tween::new(0.0, 1.0, 1.0, Ease::InExpo, now));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    pub(super) fn retain(&mut self, active: &[&str]) {
+        if !active.contains(&"Otona") { self.otona = None; }
+        if !active.contains(&"Noisy") { self.noisy = None; }
+    }
+
+    fn weight(&self, name: &str, shared: f32, now: f64) -> f32 {
+        match name {
+            "Otona" => self.otona,
+            "Noisy" => self.noisy,
+            _ => None,
+        }.map_or(shared, |t| t.sample(now).0)
+    }
+}
+
+#[test]
+fn otona_and_noisy_fade_without_changing_background_weight() {
+    let mut fades = PanelFades::default();
+    assert!(fades.start("Otona", 0.0));
+    assert_eq!(fades.weight("Otona", 0.17, 0.5), 0.75);
+    assert_eq!(fades.weight("Otona", 0.17, 1.0), 1.0);
+    assert!(fades.start("Noisy", 1.0));
+    assert_eq!(fades.weight("Otona", 0.17, 1.5), 0.0);
+    assert_eq!(fades.weight("BloomLight", 0.17, 1.5), 0.17);
+    assert_eq!(fades.weight("Noisy", 0.17, 1.5), 0.03125);
+    assert_eq!(fades.weight("Noisy", 0.17, 2.0), 1.0);
+    fades.retain(&[]);
+    assert_eq!(fades.weight("Noisy", 0.17, 2.0), 0.17);
+}
+
+#[derive(Default)]
 pub(super) struct Anmaku {
     tween: Option<needy::postfx::Tween>,
 }
@@ -121,14 +170,16 @@ pub(super) fn composite(
     shader_active: &[&str],
     shader_w: f32,
     anmaku: Option<f32>,
+    fades: &PanelFades,
     daypass_noise: f32,
     poem_noise: f32,
 ) {
     set_default_camera();
     reset_scissor();
     let mut fx_list: Vec<(&PostFx, f32)> = Vec::new();
+    let now = get_time();
     for k in shader_active {
-        let weight = pass_weight(k, shader_w, anmaku);
+        let weight = fades.weight(k, pass_weight(k, shader_w, anmaku), now);
         if weight > 0.003 {
             if let Some(fx) = post_fx.get(*k) { fx_list.push((fx, weight)); }
         }

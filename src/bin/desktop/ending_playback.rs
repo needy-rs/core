@@ -34,6 +34,7 @@
                     shader_fade_out = false;
                 }
                 Some(needy::ending_script::Cue::ShaderWeight(w)) => {
+                    panel_fades = PanelFades::default();
                     anmaku.reset();
                     shader_w = w;
                     shader_tween = None;
@@ -49,10 +50,13 @@
                         shader_fade_out = false;
                     } else {
                         needy::postfx::switch_enable(&mut shader_active, &kind);
-                        shader_w = needy::postfx::default_weight(&kind);
-                        let immediate = matches!(pb.class(), "Ending_Bad" | "Ending_Stressful");
-                        if kind == "Noisy" && immediate { shader_w = 1.0; }
-                        shader_tween = (kind == "Noisy" && !immediate).then(|| needy::postfx::Tween::new(0.0, 1.0, 1.0, needy::postfx::Ease::InExpo, get_time()));
+                        if kind == "Noisy" && matches!(pb.class(), "Ending_Bad" | "Ending_Stressful") {
+                            panel_fades = PanelFades::default();
+                            shader_w = 1.0;
+                        } else if !panel_fades.start(&kind, get_time()) {
+                            shader_w = needy::postfx::default_weight(&kind);
+                        }
+                        shader_tween = None;
                         shader_fade_out = false;
                         if pb.class() == "Ending_Ideon" && kind == "BloomLight" {
                             let start = get_time();
