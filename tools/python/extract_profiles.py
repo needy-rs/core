@@ -118,10 +118,7 @@ def parse_master_curve(txt):
     return pts
 
 
-def load_profile(guid):
-    path = guid_file.get(guid)
-    if not path:
-        return None, []
+def load_profile(path):
     name, comps, _ = parse_components(path)
     out = []
     for g in comps:
@@ -154,7 +151,7 @@ def main():
         prof = re.search(r"sharedProfile:\s*\{fileID: \d+, guid: ([0-9a-f]+)", b)
         if not prof:
             continue
-        name, comps = load_profile(prof.group(1))
+        name, comps = load_profile(guid_file[prof.group(1)])
         wm = re.search(r"^\s*weight:\s*(-?[\d.]+)", b, re.M)
         result[eff] = {
             "profile": name,
@@ -165,8 +162,10 @@ def main():
 
 
 
-    for extra, guid in {"DayPassingNoise": "00c10ae7e25275c4db634508718d3e48", "PoemNoise": "bc44ded828bbe1e459d590570681fd8e"}.items():
-        name, comps = load_profile(guid)
+    for extra, profile in (("DayPassingNoise", "LCD"), ("PoemNoise", "poem")):
+        name, comps = load_profile(os.path.join(MB, profile + ".asset"))
+        if name != profile or not comps:
+            raise ValueError(f"Invalid {profile} profile in {MB}; check the exported assets and .meta files")
         result[extra] = {
             "profile": name,
             "weight": 0.0,
