@@ -159,6 +159,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `day_passing_noise_uses_lcd_volume`, `poem_noise_uses_poem_volume` and `pill_crt_blur_uses_both_profile_axes_and_intensity` passed after regenerating profiles by asset name (`3bca892`). A clean bootstrap without legacy tables reproduced all six removed JSON files byte for byte. After rerunning the corrected profile extractor, 1,099 tests and the Android ARM64 check passed. Texture reference values still vary between exports.
 - [x] `normal_good_route`, `normal_wrong_answer_and_no_trauma` and `lust_waits_for_the_third_action_before_awarding` (`ce19c2b`) cover Body and Porori. Together with Chainsaw these account for all five direct ChanceEffectController calls in Ending*.cs.
 - [x] `ending_panels_draw_both_sides_on_phone_and_desktop` (`a7595c9`) checks sprite bounds for five phases at three viewport sizes. Actual device playback remains open.
 - [x] `otona_and_noisy_fade_without_changing_background_weight` (`c87bbf3`) checks independent one-second fades and Otona suppression on Noisy selection.
