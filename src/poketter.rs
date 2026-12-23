@@ -185,7 +185,7 @@ impl Timeline {
                 if reply.icon.is_empty() || reply.icon == "N/A" {
                     reply.icon = reply_icon(row.map_or("", |r| r.str("IconId")), roll);
                 }
-                if reply.image.is_empty() {
+                if reply.image.is_empty() || reply.image == "N/A" {
                     reply.image = row.map_or("", |r| r.str("ImageId")).to_string();
                 }
                 reply.image = reply_picture(&reply.image).to_string();
@@ -326,6 +326,7 @@ mod tests {
         legacy.as_object_mut().unwrap().remove("day");
         legacy["replies"][0].as_object_mut().unwrap().remove("icon");
         legacy["replies"][1]["image"] = "@_cab8d9_".into();
+        tl.tweets[0].replies[1].image = "N/A".into();
         tl.tweets.push(serde_json::from_value(legacy).unwrap());
         tl.new_images.clear();
         tl.restore_posts(12, &kr, &mut |_| 1);
