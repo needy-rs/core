@@ -105,17 +105,14 @@ mod decoder_tests {
     }
 
     #[test]
-    fn repeated_loop_requests_keep_one_voice_until_release() {
-        let mut loops = HashSet::new();
-        let id = "SE_zarazaranoise_lv2";
-        for _ in 0..2 {
-            assert!(begin_effect(&mut loops, id, true));
-            for _ in 0..10 {
-                assert!(!begin_effect(&mut loops, id, true));
-                assert!(begin_effect(&mut loops, id, false));
-            }
-            assert!(stale_se(&HashMap::from([(id.into(), 0.0)]), None, &loops, SE_TTL + 1.0).is_empty());
-            assert!(loops.remove(id));
+    fn horror_static_and_clicks_are_one_shots_even_when_loop_requested() {
+        use needy::audio::StopTarget::{Bgm, Se};
+        let catalog = needy::audio::catalog();
+        for id in ["SE_zarazaranoise_lv2", "CLICK_Click"] {
+            assert_eq!(playback_request(&catalog, id, true), Some((Se, false)));
+        }
+        for looped in [false, true] {
+            assert_eq!(playback_request(&catalog, "BGM_zarazaranoise_lv2", looped), Some((Bgm, looped)));
         }
     }
 
@@ -244,8 +241,9 @@ pub(super) fn fx_params(fx: needy::audio::AudioFx) -> quad_snd::AudioFxParams {
     }
 }
 
-fn begin_effect(loops: &mut HashSet<String>, id: &str, looped: bool) -> bool {
-    !looped || loops.insert(id.to_string())
+fn playback_request(catalog: &[needy::audio::Sound], id: &str, looped: bool) -> Option<(needy::audio::StopTarget, bool)> {
+    let route = playback_route(catalog, id)?;
+    Some((route, looped && route == needy::audio::StopTarget::Bgm))
 }
 
 fn playback_route(catalog: &[needy::audio::Sound], id: &str) -> Option<needy::audio::StopTarget> {
@@ -331,9 +329,9 @@ impl Audio {
     }
 
     async fn play(&mut self, id: &str, looped: bool) {
-        match playback_route(&self.catalog, id) {
-            Some(needy::audio::StopTarget::Bgm) => self.play_music(id, looped).await,
-            Some(needy::audio::StopTarget::Se) => self.play_effect(id, looped).await,
+        match playback_request(&self.catalog, id, looped) {
+            Some((needy::audio::StopTarget::Bgm, looped)) => self.play_music(id, looped).await,
+            Some((needy::audio::StopTarget::Se, looped)) => self.play_effect(id, looped).await,
             None => {}
         }
     }
@@ -342,7 +340,6 @@ impl Audio {
         let vol = self.playback_gain(id);
         self.load(id).await;
         let (Some(ctx), Some(s)) = (&self.ctx, self.loaded.get(id)) else { return; };
-        if !begin_effect(&mut self.looping_se, id, looped) { return; }
         if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO se {id} vol {vol} loop {looped}"); }
         s.play(ctx, quad_snd::PlaySoundParams { looped, volume: vol });
         self.channels.play_se(id);
