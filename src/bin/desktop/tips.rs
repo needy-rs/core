@@ -395,6 +395,9 @@ pub(super) fn desktop_hint(g: &Game, hit: &scene::Hit, hints: &[String]) -> Opti
             tutorial: false,
         })
     };
+    if hit.app == "Pills" && !needy::yakujo::pills_available(&g.neta) {
+        return scene::tooltip_by_id("Tooltip_Angel").and_then(with_rect);
+    }
     if hit.app == "NetaChoose" {
         if g.flags.kyuusi_count > 0 {
             return scene::tooltip_by_id("tooltip_kyuusi").and_then(with_rect);

@@ -906,6 +906,14 @@ mod manual_tests {
         let mut g = Game::new();
         let hit = |app: &str, name: &str| scene::Hit { name: name.into(), app: app.into(), rect: scene::Rect { x: 10.0, y: 20.0, w: 80.0, h: 90.0 }, on_taskbar: false };
         let new_neta = scene::sys_text("System_NewNeta").expect("System_NewNeta");
+        let pills = hit("Pills", "okusuri");
+        g.neta.got_alpha.insert(("Angel", 5));
+        assert!(desktop_hint(&g, &pills, &[]).is_none());
+        g.neta.used_alpha.insert(("Angel", 5));
+        let blocked = desktop_hint(&g, &pills, &["OkusuriDaypassModerate".into()]).unwrap();
+        let original = scene::tooltip_by_id("Tooltip_Angel").unwrap();
+        assert_eq!(blocked.rect, pills.rect);
+        assert_eq!((blocked.body, blocked.speaker, blocked.icon), (original.body, original.speaker, original.icon));
 
         let t = desktop_hint(&g, &hit("Asobu", "asobu"), &["EntameGame".into()]).expect("новая идея");
         assert_eq!(t.body, new_neta);
@@ -915,6 +923,8 @@ mod manual_tests {
         g.status.set(StatusType::DayPart, 0);
         let t = desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).expect("днём стрим закрыт");
         assert_eq!(t.body, scene::sys_text("System_CollectNeta").expect("System_CollectNeta"));
+        g.status.set(StatusType::DayPart, 1);
+        assert_eq!(desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).unwrap().body, t.body);
 
         g.status.set(StatusType::DayPart, 2);
         assert!(desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).is_none(), "ночью ярлык доступен без подсказки");

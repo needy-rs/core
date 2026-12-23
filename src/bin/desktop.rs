@@ -569,6 +569,7 @@ async fn main() {
     script.reverse();
 
     let mut hover_at: Option<(f32, f32)> = None;
+    let mut shortcut_tap: Option<((f32, f32), f64)> = None;
 
     let mut cursor_at: Option<(f32, f32)> = env_cursor_at();
 
@@ -801,6 +802,9 @@ async fn main() {
             cp_drag = None;
         }
         let pointer_press = pointer.press.filter(|&point| !calendar_locked && playable.contains(point));
+        if pointer_press.is_some() || calendar_locked || !g.shortcuts_enabled || shortcut_tap.is_some_and(|(_, until)| clock >= until) {
+            shortcut_tap = None;
+        }
         let drag_point = pointer.drag.or_else(|| (!pointer.touch && is_mouse_button_down(MouseButton::Left)).then(|| {
             let (x, y) = mouse_position();
             view.to_canvas(x, y)
@@ -1434,7 +1438,7 @@ async fn main() {
         }
         live_scroll = live_scroll.clamp(0.0, scene::stream_scroll_limit(&live_comments));
         let (hmx, hmy) = mouse_position();
-        let hover_point = hover_at.unwrap_or(view.to_canvas(hmx, hmy));
+        let hover_point = shortcut_tap.map(|(point, _)| point).or(hover_at).unwrap_or(view.to_canvas(hmx, hmy));
 
 
 
@@ -2125,7 +2129,7 @@ async fn main() {
         }
         if let Some(tip) = active_tip.filter(|_| chip_get.as_ref().is_none_or(|c| !c.blocks_clicks())) {
 
-            let cursor = hover_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
+            let cursor = hover_point;
 
             let measure = |s: &str, size: f32| FONT.with(|f| measure_advance(s, f.borrow().as_ref(), size * k) / k);
             let items = scene::tooltip_layout(tip, cursor, playable, &measure);
@@ -4769,29 +4773,14 @@ async fn main() {
                         shader_w = 0.0;
                         shader_fade_out = false;
                         status_line = "новая игра".into();
+                    } else if (app == "Pills" && !needy::yakujo::pills_available(&g.neta))
+                        || (app == "NetaChoose" && !g.neta_choose_enabled()) {
+                        if pointer.touch { shortcut_tap = Some(((cx, cy), clock + 2.5)); }
                     } else if app == "Pills" {
-
-                        if needy::yakujo::pills_available(&g.neta) {
-                            let yami = g.status.get(StatusType::Yami);
-                            for (a, need) in [("PillDypass", 0), ("PillPuron", 20), ("PillHipron", 40), ("PillHappa", 60), ("PillPsyche", 80)] {
-                                if yami >= need { g.windows.new_window(a, false); }
-                            }
-                        } else {
-                            status_line = "Pills: недоступно (Angel 5)".into();
-                            toast = Some(("Таблетки: нужен другой финал (Angel 5)".into(), get_time()));
+                        let yami = g.status.get(StatusType::Yami);
+                        for (a, need) in [("PillDypass", 0), ("PillPuron", 20), ("PillHipron", 40), ("PillHappa", 60), ("PillPsyche", 80)] {
+                            if yami >= need { g.windows.new_window(a, false); }
                         }
-                    } else if app == "NetaChoose" && !g.neta_choose_enabled() {
-
-
-                        let reason = if g.flags.kyuusi_count > 0 {
-                            "стрим: перерыв"
-                        } else if !g.shortcuts_enabled {
-                            "стрим: сначала нажмите уведомление «дальше»"
-                        } else {
-                            "стрим: только ночью"
-                        };
-                        status_line = reason.into();
-                        toast = Some((reason.into(), get_time()));
                     } else if app != "@start" && scene::shortcut_openable(&app, g.flags.ending_completed || settings.all_endings_seen()) {
                         g.windows.new_window(&app, false);
                     } else if app != "@start" {
