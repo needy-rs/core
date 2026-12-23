@@ -118,8 +118,9 @@ pub(super) fn login_overrides(root: &Node, v: &LoginView, o: &mut Over) {
     if let Some(b) = image.children.iter().find(|c| c.name == "ActionButton") {
         if login_password_ok(&v.text) {
             o.hit.insert(b.id.clone(), "login:go".into());
-        } else if let Some(id) = child(b, "badge") {
-            o.off.insert(id);
+        } else {
+            o.img.insert(b.id.clone(), "BaseButtonDisabled_0.png".into());
+            if let Some(id) = child(b, "badge") { o.off.insert(id); }
         }
     }
 }

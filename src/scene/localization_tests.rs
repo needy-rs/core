@@ -2,6 +2,19 @@ use super::*;
 use crate::stream::Lang;
 
 #[test]
+fn login_button_sprite_tracks_password_validity() {
+    let p = prefabs();
+    let rect = Rect { x: 0.0, y: 0.0, w: 660.0, h: 493.0 };
+    let password = sys_text("Password").unwrap();
+    for (text, disabled) in [("", true), (password.as_str(), false), ("wrong", true)] {
+        let login = LoginView { text: text.into(), caret: false };
+        let (items, _) = window_layout_dyn(&p, "Login", "", rect, &|_| None, &Dyn { login: Some(&login), ..Default::default() });
+        let button = items.iter().find(|i| i.path.ends_with("/ActionButton")).unwrap();
+        assert_eq!(button.sprite().unwrap().png == "BaseButtonDisabled_0.png", disabled);
+    }
+}
+
+#[test]
 fn picture_folders_match_prefab_grid_and_label_anchor() {
     let area = Rect { x: 10.0, y: 20.0, w: 384.0, h: 320.0 };
     let mut view = PicView {
