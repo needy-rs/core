@@ -599,7 +599,7 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night" | "Event_Okusan")) && !a.finished()) {
+        if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night" | "Event_Okusan" | "Event_LoveJINE")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
@@ -1234,6 +1234,10 @@ mod tests {
             assert!(a.branch_duration_ms() >= 4550 + actionfx::duration_ms("PlayMakeLove", &g.status, g.flags.is_horror));
             assert!(a.branch_fx.iter().any(|(_, fx)| matches!(fx, Fx::Shader { kind, .. } if kind == "Otona")));
             assert!(!g.moved);
+            assert!(matches!(a.dialogue.as_ref().unwrap().current(), Some(Step::Say(line)) if line.id == "Event_LoveJINE_JINE002"));
+            assert!(r.finish(&mut g).is_none());
+            assert_eq!(g.status.get(StatusType::MadeLoveCounter), count);
+            r.advance();
             r.finish(&mut g).unwrap();
             assert_eq!(g.executing_action.as_deref(), Some("PlayMakeLove"));
             assert_eq!(g.status.get(StatusType::MadeLoveCounter), count + 1);
@@ -1444,7 +1448,12 @@ mod tests {
         assert!(r.current.as_ref().unwrap().pending_state.is_empty());
         let part = g.status.get(StatusType::DayPart);
         r.apply_scheduled_state(&mut g, &op);
-        r.finish(&mut g);
+        while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+            r.advance();
+        }
+        r.choose(&mut g, 1).unwrap();
+        r.advance();
+        r.finish(&mut g).unwrap();
         assert_eq!(g.status.get(StatusType::DayPart), part);
     }
 
