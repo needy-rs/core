@@ -874,8 +874,13 @@ impl Game {
             self.midoku_tweet();
         }
         self.status.delta_to_status();
-        self.time_pass();
+        self.finish_haishin_rewards();
         Ok(vec![])
+    }
+
+    pub fn finish_haishin_rewards(&mut self) {
+        self.time_pass();
+        self.moved = false;
     }
 
     pub fn haishin_clean(&mut self) -> bool {
@@ -908,6 +913,7 @@ impl Game {
             self.add_tweet(tweets, tid);
         }
         self.day_action_history.push(id);
+        self.moved = true;
         Ok(pending_penalty)
     }
 

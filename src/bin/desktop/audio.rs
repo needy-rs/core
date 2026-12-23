@@ -82,6 +82,38 @@ pub(super) struct Audio {
 
 pub(super) const SE_TTL: f64 = 35.0;
 
+fn se_duration(id: &str) -> f64 {
+    sound_pcm_bytes(id) as f64 / (44_100.0 * 2.0 * 4.0)
+}
+
+fn se_cache_anchor(duration: f64, anchor: f64, now: f64, old_pitch: f32, new_pitch: f32) -> f64 {
+    let remaining = anchor + duration - now;
+    if remaining <= 0.0 || old_pitch == new_pitch {
+        return anchor;
+    }
+    let source_left = remaining * old_pitch.max(0.01) as f64;
+    now + source_left / new_pitch.max(0.01) as f64 - duration
+}
+
+#[test]
+fn slow_one_shot_survives_cache_eviction_across_pitch_changes() {
+    let id = "SE_wind";
+    let duration = se_duration(id);
+    let slow = needy::audio::shader_fx(Some("Weed"), 1.0).pitch;
+    let start = se_cache_anchor(duration, 0.0, 0.0, 1.0, slow);
+    let mut last = HashMap::from([(id.to_owned(), start)]);
+    let looping = HashSet::new();
+    assert!(duration < SE_TTL && duration / slow as f64 > 75.0);
+    assert!(stale_se(&last, None, &looping, 75.0).is_empty());
+
+    let reset = se_cache_anchor(duration, start, 30.0, slow, 1.0);
+    last.insert(id.to_owned(), reset);
+    assert!((reset - 20.0).abs() < 0.001);
+    assert!(stale_se(&last, None, &looping, 45.0).is_empty());
+    assert_eq!(se_cache_anchor(duration, reset, 50.0, 1.0, slow), reset);
+    assert_eq!(stale_se(&last, None, &looping, 56.0), [id]);
+}
+
 #[cfg(test)]
 #[path = "audio_tests.rs"]
 mod tests;
@@ -349,7 +381,8 @@ impl Audio {
         s.play(ctx, quad_snd::PlaySoundParams { looped, volume: vol });
         self.channels.play_se(id);
         let now = get_time();
-        self.se_last.insert(id.to_string(), now);
+        let anchor = se_cache_anchor(se_duration(id), now, now, 1.0, self.fx.pitch);
+        self.se_last.insert(id.to_string(), anchor);
         self.evict_se(now);
     }
 
@@ -476,6 +509,12 @@ impl Audio {
 
     pub(super) fn set_shader_fx(&mut self, fx: needy::audio::AudioFx) {
         if fx == self.fx { return; }
+        if self.fx.pitch != fx.pitch && !self.se_last.is_empty() {
+            let now = get_time();
+            for (id, anchor) in &mut self.se_last {
+                *anchor = se_cache_anchor(se_duration(id), *anchor, now, self.fx.pitch, fx.pitch);
+            }
+        }
         self.fx = fx;
         if let Some(ctx) = &self.ctx {
             ctx.set_audio_fx(fx_params(fx));

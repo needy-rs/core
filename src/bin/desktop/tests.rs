@@ -1111,7 +1111,7 @@ mod jine_notify_tests {
         let (mut msgs, mut births) = (vec![], vec![]);
         let mut part = None;
         push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, format!("\u{1}line:{id}"), 1.0);
-        assert_eq!(g.notifications.list().last().unwrap().text, expected);
+        assert_eq!(g.notifications.list().last().unwrap().text, expected.replace('\r', "\n"));
 
         let mut g = Game::new();
         let (mut msgs, mut births) = (vec![], vec![]);

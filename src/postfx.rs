@@ -212,10 +212,11 @@ fn category(name: &str) -> u8 {
     match name {
         "LensDistortion" | "Warp" | "HorizontalWarp" | "Dizziness" | "HorizontalNoise"
         | "HorizontalBlockNoise" => 0,
-        "RgbBlockNoise" | "ChromaticAberration" | "CrtBlur" | "RgbHorizontalShift" | "Boxes"
+        "ChromaticAberration" | "RgbHorizontalShift" => 1,
+        "RgbBlockNoise" | "CrtBlur" | "Boxes"
         | "PatternDodge" | "Photopsia" | "Rainbow" | "HappyParticle" | "MotionBlur"
-        | "EdgeDetect" | "HorizontalPixelSort" => 1,
-        _ => 2,
+        | "EdgeDetect" | "HorizontalPixelSort" => 2,
+        _ => 3,
     }
 }
 
@@ -290,10 +291,7 @@ fn component(name: &str, p: &Value) -> String {
             if inten == 0.0 {
                 return String::new();
             }
-            format!(
-                "{{ vec2 d = u - 0.5; float a = {} * 0.01; col.r = texture2D(Texture, u + vec2(a,0.0)).r; col.g = texture2D(Texture, u).g; col.b = texture2D(Texture, u - vec2(a,0.0)).b; }}",
-                fnum(inten)
-            )
+            format!("a += {} * 0.01;", fnum(inten))
         }
         "CrtBlur" => {
             let inten = pf(p, "intensity", 0.0);
@@ -312,8 +310,11 @@ fn component(name: &str, p: &Value) -> String {
         }
         "RgbHorizontalShift" => {
             let inten = pf(p, "intensity", 0.0);
+            if inten == 0.0 {
+                return String::new();
+            }
             format!(
-                "{{ float n = h1(floor(u.y*300.0) + floor(time*10.0)) - 0.5; vec2 d = vec2(n*{}, 0.0); col.r = texture2D(Texture, u+d).r; col.g = texture2D(Texture, u).g; col.b = texture2D(Texture, u-d).b; }}",
+                "{{ float n = h1(floor(u.y*300.0) + floor(time*10.0)) - 0.5; a += n * {}; }}",
                 fnum(inten)
             )
         }
@@ -538,6 +539,7 @@ pub fn fragment_source(effect: &str) -> Option<String> {
     let comps = e.get("components")?.as_array()?;
 
     let mut geo = String::new();
+    let mut channel_offsets = String::new();
     let mut sampling = String::new();
     let mut grade = String::new();
     for c in comps {
@@ -550,13 +552,19 @@ pub fn fragment_source(effect: &str) -> Option<String> {
         }
         match category(name) {
             0 => geo.push_str(&stmt),
-            1 => sampling.push_str(&stmt),
+            1 => channel_offsets.push_str(&stmt),
+            2 => sampling.push_str(&stmt),
             _ => grade.push_str(&stmt),
         }
     }
 
     if !geo.is_empty() {
         geo.push_str("\ncol = texture2D(Texture, u).rgb;\n");
+    }
+    if !channel_offsets.is_empty() {
+        geo.push_str("{ float a = 0.0; ");
+        geo.push_str(&channel_offsets);
+        geo.push_str(" col.r = texture2D(Texture, u + vec2(a,0.0)).r; col.b = texture2D(Texture, u - vec2(a,0.0)).b; }\n");
     }
 
     let src = format!(
@@ -639,6 +647,20 @@ mod tests {
         let src = fragment_source("DayPassingNoise").unwrap();
         assert!(src.contains("smoothstep"), "Vignette");
         assert!(src.contains("h1("), "HorizontalNoise");
+    }
+
+    #[test]
+    fn horizontal_shift_preserves_active_chromatic_aberration() {
+        for (effect, shift) in [("GoCrazy", "0.090000"), ("SatujinNoise", "0.042000")] {
+            let src = fragment_source(effect).unwrap();
+            let chromatic = src.find("a += 1.000000 * 0.01;").unwrap();
+            let horizontal = src.find(&format!("a += n * {shift};")).unwrap();
+            let sample = src.find("col.r = texture2D(Texture, u + vec2(a,0.0)).r").unwrap();
+            assert!(chromatic < sample && horizontal < sample, "{effect}");
+            assert_eq!(src.matches("col.r = texture2D").count(), 1);
+            assert!(src.contains("col.b = texture2D(Texture, u - vec2(a,0.0)).b"));
+        }
+        assert!(!fragment_source("DayPassingNoise").unwrap().contains("vec2(a,0.0)"));
     }
 
     #[test]

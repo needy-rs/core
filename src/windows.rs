@@ -403,6 +403,7 @@ impl Windows {
         }
         if let Some(w) = self.list.last_mut() {
             w.active = true;
+            self.set_foreground(self.list.len() - 1);
         }
     }
 
@@ -611,8 +612,6 @@ impl Windows {
         w.added_at = self.events;
         self.list.push(w);
         self.events = self.events.wrapping_add(1);
-        let last = self.list.len() - 1;
-        self.set_foreground(last);
         self.activate_first();
     }
 
@@ -991,6 +990,17 @@ impl Windows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opening_and_closing_raise_the_active_window() {
+        let mut w = Windows::new();
+        w.new_window("Webcam", false).unwrap();
+        w.new_window("Jine", false).unwrap();
+        assert_eq!(w.get("Jine").unwrap().order, FOREGROUND_ORDER);
+        assert_eq!(w.get("Webcam").unwrap().order, MAX_ORDER);
+        w.close("Jine");
+        assert_eq!(w.get("Webcam").unwrap().order, FOREGROUND_ORDER);
+    }
 
     #[test]
     fn app_data_matches_assets() {

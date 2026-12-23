@@ -125,6 +125,10 @@ pub struct Active {
 }
 
 impl Active {
+    pub fn overnight_prompt(&self) -> bool {
+        matches!(self.event.as_str(), "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeike" | "Scenario_topstreamer_trakenjoikeikeatonobi")
+    }
+
     pub fn is_phone_call(&self) -> bool {
         phone_call(&self.event)
     }
@@ -422,6 +426,14 @@ impl Runner {
         self.current.as_mut().filter(|a| a.rent.is_none()).and_then(|a| a.dialogue.as_mut()).is_some_and(Dialogue::advance)
     }
 
+    pub fn advance_with_reply(&mut self, g: &mut Game) -> u32 {
+        if !self.advance() { return 0; }
+        let Some(a) = self.current.as_mut().filter(|a| a.event == "Scenario_jikka" && a.finished()) else { return 0 };
+        if a.pending_state.is_empty() { return 0; }
+        apply_branch_state(&std::mem::take(&mut a.pending_state), g, &mut self.queue);
+        wait_ms("Constants.MIDDLE")
+    }
+
     
     
     
@@ -477,7 +489,10 @@ impl Runner {
             }
         } else {
             a.branch_fx = branch_ops_fx(ops, g, &mut a.pending_ending, &mut a.pending_achv);
-            let stop = (a.event == "Scenario_loop1_day0_night_AfterHaisin").then_some("jine");
+            if a.overnight_prompt() {
+                a.branch_fx.retain(|(_, fx)| !matches!(fx, Fx::BranchState(_)));
+            }
+            let stop = (a.overnight_prompt() || a.event == "Scenario_loop1_day0_night_AfterHaisin").then_some("jine");
             a.branch_duration_ms = branch_elapsed(ops, stop);
             if a.event == "Event_Dialog" && ops.iter().any(|op| op.get(0).and_then(Value::as_str) == Some("call") && op.get(1).and_then(Value::as_str) == Some("lastTweet")) {
                 let result = if a.dialog_points > 6 { "Good" } else if a.dialog_points >= 3 { "Normal" } else { "Bad" };
@@ -504,6 +519,7 @@ impl Runner {
     
     pub fn fire_line_branch(&mut self, g: &mut Game, line_id: &str) -> bool {
         let Some(a) = self.current.as_mut() else { return false };
+        if a.overnight_prompt() && line_id.ends_with("_pi") { return false; }
         if line_id.contains("_Option") || a.fired_lines.iter().any(|x| x == line_id) {
             return false;
         }
@@ -537,6 +553,7 @@ impl Runner {
 
     pub fn apply_scheduled_state(&mut self, g: &mut Game, op: &Value) {
         let Some(a) = self.current.as_mut() else { return };
+        if a.event == "Event_Wishlist_day1" && !a.finished() { return; }
         let Some(pos) = a.pending_state.iter().position(|pending| pending == op) else { return };
         a.pending_state.remove(pos);
         apply_branch_state(std::slice::from_ref(op), g, &mut self.queue);
@@ -605,9 +622,10 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(),
+        if self.current.as_ref().is_some_and(|a| (a.overnight_prompt() || a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(),
             "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night"
-            | "Event_Okusan" | "Event_LoveJINE" | "Event_Hairstyle" | "Scenario_horror_day1_day")) && !a.finished()) {
+            | "Event_Okusan" | "Event_LoveJINE" | "Event_Hairstyle" | "Event_Wishlist_day1" | "Scenario_horror_day1_day"
+            | "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
@@ -1826,25 +1844,45 @@ mod tests {
     }
 
     #[test]
+    fn overnight_prompt_requires_choice_before_final_message() {
+        for event in ["Scenario_topstreamer_trakenjoikeike", "Scenario_topstreamer_trakenjoikeikeatonobi"] {
+            let mut g = Game::new();
+            let mut r = Runner::new();
+            r.enqueue(event);
+            r.start_next_pc(&mut g).unwrap();
+            while !r.current.as_ref().unwrap().finished() && r.advance() {}
+            assert!(r.finish(&mut g).is_none());
+            assert_eq!(r.choose(&mut g, 0).unwrap().id, "Scenario_topstreamer_trakenjoikeike_LINE004_pi");
+            assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), 1100);
+            assert!(r.finish(&mut g).is_none());
+            assert!(r.advance());
+            assert_eq!(r.finish(&mut g).as_deref(), Some(event));
+        }
+    }
+
+    #[test]
     fn line_branch_applies_fx_once() {
-        
-        
         let mut g = Game::new();
         let mut r = Runner::new();
         r.enqueue("Scenario_jikka");
         r.start_next(&mut g);
-        let mut guard = 0;
-        while !matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == "Scenario_jikka_LINE004_pi") {
-            assert!(r.advance());
-            guard += 1;
-            assert!(guard < 50);
-        }
-        assert!(r.fire_line_branch(&mut g, "Scenario_jikka_LINE004_pi"));
-        assert!(!r.fire_line_branch(&mut g, "Scenario_jikka_LINE004_pi"), "повторно не срабатывает");
+        for _ in 0..4 { assert!(r.advance()); }
+        assert!(!r.advance());
+        assert!(r.finish(&mut g).is_none());
+        assert!(!r.fire_line_branch(&mut g, "Scenario_jikka_LINE004_pi"));
+        assert_eq!(r.choose(&mut g, 0).unwrap().id, "Scenario_jikka_LINE004_pi");
+        assert!(r.choose(&mut g, 0).is_none());
+        assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), 4700);
         let fx = r.take_branch_fx();
         assert_eq!(fx[0], (2200, Fx::Anim("positive".into())));
         assert!(!r.fire_line_branch(&mut g, "Event_Sea_JINE001"), "строки нет среди ветвей");
         assert!(!r.fire_line_branch(&mut g, "Event_Sea_JINE002_Option001"), "опции выбора — через choose()");
+        assert_eq!(g.status.get_max(StatusType::Love), 100);
+        assert_eq!(r.advance_with_reply(&mut g), 2200);
+        assert_eq!(g.status.get_max(StatusType::Love), 120);
+        assert_eq!(r.advance_with_reply(&mut g), 0);
+        r.finish(&mut g).unwrap();
+        assert_eq!(g.status.get_max(StatusType::Love), 120);
     }
 
     #[test]
@@ -1931,6 +1969,38 @@ mod tests {
         assert_eq!(g.status.get(StatusType::DayPart), 2);
         assert_eq!(g.status.get(StatusType::DayIndex), 25);
         assert_eq!(r.queued(), ["Action_HaishinStart"]);
+    }
+
+    #[test]
+    fn horror_day28_requires_seven_player_replies_before_publication() {
+        for (event, expected) in [
+            ("Scenario_horror_day4_day", &[3][..]),
+            ("Scenario_horror_day4_day_hakkyoed", &[15, 16, 17, 18, 19, 20][..]),
+        ] {
+            let mut game = Game::new();
+            game.flags.is_horror = true;
+            game.status.set(StatusType::DayIndex, 28);
+            game.status.set(StatusType::DayPart, 0);
+            let mut runner = Runner::new();
+            runner.enqueue(event);
+            runner.start_next_pc(&mut game).unwrap();
+            for &number in expected {
+                while !runner.current.as_ref().unwrap().finished() && runner.advance() {}
+                assert!(runner.finish(&mut game).is_none());
+                let id = format!("Ending_KowaiInternet_Day4_LINE{number:03}_pi");
+                let dialogue = runner.current.as_ref().unwrap().dialogue.as_ref().unwrap();
+                assert_eq!(dialogue.choice_ids().unwrap(), [id.clone()]);
+                assert!(runner.choose(&mut game, 1).is_none());
+                assert_eq!(runner.choose(&mut game, 0).unwrap().id, id);
+                let fx = runner.take_branch_fx();
+                assert_eq!(fx.iter().filter(|(_, f)| matches!(f, Fx::ShootTweets)).count(), if number == 20 { 5 } else { 0 });
+                assert_eq!(game.status.get(StatusType::DayPart), 0);
+            }
+            while !runner.current.as_ref().unwrap().finished() { assert!(runner.advance()); }
+            assert!(runner.current.as_ref().unwrap().finished());
+            runner.finish(&mut game).unwrap();
+            assert_eq!(game.status.get(StatusType::DayPart), if expected.len() == 6 { 2 } else { 0 });
+        }
     }
 
     #[test]

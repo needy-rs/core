@@ -238,22 +238,25 @@ pub(super) fn manual_lines(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits
         let bg = if selected { highlight } else { [1.0; 4] };
         out.push(Item { path: format!("manual/field/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bg, sliced: false } });
 
-        let btn = Rect { x: row.x + row.w - 96.0, y: row.y + 4.0, w: 92.0, h: row.h - 8.0 };
+        let cx = row.x + 16.0;
+        let cy = row.y + row.h / 2.0;
+        let btn = Rect { x: cx - 12.5, y: cy - 12.5, w: 25.0, h: 25.0 };
         let bc = if anim.is_empty() { [0.17254902, 0.39607844, 0.6862745, 1.0] } else { highlight };
         out.push(Item { path: format!("manual/keybtn/{i}"), rect: btn, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bc, sliced: false } });
-        let label = if anim.is_empty() { "♪".to_string() } else { anim.chars().take(12).collect() };
-        out.push(Item { path: format!("manual/keytext/{i}"), rect: Rect { x: btn.x, y: btn.y + btn.h - 16.0, w: btn.w, h: 16.0 }, alpha: 1.0, kind: Kind::Text { text: label, size: 13.0, color: [0.25, 0.1, 0.4, 1.0], align: 4 } });
-        let body = if text.is_empty() {
-            if selected { "_".to_string() } else { format!("{}. {}", i + 1, placeholder) }
-        } else if selected {
-            format!("{}. {}_", i + 1, text)
+        let (body, size, alpha) = if selected {
+            (format!("{text}_"), 20.0, 1.0)
+        } else if text.is_empty() {
+            (placeholder.clone(), 25.5, 0.5)
         } else {
-            format!("{}. {}", i + 1, text)
+            (text.clone(), 20.0, 1.0)
         };
-        let color = if text.is_empty() && !selected { [0.55, 0.5, 0.6, 1.0] } else { [0.3, 0.14, 0.8, 1.0] };
-        out.push(Item { path: format!("manual/text/{i}"), rect: Rect { x: row.x + 6.0, y: row.y + row.h - 20.0, w: row.w - 108.0, h: 20.0 }, alpha: 1.0, kind: Kind::Text { text: body, size: 16.0, color, align: 0 } });
+        let color = [0.19607843, 0.19607843, 0.19607843, alpha];
+        let input = Rect { x: row.x + 35.0, w: row.w - 35.0, ..row };
+        out.push(Item { path: format!("manual/text/{i}"), rect: input, alpha: 1.0, kind: Kind::Text { text: body, size, color, align: 0 } });
         hits.push(ActionHit { action: format!("mh:sel:{i}"), rect: row });
-        hits.push(ActionHit { action: format!("mh:cat:{i}"), rect: btn });
+        let left = (cx - 24.47).max(area.x);
+        let target = Rect { x: left, y: cy - 15.0, w: cx + 24.47 - left, h: 30.0 };
+        hits.push(ActionHit { action: format!("mh:cat:{i}"), rect: target });
     }
 }
 

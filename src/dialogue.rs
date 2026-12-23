@@ -222,6 +222,8 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
         let Some(row) = lines.find(id) else { continue };
         let l = line_of(row, en);
         if id.contains("_Option") || id.starts_with("Event_Yandeiru001_Optuion")
+            || matches!(id.as_str(), "Scenario_jikka_LINE004_pi" | "Scenario_topstreamer_trakenjoikeike_LINE004_pi")
+            || (id.starts_with("Ending_KowaiInternet_Day4_LINE") && id.ends_with("_pi"))
             || id.starts_with("Event_NextDate006_Optuion") || id == "Event_NextDate013_Optuin001"
             || id.starts_with("Day0_JINE023_Oprtion") || matches!(id.as_str(), "Event_Song_LINE004_pi" | "Ending_KowaiInternet_Day1_LINE009_pi") {
             if seen_opts.contains(id) {
@@ -322,6 +324,17 @@ mod tests {
             assert_eq!(d.choose(2).unwrap().id, expected[2]);
         }
         assert!(matches!(d.current(), Some(Step::Say(l)) if l.id == "Event_NextDate014"));
+    }
+
+    #[test]
+    fn localized_no_choices_remain_text() {
+        let lines = crate::master::line();
+        for id in ["Event_Sea_JINE002_Option002", "Event_Sumabura002_Option002"] {
+            let row = lines.find(id).unwrap();
+            assert_eq!(row.str("BodyEn"), "No");
+            assert_eq!(row.str("BodySp"), "No");
+        }
+        assert_eq!(lines.find("Event_Dialog_JINE005_Option002").unwrap().str("BodyIt"), "No");
     }
 
     #[test]

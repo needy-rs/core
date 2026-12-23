@@ -59,7 +59,7 @@ pub struct SaveData {
     #[serde(default)]
     in_night_bonus: bool,
     #[serde(default)]
-    is_gedatsu: bool,
+    is_gedatsu: Option<bool>,
     #[serde(default)]
     has_angel5: bool,
     #[serde(default)]
@@ -83,7 +83,7 @@ pub struct SaveData {
     #[serde(default)]
     events_history: Vec<String>,
     #[serde(default)]
-    tweet_history: Vec<String>,
+    tweet_history: Option<Vec<String>>,
     #[serde(default)]
     first_date: Option<String>,
     #[serde(default)]
@@ -159,7 +159,7 @@ impl SaveData {
             got_alpha: sorted(&g.neta.got_alpha),
             used_alpha: sorted(&g.neta.used_alpha),
             in_night_bonus: g.in_night_bonus,
-            is_gedatsu: g.is_gedatsu,
+            is_gedatsu: Some(g.is_gedatsu),
             has_angel5: g.neta.used_alpha.contains(&("Angel", 5)),
             moved: g.moved,
             rng: Some(g.rng),
@@ -171,7 +171,7 @@ impl SaveData {
             notifications: Some(g.notifications.capture()),
             day_action_history: g.day_action_history.clone(),
             events_history: g.events_history.clone(),
-            tweet_history: g.tweet_history.clone(),
+            tweet_history: Some(g.tweet_history.clone()),
             first_date: g.first_date.clone(),
             trauma: g.trauma,
             kitune_jien: g.kitune_jien.clone(),
@@ -218,7 +218,8 @@ impl SaveData {
         }
         g.neta.used_alpha = alpha_from(&self.used_alpha);
         g.in_night_bonus = self.in_night_bonus;
-        g.is_gedatsu = self.is_gedatsu;
+        g.is_gedatsu = self.is_gedatsu.unwrap_or(g.flags.is_gedatsu);
+        g.flags.is_gedatsu = g.is_gedatsu;
         g.has_angel5 = g.neta.used_alpha.contains(&("Angel", 5));
         
         
@@ -233,7 +234,9 @@ impl SaveData {
         }
         g.day_action_history = self.day_action_history.clone();
         g.events_history = self.events_history.clone();
-        g.tweet_history = self.tweet_history.clone();
+        g.tweet_history = self.tweet_history.clone().unwrap_or_else(|| {
+            self.desktop_history.tweets.iter().rev().map(|post| post.id.clone()).collect()
+        });
         g.first_date = self.first_date.clone();
         g.trauma = self.trauma;
         g.kitune_jien = self.kitune_jien.clone();
@@ -501,6 +504,27 @@ mod tests {
     }
 
     #[test]
+    fn missing_tweet_history_still_excludes_published_posts_after_reload() {
+        let tweets = crate::master::tweet();
+        let rows = crate::tweetfetch::fetch_available(&tweets, "InternetYoutube", "success", 1);
+        let mut timeline = crate::poketter::Timeline::default();
+        let replies = crate::master::krep();
+        for row in &rows[..2] {
+            let public = crate::tweetfetch::valid_variants(&tweets, row.id())[0];
+            assert!(timeline.post(&tweets, &replies, row.id(), &[], public, crate::stream::Lang::En, 100, &mut |_| 0));
+        }
+        let mut game = Game::new();
+        game.desktop_history.tweets = timeline.tweets;
+        let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
+        json.as_object_mut().unwrap().remove("tweet_history");
+        let save: SaveData = serde_json::from_value(json).unwrap();
+        let restored = reload(&save.restore().unwrap());
+        let next = crate::tweetfetch::choose(&rows, &restored.tweet_history, &mut |_| 0).unwrap();
+        assert_eq!(next.id(), rows[2].id());
+        assert_eq!(restored.tweet_history, [rows[0].id(), rows[1].id()]);
+    }
+
+    #[test]
     fn restored_timeline_uses_current_language_without_rerolling_posts() {
         use crate::{master, poketter::Timeline, stream::Lang};
         let mut game = Game::new();
@@ -733,6 +757,24 @@ mod tests {
         let r = d.restore().unwrap();
         assert!(!r.status.is_today_gangimari && !r.status.is_today_haishined);
         assert_eq!(r.status.get(DayIndex), 1);
+    }
+
+    #[test]
+    fn legacy_gedatsu_flag_preserves_kyouso_on_resume() {
+        let mut game = Game::new();
+        game.is_gedatsu = true;
+        game.flags.is_gedatsu = true;
+        let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
+        json.as_object_mut().unwrap().remove("is_gedatsu");
+        let legacy: SaveData = serde_json::from_value(json.clone()).unwrap();
+        let loaded = legacy.restore().unwrap();
+        assert_eq!(loaded.choose_ending(), crate::game::Ending::Kyouso);
+        assert!(loaded.flags.is_gedatsu);
+
+        json["is_gedatsu"] = false.into();
+        let current: SaveData = serde_json::from_value(json).unwrap();
+        let loaded = current.restore().unwrap();
+        assert!(!loaded.is_gedatsu && !loaded.flags.is_gedatsu);
     }
 
     #[test]

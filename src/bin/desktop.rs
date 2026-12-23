@@ -4016,7 +4016,11 @@ async fn main() {
                     if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE haishin from event {alpha}_{}", g.flags.alpha_level); }
                 } else {
                     status_line = format!("событие: {ev}");
-                    if ev == "Scenario_horror_day4_day_hakkyoed" { horror_water_at = Some(get_time() + 1.2); }
+                    if ev == "Scenario_horror_day4_day" { horror_wait_until = 0; }
+                    if ev == "Scenario_horror_day4_day_hakkyoed" {
+                        horror_water_at = Some(get_time() + 1.2);
+                        horror_wait_until = now_ms + 3000;
+                    }
                     if ev == "Action_HaishinDark" { want_se.push("SE_busuri".into()); }
                     if ev == "Scenario_horror_day5_day" {
                         horror_panel = HorrorPanel::default();
@@ -4047,6 +4051,9 @@ async fn main() {
 
                     let hold = if a.dialogue.is_none() || ev == "Status_Stress1_Day" { needy::actionfx::event_duration_ms(&ev, &g.status, g.flags.is_horror) } else { 0 };
                     event_hold_until = now_ms + u64::from(hold);
+                    if matches!(ev.as_str(), "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeikeatonobi") {
+                        event_hold_until = now_ms + u64::from(live::MIDDLE);
+                    }
 
                     if ev == "ChipGet_Show" {
                         let ch = pending_chip.take().or_else(|| g.events_history.iter().rev().find_map(|e| needy::chipget::parse_chip_event(e)));
@@ -4142,14 +4149,16 @@ async fn main() {
         let was_finished = runner.current.as_ref().is_some_and(|a| a.finished());
         let sea_waiting_for_reply = runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea")
             && (now_ms < event_hold_until || fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::SeaReturn { .. })));
-        let horror_wait = horror_dialogue && now_ms < horror_wait_until || runner.current.as_ref().is_some_and(|a|
+        let day28 = runner.current.as_ref().is_some_and(|a| matches!(a.event.as_str(), "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed"));
+        let horror_wait = (horror_dialogue || day28) && now_ms < horror_wait_until || runner.current.as_ref().is_some_and(|a|
             a.event == "Scenario_horror_day1_day" && (now_ms < event_hold_until || fx_drain_gate.is_some()));
+        if day28 && horror_wait && (any_click || forced_adv) { horror_wait_until = now_ms; }
         if horror_wait { pick = None; }
         let tutorial_reply_wait = runner.current.as_ref().is_some_and(|a| {
-            (a.event == "Scenario_loop1_day0_night_AfterHaisin" || a.is_pc_chat()) && now_ms < event_hold_until
+            (a.overnight_prompt() || a.event == "Scenario_loop1_day0_night_AfterHaisin" || a.is_pc_chat()) && now_ms < event_hold_until
         });
         if tutorial_reply_wait && (any_click || forced_adv) {
-            event_hold_until = now_ms;
+            fx_timing::skip_reply_wait(&runner, &mut fx_queue, &mut event_hold_until, now_ms);
             click = None;
             adv = false;
         }
@@ -4452,6 +4461,7 @@ async fn main() {
         if let Some(i) = pick {
             let was_day1_tutorial = runner.current.as_ref().is_some_and(|a| a.event == "Scenario_loop1_day1_day");
             let picked = runner.choose(&mut g, i);
+            if day28 && picked.is_some() { horror_wait_until = now_ms + u64::from(live::FAST); }
             if picked.is_some() {
                 if let Some(a) = runner.current.as_ref() {
                     event_hold_until = event_hold_until.max(now_ms + u64::from(a.branch_duration_ms()));
@@ -4521,7 +4531,8 @@ async fn main() {
             if let Some(needy::dialogue::Step::Say(line)) = runner.current.as_ref().filter(|a| a.event == "Scenario_horror_day1_day").and_then(|a| a.dialogue.as_ref()?.current()) {
                 event_hold_until = fx_timing::horror_day25(&line.id, now_ms, &mut fx_queue);
             }
-            runner.advance();
+            let pause = runner.advance_with_reply(&mut g);
+            if pause > 0 { event_hold_until = now_ms + u64::from(pause); }
             pc_chat.advanced(&runner, now_ms, &mut event_hold_until);
         }
 

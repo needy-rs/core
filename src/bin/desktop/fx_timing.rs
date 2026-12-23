@@ -1,5 +1,16 @@
 use needy::actionfx::Fx;
 
+pub(super) fn skip_reply_wait(runner: &needy::runner::Runner, queue: &mut [(u64, Fx)], hold: &mut u64, now: u64) {
+    if runner.current.as_ref().is_some_and(|a| a.event == "Scenario_jikka") {
+        if let Some((at, _)) = queue.iter_mut().find(|(at, fx)| *at > now && *at <= *hold && matches!(fx, Fx::Anim(name) if name == "positive")) {
+            *hold -= *at - now;
+            *at = now;
+            return;
+        }
+    }
+    *hold = now;
+}
+
 pub(super) fn skip_day25(active: &needy::runner::Active, queue: &mut [(u64, Fx)], hold: &mut u64, now: u64) {
     if active.event != "Scenario_horror_day1_day" || *hold <= now { return; }
     let remaining = *hold - now;
@@ -85,6 +96,23 @@ pub(super) fn resume<T>(queue: &mut [(u64, T)], hold: &mut u64, gate: u64, relea
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jikka_skip_keeps_the_pause_after_the_animation() {
+        let mut game = needy::game::Game::new();
+        let mut runner = needy::runner::Runner::new();
+        runner.enqueue("Scenario_jikka");
+        runner.start_next_pc(&mut game).unwrap();
+        for _ in 0..4 { assert!(runner.advance()); }
+        runner.choose(&mut game, 0).unwrap();
+        let mut queue: Vec<_> = runner.take_branch_fx().into_iter().map(|(ms, fx)| (u64::from(ms), fx)).collect();
+        let mut hold = u64::from(runner.current.as_ref().unwrap().branch_duration_ms());
+        skip_reply_wait(&runner, &mut queue, &mut hold, 100);
+        assert_eq!(queue, [(100, Fx::Anim("positive".into()))]);
+        assert_eq!(hold, 2600);
+        skip_reply_wait(&runner, &mut queue, &mut hold, 300);
+        assert_eq!(hold, 300);
+    }
 
     #[test]
     fn day25_click_skips_one_delay_but_keeps_egosa_and_shader_tween() {

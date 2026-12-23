@@ -646,6 +646,7 @@ impl Session {
 
     
     pub fn skip(&mut self) {
+        self.clock.skip_after_caption = self.clock.caption;
         self.base_speed = 1;
         self.queue.clear();
         self.queue.push_back(Pending { item: Item::Sound { id: "SE_piyo".into(), looped: false } });
@@ -865,6 +866,8 @@ impl Session {
             return false;
         }
         c.deleted = true;
+        self.clock.hovering = false;
+        self.base_speed = self.start_speed;
         if let Some((s, d)) = c.stat {
             if d != 0 && s != StatusType::Tension {
                 st.update(s, d);
@@ -883,6 +886,8 @@ impl Session {
             return false;
         }
         c.picked = true;
+        self.clock.hovering = false;
+        self.base_speed = self.start_speed;
         if self.queue.is_empty() {
             return false;
         }

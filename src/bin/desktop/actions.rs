@@ -47,7 +47,10 @@ impl StreamExit {
         if let Some(reveal) = &mut self.reveal {
             if !reveal.tick(g, now, sounds) { return; }
             self.reveal = None;
-            if g.flags.now_ending { return; }
+            if g.flags.now_ending {
+                g.finish_haishin_rewards();
+                return;
+            }
             if !g.notifications.is_empty() {
                 g.windows.new_window("Jine", false);
                 g.notifications.on_window_added("Jine");
@@ -56,7 +59,7 @@ impl StreamExit {
         }
         if self.penalty.is_none() && self.advance.is_some_and(|due| skip || now >= due) {
             self.advance = None;
-            g.time_pass();
+            g.finish_haishin_rewards();
         }
     }
 }
@@ -116,7 +119,8 @@ fn stream_unread_delay_skip_and_cleanup() {
         assert_eq!(stats(&g), (stress, love));
         assert!(exit.busy() && !g.awaiting_notification());
         assert_eq!(g.midokumushi, count + 1);
-        assert!(!g.this_turn_midoku && !g.moved);
+        assert!(!g.this_turn_midoku);
+        assert_eq!(g.moved, !clean);
         exit.tick(&mut g, if skip {1199} else {1200}, skip, &mut sounds);
         assert_eq!(stats(&g), (stress + 4, love - 5));
         assert!(!g.awaiting_notification());
@@ -127,6 +131,7 @@ fn stream_unread_delay_skip_and_cleanup() {
         }
         exit.tick(&mut g, 6000, false, &mut sounds);
         assert!(!exit.busy());
+        assert!(!g.moved);
         assert_eq!(g.status.get(Stress), stress + if clean { 4 } else { 24 });
         assert_eq!(g.awaiting_notification(), !clean && count != 4);
         assert_eq!(g.flags.now_ending_name.as_deref(), (count == 4).then_some("Jine"));

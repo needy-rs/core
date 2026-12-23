@@ -111,6 +111,36 @@ fn manual_last_input_and_hits_fit_scroll_viewport() {
 }
 
 #[test]
+fn manual_animation_button_matches_left_indicator_and_clipped_hit_area() {
+    let view = ManualView {
+        fields: vec![("hello".into(), "idle".into()), Default::default()],
+        selected: 1,
+        ..Default::default()
+    };
+    let area = Rect { x: 20.0, y: 10.0, w: 432.0, h: 80.0 };
+    let mut items = Vec::new();
+    let mut hits = Vec::new();
+    manual_lines(&view, area, &mut items, &mut hits);
+    let item = |path: &str| items.iter().find(|i| i.path == path).unwrap();
+    let row = item("manual/field/0").rect;
+    let mark = item("manual/keybtn/0").rect;
+    assert_eq!((mark.w, mark.h), (25.0, 25.0));
+    assert_eq!(mark.x + 12.5, row.x + 16.0);
+    assert_eq!(mark.y + 12.5, row.y + row.h / 2.0);
+    let input = item("manual/text/0");
+    assert_eq!(input.rect.x, row.x + 35.0);
+    assert_eq!(input.rect.w, 365.0);
+    assert!(matches!(&input.kind, Kind::Text { text, size, .. } if text == "hello" && *size == 20.0));
+    let target = hits.iter().find(|h| h.action == "mh:cat:0").unwrap().rect;
+    assert_eq!((target.x, target.h), (area.x, 30.0));
+    assert!((target.x + target.w - row.x - 40.47).abs() < 0.001);
+    let pick = |x| hits.iter().rev().find(|h| h.rect.contains((x, mark.y + 12.5))).unwrap().action.as_str();
+    assert_eq!(pick(row.x + 40.0), "mh:cat:0");
+    assert_eq!(pick(row.x + 41.0), "mh:sel:0");
+    assert_eq!(pick(row.x + row.w - 5.0), "mh:sel:0");
+}
+
+#[test]
 fn manual_line_colors_track_selection_and_animation_independently() {
     let view = ManualView {
         fields: vec![Default::default(), (String::new(), "idle".into())],

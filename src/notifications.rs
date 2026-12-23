@@ -97,6 +97,10 @@ fn maturo_label(lang: crate::stream::Lang) -> &'static str {
     }
 }
 
+fn preview_text(text: String) -> String {
+    if text.contains('\r') { text.replace('\r', "\n") } else { text }
+}
+
 fn tweet_label(sys: &Table, lang: crate::stream::Lang, count: usize) -> String {
     sys.find("New_Tweet_Button")
         .map(|r| crate::stream::body(r, lang).replace('X', &count.to_string()))
@@ -173,7 +177,7 @@ impl SavedNotifications {
                 kind: n.kind.clone(),
                 app: n.app.clone(),
                 icon: app_icon(&n.app),
-                text: n.text.clone(),
+                text: preview_text(n.text.clone()),
                 born,
             }).collect(),
             next_id: self.next_id,
@@ -202,7 +206,7 @@ impl Notifications {
                 Kind::Poketter if queued > 0 => tweet_label(sys, lang, queued),
                 _ => continue,
             };
-            if !label.is_empty() { n.text = label; }
+            if !label.is_empty() { n.text = preview_text(label); }
         }
     }
 
@@ -236,6 +240,7 @@ impl Notifications {
     }
 
     fn push(&mut self, kind: Kind, app: &str, text: String) -> u32 {
+        let text = preview_text(text);
         self.next_id += 1;
         self.list.push(Notification { window_epoch: 0, id: self.next_id, kind, app: app.into(), icon: app_icon(app), text, born: std::time::Instant::now() });
         self.next_id
@@ -334,7 +339,7 @@ impl Notifications {
             let text = tweet_label(sys, lang, queue_len);
             
             if let Some(n) = self.list.iter_mut().find(|n| n.kind == Kind::Poketter) {
-                n.text = text;
+                n.text = preview_text(text);
             } else {
                 self.sounds.push("SE_result_start");
                 self.push(Kind::Poketter, "Poketter", text);
@@ -355,10 +360,7 @@ impl Notifications {
     
     
     pub fn sync_windows(&mut self, windows: &crate::windows::Windows) {
-        self.list.retain_mut(|n| {
-            if n.text.contains('\r') {
-                n.text = n.text.replace('\r', "\n");
-            }
+        self.list.retain(|n| {
             !matches!(n.kind, Kind::App(_) | Kind::Poketter)
                 || !windows.list().iter().any(|w| w.app == n.app && w.added_at >= n.window_epoch)
         });
@@ -649,6 +651,19 @@ mod tests {
         
         n.on_tweet_queued_lang(&mut g, 2, &sys, crate::stream::Lang::Ru);
         assert_eq!(n.list()[0].text, "Новых цвитов: 2");
+    }
+
+    #[test]
+    fn message_previews_normalize_line_breaks_before_window_sync() {
+        let mut notes = Notifications::new();
+        notes.on_jine_message(&mut Game::new(), false, "a\rb\r\nc");
+        notes.add_uraura("x\ny\rz");
+        let mut saved = notes.capture();
+        assert_eq!(notes.list()[0].text, "a\nb\n\nc");
+        assert_eq!(saved.list[0].text, "a\nb\n\nc");
+        assert_eq!(saved.list[1].text, "x\ny\nz");
+        saved.list[1].text = "legacy\rpreview".into();
+        assert_eq!(saved.restore().list()[1].text, "legacy\npreview");
     }
 
     #[test]

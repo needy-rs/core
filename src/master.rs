@@ -73,6 +73,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn numeric_and_boolean_localizations_preserve_their_spelling() {
+        let system = system_text();
+        for label in ["On", "Off"] {
+            let row = system.find(&format!("System_Vibration{label}")).unwrap();
+            for lang in ["Jp", "En", "Cn", "Ko", "Tw", "It"] {
+                assert_eq!(row.str(&format!("Body{lang}")), label);
+            }
+        }
+        let cancel = system.find("Ending_Yami_Dialog_Cancel").unwrap();
+        for column in ["BodyEn", "BodyIt", "BodySp"] {
+            assert_eq!(cancel.str(column), "No");
+        }
+        assert_eq!(cmd().find("PlayMakeLove").unwrap().str("LabelGe"), "18");
+        assert_eq!(kitune().find("Kitune_Normal1_2").unwrap().str("BodyKo"), "22222222");
+        assert_eq!(mob_comment().find("MobFirstRank2_005").unwrap().str("BodyVn"), "222");
+        let comments = kuso_comment();
+        let row = comments.find("Kaidan5_Kuso016").unwrap();
+        assert_eq!(row.str("BodyJP"), "88888888");
+        assert_eq!(row.str("BodyCn"), "88888888");
+        assert_eq!(comments.find("ASMR5_Kuso008").unwrap().str("BodySp"), "NO");
+    }
+
+    #[test]
     fn table_sizes_match_exported_assets() {
         assert_eq!(act().len(), 40);
         assert_eq!(egosa().len(), 143);

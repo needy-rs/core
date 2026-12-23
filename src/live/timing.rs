@@ -3,9 +3,10 @@ use super::{Session, Step, FAST};
 #[derive(Default, Debug, Clone)]
 pub(super) struct CueClock {
     deadline: u64,
-    caption: bool,
+    pub(super) caption: bool,
+    pub(super) skip_after_caption: bool,
     waiting: bool,
-    hovering: bool,
+    pub(super) hovering: bool,
 }
 
 impl Session {
@@ -27,6 +28,10 @@ impl Session {
             self.base_speed = if hovering { 3500 } else { self.start_speed };
         }
         if now < clock.deadline { return false; }
+        if std::mem::take(&mut clock.skip_after_caption) {
+            self.queue.pop_front();
+            clock.caption = false;
+        }
         if self.queue.is_empty() { return true; }
         if clock.caption {
             clock.caption = false;
@@ -48,6 +53,74 @@ impl Session {
 mod tests {
     use super::*;
     use crate::{live, master, stream::Lang};
+
+    #[test]
+    fn direct_comment_actions_restore_speed_without_moving_the_pending_deadline() {
+        let scenarios = live::scenarios();
+        let ten = master::ten_comment();
+        let kuso = master::kuso_comment();
+        let mobs = master::mob_comment();
+        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &scenarios, &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        let mut status = live::StatusManager::new();
+        for kind in [live::CommentKind::Deletable, live::CommentKind::Pickable] {
+            let (id, step) = loop {
+                let step = s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+                if let [live::Out::Comment(c)] = step.outs.as_slice() {
+                    if c.kind() == kind {
+                        break (c.id, step);
+                    }
+                }
+            };
+            s.schedule_cue(0, &step);
+            let due = u64::from(step.delay_ms);
+            assert_ne!(s.base_speed, s.start_speed);
+            if kind == live::CommentKind::Pickable {
+                assert!(!s.delete_comment(id, &mut status));
+            } else {
+                assert!(!s.pick_comment(id));
+            }
+            assert_eq!(s.base_speed as u32, step.delay_ms);
+            if kind == live::CommentKind::Pickable {
+                assert!(s.pick_comment(id));
+            } else {
+                assert!(s.delete_comment(id, &mut status));
+            }
+            assert!(!s.cue_ready(due - 1, false, false));
+            assert!(!s.cue_ready(due, false, true));
+            assert!(!s.cue_ready(due + 1, false, false));
+            assert_eq!(s.clock.deadline, due + 1 + s.start_speed as u64);
+        }
+    }
+
+    #[test]
+    fn skip_during_caption_consumes_piyo_but_between_cues_plays_it() {
+        let scenarios = live::scenarios();
+        let ten = master::ten_comment();
+        let kuso = master::kusocomment_alias();
+        let mobs = master::mob_comment();
+        let next = |s: &mut Session| s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0);
+        for during_caption in [true, false] {
+            let mut s = Session::new_lang("Netatip_Zatudan_Level1", &scenarios, &ten, "Zatudan", 1, Lang::Ru).unwrap();
+            let caption = next(&mut s).unwrap();
+            s.schedule_cue(0, &caption);
+            let end = u64::from(caption.typing.unwrap().duration_ms() + FAST / 8);
+            if during_caption {
+                s.skip();
+                s.skip();
+                assert!(!s.cue_ready(end - 1, false, false));
+                assert!(s.cue_ready(end, false, false));
+                assert!(next(&mut s).is_none());
+            } else {
+                assert!(!s.cue_ready(end, false, false));
+                let deadline = end + s.base_speed as u64;
+                s.skip();
+                assert!(!s.cue_ready(deadline - 1, false, false));
+                assert!(s.cue_ready(deadline, false, false));
+                assert!(matches!(next(&mut s).unwrap().outs.as_slice(), [live::Out::Sound { id, looped: false }] if id == "SE_piyo"));
+            }
+            assert!(s.finished());
+        }
+    }
 
     #[test]
     fn inactive_and_horror_comment_hover_does_not_hold_pending_cues() {

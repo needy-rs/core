@@ -181,7 +181,7 @@ pub fn first_existing<'a>(cands: &[&'a str], exists: impl Fn(&str) -> bool) -> O
 
 pub fn action_for_command(parent_act: &str) -> Option<Action> {
     match parent_act {
-        a if a.starts_with("SleepTo") || crate::goout::returns_home(a) => Some(Action::GoOut),
+        a if a.starts_with("SleepTo") || a.starts_with("Odekake") => Some(Action::GoOut),
         "EntameGame" => Some(Action::Gaming),
         "InternetYoutube" => Some(Action::Movie),
         _ => None,
@@ -291,6 +291,18 @@ mod tests {
         assert_eq!(action_for_command("EntameGame"), Some(Action::Gaming));
         assert_eq!(action_for_command("InternetYoutube"), Some(Action::Movie));
         assert_eq!(action_for_command("Haishin"), None);
+    }
+
+    #[test]
+    fn ginga_uses_the_departure_clip_without_returning_home() {
+        let id = "OdekakeGinga";
+        assert!(!crate::goout::returns_home(id));
+        assert_eq!(action_for_command(id), Some(Action::GoOut));
+        let mut st = StatusManager::new();
+        st.set(StatusType::Yami, 80);
+        st.set(StatusType::Love, 79);
+        let fx = crate::actionfx::effects(id, &st, false, &mut |_| 0);
+        assert!(fx.contains(&(0, crate::actionfx::Fx::Anim("stream_ame_out_c".into()))));
     }
 
     #[test]

@@ -58,10 +58,12 @@ impl Deck {
         let ease = |ms: u64, duration: f32| 1.0 - (1.0 - (ms as f32 / duration).min(1.0)).powi(2);
         let mut view = crate::scene::DinderView {
             front: self.front().into(), back: self.shown[1 - self.front_slot()].clone(),
-            chosen: self.chosen, busy: (self.swipe.is_some() && elapsed >= 10) || self.lift.is_some(), ..Default::default()
+            chosen: self.chosen, busy: self.swipe.is_some() && elapsed >= 10, ..Default::default()
         };
         if let Some(start) = self.lift {
-            view.y = 1080.0 * ease(now.saturating_sub(start), 500.0);
+            let lifted_ms = now.saturating_sub(start);
+            view.busy |= lifted_ms < 500;
+            view.y = 1080.0 * ease(lifted_ms, 500.0);
         }
         if self.returning {
             view.back_x = -1920.0 * (1.0 - ease(elapsed - 810, 100.0));
@@ -215,6 +217,24 @@ mod tests {
         let v = reopened.frame(1020, &mut |_| 0);
         assert!(!v.chosen && !v.busy);
         assert_eq!((v.front.as_str(), v.y), ("c0", 0.0));
+    }
+
+    #[test]
+    fn finished_lift_keeps_match_without_extending_swipe_lock() {
+        for swipe in [false, true] {
+            let mut deck = Deck::new(cards(4), &mut |_| 0).unwrap();
+            if swipe { assert!(deck.reject_at(0)); }
+            deck.choose_at(100);
+            assert!(deck.frame(599, &mut |_| 0).busy);
+            let lifted = deck.frame(600, &mut |_| 0);
+            assert_eq!(lifted.busy, swipe);
+            assert_eq!(lifted.y, 1080.0);
+            if swipe { assert!(deck.frame(909, &mut |_| 0).busy); }
+            let settled = deck.frame(910, &mut |_| 0);
+            assert!(settled.chosen && !settled.busy);
+            assert_eq!(settled.y, 1080.0);
+            assert!(!deck.reject_at(911));
+        }
     }
 
     #[test]

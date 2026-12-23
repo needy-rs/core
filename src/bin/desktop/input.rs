@@ -60,8 +60,8 @@ enum Target {
     WindowButton(String),
     Command,
     Drag,
-    Edge(bool),
-    OuterEdge,
+    Edge(bool, String),
+    OuterEdge(String),
     List(String, Option<u32>),
 }
 
@@ -198,6 +198,9 @@ impl PointerInput {
         if blocked { self.regions.clear(); }
         if let Some(c) = &self.contact {
             let valid = match &c.target {
+                Target::Tap => Self::target_at(&self.regions, c.start).is_none(),
+                Target::OuterEdge(app) => Self::target_at(&self.regions, c.start).is_none()
+                    && Self::outer_edge_at(&self.regions, c.start) == Some(app.as_str()),
                 Target::List(app, _) if !c.moved => matches!(Self::target_at(&self.regions, c.start), Some(Target::List(name, _)) if name == app),
                 Target::List(app, _) => self.regions.iter().any(|(_, t)| matches!(t, Target::List(name, _) if name == app)),
                 Target::WindowButton(action) => matches!(Self::target_at(&self.regions, c.start), Some(Target::WindowButton(current)) if current == action),
@@ -270,7 +273,7 @@ impl PointerInput {
         let list = scene::TEXT_PAGES.contains(&app) || matches!(app, "MyPicture" | "Jine" | "Poketter" | "Result" | "App_Ending_Grand" | "App_Ending_Netshut" | "EgosaResult" | "Keijiban");
         self.regions.push((r, Target::Window(app.into())));
         if list { self.list(area.unwrap_or(r), app); }
-        if let Some(is2d) = resize { self.regions.push((r, Target::Edge(is2d))); }
+        if let Some(is2d) = resize { self.regions.push((r, Target::Edge(is2d, app.into()))); }
         for h in hits {
             if h.action == "live:scroll" { self.list(h.rect, app); }
         }
@@ -294,10 +297,17 @@ impl PointerInput {
 
     fn target_at(regions: &[(SRect, Target)], p: Point) -> Option<&Target> {
         regions.iter().rev().find_map(|(r, target)| {
-            if let Target::Edge(is2d) = target {
+            if let Target::Edge(is2d, _) = target {
                 let sc = if *is2d { 0.926 } else { 1.0 };
                 Edge::hit(*is2d, r.w / sc, r.h / sc, (p.0 - r.x) / sc, (p.1 - r.y) / sc).map(|_| target)
             } else { r.contains(p).then_some(target) }
+        })
+    }
+
+    fn outer_edge_at(regions: &[(SRect, Target)], p: Point) -> Option<&str> {
+        regions.iter().rev().find_map(|(r, target)| {
+            let Target::Edge(false, app) = target else { return None };
+            Edge::touch_extension(r.w, r.h, p.0 - r.x, p.1 - r.y).map(|_| app.as_str())
         })
     }
 
@@ -356,14 +366,12 @@ impl PointerInput {
                 }
                 self.shortcut_tap = None;
                 let target = Self::target_at(&self.regions, p).map(|target| match target {
-                    Target::Edge(_) => Target::Drag,
+                    Target::Edge(..) => Target::Drag,
                     _ => target.clone(),
                 }).unwrap_or_else(|| {
-                    if self.regions.iter().rev().any(|(r, target)| {
-                        matches!(target, Target::Edge(false)) && Edge::touch_extension(r.w, r.h, p.0 - r.x, p.1 - r.y).is_some()
-                    }) { Target::OuterEdge } else { Target::Tap }
+                    Self::outer_edge_at(&self.regions, p).map_or(Target::Tap, |app| Target::OuterEdge(app.into()))
                 });
-                if matches!(target, Target::Drag | Target::OuterEdge) && (completed.press.is_some() || completed.drag.is_some()) {
+                if matches!(target, Target::Drag | Target::OuterEdge(_)) && (completed.press.is_some() || completed.drag.is_some()) {
                     continue;
                 }
                 if matches!(target, Target::Drag | Target::Command) { frame.press = Some(p); }
@@ -378,7 +386,7 @@ impl PointerInput {
             }
             c.moved |= (p.0 - c.start.0).hypot(p.1 - c.start.1) >= 10.0;
             if c.moved {
-                if matches!(c.target, Target::OuterEdge) && frame.press.is_none() {
+                if matches!(c.target, Target::OuterEdge(_)) && frame.press.is_none() {
                     frame.press = Some(c.start);
                     frame.extended_resize = true;
                     c.target = Target::Drag;
@@ -528,6 +536,31 @@ mod tests {
             assert_eq!(frame.press, Some((215.0, 100.0)));
             assert_eq!(frame.extended_resize, dx >= 10.0);
             assert_eq!(frame.drag, (dx >= 10.0).then_some((235.0, 100.0)));
+        }
+    }
+
+    #[test]
+    fn pending_outer_resize_requires_the_original_uncovered_window() {
+        for current in [Some("Jine"), Some("Poketter"), Some("covered"), None] {
+            let mut input = PointerInput::default();
+            input.window("Jine", AREA, &[], Some(false));
+            input.touch_event(TouchPhase::Started, 0, 215., 100.);
+            assert_eq!(input.take_press(), None);
+            match current {
+                Some("covered") => {
+                    input.window("Jine", AREA, &[], Some(false));
+                    input.window("Poketter", SRect { x: 150., ..AREA }, &[], None);
+                }
+                Some(app) => input.window(app, AREA, &[], Some(false)),
+                None => {}
+            }
+            input.prepare_regions(false);
+            input.touch_event(TouchPhase::Ended, 0, 235., 100.);
+            let frame = input.consume(|p| p);
+            let valid = current == Some("Jine");
+            assert_eq!(frame.extended_resize, valid, "{current:?}");
+            assert_eq!(frame.press, valid.then_some((215., 100.)));
+            assert_eq!(frame.drag, valid.then_some((235., 100.)));
         }
     }
 
@@ -737,6 +770,21 @@ mod tests {
         input.window("Jine", AREA, &[close], None);
         input.touch_event(TouchPhase::Ended, 1, 50., 50.);
         assert_eq!(input.take_press(), None);
+    }
+
+    #[test]
+    fn transient_window_cover_cancels_held_background_tap() {
+        for covered in [false, true] {
+            let mut input = PointerInput::default();
+            input.touch_event(TouchPhase::Started, 1, 50., 50.);
+            assert_eq!(input.take_press(), None);
+            if covered { input.window("Jine", AREA, &[], None); }
+            input.prepare_regions(false);
+            assert_eq!(input.take_press(), None);
+            input.prepare_regions(false);
+            input.touch_event(TouchPhase::Ended, 1, 50., 50.);
+            assert_eq!(input.take_press(), (!covered).then_some((50., 50.)));
+        }
     }
 
     #[test]
