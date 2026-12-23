@@ -183,7 +183,11 @@ impl Timeline {
             if !tweet.image.is_empty() && tweet.image != "N/A" {
                 self.new_images.push(tweet.image.clone());
             }
-            if !tweet.omote { tweet.replies.clear(); }
+            if !tweet.omote {
+                tweet.rt = 0;
+                tweet.fav = 0;
+                tweet.replies.clear();
+            }
             for reply in &mut tweet.replies {
                 let row = krep.find(&reply.id);
                 if reply.icon.is_empty() || reply.icon == "N/A" {
@@ -367,6 +371,20 @@ mod tests {
         assert_eq!(tl.new_images, ["tweet_selfie_cho_grand_end_006"]);
         assert_eq!(tl.tweets[0].day, Some(30));
         assert!(tl.tweets[0].text.is_empty());
+    }
+
+    #[test]
+    fn restore_clears_stale_private_counts_and_preserves_public_counts() {
+        let (tw, kr) = (master::tweet(), master::krep());
+        let mut tl = Timeline::default();
+        for public in [true, false] {
+            assert!(tl.post_on(7, &tw, &kr, "Tweet009", &[], public, Lang::Jp, 100, &mut |_| 0));
+            tl.tweets[0].rt = 12;
+            tl.tweets[0].fav = 34;
+        }
+        tl.restore_posts(8, &kr, &mut |_| panic!());
+        assert_eq!((tl.tweets[0].rt, tl.tweets[0].fav), (0, 0));
+        assert_eq!((tl.tweets[1].rt, tl.tweets[1].fav), (12, 34));
     }
 
     #[test]
