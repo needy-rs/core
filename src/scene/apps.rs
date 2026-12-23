@@ -226,6 +226,7 @@ pub(super) fn manual_overrides(root: &Node, v: &ManualView, o: &mut Over) {
 
 
 pub(super) fn manual_lines(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    let highlight = [1.0, 0.8652584, 0.6556604, 1.0];
     let h = 40.0;
     let keep = ((area.h / h) as usize).max(1);
     let first = v.selected.saturating_sub(keep.saturating_sub(1));
@@ -234,11 +235,11 @@ pub(super) fn manual_lines(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits
         let (text, anim) = &v.fields[i];
         let selected = i == v.selected;
         let row = Rect { x: area.x + 4.0, y: area.y + area.h - (i - first + 1) as f32 * h, w: area.w - 32.0, h: h - 4.0 };
-        let bg = if selected { [1.0, 0.82, 0.93, 1.0] } else { [0.97, 0.94, 1.0, 1.0] };
+        let bg = if selected { highlight } else { [1.0; 4] };
         out.push(Item { path: format!("manual/field/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bg, sliced: false } });
 
         let btn = Rect { x: row.x + row.w - 96.0, y: row.y + 4.0, w: 92.0, h: row.h - 8.0 };
-        let bc = if anim.is_empty() { [0.9, 0.87, 0.95, 1.0] } else { [1.0, 0.62, 0.82, 1.0] };
+        let bc = if anim.is_empty() { [0.17254902, 0.39607844, 0.6862745, 1.0] } else { highlight };
         out.push(Item { path: format!("manual/keybtn/{i}"), rect: btn, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bc, sliced: false } });
         let label = if anim.is_empty() { "♪".to_string() } else { anim.chars().take(12).collect() };
         out.push(Item { path: format!("manual/keytext/{i}"), rect: Rect { x: btn.x, y: btn.y + btn.h - 16.0, w: btn.w, h: 16.0 }, alpha: 1.0, kind: Kind::Text { text: label, size: 13.0, color: [0.25, 0.1, 0.4, 1.0], align: 4 } });

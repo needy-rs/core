@@ -111,6 +111,25 @@ fn manual_last_input_and_hits_fit_scroll_viewport() {
 }
 
 #[test]
+fn manual_line_colors_track_selection_and_animation_independently() {
+    let view = ManualView {
+        fields: vec![Default::default(), (String::new(), "idle".into())],
+        selected: 0,
+        ..Default::default()
+    };
+    let mut items = Vec::new();
+    manual_lines(&view, Rect { x: 0.0, y: 0.0, w: 320.0, h: 80.0 }, &mut items, &mut Vec::new());
+    let tint = |path: &str| match &items.iter().find(|i| i.path == path).unwrap().kind {
+        Kind::Image { color, .. } => *color,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(tint("manual/field/0"), [1.0, 0.8652584, 0.6556604, 1.0]);
+    assert_eq!(tint("manual/field/1"), [1.0; 4]);
+    assert_eq!(tint("manual/keybtn/0"), [0.17254902, 0.39607844, 0.6862745, 1.0]);
+    assert_eq!(tint("manual/keybtn/1"), tint("manual/field/0"));
+}
+
+#[test]
 fn power_dialog_prefabs_localize_before_desktop_rendering() {
     let p = prefabs();
     for (app, message) in [("RebootDialog", "System_Reboot"), ("ShutDownDialog", "Start_Alert_ShutDown")] {
