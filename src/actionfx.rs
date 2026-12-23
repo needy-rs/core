@@ -711,6 +711,9 @@ const SHADER_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/shader_op
 
 
 pub fn shader_ops(class: &str) -> Vec<(u32, Fx)> {
+    if class == "Event_Hairstyle" {
+        return vec![];
+    }
     let all: HashMap<String, Vec<Value>> = serde_json::from_str(SHADER_JSON).unwrap_or_default();
     let Some(ops) = all.get(class) else { return vec![] };
     let branch_tail = if class == "Scenario_horror_day4_day_hakkyoed" {
@@ -736,6 +739,13 @@ pub fn shader_ops(class: &str) -> Vec<(u32, Fx)> {
 #[cfg(test)]
 mod shader_tests {
     use super::*;
+
+    #[test]
+    fn hairstyle_leaves_shaders_to_the_selected_branch() {
+        assert!(shader_ops("Event_Hairstyle").is_empty());
+        assert!(!shader_ops("Action_InternetDeai2").is_empty());
+        assert!(shader_ops("Event_Hairstyle").is_empty());
+    }
 
     #[test]
     fn horror_day4_startup_preserves_initial_shader_and_excludes_branch_tail() {
