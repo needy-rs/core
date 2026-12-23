@@ -284,6 +284,10 @@ pub struct AudioFx {
     pub echo_delay_ms: f32,
     pub echo_decay: f32,
     pub highpass_cutoff: f32,
+    pub flange_dry: f32,
+    pub flange_wet: f32,
+    pub flange_depth: f32,
+    pub flange_rate: f32,
     pub distortion: f32,
 }
 
@@ -298,6 +302,10 @@ impl Default for AudioFx {
             echo_delay_ms: 500.0,
             echo_decay: 0.0,
             highpass_cutoff: 10.0,
+            flange_dry: 1.0,
+            flange_wet: 0.0,
+            flange_depth: 1.0,
+            flange_rate: 0.1,
             distortion: 0.0,
         }
     }
@@ -324,6 +332,10 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
             fx.echo_decay = 0.7 - w / 3.0;
         }
         "Psyche" => {
+            fx.flange_dry = 1.0 - w;
+            fx.flange_wet = w;
+            fx.flange_depth = 0.7 + w / 4.0;
+            fx.flange_rate = 0.2;
             fx.pitch = 1.0 + w;
             fx.pitch_shift = 1.0 + w * 2.0;
             fx.lowpass_cutoff = 2_000.0;
@@ -331,6 +343,10 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
             fx.highpass_cutoff = 1_000.0;
         }
         "Weed" => {
+            fx.flange_dry = 1.0 - w;
+            fx.flange_wet = w;
+            fx.flange_depth = 1.0 - w;
+            fx.flange_rate = 0.1 + w * 8.0;
             fx.pitch = 1.0 - w / 1.5;
             fx.lowpass_cutoff = 22_000.0;
             
@@ -390,6 +406,26 @@ mod tests {
 
     
     
+    #[test]
+    fn flange_follows_shader_weight_and_resets() {
+        for (effect, weight, depth, rate) in [
+            ("Weed", 0.0, 1.0, 0.1),
+            ("Weed", 0.5, 0.5, 4.1),
+            ("Weed", 1.0, 0.0, 8.1),
+            ("Psyche", 0.0, 0.7, 0.2),
+            ("Psyche", 0.5, 0.825, 0.2),
+            ("Psyche", 1.0, 0.95, 0.2),
+        ] {
+            let fx = shader_fx(Some(effect), weight);
+            approx(fx.flange_dry, 1.0 - weight);
+            approx(fx.flange_wet, weight);
+            approx(fx.flange_depth, depth);
+            approx(fx.flange_rate, rate);
+        }
+        let reset = shader_fx(None, 1.0);
+        assert_eq!((reset.flange_dry, reset.flange_wet, reset.flange_depth, reset.flange_rate), (1.0, 0.0, 1.0, 0.1));
+    }
+
     #[test]
     fn shader_distortion_follows_audio_fader_and_resets() {
         for effect in SHADER_AUDIO_EFFECTS {

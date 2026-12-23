@@ -62,6 +62,10 @@ pub struct AudioFxParams {
     pub echo_delay_ms: f32,
     pub echo_decay: f32,
     pub highpass_cutoff: f32,
+    pub flange_dry: f32,
+    pub flange_wet: f32,
+    pub flange_depth: f32,
+    pub flange_rate: f32,
     pub distortion: f32,
 }
 
@@ -76,6 +80,10 @@ impl Default for AudioFxParams {
             echo_delay_ms: 800.0,
             echo_decay: 0.7,
             highpass_cutoff: 0.0,
+            flange_dry: 1.0,
+            flange_wet: 0.0,
+            flange_depth: 1.0,
+            flange_rate: 0.1,
             distortion: 0.0,
         }
     }

@@ -238,6 +238,10 @@ pub(super) fn fx_params(fx: needy::audio::AudioFx) -> quad_snd::AudioFxParams {
         echo_delay_ms: fx.echo_delay_ms,
         echo_decay: fx.echo_decay,
         highpass_cutoff: fx.highpass_cutoff,
+        flange_dry: fx.flange_dry,
+        flange_wet: fx.flange_wet,
+        flange_depth: fx.flange_depth,
+        flange_rate: fx.flange_rate,
         distortion: fx.distortion,
     }
 }
