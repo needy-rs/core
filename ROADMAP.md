@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `c87bbf3`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `36a0b9f`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -23,7 +23,7 @@ Current estimates are subjective planning ranges reviewed through `c87bbf3`. Rev
 | Animation and visual effects | 65–75% | 88–90% | 90 / 100% | Compare rendered ending panels, photo masks and CRT blur against Unity |
 | Sound and music | 80–85% | 87–89% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 84–87% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
-| Small details and original presentation | 60–70% | 83–86% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Small details and original presentation | 60–70% | 84–86% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -228,6 +228,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `current_ending_fades_with_its_four_outline_copies` (`36a0b9f`) checks the JustAchieved two-second OutQuad yoyo cycle and four 2 px outline offsets across 24 slots. Compare rendered frames with Unity next.
 - [x] `desktop_icon_hints_follow_shortcut_runtime_state` (`1a71a87`) checks Tooltip_Angel after using Angel 5, System_CollectNeta before evening, and the stream break override. ARM64 check passed. Verify the 2.5-second touch fallback on hardware.
 - [x] `power_dialog_prefabs_localize_before_desktop_rendering` (`869412f`) checks reboot and shutdown prompts and buttons before the desktop fallback.
 - [x] `manual_category_cards_follow_prefab_grid` (`3acb116`) checks the four-column picker and 100 x 100 icons. Visual comparison pending.
@@ -254,7 +255,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,098 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `c87bbf3` passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,099 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `36a0b9f` passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
