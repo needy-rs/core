@@ -26,13 +26,12 @@
                 Some(needy::ending_script::Cue::BlockPoketter) => blocked_poketter = true,
                 Some(needy::ending_script::Cue::DeletePoketter) => deleted_poketter = true,
                 Some(needy::ending_script::Cue::AnmakuWeight(w)) => {
-                    shader_active.retain(|s| *s != "Anmaku");
-                    if w > 0.0 { needy::postfx::switch_enable(&mut shader_active, "Anmaku"); }
-                    shader_w = w;
-                    shader_tween = None;
+                    if shader_fade_out { shader_tween = None; }
+                    anmaku.start(&mut shader_active, w, get_time());
                     shader_fade_out = false;
                 }
                 Some(needy::ending_script::Cue::ShaderWeight(w)) => {
+                    anmaku.reset();
                     shader_w = w;
                     shader_tween = None;
                 }

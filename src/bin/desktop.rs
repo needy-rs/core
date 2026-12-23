@@ -673,6 +673,7 @@ async fn main() {
         .into_iter()
         .collect();
     let mut shader_w = 1.0f32;
+    let mut anmaku = Anmaku::default();
     let mut shader_tween: Option<needy::postfx::Tween> = None;
     let mut shader_fade_out = false;
 
@@ -3596,25 +3597,27 @@ async fn main() {
                     }
 
                     "tween" => {
+                        anmaku.reset();
                         shader_w = 0.0;
                         shader_fade_out = false;
                         shader_tween = Some(needy::postfx::Tween::new(0.0, weight, dur, needy::postfx::Ease::parse(&ease), get_time()));
                     }
 
                     "weight" => {
+                        anmaku.reset();
                         shader_w = weight;
                         shader_tween = None;
                         shader_fade_out = false;
                     }
 
                     "anmaku" => {
-                        needy::postfx::switch_enable(&mut shader_active, "Anmaku");
-                        shader_w = 0.0;
+                        if shader_fade_out { shader_tween = None; }
+                        anmaku.start(&mut shader_active, weight, get_time());
                         shader_fade_out = false;
-                        shader_tween = Some(needy::postfx::Tween::new(0.0, weight, dur, needy::postfx::Ease::OutQuad, get_time()));
                     }
 
                     "calm" => {
+                        anmaku.reset();
                         shader_fade_out = true;
                         shader_tween = Some(needy::postfx::Tween::new(shader_w, 0.0, dur, needy::postfx::Ease::Linear, get_time()));
                     }
@@ -4891,7 +4894,9 @@ async fn main() {
         audio.set_shader_fx(audio_fx);
 
 
-        composite(&post_fx, [&rt, post_rt2.as_ref().unwrap()], (sw, sh), &shader_active, shader_w, daypass_noise, poem_noise);
+        if shader_fade_out { anmaku.reset(); }
+        let darkness = anmaku.sample(&shader_active, get_time());
+        composite(&post_fx, [&rt, post_rt2.as_ref().unwrap()], (sw, sh), &shader_active, shader_w, darkness, daypass_noise, poem_noise);
 
         if let Some(f) = &viewer { draw_viewer(&tex, f); }
 

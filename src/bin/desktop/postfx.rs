@@ -71,21 +71,66 @@ impl PostFx {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Anmaku {
+    tween: Option<needy::postfx::Tween>,
+}
+
+impl Anmaku {
+    pub(super) fn start(&mut self, active: &mut Vec<&'static str>, target: f32, now: f64) {
+        needy::postfx::switch_enable(active, "Anmaku");
+        self.tween = Some(needy::postfx::Tween::new(0.0, target, 0.8, needy::postfx::Ease::OutQuad, now));
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.tween = None;
+    }
+
+    pub(super) fn sample(&mut self, active: &[&str], now: f64) -> Option<f32> {
+        if !active.contains(&"Anmaku") { self.reset(); }
+        self.tween.map(|t| t.sample(now).0)
+    }
+}
+
+fn pass_weight(name: &str, shared: f32, anmaku: Option<f32>) -> f32 {
+    if name == "Anmaku" { anmaku.unwrap_or(shared) } else { shared }
+}
+
+#[test]
+fn anmaku_restarts_without_dimming_other_passes() {
+    let mut active = vec!["BloomLight"];
+    let mut fade = Anmaku::default();
+    for (i, target) in [0.2, 0.3, 0.4, 0.0, 1.0].into_iter().enumerate() {
+        let start = i as f64;
+        fade.start(&mut active, target, start);
+        assert_eq!(active, ["BloomLight", "Anmaku"]);
+        for (elapsed, factor) in [(0.0, 0.0), (0.4, 0.75), (0.8, 1.0), (0.95, 1.0)] {
+            let w = fade.sample(&active, start + elapsed);
+            assert_eq!(pass_weight("BloomLight", 0.17, w), 0.17);
+            assert!((pass_weight("Anmaku", 0.17, w) - target * factor).abs() < 0.00001);
+        }
+    }
+    assert_eq!(fade.sample(&[], 6.0), None);
+    assert_eq!(pass_weight("Anmaku", 0.5, fade.sample(&active, 7.0)), 0.5);
+}
+
 pub(super) fn composite(
     post_fx: &HashMap<&str, PostFx>,
     targets: [&RenderTarget; 2],
     (sw, sh): (f32, f32),
     shader_active: &[&str],
     shader_w: f32,
+    anmaku: Option<f32>,
     daypass_noise: f32,
     poem_noise: f32,
 ) {
     set_default_camera();
     reset_scissor();
     let mut fx_list: Vec<(&PostFx, f32)> = Vec::new();
-    if shader_w > 0.003 {
-        for k in shader_active {
-            if let Some(fx) = post_fx.get(*k) { fx_list.push((fx, shader_w)); }
+    for k in shader_active {
+        let weight = pass_weight(k, shader_w, anmaku);
+        if weight > 0.003 {
+            if let Some(fx) = post_fx.get(*k) { fx_list.push((fx, weight)); }
         }
     }
     if daypass_noise > 0.003 {
