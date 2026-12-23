@@ -30,7 +30,7 @@ impl Session {
         if self.queue.is_empty() { return true; }
         if clock.caption {
             clock.caption = false;
-            clock.deadline += self.base_speed as u64;
+            clock.deadline = now + self.base_speed as u64;
             if now < clock.deadline { return false; }
         }
         if hovering || paused {
@@ -91,6 +91,19 @@ mod tests {
     }
 
     #[test]
+    fn late_caption_completion_still_starts_a_full_inter_cue_delay() {
+        let ten = master::ten_comment();
+        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &live::scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        s.set_speed(2);
+        let caption = s.play_one(1000, &ten, &master::kusocomment_alias(), &master::mob_comment(), &mut |_| 0).unwrap();
+        s.schedule_cue(0, &caption);
+        let resumed = u64::from(caption.typing.unwrap().duration_ms() + FAST / 8) + 500;
+        assert!(!s.cue_ready(resumed, false, false));
+        assert!(!s.cue_ready(resumed + 299, false, false));
+        assert!(s.cue_ready(resumed + 300, false, false));
+    }
+
+    #[test]
     fn zatudan_russian_trace_across_speeds() {
         let scenarios = live::scenarios();
         let ten = master::ten_comment();
@@ -103,6 +116,7 @@ mod tests {
             let caption = next(&mut s);
             assert_eq!(caption.typing.unwrap().duration_ms() as u64, typing);
             s.schedule_cue(0, &caption);
+            assert!(!s.cue_ready(typing + 137, false, false));
             let first = typing + 137 + base;
             assert!(!s.cue_ready(first - 1, false, false));
             assert!(s.cue_ready(first, false, false));
