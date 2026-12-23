@@ -107,6 +107,10 @@ pub struct SaveData {
     #[serde(default)]
     tweet_days: Vec<i32>,
     #[serde(default)]
+    tweet_actions: Vec<Option<String>>,
+    #[serde(default)]
+    tweet_followers: Vec<Option<i32>>,
+    #[serde(default)]
     desktop_history: DesktopHistory,
 }
 
@@ -185,6 +189,8 @@ impl SaveData {
             midokumushi: g.midokumushi,
             tweet_queue: g.tweet_queue.iter().map(|(id, public, _)| (id.clone(), *public)).collect(),
             tweet_days: g.tweet_queue.iter().map(|q| q.2).collect(),
+            tweet_actions: (0..g.tweet_queue.len()).map(|index| g.queued_tweet_action(index).map(str::to_owned)).collect(),
+            tweet_followers: (0..g.tweet_queue.len()).map(|index| g.queued_tweet_followers(index)).collect(),
             desktop_history: g.desktop_history.clone(),
         }
     }
@@ -260,6 +266,8 @@ impl SaveData {
             let posted = self.tweet_days.get(i).copied().unwrap_or(day);
             (id.clone(), *public, crate::poketter::publication_day(id, posted))
         }).collect();
+        g.tweet_actions = (0..g.tweet_queue.len()).map(|index| self.tweet_actions.get(index).cloned().flatten()).collect();
+        g.tweet_followers = (0..g.tweet_queue.len()).map(|index| self.tweet_followers.get(index).copied().flatten()).collect();
         if self.notifications.is_none() && !g.tweet_queue.is_empty() {
             let count = g.tweet_queue.len();
             let mut notes = std::mem::take(&mut g.notifications);
@@ -523,6 +531,70 @@ mod tests {
         assert!(after.notifications.is_empty());
         assert!(after.shoot_all_tweets().is_empty());
         assert_eq!(after.tweet_history, ["Tweet_Midokumushi001", "AfterTweet_Zatudan2_2"]);
+    }
+
+    #[test]
+    fn queued_tweet_followers_survive_reload_without_using_current_followers() {
+        let tweets = crate::master::tweet();
+        let mut game = Game::new();
+        game.status.set(StatusType::Follower, 9_999);
+        game.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        game.status.set(StatusType::Follower, 100_000);
+        game.add_tweet(&tweets, "Tweet_Midokumushi001");
+        game.status.set(StatusType::Follower, 500_000);
+        let mut resumed = reload(&reload(&game));
+        assert_eq!((0..3).map(|i| resumed.queued_tweet_followers(i)).collect::<Vec<_>>(),
+            [Some(9_999), Some(9_999), Some(100_000)]);
+        assert_eq!(resumed.shoot_all_tweets_with_metadata(), game.shoot_all_tweets_with_metadata());
+        assert!(reload(&resumed).shoot_all_tweets_with_metadata().is_empty());
+    }
+
+    #[test]
+    fn legacy_and_partial_tweet_followers_remain_unknown_and_keep_pair_format() {
+        let mut game = Game::new();
+        game.add_tweet(&crate::master::tweet(), "AfterTweet_Zatudan2_2");
+        let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
+        assert!(json["tweet_queue"].as_array().unwrap().iter().all(|post| post.as_array().unwrap().len() == 2));
+        json.as_object_mut().unwrap().remove("tweet_followers");
+        let legacy: SaveData = serde_json::from_value(json.clone()).unwrap();
+        let mut restored = reload(&legacy.restore().unwrap());
+        assert!(restored.shoot_all_tweets_with_metadata().iter().all(|post| post.4.is_none()));
+        json["tweet_followers"] = serde_json::json!([0]);
+        let partial: SaveData = serde_json::from_value(json).unwrap();
+        let mut restored = reload(&partial.restore().unwrap());
+        assert_eq!(restored.shoot_all_tweets_with_metadata().iter().map(|post| post.4).collect::<Vec<_>>(),
+            [Some(0), None]);
+    }
+
+    #[test]
+    fn queued_tweet_actions_survive_reload_without_using_the_current_action() {
+        let tweets = crate::master::tweet();
+        let mut game = Game::new();
+        game.executing_action = Some("EntameGame".into());
+        game.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        game.executing_action = None;
+        game.add_tweet(&tweets, "Tweet_Midokumushi001");
+        game.executing_action = Some("SleepToTomorrow".into());
+        let mut resumed = reload(&game);
+        assert_eq!(resumed.queued_tweet_action(0), Some("EntameGame"));
+        assert_eq!(resumed.queued_tweet_action(1), Some("EntameGame"));
+        assert_eq!(resumed.queued_tweet_action(2), Some("None"));
+        assert_eq!(resumed.shoot_all_tweets_with_actions(), game.shoot_all_tweets_with_actions());
+        assert!(reload(&resumed).shoot_all_tweets_with_actions().is_empty());
+    }
+
+    #[test]
+    fn legacy_queued_tweet_actions_remain_unknown_and_keep_pair_format() {
+        let mut game = Game::new();
+        game.executing_action = Some("EntameGame".into());
+        game.add_tweet(&crate::master::tweet(), "AfterTweet_Zatudan2_2");
+        let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
+        assert!(json["tweet_queue"].as_array().unwrap().iter().all(|post| post.as_array().unwrap().len() == 2));
+        json.as_object_mut().unwrap().remove("tweet_actions");
+        let legacy: SaveData = serde_json::from_value(json).unwrap();
+        let mut restored = reload(&legacy.restore().unwrap());
+        assert_eq!(restored.executing_action.as_deref(), Some("EntameGame"));
+        assert!(restored.shoot_all_tweets_with_actions().iter().all(|post| post.3.is_none()));
     }
 
     #[test]

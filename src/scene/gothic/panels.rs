@@ -78,43 +78,17 @@ pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> b
     let Some(root) = layout(roots, &format!("ChanceEffect_{id}Layout")) else {
         return false;
     };
-    for (path, attr, keys) in &state.curves {
-        let Some(node) = path
-            .split('/')
-            .filter(|s| !s.is_empty())
-            .try_fold(&mut *root, |parent, name| {
-                parent.children.iter_mut().find(|child| child.name == name)
-            })
-        else {
-            continue;
-        };
-        let mut value = sample(keys, time);
-        if blend > 0.0 {
-            if let Some((_, _, target)) =
-                idle.curves.iter().find(|(p, a, _)| p == path && a == attr)
-            {
-                value += blend * (sample(target, idle_time) - value);
-            }
-        }
-        match attr.as_str() {
-            "m_IsActive" => node.active = value >= 0.5,
-            "m_Alpha" => {
-                if let Some(group) = &mut node.canvas_group {
-                    group.alpha = value;
-                }
-            }
-            "m_AnchoredPosition.x" | "m_AnchoredPosition.y" => {
-                node.xf.pos.get_or_insert([0.0; 2])[usize::from(attr.ends_with('y'))] = value;
-            }
-            "x" | "y" => node.xf.scale.get_or_insert([1.0; 2])[usize::from(attr == "y")] = value,
-            _ => {
-                if let Some(channel) = attr.strip_prefix("m_Color.").and_then(|c| "rgba".find(c)) {
-                    if let Some(img) = &mut node.image {
-                        img.color[channel] = value;
-                    }
-                }
-            }
-        }
+    let defaults = super::channels::defaults(&format!("ChanceEffect_{id}Layout"));
+    let bindings: std::collections::BTreeSet<_> = panel.states.values()
+        .flat_map(|state| state.curves.iter().map(|(path, attr, _)| (path, attr)))
+        .collect();
+    let value = |state: &State, path: &str, attr: &str, time: f32| {
+        state.curves.iter().find(|(p, a, _)| p == path && a == attr)
+            .map(|(_, _, keys)| sample(keys, time))
+    };
+    for (path, attr) in bindings {
+        super::channels::apply(root, defaults, path, attr, value(state, path, attr, time),
+            value(idle, path, attr, idle_time), blend);
     }
     if matches!(id, "Trouble" | "Danger") {
         for group in &mut root.children {

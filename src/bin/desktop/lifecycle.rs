@@ -87,10 +87,17 @@ struct Clock {
     paused: Option<Instant>,
     excluded: Duration,
     generation: u64,
+    keyboard_generation: u64,
 }
 
 #[cfg(any(test, target_os = "android"))]
 impl Clock {
+    fn take_keyboard_reset(&mut self, requested: bool) -> bool {
+        if self.keyboard_generation == self.generation { return false; }
+        self.keyboard_generation = self.generation;
+        requested
+    }
+
     fn set(&mut self, paused: bool, now: Instant) -> bool {
         if self.paused.is_some() == paused { return false; }
         if paused {
@@ -141,8 +148,13 @@ mod android {
     }
 
     pub fn status() -> (bool, u64) {
-        let state = STATE.lock().unwrap();
-        (state.clock.paused.is_some(), state.clock.generation)
+        let mut state = STATE.lock().unwrap();
+        let status = (state.clock.paused.is_some(), state.clock.generation);
+        let requested = super::super::SOFT_KB.load(std::sync::atomic::Ordering::Relaxed);
+        let dismiss = state.clock.take_keyboard_reset(requested);
+        drop(state);
+        if dismiss { macroquad::miniquad::window::show_keyboard(false); }
+        status
     }
 
     pub fn get_time() -> f64 {
@@ -153,6 +165,24 @@ mod android {
 
 #[cfg(target_os = "android")]
 pub use android::*;
+
+#[test]
+fn keyboard_reset_runs_once_even_when_pause_skips_rendering() {
+    for frame_during_pause in [true, false] {
+        let mut clock = Clock::default();
+        let now = Instant::now();
+        assert!(!clock.take_keyboard_reset(true));
+        for requested in [true, false, true] {
+            clock.set(true, now);
+            if frame_during_pause {
+                assert_eq!(clock.take_keyboard_reset(requested), requested);
+            }
+            clock.set(false, now);
+            assert_eq!(clock.take_keyboard_reset(requested), requested && !frame_during_pause);
+            assert!(!clock.take_keyboard_reset(true));
+        }
+    }
+}
 
 #[test]
 fn pause_excludes_only_background_time() {

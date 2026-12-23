@@ -1570,6 +1570,11 @@ fn start_menu_awake_restores_visible_rows_and_taskbar_actions() {
     for app in ["ShutDownDialog", "RebootDialog", "ControlPanel", "MyPicture", "LoadData", "@newgame"] {
         let hit = hits.iter().find(|h| h.on_taskbar && h.app == app && h.name != "DayButton").unwrap();
         assert!(hit.enabled(false), "{app}");
+        let suffix = format!("/StartMenu/{}", hit.name);
+        let row = items.iter().find(|i| i.path.ends_with(&suffix)).unwrap().rect;
+        assert_eq!(row.x, menu.x + 12.0);
+        assert_eq!(row.x + row.w, menu.x + menu.w);
+        assert_eq!((hit.rect.x, hit.rect.w), (row.x, row.w));
         assert_eq!(hit.rect.y, y);
         y += hit.rect.h;
     }

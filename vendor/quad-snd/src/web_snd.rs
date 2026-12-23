@@ -6,6 +6,7 @@ extern "C" {
     fn audio_play_buffer(buffer: u32, volume: f32, repeat: bool) -> u32;
     fn audio_source_is_loaded(buffer: u32) -> bool;
     fn audio_source_set_volume(buffer: u32, volume: f32);
+    fn audio_source_set_looped(buffer: u32, looped: bool);
     fn audio_source_stop(buffer: u32);
     fn audio_source_delete(buffer: u32);
     fn audio_playback_stop(playback: u32);
@@ -77,6 +78,10 @@ impl Sound {
 
     pub fn set_volume(&self, _ctx: &AudioContext, volume: f32) {
         unsafe { audio_source_set_volume(self.0, volume) }
+    }
+
+    pub fn set_looped(&self, _ctx: &AudioContext, looped: bool) {
+        unsafe { audio_source_set_looped(self.0, looped) }
     }
 
     pub fn delete(&self, _ctx: &AudioContext) {

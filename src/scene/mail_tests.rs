@@ -220,8 +220,8 @@ fn window2d_content_is_clipped_to_app_bounds() {
     assert!(b.w < a.w && b.h < a.h, "маска следует за ресайзом: {a:?} -> {b:?}");
     let (items, _) = window_layout(&p, "Poketter", "t", small, &|_| None);
     let title = items.iter().find(|i| i.path.contains("/Nakami/content/") && i.path.ends_with("/Title")).expect("Title префаба");
-    assert!(title.rect.w > b.w, "статический `Title` шире суженного окна");
-    assert!(title.path.starts_with("/WindowBase2D/Nakami/content/"), "и потому режется маской");
+    assert!(title.rect.x >= b.x && title.rect.x + title.rect.w <= b.x + b.w, "Title сохраняет отступы внутри суженного окна");
+    assert!(title.path.starts_with("/WindowBase2D/Nakami/content/"), "Title остаётся внутри маски приложения");
 }
 
 #[test]

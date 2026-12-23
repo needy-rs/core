@@ -151,6 +151,14 @@ function audio_source_set_volume(sound_key, volume) {
     });
 }
 
+function audio_source_set_looped(sound_key, looped) {
+    playbacks.forEach(playback => {
+        if (playback.sound_key === sound_key) {
+            playback.source.loop = looped;
+        }
+    });
+}
+
 function audio_source_stop(sound_key) {
     playbacks.forEach(playback => {
         playback.sound_key === sound_key && stop(playback);
@@ -183,6 +191,7 @@ function register_plugin(importObject) {
     importObject.env.audio_play_buffer = audio_play_buffer;
     importObject.env.audio_source_is_loaded = audio_source_is_loaded;
     importObject.env.audio_source_set_volume = audio_source_set_volume;
+    importObject.env.audio_source_set_looped = audio_source_set_looped;
     importObject.env.audio_source_stop = audio_source_stop;
     importObject.env.audio_source_delete = audio_source_delete;
     importObject.env.audio_playback_stop = audio_playback_stop;

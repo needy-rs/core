@@ -6,9 +6,11 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Per-system parity goals
 
+Latest integrated verification through `3afa1c9`: **1,200 tests passed, 0 failed, 3 ignored**, with 21 distinct fresh logical routes. Android ARM64 cargo check passed. This supersedes the older test baseline below; matched Unity captures and physical Android checks remain open.
+
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `38aa73e`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `3afa1c9`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -16,14 +18,14 @@ Current estimates are subjective planning ranges reviewed through `38aa73e`. Rev
 | Actions and day transitions | 85% | 91–93% | 90 / 100% | Compare days 25–26 skip timing and overnight handoffs on hardware |
 | Endings and conditions | 85–90% | 93–95% | 90 / 100% | Verify Jikka persistence and five remaining fresh-slot routes |
 | JINE, chats and stickers | 80% | 93–94% | 90 / 100% | Compare scrolling, prompt focus and read state in live sessions |
-| Streams and comments | 80% | 89–91% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
-| Poketter, forum and Dinder | 75–80% | 89–91% | 90 / 100% | Compare page transitions with Unity and check swipe input on Android |
+| Streams and comments | 80% | 90–91% | 90 / 100% | Replay scripts with concurrent unread reactions and exit timing |
+| Poketter, forum and Dinder | 75–80% | 90–92% | 90 / 100% | Compare queue-time RNG order, page transitions and Android swipes |
 | Desktop and apps | 80–85% | 90–92% | 90 / 100% | Compare partially visible MyPicture rows and overlapping window input on hardware |
 | Saves and loading | 80% | 90–92% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
-| Animation and visual effects | 65–75% | 89–91% | 90 / 100% | Compare combined RGB offsets, photo masks and CRT blur against Unity |
-| Sound and music | 80–85% | 89–91% | 90 / 100% | Compare recorded distortion and flanger output with Unity |
-| Android stability | 65–75% | 87–89% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
-| Small details and original presentation | 60–70% | 88–90% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
+| Animation and visual effects | 65–75% | 89–92% | 90 / 100% | Compare combined RGB offsets, photo masks and CRT blur against Unity |
+| Sound and music | 80–85% | 89–92% | 90 / 100% | Compare active loop changes, recorded distortion and flanger output with Unity |
+| Android stability | 65–75% | 88–89% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
+| Small details and original presentation | 60–70% | 89–90% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
 
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
@@ -117,6 +119,8 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
 
 **Streams and comments**
+- [x] `empty_read_panel_clears_hover_and_blocks_new_reactions` (`77f3495`) checks slowdown cleanup on read; final cue cleanup preserves the caption deadline (Live.cs:785–793,942–960).
+- [x] `covered_stream_comment_cannot_pause_the_broadcast` (`4f43e64`) checks the exposed and covered portions of one comment against desktop window stacking.
 - [x] `meta_comment_preserves_slider_but_updates_internal_watcher` (`44bbd5c`) checks the Live.cs:289–300 Meta exception. Compare displayed counts separately.
 - [x] `direct_comment_actions_restore_speed_without_moving_the_pending_deadline` (`d5b4054`) checks speed restoration on comment selection and deletion against LiveComment.cs:213–231.
 - [x] `skip_during_caption_consumes_piyo_but_between_cues_plays_it` (`6190450`) distinguishes a typing caption from the gap between cues in LiveScenario.cs:78–97.
@@ -138,6 +142,12 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `queued_publication_uses_captured_followers_and_legacy_fallback` (`65ae507`, desktop wiring `3afa1c9`) checks queue-time follower snapshots, including zero and unknown legacy values. Result previews and both bulk publication paths use the snapshot for engagement and reply pools. RNG draws still occur at display time.
+- [x] `queued_publication_distinguishes_idle_from_legacy_unknown_action` (`abf492b`) checks the optional publication metadata used by desktop result previews and both bulk publication paths. Queue removals keep metadata aligned. Follower-dependent counts and reply selection still occur later than original TweetData construction.
+- [x] `dinder_cancel_keeps_cards_until_command_is_confirmed` (`edc5b5b`) verifies cancellation and retry of the time-passing prompt before the accepted command lifts both cards. TinderView.OnChoosed runs in the original action, not before command acceptance.
+- [x] `poketter_localizes_live_reply_labels_only` (`b445b53`) checks localized live replies and literal static `from ` labels, including bare rows and nested replies. Static username cases use synthetic data.
+- [x] `japanese_placeholder_hides_translated_reply_body` (`cba8787`) checks KusoRepView2D's Japanese placeholder guard with synthetic input. No current local row exercises this case.
+- [x] `like_locks_the_deck` (`3b002a6`) checks immediate card removal. Desktop already uses the timed lift; rapid touch remains open.
 - [x] `none_tweet_skips_posting_and_replies_without_consuming_rng` (`375949d`) checks all three follower tiers against PoketterManager.cs:116–119,228–233.
 - [x] `finished_lift_keeps_match_without_extending_swipe_lock` (`0580a34`) checks the 500 ms lift and independent swipe completion against TinderView.cs:106–110.
 - [x] `horror_day25_posts_six_tweets_before_resuming_chat` verifies two publication batches, four scripted Russian replies and OD3 timing relative to the final message.
@@ -161,6 +171,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `poketter_header_preserves_original_inset_when_window_is_scaled` (`c8f32ec`) maps the original prefab title rectangle from native 820x600 content into scaled content. Verified at 92.6% and enlarged sizes; Linux capture `/tmp/opencode/poketter-header-fixed-game.png` shows the complete Russian subtitle. This is not a matched original GPU capture.
 - [x] `picture_back_hit_tracks_only_the_open_folder_icon` (`f51922a`) checks the MyPicture 64 px folder icon and scroll alignment.
 - [x] `picture_grid_wraps_at_prefab_width_and_reaches_last_row` (`35a13cb`) verifies App_MyPictureSplit's 40 px gaps, 16 px leading padding, wrapping at 948 px and final-row hits. Input and rendering share both grid limits. All 21 picture tests passed.
 - [x] `opening_and_closing_raise_the_active_window` (`6000dc7`) checks foreground layer 40 on open and close.
@@ -185,6 +196,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] `three_overlapping_windows_restore_and_close_in_original_focus_order` compares Webcam, TaskManager and Jine hit order and active frame sprites through minimize, background click, restore and close with WindowManager.ActivateFirst, Touched and Close. Host layout and motion checks only.
 
 **Saves and loading**
+- [x] `queued_tweet_actions_survive_reload_without_using_the_current_action` and `legacy_queued_tweet_actions_remain_unknown_and_keep_pair_format` (`3457d19`) preserve queue-time action attribution and legacy two-element saved tweet entries. Known idle and unknown legacy attribution stay distinct.
 - [x] `restore_refreshes_action_hints_and_freezes_followers_until_next_part` (`1ed0e64`) checks the 9,999 to 10,000 follower threshold before and after reload against EventManager.cs:1454.
 - [x] `restored_loop_selects_the_correct_day_one_broadcast` (`05db353`) verifies loop_count, the loop alias and the default first run for older saves. Both desktop stream paths now use the restored value (EventManager.cs:1341,1424).
 - [x] `legacy_gedatsu_flag_preserves_kyouso_on_resume` (`4380530`) checks a prepared legacy slot with Gedatsu in flags only and the precedence of explicit values.
@@ -207,7 +219,11 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
-- [x] `fanservice_holds_each_sprite_for_one_12_hz_sample_across_loops` (`ae679ec`) checks 21 boundaries against a seven-frame Unity clip. Duplicate-name tracks still need disambiguation.
+- [x] `kenjo_win_restores_image_alpha_missing_from_the_clip`, `kenjo_idle_resets_win_only_global_volume_activation`, `missing_transition_channels_blend_against_scene_defaults_in_both_directions` and `gothic_entry_restores_idle_only_color_channels_before_the_blend` (`555c78c`) check controller Write Defaults behavior using immutable scene defaults.
+- [x] `gothic_entry_blends_both_backgrounds_before_clip_end` (`a32666e`) checks the controller's 0.2435 s exit time and 0.25 s blend. Missing-channel blending and matched GPU captures remain open.
+- [x] `replacing_base_during_interrupt_discards_old_spinner_transition` and `repeated_talk_restarts_and_holds_until_explicit_reset` (`ca5abdc`) extend interruption coverage without changing runtime behavior.
+- [x] `duplicate_panel_states_keep_their_controller_tracks` and `poketter_spinner_uses_prefab_motion_and_keeps_scene_variant` (`2d57a11`) resolve five conflicting clip names. Regenerate older tables with `python3 tools/python/extract_anims.py`. The local export now has 400 clips, 7,285 keyframes and all 2,305 referenced textures. The two spinner variants have identical pixels.
+- [x] `fanservice_holds_each_sprite_for_one_12_hz_sample_across_loops` (`ae679ec`) checks 21 boundaries against a seven-frame Unity clip.
 - [x] `ginga_uses_the_departure_clip_without_returning_home` (`c99b9f7`) checks the Ginga webcam mapping. The scheduler already played the departure clip.
 - [x] `horizontal_shift_preserves_active_chromatic_aberration` (`763e18c`) checks combined offsets in generated GoCrazy and SatujinNoise shaders. GPU comparison remains open.
 - [x] `invert_master_uses_unweighted_key_tangents` (`f49c248`) checks interpolation against four exported Unity keys.
@@ -244,6 +260,10 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Compare Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager. `d73b2aa` corrects UV sampling; shader tests do not compare rendered frames.
 
 **Sound and music**
+- [x] `repeated_music_updates_pending_loop_without_restarting_decode` checks repeated BGM requests during pending decode. Active sounds now also receive loop updates (`0a13cbd`).
+
+The separate quad-snd test `changing_loop_preserves_position_and_finishes_current_pass` (`0a13cbd`) checks both loop directions without resetting the sample cursor. All 11 mixer tests and 14 desktop audio tests passed. Windows, macOS and Web runtime remain unverified.
+- [x] `master_replaces_snapshot_for_all_routes_and_restores_without_compounding` (`530bbe0`) checks the optional ChangeMasterVolume calculation. No caller found in the supplied C#; desktop playback still uses the original snapshot.
 - [x] `stop_all_silences_both_channels_but_keeps_bgm_registration` (`6e0ba91`) checks duplicate playback suppression until StopBgm, per AudioManager.cs:272–276,314–324,371–374.
 - [x] `slow_one_shot_survives_cache_eviction_across_pitch_changes` (`eef1d00`) checks SE_wind retention across master pitch changes. Verify actual playback separately.
 - [x] `shader_distortion_follows_audio_fader_and_resets` (`7aa4680`) covers WristCut, GoCrazy and Kyouizon levels and reset. The separate quad-snd tests cover stereo waveshaping and bypass; the transfer curve is an approximation pending Unity audio comparison.
@@ -262,6 +282,8 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
 
 **Android stability**
+- [x] `keyboard_reset_runs_once_even_when_pause_skips_rendering` (`f0ec4e8`) checks keyboard dismissal after a pause without rendered frames. Actual IME and resume behavior still require hardware.
+- [x] `window_drag_tracks_moving_owner_and_cancels_when_replaced` (`7889076`) covers header and resize ownership, second touches and late release in simulated input. No device attached.
 - [x] `covered_slider_stays_interrupted_until_fresh_touch` (`18981d0`) verifies cancellation of a covered volume slider in simulated input.
 - [x] `transient_window_cover_cancels_held_background_tap` (`129931b`) checks simulated touch cancellation even if the covering window disappears before release.
 - [x] `pending_outer_resize_requires_the_original_uncovered_window` (`91f278d`) simulates replacement and coverage of a window during resize. No physical device was attached.
@@ -298,6 +320,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `start_menu_awake_restores_visible_rows_and_taskbar_actions` (`1ca2258`) checks 12 px left padding and matching hit rectangles on all six rows against WindowUITestScene.
 - [x] `matching_hover_restarts_pending_homing_pop` (`d99e445`) checks the new 100 ms delay on tooltip replacement.
 - [x] `numeric_and_boolean_localizations_preserve_their_spelling` (`dbf89ee`) checks text retained through master export. Regenerating systemtext, cmd, kitune, mobcomment and kusocomment restored 27 local values; line was unchanged. Regenerate older tables with tools/python/convert_all.py.
 - [x] `paging_waits_then_preserves_the_visible_post_in_both_directions`, `poke_paging_renders_first_page_then_loads_ten` and `poke_loading_indicator_shows_with_pending_queue_and_shifts_cells` (`209c330`) check the 20 ms delay, 50-post window, ten-post steps, partial last step and loader placement. Scroll correction uses measured cell heights instead of Unity's normalized offsets.
@@ -332,7 +355,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,172 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `38aa73e` passed Rust 1.87 cargo check for aarch64-linux-android. Linux captures of the Normal ending before and after the change showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 10 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,191 tests**, with two opt-in movie tests and one Windows bundle test ignored. Checklist reference validation also passed after separating the standalone mixer evidence. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `abf492b` passed Rust 1.87 cargo check for aarch64-linux-android. Linux captures of the Normal ending before and after the change showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 11 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 

@@ -10,6 +10,13 @@ pub(super) struct CueClock {
 }
 
 impl Session {
+    pub(super) fn clear_hover(&mut self) {
+        if self.clock.hovering {
+            self.clock.hovering = false;
+            self.base_speed = self.start_speed;
+        }
+    }
+
     pub fn schedule_cue(&mut self, now: u64, step: &Step) {
         self.clock.caption = step.typing.is_some();
         let duration = match step.typing {
@@ -32,7 +39,10 @@ impl Session {
             self.queue.pop_front();
             clock.caption = false;
         }
-        if self.queue.is_empty() { return true; }
+        if self.queue.is_empty() {
+            self.clear_hover();
+            return true;
+        }
         if clock.caption {
             clock.caption = false;
             clock.deadline = now + self.base_speed as u64;
@@ -139,6 +149,21 @@ mod tests {
     }
 
     #[test]
+    fn empty_read_panel_clears_hover_and_blocks_new_reactions() {
+        let ten = master::ten_comment();
+        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &live::scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        s.clock.deadline = 100;
+        assert!(!s.cue_ready(50, true, false));
+        assert!(s.clock.hovering);
+        let pending = s.remaining();
+        s.read_comments(&ten, &mut |_| panic!());
+        assert!(!s.clock.hovering);
+        assert_eq!(s.remaining(), pending);
+        assert!(!s.active_reaction());
+        assert!(s.cue_ready(100, true, false));
+    }
+
+    #[test]
     fn final_cue_waits_only_for_caption_playback() {
         let ten = master::ten_comment();
         let kuso = master::kusocomment_alias();
@@ -153,14 +178,17 @@ mod tests {
         let caption = next(&mut caption_only);
         caption_only.schedule_cue(100, &caption);
         let end = 100 + u64::from(caption.typing.unwrap().duration_ms() + FAST / 8);
-        assert!(!caption_only.cue_ready(end - 1, false, false));
-        assert!(caption_only.cue_ready(end, false, false));
+        assert!(!caption_only.cue_ready(end - 1, true, false));
+        assert!(caption_only.cue_ready(end, true, false));
+        assert!(!caption_only.clock.hovering);
+        assert_eq!(caption_only.base_speed, caption_only.start_speed);
 
         next(&mut s);
         let comment = next(&mut s);
         assert!(comment.delay_ms > 0);
         s.schedule_cue(5000, &comment);
         assert!(s.cue_ready(5001, true, true));
+        assert!(!s.clock.hovering);
     }
 
     #[test]

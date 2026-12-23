@@ -2,6 +2,37 @@ use super::*;
 use crate::stream::Lang;
 
 #[test]
+fn poketter_localizes_live_reply_labels_only() {
+    crate::settings::select_lang(Lang::Ru);
+    let p = prefabs();
+    let r = Rect { x: 0.0, y: 0.0, w: 806.0, h: 100000.0 };
+    let reply = crate::poketter::ReplyView { user: "fan".into(), text: "reply".into(), ..Default::default() };
+    let tweet = PokeTweet { text: "post".into(), replies: vec![reply], ..Default::default() };
+    let view = PokeView { tweets: vec![tweet], ..Default::default() };
+    let labels = |app, poke| {
+        let (items, _) = window_layout_ex(&p, app, "", r, &|_| None, None, None, None, poke, None);
+        items.into_iter().filter_map(|i| match i.kind {
+            Kind::Text { text, .. } if i.path == "poke/reply_user" => Some(text),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    assert_eq!(labels("Poketter", Some(&view)), ["от fan"]);
+    for bare in [false, true] {
+        let data = PokeData { tweets: vec![PokeTweet { bare, user: "fan".into(), ..view.tweets[0].clone() }],
+            day: 0, cell: p.extra["TweetPrefab2D"][0].clone(), scroll: 0.0,
+            extra: usize::MAX, clip_bottom: 0.0, anims: vec![], loading: None,
+            loading_bottom: false, measure: None };
+        let (mut items, mut hits) = (vec![], vec![]);
+        poke_items(&data, r, None, "from", &mut items, &mut hits);
+        let names: Vec<_> = items.iter().filter_map(|i| match &i.kind {
+            Kind::Text { text, .. } if i.path == "poke/reply_user" => Some(text.as_str()),
+            _ => None,
+        }).collect();
+        assert_eq!(names, ["from fan"]);
+    }
+}
+
+#[test]
 fn login_button_sprite_tracks_password_validity() {
     let p = prefabs();
     let rect = Rect { x: 0.0, y: 0.0, w: 660.0, h: 493.0 };

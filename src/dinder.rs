@@ -64,6 +64,8 @@ impl Deck {
             let lifted_ms = now.saturating_sub(start);
             view.busy |= lifted_ms < 500;
             view.y = 1080.0 * ease(lifted_ms, 500.0);
+        } else if self.chosen {
+            view.y = 1080.0;
         }
         if self.returning {
             view.back_x = -1920.0 * (1.0 - ease(elapsed - 810, 100.0));
@@ -174,6 +176,9 @@ mod tests {
         let picked = d.like();
         assert_eq!(picked, "c0");
         assert!(d.chosen);
+        let view = d.frame(0, &mut |_| panic!());
+        assert!(view.chosen && !view.busy);
+        assert_eq!(view.y, 1080.0);
         assert!(!d.nope(&mut |_| 0), "после выбора листать нельзя");
     }
 

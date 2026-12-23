@@ -126,6 +126,10 @@ impl Sound {
         ctx.mixer_ctrl.stop_all(self.sound_id);
     }
 
+    pub fn set_looped(&self, ctx: &AudioContext, looped: bool) {
+        ctx.mixer_ctrl.set_looped_all(self.sound_id, looped);
+    }
+
     pub fn set_volume(&self, ctx: &AudioContext, volume: f32) {
         ctx.mixer_ctrl.set_volume_all(self.sound_id, volume);
     }

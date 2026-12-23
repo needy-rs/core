@@ -1,5 +1,35 @@
 use needy::runner::Runner;
 
+pub(super) fn apply_dinder_choice(deck: &mut Option<needy::dinder::Deck>, id: &str, result: Option<&needy::game::ActionResult>, now: u64) {
+    if id == "InternetDeai2" && matches!(result, Some(needy::game::ActionResult::Done)) {
+        if let Some(deck) = deck { deck.choose_at(now); }
+    }
+}
+
+#[test]
+fn dinder_cancel_keeps_cards_until_command_is_confirmed() {
+    use needy::{dinder, game::{ActionResult, Game}, status::StatusType};
+    let mut g = Game::new();
+    g.commands_enabled = true;
+    g.status.set(StatusType::DayPart, 2);
+    let mut deck = dinder::Deck::new(dinder::card_files(), &mut |_| 0);
+    let id = "InternetDeai2";
+    for now in [0, 1000] {
+        let result = g.execute_action(id);
+        assert_eq!(result, Some(ActionResult::NeedsTimePassConfirm));
+        apply_dinder_choice(&mut deck, id, result.as_ref(), now);
+        let view = deck.as_mut().unwrap().frame(now, &mut |_| 0);
+        assert!(!view.chosen && !view.busy);
+        assert_eq!(view.y, 0.0);
+        if now == 0 { assert!(deck.as_mut().unwrap().reject_at(1)); }
+    }
+    assert!(g.confirm_action(id));
+    apply_dinder_choice(&mut deck, id, Some(&ActionResult::Done), 2000);
+    let deck = deck.as_mut().unwrap();
+    assert!(deck.frame(2000, &mut |_| 0).chosen);
+    assert_eq!(deck.frame(2500, &mut |_| 0).y, 1080.0);
+}
+
 pub(super) fn begin_ginga(g: &mut needy::game::Game, command: &str) {
     if command != "OdekakeGinga" { return; }
     g.flags.now_ending = true;

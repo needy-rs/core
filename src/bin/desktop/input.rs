@@ -56,10 +56,17 @@ enum Target {
     Window(String),
     WindowButton(String),
     Command,
-    Drag(Option<String>),
+    Drag(DragTarget),
     Edge(bool, String),
     OuterEdge(String),
     List(String, Option<u32>),
+}
+
+#[derive(Clone)]
+enum DragTarget {
+    Header(String),
+    Resize(String),
+    Slider(String),
 }
 
 #[derive(Default)]
@@ -196,7 +203,9 @@ impl PointerInput {
         if let Some(c) = &self.contact {
             let valid = match &c.target {
                 Target::Tap => Self::target_at(&self.regions, c.start).is_none(),
-                Target::Drag(Some(action)) => matches!(Self::target_at(&self.regions, c.start), Some(Target::Drag(Some(current))) if current == action),
+                Target::Drag(DragTarget::Slider(action)) => matches!(Self::target_at(&self.regions, c.start), Some(Target::Drag(DragTarget::Slider(current))) if current == action),
+                Target::Drag(DragTarget::Header(app)) => self.regions.iter().any(|(_, t)| matches!(t, Target::Drag(DragTarget::Header(name)) if name == app)),
+                Target::Drag(DragTarget::Resize(app)) => self.regions.iter().any(|(_, t)| matches!(t, Target::Edge(_, name) if name == app)),
                 Target::OuterEdge(app) => Self::target_at(&self.regions, c.start).is_none()
                     && Self::outer_edge_at(&self.regions, c.start) == Some(app.as_str()),
                 Target::List(app, _) if !c.moved => matches!(Self::target_at(&self.regions, c.start), Some(Target::List(name, _)) if name == app),
@@ -283,9 +292,9 @@ impl PointerInput {
                 self.regions.push((h.rect, Target::List(app.into(), Some(id))));
             }
             if h.action.starts_with("win:grab:") {
-                self.regions.push((h.rect, Target::Drag(None)));
+                self.regions.push((h.rect, Target::Drag(DragTarget::Header(app.into()))));
             } else if matches!(h.action.as_str(), "cp:bgm" | "cp:se") {
-                self.regions.push((h.rect, Target::Drag(Some(h.action.clone()))));
+                self.regions.push((h.rect, Target::Drag(DragTarget::Slider(h.action.clone()))));
             }
         }
         for h in hits {
@@ -366,7 +375,7 @@ impl PointerInput {
                 }
                 self.shortcut_tap = None;
                 let target = Self::target_at(&self.regions, p).map(|target| match target {
-                    Target::Edge(..) => Target::Drag(None),
+                    Target::Edge(_, app) => Target::Drag(DragTarget::Resize(app.clone())),
                     _ => target.clone(),
                 }).unwrap_or_else(|| {
                     Self::outer_edge_at(&self.regions, p).map_or(Target::Tap, |app| Target::OuterEdge(app.into()))
@@ -386,10 +395,10 @@ impl PointerInput {
             }
             c.moved |= (p.0 - c.start.0).hypot(p.1 - c.start.1) >= 10.0;
             if c.moved {
-                if matches!(c.target, Target::OuterEdge(_)) && frame.press.is_none() {
+                if let Target::OuterEdge(app) = &c.target {
                     frame.press = Some(c.start);
                     frame.extended_resize = true;
-                    c.target = Target::Drag(None);
+                    c.target = Target::Drag(DragTarget::Resize(app.clone()));
                 }
                 if let Target::List(app, _) = &c.target {
                     let delta = c.last.1 - p.1;
@@ -953,7 +962,7 @@ mod tests {
         let mut input = PointerInput::default();
         let view = super::super::viewport_for(2400.0, 1080.0);
         let (x, y) = view.to_screen(60.0, 80.0);
-        input.regions.push((AREA, Target::Drag(None)));
+        input.regions.push((AREA, Target::Drag(DragTarget::Header("Jine".into()))));
         input.mouse_button_down_event(MouseButton::Left, x, y);
         input.touch_event(TouchPhase::Started, 0, x, y);
         assert!(input.project(view, 1.0).drag.is_some());
@@ -1090,6 +1099,32 @@ mod tests {
         let frame = input.consume(|p| p);
         assert_eq!(frame.delta("Poketter"), 10.0);
         assert_eq!(frame.press, None);
+    }
+
+    #[test]
+    fn window_drag_tracks_moving_owner_and_cancels_when_replaced() {
+        for x in [50., 199., 215.] {
+            let mut input = PointerInput::default();
+            let window = |input: &mut PointerInput, app: &str, rect| {
+                let header = scene::ActionHit { action: format!("win:grab:{app}"), rect: SRect { w: 100., ..rect } };
+                input.window(app, rect, &[header], Some(false));
+            };
+            window(&mut input, "Jine", AREA);
+            input.touch_event(TouchPhase::Started, 1, x, 100.);
+            input.touch_event(TouchPhase::Moved, 1, x + 300., 100.);
+            assert_eq!(input.consume(|p| p).drag, Some((x + 300., 100.)));
+            let moved = SRect { x: 300., ..AREA };
+            window(&mut input, "Jine", moved);
+            input.prepare_regions(false);
+            input.touch_event(TouchPhase::Started, 2, 350., 100.);
+            assert_eq!(input.consume(|p| p).drag, Some((x + 300., 100.)));
+            window(&mut input, "Poketter", moved);
+            input.prepare_regions(false);
+            input.touch_event(TouchPhase::Ended, 2, 350., 100.);
+            input.touch_event(TouchPhase::Ended, 1, x + 320., 100.);
+            let frame = input.consume(|p| p);
+            assert_eq!((frame.press, frame.drag), (None, None));
+        }
     }
 
     #[test]
@@ -1255,7 +1290,7 @@ mod tests {
     #[test]
     fn calendar_discards_held_taps_and_drag_release_before_unlock() {
         let mut input = PointerInput::default();
-        for target in [Target::Tap, Target::Drag(None)] {
+        for target in [Target::Tap, Target::Drag(DragTarget::Header("Jine".into()))] {
             input.regions.push((AREA, target));
             input.touch_event(TouchPhase::Started, 1, 50., 60.);
             input.consume(|p| p);

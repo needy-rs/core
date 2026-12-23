@@ -1130,13 +1130,14 @@ async fn main() {
 
             poke_state.remove("Result");
         } else if result_open {
-            for q in &g.tweet_queue {
+            for (index, q) in g.tweet_queue.iter().enumerate() {
                 if !result_view.iter().any(|(id, om)| id == &q.0 && *om == q.1) {
 
 
                     result_view.insert(0, (q.0.clone(), q.1));
-                    let reps = kpools.for_tweet(&q.0, g.status.get(StatusType::Follower), q.1, &mut roll);
-                    result_posts.post_on(q.2, &tweets_t, &krep_t, &q.0, &reps, q.1, shell_lang, g.status.get(StatusType::Follower), &mut roll);
+                    let followers = g.queued_tweet_followers(index).unwrap_or(g.status.get(StatusType::Follower));
+                    let reps = kpools.for_tweet(&q.0, followers, q.1, &mut roll);
+                    result_posts.post_on((q.2, g.queued_tweet_action(index), Some(followers)), &tweets_t, &krep_t, &q.0, &reps, q.1, shell_lang, followers, &mut roll);
                 }
             }
         }
@@ -1534,7 +1535,6 @@ async fn main() {
                     }
                 }
             }
-            let stat = |t: i32| StatusType::from_index(t).map(|ty| (g.status.get(ty), g.status.get_max(ty), sys_text.find(&format!("{ty:?}")).map_or(String::new(), |r| r.str("BodyJp").to_string())));
             let sv = (app == "Broadcast" || dark_cast && app == "LiveDark").then(|| {
                 let watcher = live_s.as_ref().map_or((g.status.get(StatusType::Follower) / 5).max(192), |s| s.watcher);
 
@@ -1715,7 +1715,7 @@ async fn main() {
             });
             if let Some((tid, omote)) = result_shot {
                 if let Some(i) = g.tweet_queue.iter().position(|q| q.0 == tid && q.1 == omote) {
-                    g.tweet_queue.remove(i);
+                    g.remove_queued_tweet(i);
                     if !g.tweet_history.contains(&tid) { g.tweet_history.push(tid.clone()); }
                     g.notifications.on_tweet_queue_removed();
                     if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
@@ -1841,6 +1841,7 @@ async fn main() {
             };
 
             let train_pose = train_t0.get(app).and_then(|t0| needy::goout::odekake_pose(app, (real_now - t0) as f32));
+            let stat = |t: i32| StatusType::from_index(t).map(|ty| (g.status.get(ty), g.status.get_max(ty), sys_text.find(&format!("{ty:?}")).map_or(String::new(), |r| r.str("BodyJp").to_string())));
             let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { egosa_ms, thread_progress, scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), blocked_poketter: blocked_poketter && g.flags.now_ending, deleted_poketter: deleted_poketter && g.flags.now_ending, panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
             localize_dialog(app, &mut items);
             lastend_buttons(app, &mut items, &mut hits_w);
@@ -2579,9 +2580,6 @@ async fn main() {
 
 
 
-                    if g.action_block("InternetDeai").is_none() {
-                        if let Some(d) = deck.as_mut() { d.choose_at(now_ms); }
-                    }
                     do_action = Some("InternetDeai".into());
                 }
             } else if act == "input:focus" || act.starts_with("mh:") {
@@ -3060,10 +3058,9 @@ async fn main() {
 
 
             let reaction = live_s.as_ref().is_some_and(|s| !s.is_start_read && !s.uncontrollable && !s.is_oiwai);
-            if reaction && (horror_cast || g.windows.is_app_open("Broadcast")) {
-                live_hover = live_comment_rects.iter()
-                    .find(|(_, r)| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)
-                    .map(|(id, _)| *id);
+            if reaction && live_end.is_none() && (horror_cast || g.windows.is_app_open("Broadcast"))
+                && !shell_overlay((cx, cy)) && !taskbar_hit_at(&hits, (cx, cy)) {
+                live_hover = hovered_comment(&win_hits, (cx, cy));
             }
             let horror_hover = live_s.as_ref().is_some_and(|s| s.delete_blocked);
             if horror_hover {
@@ -3427,6 +3424,7 @@ async fn main() {
                     if !from_dialog { want_se.push("SE_command_execute".into()); }
 
 
+                    apply_dinder_choice(&mut deck, &id, r.as_ref(), now_ms);
                     if r == Some(ActionResult::NeedsTimePassConfirm) {
                         pending_timepass = Some(act.clone());
                         g.windows.new_window("TimePassDialog", true);
@@ -3542,12 +3540,13 @@ async fn main() {
                     if !runner.poll_drain(g.notifications.list().is_empty(), g.tweet_queue.is_empty()) { fx_drain_gate = Some(at); }
                 }
                 needy::actionfx::Fx::ShootTweets => {
-                    for (tid, omote, posted) in g.shoot_all_tweets() {
+                    for (tid, omote, posted, action, captured) in g.shoot_all_tweets_with_metadata() {
                         if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
                             timeline.publish(post.clone());
                         } else {
-                            let reps = kpools.for_tweet(&tid, g.status.get(StatusType::Follower), omote, &mut roll);
-                            timeline.post_on(posted, &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
+                            let followers = captured.unwrap_or(g.status.get(StatusType::Follower));
+                            let reps = kpools.for_tweet(&tid, followers, omote, &mut roll);
+                            timeline.post_on((posted, action.as_deref(), captured), &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), followers, &mut roll);
                         }
                     }
                 }
@@ -3829,12 +3828,13 @@ async fn main() {
 
                     if c.stop_bgm { want_stop = true; }
                     if c.shoot_tweets {
-                        for (tid, omote, posted) in g.shoot_all_tweets() {
+                        for (tid, omote, posted, action, captured) in g.shoot_all_tweets_with_metadata() {
                             if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
                                 timeline.publish(post.clone());
                             } else {
-                                let reps = kpools.for_tweet(&tid, g.status.get(StatusType::Follower), omote, &mut roll);
-                                timeline.post_on(posted, &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
+                                let followers = captured.unwrap_or(g.status.get(StatusType::Follower));
+                                let reps = kpools.for_tweet(&tid, followers, omote, &mut roll);
+                                timeline.post_on((posted, action.as_deref(), captured), &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), followers, &mut roll);
                             }
 
 

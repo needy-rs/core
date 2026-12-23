@@ -1,6 +1,23 @@
 use needy::{scene::{self, Kind, Rect as SRect}, windows::{State, Windows}};
 use std::collections::HashMap;
 
+pub(super) fn hovered_comment(windows: &[(SRect, Vec<scene::ActionHit>)], point: (f32, f32)) -> Option<u32> {
+    let (_, hits) = windows.iter().rev().find(|(rect, _)| rect.contains(point))?;
+    hits.iter().filter(|hit| hit.rect.contains(point))
+        .find_map(|hit| hit.action.strip_prefix("comment:")?.parse().ok())
+}
+
+#[test]
+fn covered_stream_comment_cannot_pause_the_broadcast() {
+    let rect = SRect { x: 0.0, y: 0.0, w: 200.0, h: 60.0 };
+    let mut windows = vec![(rect, vec![scene::ActionHit { action: "comment:42".into(), rect }])];
+    assert_eq!(hovered_comment(&windows, (50.0, 20.0)), Some(42));
+    windows.push((SRect { w: 100.0, ..rect }, vec![]));
+    assert_eq!(hovered_comment(&windows, (50.0, 20.0)), None);
+    assert_eq!(hovered_comment(&windows, (150.0, 20.0)), Some(42));
+    assert_eq!(hovered_comment(&[], (50.0, 20.0)), None);
+}
+
 pub(super) fn adapt_taskbar_hits(bar: SRect, shortcuts: &mut [scene::Hit], buttons: &mut [(u64, SRect)]) {
     let bottom = bar.y.max(0.0);
     let height = bar.y + bar.h - bottom;

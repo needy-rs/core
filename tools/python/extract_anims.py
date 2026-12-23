@@ -12,6 +12,27 @@ for m in glob.glob(A + "/Sprite/*.asset.meta"):
     if tx and tx.group(1) in guid2png:
         sprite2png[sg] = guid2png[tx.group(1)]
 clips = {}
+spinner = 'icon_ loading_poketter2D'
+prefab = open(A + '/GameObject/App_Poketter_2D.prefab', encoding='utf-8').read()
+spinner_controller = re.search(r'm_Controller: \{fileID: 9100000, guid: (\w+)', prefab).group(1)
+owners = {}
+for path in glob.glob(A + '/AnimatorController/*.controller'):
+    owner = os.path.basename(path)[:-len('.controller')]
+    if owner.startswith(spinner):
+        guid = re.search(r'guid: (\w+)', open(path + '.meta', encoding='utf-8').read()).group(1)
+        owner = 'Poketter' if guid == spinner_controller else 'Scene'
+    elif not owner.startswith('ChanceEffect_'):
+        continue
+    for motion in re.findall(r'm_Motion: \{fileID: 7400000, guid: (\w+)', open(path, encoding='utf-8').read()):
+        owners.setdefault(motion, set()).add(owner)
+
+def clip_key(name, path):
+    if name not in {'default', 'idle', 'out', 'win', spinner}:
+        return name
+    guid = re.search(r'guid: (\w+)', open(path + '.meta', encoding='utf-8').read()).group(1)
+    owner, = owners[guid]
+    return name if owner == 'Poketter' else f'{owner}/{name}'
+
 controller = open(A + '/AnimatorController/ChanceEffect_Gothic.controller', encoding='utf-8').read()
 states = {guid: state for state, guid in re.findall(r'^  m_Name: (\w+)\n(?:(?!^---).)*?m_Motion: \{fileID: 7400000, guid: (\w+)', controller, re.M | re.S)}
 gothic = {}
@@ -56,7 +77,11 @@ for p in glob.glob(A + "/**/*.anim", recursive=True):
         continue
     stop = float(re.search(r"m_StopTime: ([\d.eE+-]+)", t).group(1))
     loop = re.search(r"m_LoopTime: (\d)", t).group(1) == "1"
-    clips.setdefault(name, {"stop": stop, "loop": loop, "tracks": tracks})
+    key = clip_key(name, p)
+    if key in clips:
+        raise ValueError(f'Duplicate animation key {key}: {p}')
+    clips[key] = {"stop": stop, "loop": loop, "tracks": tracks}
+assert spinner in clips
 assert {'in', 'idle', 'out', 'win', 'win_stop'} <= gothic.keys()
 json.dump(gothic, open('data/gothic.json', 'w'))
 json.dump(clips, open("data/anims.json", "w"))

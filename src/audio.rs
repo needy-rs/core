@@ -25,14 +25,23 @@ impl Sound {
     }
 
     pub fn playback_gain(&self, bgm: f32, se: f32) -> f32 {
-        let slider = |value: f32| if value == 0.0 { db_to_gain(-96.0) } else { value };
+        self.playback_gain_with_master(MASTER_GAIN, bgm, se)
+    }
+
+    pub fn playback_gain_with_master(&self, master: f32, bgm: f32, se: f32) -> f32 {
+        let master = slider_gain(master);
+        let group = master * group_gain(&self.category);
         match self.category.as_str() {
-            "BANK" => MASTER_GAIN * slider(bgm),
-            "CLICK" => self.volume(),
-            _ if self.is_bgm() => self.volume() * slider(bgm),
-            _ => self.volume() * slider(se),
+            "BANK" => master * slider_gain(bgm),
+            "CLICK" => group,
+            _ if self.is_bgm() => group * slider_gain(bgm),
+            _ => group * slider_gain(se),
         }
     }
+}
+
+fn slider_gain(value: f32) -> f32 {
+    if value == 0.0 { db_to_gain(-96.0) } else { value }
 }
 
 
@@ -47,6 +56,10 @@ pub const MASTER_GAIN: f32 = 0.381_872_8;
 
 
 pub fn mixer_gain(category: &str) -> f32 {
+    MASTER_GAIN * group_gain(category)
+}
+
+fn group_gain(category: &str) -> f32 {
     let db = match category {
         "BGM_LOUD" => -10.867_776,
         "BGM_SMALL" => 8.614_072,
@@ -56,7 +69,7 @@ pub fn mixer_gain(category: &str) -> f32 {
         "BANK" => -9.833_286,
         _ => 0.0,
     };
-    MASTER_GAIN * db_to_gain(db)
+    db_to_gain(db)
 }
 
 
@@ -437,6 +450,19 @@ mod tests {
             assert_eq!(shader_fx(Some(effect), 0.5).distortion, expected);
         }
         assert_eq!(shader_fx(None, 1.0).distortion, 0.0);
+    }
+
+    #[test]
+    fn master_replaces_snapshot_for_all_routes_and_restores_without_compounding() {
+        let sounds = catalog();
+        let gain = |id, master| find(&sounds, id).unwrap().playback_gain_with_master(master, 0.6, 0.2);
+        assert_eq!(gain("CLICK_Click", 0.5), 0.5);
+        assert_eq!(gain("BANK_bank", 0.5), 0.3);
+        for sound in &sounds {
+            let full = gain(&sound.id, 1.0);
+            assert!((gain(&sound.id, 0.0) / full - 0.000_015_848_932).abs() < 1e-10);
+            assert_eq!(gain(&sound.id, MASTER_GAIN), sound.playback_gain(0.6, 0.2));
+        }
     }
 
     #[test]

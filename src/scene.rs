@@ -474,7 +474,7 @@ fn start_menu_geometry(n: &Node, parent: Rect) -> (Rect, Vec<Rect>) {
     let mut y = top;
     let slots = kids.iter().zip(&hs).map(|(c, h)| {
         y -= h;
-        Rect { x: r0.x, y, w: c.xf.size.map_or(0.0, |s| s[0]), h: *h }
+        Rect { x: r0.x + 12.0, y, w: c.xf.size.map_or(0.0, |s| s[0]), h: *h }
     }).collect();
     (rect, slots)
 }
@@ -1873,7 +1873,7 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
     if n.name == "Scroll View" && over.ending.is_some() && over.lines.is_none() && over.kthread.is_none() {
         if let Some(pk) = &over.ending {
             let start = out.len();
-            poke_items(pk, rect, over.bounds, out, hits);
+            poke_items(pk, rect, over.bounds, "from", out, hits);
             retain_in_clip(out, start);
         }
     }
@@ -1888,7 +1888,8 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
         }
         if let Some(pk) = &over.poke {
             let start = out.len();
-            poke_items(pk, rect, over.bounds, out, hits);
+            let from = sys_text("From").unwrap_or_else(|| "from".into());
+            poke_items(pk, rect, over.bounds, &from, out, hits);
             retain_in_clip(out, start);
         }
     }
@@ -3034,7 +3035,7 @@ fn visible_overlap(a: Rect, b: Rect) -> Rect {
     Rect { x, y, w: ((a.x + a.w).min(b.x + b.w) - x).max(0.0), h: ((a.y + a.h).min(b.y + b.h) - y).max(0.0) }
 }
 
-fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, from: &str, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
     
     let mut clip = area;
     if let Some(b) = bounds {
@@ -3063,7 +3064,6 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
     let user_w = 580.31f32.min((cell_w - POKE_TEXT_X).max(1.0));
     
     let arrow = SpriteRef { png: "image_kusorep_arrow_0.png".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
-    let from = sys_text("From").unwrap_or_else(|| "from".into());
     
     
     let loading_shift = if pk.loading.is_some() && !pk.loading_bottom { 58.0 } else { 0.0 };
@@ -4867,6 +4867,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
     for base in base_for_kind(p, app, over.win_kind) {
         collect_window(base, rect, Some(rect), content, title, 1.0, "", &mut out, &mut hits, &frame_over, &over);
     }
+    if app == "Poketter" { resize::poketter_header(p, rect, &mut out); }
     if matches!(app, "CrashMail" | "CrashNakami") {
         if let Some(button) = out.iter().find(|i| i.path.ends_with("/ActionButton")) {
             hits.push(ActionHit { action: format!("crash:{app}"), rect: button.rect });

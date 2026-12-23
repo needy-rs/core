@@ -405,6 +405,9 @@ impl Audio {
         let previous = match self.channels.switch_bgm(id) {
             needy::audio::BgmUpdate::Unchanged => {
                 update_pending_loop(&mut self.pending_bgm, id, looped);
+                if let (Some(ctx), Some(sound)) = (&self.ctx, self.loaded.get(id)) {
+                    sound.set_looped(ctx, looped);
+                }
                 return;
             }
             needy::audio::BgmUpdate::Switched { previous } => previous,

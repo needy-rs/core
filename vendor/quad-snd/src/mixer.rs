@@ -60,6 +60,7 @@ enum AudioMessage {
     StopAll(u32),
     SetVolume(u32, f32),
     SetVolumeAll(u32, f32),
+    SetLoopedAll(u32, bool),
     Delete(u32),
     SetAudioFx(AudioFxParams),
 }
@@ -204,6 +205,10 @@ impl MixerControl {
 
     pub fn set_volume_all(&self, sound_id: u32, volume: f32) {
         self.send(AudioMessage::SetVolumeAll(sound_id, volume));
+    }
+
+    pub fn set_looped_all(&self, sound_id: u32, looped: bool) {
+        self.send(AudioMessage::SetLoopedAll(sound_id, looped));
     }
 
     pub fn delete(&self, sound_id: u32) {
@@ -467,6 +472,11 @@ impl Mixer {
                         sound.volume = volume;
                     }
                 }
+                AudioMessage::SetLoopedAll(sound_id, looped) => {
+                    for sound in self.mixer_state.iter_mut().filter(|s| s.sound_id == sound_id) {
+                        sound.looped = looped;
+                    }
+                }
                 AudioMessage::Delete(sound_id) => {
                     for i in (0..self.mixer_state.len()).rev() {
                         if self.mixer_state[i].sound_id == sound_id {
@@ -561,6 +571,24 @@ pub fn load_samples_from_file(bytes: &[u8]) -> Result<Vec<f32>, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_loop_preserves_position_and_finishes_current_pass() {
+        let (mut m, c) = mixer();
+        let id = c.load_samples(ramp(4));
+        c.play(id, PlaySoundParams { looped: false, volume: 1.0 });
+        let mut buf = [0.0; 6];
+        m.fill_audio_buffer(&mut buf, 3);
+        assert_eq!(buf, [0., 0., 1., 1., 2., 2.]);
+        c.set_looped_all(id, true);
+        m.fill_audio_buffer(&mut buf, 3);
+        assert_eq!(buf, [3., 3., 0., 0., 1., 1.]);
+        assert_eq!(m.mixer_state[0].position, 2.0);
+        c.set_looped_all(id, false);
+        m.fill_audio_buffer(&mut buf, 3);
+        assert_eq!(buf, [2., 2., 3., 3., 0., 0.]);
+        assert!(m.mixer_state.is_empty());
+    }
 
     #[test]
     fn decoded_samples_register_in_order_and_obey_stop_and_delete() {

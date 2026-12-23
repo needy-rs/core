@@ -66,6 +66,39 @@ mod tests {
     }
 
     #[test]
+    fn replacing_base_during_interrupt_discards_old_spinner_transition() {
+        let clips = crate::anim::load();
+        let intro = "stream_ame_handspinner1";
+        let idle = "stream_ame_idle_normal_a";
+        let mut p = Playback::new(intro.into(), 0.0);
+        p.play(&clips, "stream_ame_talk_c", 0.25);
+        p.set_base(&clips, idle.into(), 0.5);
+        p.tick(&clips, clips[intro].stop);
+        assert_eq!(p.current, idle);
+        assert_eq!(p.started, 0.5);
+        p.play(&clips, "stream_ame_smile", 2.0);
+        assert_eq!(p.current, "stream_ame_smile");
+        p.reset(&clips, 3.0);
+        assert_eq!(p.current, idle);
+        assert_eq!(p.started, 3.0);
+    }
+
+    #[test]
+    fn repeated_talk_restarts_and_holds_until_explicit_reset() {
+        let clips = crate::anim::load();
+        let talk = "stream_ame_talk_c";
+        let mut p = Playback::new("stream_ame_idle".into(), 0.0);
+        p.play(&clips, talk, 1.0);
+        p.play(&clips, talk, 1.5);
+        p.tick(&clips, 2.0 + clips[talk].stop);
+        assert_eq!(p.current, talk);
+        assert_eq!(p.started, 1.5);
+        p.reset(&clips, 4.0);
+        assert_eq!(p.current, "stream_ame_idle");
+        assert_eq!(p.started, 4.0);
+    }
+
+    #[test]
     fn interrupted_spinner_restarts_from_zero_when_restored() {
         let clips = crate::anim::load();
         let intro = "stream_ame_handspinner1";

@@ -151,9 +151,36 @@ mod tests {
     #[test]
     fn loads_exported_clips() {
         let c = load();
-        assert_eq!(c.len(), 394);
-        assert!(c["idle"].tracks.len() > 1, "клипы с несколькими дорожками разделены");
+        assert_eq!(c.len(), 400);
         assert!(c.contains_key("stream_ame_idle_normal_g"));
+    }
+
+    #[test]
+    fn duplicate_panel_states_keep_their_controller_tracks() {
+        let clips = load();
+        for state in ["default", "idle", "out", "win"] {
+            let chainsaw = &clips[&format!("ChanceEffect_Chainsaw/{state}")];
+            let porori = &clips[&format!("ChanceEffect_Porori/{state}")];
+            assert_eq!(chainsaw.tracks.len(), 2);
+            assert!(chainsaw.tracks.iter().all(|t| t.path.ends_with("/Chainsaw")));
+            assert_eq!(porori.tracks.len(), 24);
+            assert!(porori.tracks.iter().any(|t| t.path == "RightGroup/Heart5/Line5"));
+        }
+        let body = &clips["ChanceEffect_Body/win"];
+        assert_eq!(body.tracks.len(), 6);
+        assert!(body.tracks.iter().all(|t| t.path.contains("/LightGroup/")));
+    }
+
+    #[test]
+    fn poketter_spinner_uses_prefab_motion_and_keeps_scene_variant() {
+        let clips = load();
+        let prefab = &clips["icon_ loading_poketter2D"];
+        let scene = &clips["Scene/icon_ loading_poketter2D"];
+        for i in 0..8 {
+            let t = i as f32 / 12.0;
+            assert_eq!(prefab.frame_at(t), format!("icon_loading_poketter_{i:03}_0.png"));
+            assert_eq!(scene.frame_at(t), format!("icon_loading_poketter_{i:03}.png"));
+        }
     }
 
     #[test]

@@ -829,6 +829,7 @@ impl Session {
     
     fn read_comments(&mut self, ten: &Table, roll: &mut dyn FnMut(u32) -> u32) {
         self.is_start_read = true;
+        self.clear_hover();
         if self.read_list.is_empty() {
             return;
         }

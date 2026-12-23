@@ -160,11 +160,42 @@ pub struct Timeline {
     pub new_images: Vec<String>,
 }
 
+pub struct Publication<'a> {
+    day: i32,
+    action: Option<&'a str>,
+    followers: Option<i32>,
+}
+
+impl From<i32> for Publication<'_> {
+    fn from(day: i32) -> Self {
+        Self { day, action: None, followers: None }
+    }
+}
+
+impl<'a> From<(i32, &'a str)> for Publication<'a> {
+    fn from((day, action): (i32, &'a str)) -> Self {
+        Self { day, action: Some(action), followers: None }
+    }
+}
+
+impl<'a> From<(i32, Option<&'a str>)> for Publication<'a> {
+    fn from((day, action): (i32, Option<&'a str>)) -> Self {
+        Self { day, action, followers: None }
+    }
+}
+
+impl<'a> From<(i32, Option<&'a str>, Option<i32>)> for Publication<'a> {
+    fn from((day, action, followers): (i32, Option<&'a str>, Option<i32>)) -> Self {
+        Self { day, action, followers }
+    }
+}
+
 pub fn publication_day(id: &str, day: i32) -> i32 {
     if id == "Day0_Poketter_001" { 1 } else { day }
 }
 
 fn reply_body(row: &crate::master::Row, lang: Lang) -> &str {
+    if row.str("BodyJp") == "N/A" { return ""; }
     row.str(&format!("Body{}", lang_suffix(lang)))
 }
 
@@ -212,10 +243,15 @@ impl Timeline {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn post_on(&mut self, day: i32, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, roll: &mut dyn FnMut(u32) -> u32) -> bool {
+    pub fn post_on<'a>(&mut self, publication: impl Into<Publication<'a>>, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, roll: &mut dyn FnMut(u32) -> u32) -> bool {
+        let Publication { day, action, followers: queued_followers } = publication.into();
+        let followers = queued_followers.unwrap_or(followers);
         if !self.post(tweets, krep, tweet_id, replies, omote, lang, followers, roll)
             && !self.post(tweets, krep, tweet_id, replies, omote, Lang::En, followers, roll) { return false; }
         self.tweets[0].day = Some(publication_day(tweet_id, day));
+        if let Some(action) = action {
+            self.tweets[0].cmd = if action == "None" { String::new() } else { action.to_owned() };
+        }
         true
     }
     
@@ -293,6 +329,38 @@ mod tests {
     use crate::master;
 
     #[test]
+    fn queued_publication_uses_captured_followers_and_legacy_fallback() {
+        let (tw, kr) = (master::tweet(), master::krep());
+        let row = tw.find("Tweet009").unwrap();
+        for captured in [Some(0), Some(9_999), Some(10_000), Some(100_000), None] {
+            let mut timeline = Timeline::default();
+            let followers = captured.unwrap_or(500_000);
+            let expected = buzz_numbers(followers, row.int("BuzzPowerFav") as i32, row.int("BuzzPowerRT") as i32, &mut |_| 0);
+            assert!(timeline.post_on((4, Some("EntameGame"), captured), &tw, &kr, "Tweet009", &[], true, Lang::Jp,
+                500_000, &mut |_| 0));
+            let post = &timeline.tweets[0];
+            assert_eq!((post.rt, post.fav), expected);
+            assert_eq!(post.day, Some(4));
+            assert_eq!(post.cmd, "EntameGame");
+        }
+        let mut timeline = Timeline::default();
+        assert!(timeline.post_on((4, None, Some(500_000)), &tw, &kr, "AfterTweet_Zatudan2_2", &[], false, Lang::Jp,
+            100, &mut |_| panic!("private post must not roll engagement")));
+        assert_eq!((timeline.tweets[0].rt, timeline.tweets[0].fav), (0, 0));
+    }
+
+    #[test]
+    fn japanese_placeholder_hides_translated_reply_body() {
+        let mut row = master::Row(Default::default());
+        row.0.insert("BodyEn".into(), "translation".into());
+        row.0.insert("BodyJp".into(), "N/A".into());
+        assert_eq!(reply_body(&row, Lang::En), "");
+        assert_eq!(reply_body(&row, Lang::Jp), "");
+        row.0.insert("BodyJp".into(), "".into());
+        assert_eq!(reply_body(&row, Lang::En), "translation");
+    }
+
+    #[test]
     fn none_tweet_skips_posting_and_replies_without_consuming_rng() {
         let p = pools();
         let (tw, kr) = (master::tweet(), master::krep());
@@ -317,6 +385,38 @@ mod tests {
         }
         for id in ["AfterTweet_Angel6", "AfterTweet_Angel10", "Tweet009"] {
             assert!(p.for_tweet(id, 100, true, &mut roll).is_empty());
+        }
+    }
+
+    #[test]
+    fn publication_action_overrides_selection_and_survives_reload() {
+        let mut tl = Timeline::default();
+        let tw = master::tweet();
+        let kr = master::krep();
+        let row = crate::tweetfetch::fetch_available(&tw, "InternetYoutube", "success", 1)[0];
+        for action in ["SleepToNight1", "None"] {
+            assert!(tl.post_on((7, action), &tw, &kr, row.id(), &[], true, Lang::Jp, 100, &mut |_| 0));
+        }
+        let mut saved: Vec<TweetView> = serde_json::from_value(serde_json::to_value(&tl.tweets).unwrap()).unwrap();
+        tl.tweets = std::mem::take(&mut saved);
+        tl.restore_localized(12, &tw, &kr, Lang::Ru, &mut |_| 0);
+        assert_eq!(tl.tweets[0].cmd, "");
+        assert_eq!(tl.tweets[1].cmd, "SleepToNight1");
+        assert_eq!(tl.tweets[1].day, Some(7));
+    }
+
+    #[test]
+    fn queued_publication_distinguishes_idle_from_legacy_unknown_action() {
+        let tweets = master::tweet();
+        let replies = master::krep();
+        let mut timeline = Timeline::default();
+        for action in [Some("EntameGame"), Some("None"), None] {
+            assert!(timeline.post_on((4, action), &tweets, &replies, "Tweet009", &[], true,
+                Lang::Jp, 100, &mut |_| 0));
+            let expected = action.map(|a| if a == "None" { "" } else { a })
+                .unwrap_or_else(|| tweets.find("Tweet009").unwrap().str("CommandID"));
+            assert_eq!(timeline.tweets[0].cmd, expected);
+            assert_eq!(timeline.tweets[0].day, Some(4));
         }
     }
 

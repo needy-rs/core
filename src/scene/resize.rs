@@ -1,5 +1,40 @@
 use super::*;
 
+pub(super) fn poketter_header(p: &Prefabs, rect: Rect, items: &mut [Item]) {
+    let data = crate::windows::app_data();
+    let Some(app) = data.get("Poketter") else { return };
+    let native = Rect { w: app.w, h: app.h, ..rect };
+    let (Some(src), Some(dst)) = (nakami_rect(p, "Poketter", native), nakami_rect(p, "Poketter", rect)) else { return };
+    let Some(root) = p.apps.get("Poketter").and_then(|a| a.tree.first()) else { return };
+    let Some(title) = root.children.iter().find(|n| n.name == "Title") else { return };
+    let mut header = layout(&title.xf, layout(&root.xf, src));
+    place(&mut header, src, dst);
+    if let Some(item) = items.iter_mut().find(|i| i.path.ends_with("/App_Poketter_2D/Title")) {
+        item.rect = header;
+        if let Kind::Text { size, .. } = &mut item.kind { *size *= (dst.w / src.w).min(dst.h / src.h); }
+    }
+}
+
+#[test]
+fn poketter_header_preserves_original_inset_when_window_is_scaled() {
+    let p = prefabs();
+    let app = &crate::windows::app_data()["Poketter"];
+    let native = Rect { x: 40.0, y: 30.0, w: app.w, h: app.h };
+    let source = nakami_rect(&p, "Poketter", native).unwrap();
+    let (original, _) = window_layout(&p, "Poketter", "Цвитор", native, &|_| None);
+    let title = |items: &[Item]| items.iter().find(|i| i.path.ends_with("/App_Poketter_2D/Title")).unwrap().rect;
+    let expected = title(&original);
+    assert!((expected.x - source.x - 23.0).abs() < 0.1);
+    for (w, h) in [(app.w * 0.926, app.h * 0.926), (1200.0, 800.0)] {
+        let rect = Rect { w, h, ..native };
+        let area = nakami_rect(&p, "Poketter", rect).unwrap();
+        let (items, _) = window_layout(&p, "Poketter", "Цвитор", rect, &|_| None);
+        let actual = title(&items);
+        assert!(actual.x > area.x && actual.x + actual.w <= area.x + area.w);
+        assert!(((actual.x - area.x) / area.w - (expected.x - source.x) / source.w).abs() < 0.0001);
+    }
+}
+
 pub(super) fn source(p: &Prefabs, app: &str, rect: Rect) -> Option<Rect> {
     static DATA: std::sync::OnceLock<std::collections::HashMap<String, crate::windows::AppData>> = std::sync::OnceLock::new();
     let d = DATA.get_or_init(crate::windows::app_data).get(app)?;

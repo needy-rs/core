@@ -95,6 +95,8 @@ pub struct Game {
     pub this_turn_midoku: bool,
     
     pub tweet_queue: Vec<(String, bool, i32)>,
+    pub(crate) tweet_actions: Vec<Option<String>>,
+    pub(crate) tweet_followers: Vec<Option<i32>>,
     pub desktop_history: crate::save::DesktopHistory,
     
     
@@ -219,6 +221,8 @@ impl Game {
             midokumushi: 0,
             this_turn_midoku: false,
             tweet_queue: vec![],
+            tweet_actions: vec![],
+            tweet_followers: vec![],
             desktop_history: Default::default(),
             shortcuts_enabled: true,
             commands_enabled: true,
@@ -530,7 +534,11 @@ impl Game {
     pub fn add_tweet(&mut self, tweets: &crate::master::Table, id: &str) {
         for omote in crate::tweetfetch::valid_variants(tweets, id) {
             let day = crate::poketter::publication_day(id, self.status.get(StatusType::DayIndex));
+            self.tweet_actions.resize(self.tweet_queue.len(), None);
+            self.tweet_followers.resize(self.tweet_queue.len(), None);
             self.tweet_queue.push((id.to_string(), omote, day));
+            self.tweet_actions.push(Some(self.executing_action.clone().unwrap_or_else(|| "None".into())));
+            self.tweet_followers.push(Some(self.status.get(StatusType::Follower)));
             let len = self.tweet_queue.len();
             let mut notes = std::mem::take(&mut self.notifications);
             let lang = notes.lang.unwrap_or(crate::stream::Lang::Jp);
@@ -541,14 +549,49 @@ impl Game {
 
     
     pub fn shoot_all_tweets(&mut self) -> Vec<(String, bool, i32)> {
+        self.shoot_all_tweets_with_actions().into_iter().map(|(id, public, day, _)| (id, public, day)).collect()
+    }
+
+    pub fn queued_tweet_action(&self, index: usize) -> Option<&str> {
+        self.tweet_queue.get(index)?;
+        self.tweet_actions.get(index).and_then(|action| action.as_deref())
+    }
+
+    pub fn queued_tweet_followers(&self, index: usize) -> Option<i32> {
+        self.tweet_queue.get(index)?;
+        self.tweet_followers.get(index).copied().flatten()
+    }
+
+    pub fn remove_queued_tweet(&mut self, index: usize) -> (String, bool, i32) {
+        let tweet = self.tweet_queue.remove(index);
+        if index < self.tweet_actions.len() {
+            self.tweet_actions.remove(index);
+        }
+        if index < self.tweet_followers.len() {
+            self.tweet_followers.remove(index);
+        }
+        tweet
+    }
+
+    pub fn shoot_all_tweets_with_actions(&mut self) -> Vec<(String, bool, i32, Option<String>)> {
+        self.shoot_all_tweets_with_metadata().into_iter().map(|(id, public, day, action, _)| {
+            (id, public, day, action)
+        }).collect()
+    }
+
+    pub fn shoot_all_tweets_with_metadata(&mut self) -> Vec<(String, bool, i32, Option<String>, Option<i32>)> {
         let q = std::mem::take(&mut self.tweet_queue);
+        let actions = std::mem::take(&mut self.tweet_actions);
+        let followers = std::mem::take(&mut self.tweet_followers);
         for (id, _, _) in &q {
             if !self.tweet_history.contains(id) {
                 self.tweet_history.push(id.clone());
             }
         }
         self.notifications.on_tweet_queue_removed();
-        q
+        q.into_iter().enumerate().map(|(index, (id, public, day))| {
+            (id, public, day, actions.get(index).cloned().flatten(), followers.get(index).copied().flatten())
+        }).collect()
     }
 
     
@@ -2003,6 +2046,82 @@ mod tests {
         let q = g.shoot_all_tweets();
         assert_eq!(q.len(), 1);
         assert!(g.notifications.is_empty(), "после показа уведомление «новые твиты» убирается");
+    }
+
+    #[test]
+    fn queued_tweet_followers_capture_each_batch_and_survive_removal() {
+        let tweets = crate::master::tweet();
+        let mut g = Game::new();
+        g.tweet_queue.push(("Tweet009".into(), true, 2));
+        g.status.set(StatusType::Follower, 9_999);
+        g.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        g.status.set(StatusType::Follower, 100_000);
+        g.add_tweet(&tweets, "Tweet_Midokumushi001");
+        assert_eq!((0..5).map(|i| g.queued_tweet_followers(i)).collect::<Vec<_>>(),
+            [None, Some(9_999), Some(9_999), Some(100_000), None]);
+        g.remove_queued_tweet(1);
+        g.status.set(StatusType::Follower, 500_000);
+        let posts = g.shoot_all_tweets_with_metadata();
+        assert_eq!(posts.iter().map(|post| post.4).collect::<Vec<_>>(), [None, Some(9_999), Some(100_000)]);
+        assert!(g.tweet_followers.is_empty());
+        assert_eq!(g.queued_tweet_followers(0), None);
+        for drain in 0..2 {
+            g.add_tweet(&tweets, "Tweet_Midokumushi001");
+            if drain == 0 { g.shoot_all_tweets(); } else { g.shoot_all_tweets_with_actions(); }
+            assert!(g.tweet_followers.is_empty());
+        }
+        g.add_tweet(&tweets, "None");
+        assert!(g.tweet_followers.is_empty());
+    }
+
+    #[test]
+    fn queued_tweet_actions_capture_creation_for_both_accounts_and_idle() {
+        let tweets = crate::master::tweet();
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 4);
+        g.executing_action = Some("EntameGame".into());
+        g.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        assert_eq!(g.tweet_queue.len(), 2);
+        assert_ne!(g.tweet_queue[0].1, g.tweet_queue[1].1);
+        g.executing_action = None;
+        g.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        g.executing_action = Some("SleepToTomorrow".into());
+        g.status.set(StatusType::DayIndex, 5);
+        let posts = g.shoot_all_tweets_with_actions();
+        assert_eq!(posts.iter().map(|post| post.3.as_deref()).collect::<Vec<_>>(),
+            [Some("EntameGame"), Some("EntameGame"), Some("None"), Some("None")]);
+        assert!(posts.iter().all(|post| post.2 == 4));
+        let mut timeline = crate::poketter::Timeline::default();
+        for (id, public, day, action) in posts {
+            assert!(timeline.post_on((day, action.as_deref().unwrap()), &tweets, &crate::master::krep(), &id, &[], public,
+                crate::stream::Lang::Jp, 100, &mut |_| 0));
+        }
+        assert_eq!(timeline.tweets.iter().map(|post| post.cmd.as_str()).collect::<Vec<_>>(),
+            ["", "", "EntameGame", "EntameGame"]);
+        assert!(g.tweet_actions.is_empty());
+        assert_eq!(g.tweet_history, ["AfterTweet_Zatudan2_2"]);
+    }
+
+    #[test]
+    fn queued_tweet_actions_stay_aligned_when_a_post_is_removed() {
+        let tweets = crate::master::tweet();
+        let mut g = Game::new();
+        g.tweet_queue.push(("Tweet009".into(), true, 2));
+        g.executing_action = Some("EntameGame".into());
+        g.add_tweet(&tweets, "Tweet_Midokumushi001");
+        g.executing_action = None;
+        g.add_tweet(&tweets, "Tweet_Midokumushi002");
+        assert_eq!(g.queued_tweet_action(0), None);
+        assert_eq!(g.queued_tweet_action(1), Some("EntameGame"));
+        assert_eq!(g.remove_queued_tweet(0).0, "Tweet009");
+        assert_eq!(g.queued_tweet_action(0), Some("EntameGame"));
+        assert_eq!(g.remove_queued_tweet(0).0, "Tweet_Midokumushi001");
+        assert_eq!(g.queued_tweet_action(0), Some("None"));
+        assert_eq!(g.queued_tweet_action(1), None);
+        g.shoot_all_tweets();
+        assert!(g.tweet_actions.is_empty());
+        g.add_tweet(&tweets, "None");
+        assert!(g.tweet_actions.is_empty());
     }
 
     #[test]
