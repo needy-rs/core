@@ -8,7 +8,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `39f7157`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `c87bbf3`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -20,7 +20,7 @@ Current estimates are subjective planning ranges reviewed through `39f7157`. Rev
 | Poketter, forum and Dinder | 75–80% | 86–88% | 90 / 100% | Compare rendered photo-only posts and check swipe input on Android |
 | Desktop and apps | 80–85% | 87–90% | 90 / 100% | Compare popup timing and overlapping window input on hardware |
 | Saves and loading | 80% | 88–89% | 90 / 100% | Resume remaining checkpoints and compare the next turn |
-| Animation and visual effects | 65–75% | 87–89% | 90 / 100% | Compare Otona and Noisy weights, photo masks and CRT blur against Unity |
+| Animation and visual effects | 65–75% | 88–90% | 90 / 100% | Compare rendered ending panels, photo masks and CRT blur against Unity |
 | Sound and music | 80–85% | 87–89% | 90 / 100% | Compare scripted status cues, overlapping sound playback and interruptions |
 | Android stability | 65–75% | 84–87% | 90 / 100% | Measure cold and warm window latency, command taps and memory pressure on hardware |
 | Small details and original presentation | 60–70% | 83–86% | 90 / 100% | Compare localized UI captures, typography, spacing and feedback |
@@ -159,6 +159,10 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `normal_good_route`, `normal_wrong_answer_and_no_trauma` and `lust_waits_for_the_third_action_before_awarding` (`ce19c2b`) cover Body and Porori. Together with Chainsaw these account for all five direct ChanceEffectController calls in Ending*.cs.
+- [x] `ending_panels_draw_both_sides_on_phone_and_desktop` (`a7595c9`) checks sprite bounds for five phases at three viewport sizes. Actual device playback remains open.
+- [x] `otona_and_noisy_fade_without_changing_background_weight` (`c87bbf3`) checks independent one-second fades and Otona suppression on Noisy selection.
+- [x] `hairstyle_leaves_shaders_to_the_selected_branch` (`b2f2dc8`) prevents scheduling the combined shader list before the hairstyle choice.
 - [x] `yarisute_two_replies_then_years_pass_and_tweets` (`39f7157`) checks Chainsaw entrance before tweet 014 and win between the two 4.4 s waits separating 019 and 020. ARM64 check passed. Verify both panels visually during playback on hardware.
 - [x] `anmaku_restarts_without_dimming_other_passes` (`b97a046`) checks 800 ms fades for sleep and Normal ending targets with BloomLight at 0.17. Compare rendered frames separately.
 - [x] `happy_idle_holds_last_sprite_until_third_loop_boundary` (`7676695`) checks the 8.4-second clip immediately before restart.
@@ -250,7 +254,7 @@ Run `python3 tools/python/check_parity.py` to execute the suite and validate eac
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
 - [ ] Compare matched Russian, Japanese and Korean screenshots for text clipping, line height and selected icons.
 
-`python3 tools/python/check_parity.py` passed **1,095 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `b97a046` passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
+`python3 tools/python/check_parity.py` passed **1,098 tests**, with two opt-in movie tests and one Windows bundle test ignored. Library tests isolate language selection per thread to prevent login tests from changing concurrent UI assertions. The desktop binary through `c87bbf3` passed Rust 1.87 cargo check for aarch64-linux-android. The separate quad-snd library suite passed 7 tests. **26 of 26 endings** have prepared-state coverage through gallery or special completion checks. **21 distinct fresh logical routes** cover 20 gallery outcomes and one achievement (Megaten). Neither count measures overall gameplay parity. The goal is full parity, subject to verification against the local game and on hardware.
 
 Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Independent toolchains and signed APKs remain unverified.
 
