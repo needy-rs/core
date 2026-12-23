@@ -444,10 +444,13 @@ pub fn finish_dark_cast(game: &mut crate::game::Game) {
     if !game.achievements.iter().any(|a| a == id) { game.achievements.push(id.into()); }
 }
 
-pub fn bind_cast_ending(game: &mut crate::game::Game, session: &mut Session) {
-    if session.name == "Netatip_Yamihaishin_Level3" {
+pub fn finish_scenario(game: &mut crate::game::Game, scenario: Option<&str>) {
+    if scenario == Some("Netatip_Yamihaishin_Level3") {
         game.flags.kyuusi_count = 3;
     }
+}
+
+pub fn bind_cast_ending(game: &mut crate::game::Game, session: &mut Session) {
     if session.name == "Ending_kyouso_haishin" {
         game.flags.now_ending = true;
         game.flags.now_ending_name = Some("Kyouso".into());
@@ -1243,6 +1246,8 @@ mod tests {
             let name = format!("Netatip_Yamihaishin_Level{level}");
             let mut cast = Session::new(&name, &all, &ten, "Yamihaishin", level, true).unwrap();
             bind_cast_ending(&mut game, &mut cast);
+            assert_eq!(game.flags.kyuusi_count, 0);
+            finish_scenario(&mut game, Some(&cast.name));
             assert_eq!(game.flags.kyuusi_count, if level == 3 { 3 } else { 0 });
         }
         for remaining in [2, 1, 0] {

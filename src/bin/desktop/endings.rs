@@ -110,6 +110,7 @@ pub(super) enum CastExit {
 }
 
 pub(super) fn finish_broadcast(game: &mut needy::game::Game, scenario: Option<&str>) -> CastExit {
+    needy::live::finish_scenario(game, scenario);
     game.windows.close_app("Broadcast");
     match scenario {
         Some("Ending_Sucide_haishin") => finish_cast_dialog(game, "Ending_Sucide"),
