@@ -2911,9 +2911,11 @@ fn poke_reply_height(reply: &str, user: &str, width: f32, measure: Option<fn(&st
     (user_h + body).max(51.0)
 }
 
+mod reply_picture;
+
 fn reply_height(reply: &crate::poketter::ReplyView, width: f32, measure: Option<fn(&str, f32) -> f32>) -> f32 {
     let text = poke_reply_height(&reply.text, &reply.user, width, measure);
-    if reply.image.is_empty() { text } else { text + width.min(550.0) + 6.0 }
+    if reply.image.is_empty() { text } else { text + reply_picture::size(&reply.image, width).1 + 6.0 }
 }
 
 
@@ -3178,8 +3180,8 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
                     out.push(Item { path: "poke/reply".into(), rect: Rect { x: rx + 95.7, y: ttop - (j as f32 + 1.0) * POKE_REPLY_LINE_H, w: reply_w, h: POKE_REPLY_LINE_H }, alpha: ra, kind: Kind::Text { text: l.clone(), size: POKE_REPLY_SIZE, color: POKE_REPLY_BODY_COLOR, align: TEXT_NO_SHRINK } });
                 }
                 if !reply.image.is_empty() {
-                    let side = reply_w.min(550.0);
-                    let rect = Rect { x: rx + 95.7, y: ry - h + 6.0, w: side, h: side };
+                    let (w, height) = reply_picture::size(&reply.image, reply_w);
+                    let rect = Rect { x: rx + 95.7, y: ry - h + 6.0, w, h: height };
                     let sprite = SpriteRef { png: format!("pics/{}.png", reply.image), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
                     out.push(Item { path: format!("poke/reply_image{idx}_{_i}"), rect, alpha: ra, kind: Kind::ImageFit { sprite: Some(sprite), color: [1.0; 4] } });
                     if rect.y < clip.y + clip.h && rect.y + rect.h > clip.y && rect.x < clip.x + clip.w && rect.x + rect.w > clip.x {

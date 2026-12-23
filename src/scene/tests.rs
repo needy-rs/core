@@ -1998,6 +1998,27 @@ fn poke_dates_and_reply_picture_follow_the_post_and_clip() {
 }
 
 #[test]
+fn poke_reply_picture_preserves_aspect_in_scroll_and_hits() {
+    let p = prefabs();
+    let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 900.0 };
+    for (name, w, h) in [("'@00_900_00'", 550.0, 550.0 * 680.0 / 1024.0),
+                         ("'@0Amogi'", 550.0 * 633.0 / 1024.0, 550.0)] {
+        let reply = crate::poketter::ReplyView { text: "art".into(), ..Default::default() };
+        let mut post = PokeTweet { text: "post".into(), replies: vec![reply], ..Default::default() };
+        let base = poke_cell_height(&post);
+        post.replies[0].image = name.into();
+        assert!((poke_cell_height(&post) - base - h - 6.0).abs() < 0.01);
+        let v = PokeView { tweets: vec![post], ..Default::default() };
+        let (items, hits) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&v), None);
+        let clip = items.iter().find(|i| i.path == "poke").unwrap().rect;
+        let rect = items.iter().find(|i| i.path == "poke/reply_image0_0").unwrap().rect;
+        assert!((rect.w - w).abs() < 0.01 && (rect.h - h).abs() < 0.01, "{rect:?}");
+        let hit = hits.iter().find(|hit| hit.action == format!("poke:img:{name}")).unwrap();
+        assert_eq!(hit.rect, intersect(rect, clip));
+    }
+}
+
+#[test]
 fn poke_tweet_image_is_drawn_and_clickable() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 600.0 };
