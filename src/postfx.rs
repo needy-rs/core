@@ -565,7 +565,21 @@ float h1(float n) {{ return fract(sin(n) * 43758.5453); }}\n\
 float h2(vec2 p) {{ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }}\n\
 vec3 rgb2hsv(vec3 c) {{ float mx = max(c.r, max(c.g, c.b)); float mn = min(c.r, min(c.g, c.b)); float d = mx - mn; float h = 0.0; if (d > 0.0001) {{ if (mx == c.r) h = mod((c.g - c.b) / d, 6.0); else if (mx == c.g) h = (c.b - c.r) / d + 2.0; else h = (c.r - c.g) / d + 4.0; }} float s = mx <= 0.0001 ? 0.0 : d / mx; return vec3(h / 6.0, s, mx); }}\n\
 vec3 hsv2rgb(vec3 c) {{ vec3 p = abs(fract(c.xxx + vec3(0.0, 0.666667, 0.333333)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }}\n\
-float curveMaster(float x) {{ if (x < 0.1021021) return mix(0.0, 0.9807692, x / 0.1021021); if (x < 0.23723723) return mix(0.9807692, 0.0, (x - 0.1021021) / (0.23723723 - 0.1021021)); return mix(0.0, 0.1025641, (x - 0.23723723) / (1.0 - 0.23723723)); }}\n\
+float curveSegment(float x, vec3 a, vec3 b) {{\n\
+    float width = b.x - a.x;\n\
+    float t = (x - a.x) / width;\n\
+    float tangent = width * t * (1.0 - t) * mix(a.z, -b.z, t);\n\
+    return mix(a.y, b.y, t*t*(3.0 - 2.0*t)) + tangent;\n\
+}}\n\
+float curveMaster(float x) {{\n\
+    vec3 a = vec3(0.0, 0.0, 1.0);\n\
+    vec3 b = vec3(0.1021021, 0.9807692, 1.0);\n\
+    vec3 c = vec3(0.23723723, 0.0, 0.11918102);\n\
+    vec3 d = vec3(1.0, 0.1025641, 1.0);\n\
+    if (x < b.x) return curveSegment(x, a, b);\n\
+    if (x < c.x) return curveSegment(x, b, c);\n\
+    return curveSegment(x, c, d);\n\
+}}\n\
 void main() {{\n\
 vec3 base = texture2D(Texture, uv).rgb;\nvec2 u = uv;\nvec3 col = base;\n{geo}{sampling}{grade}\
 col = clamp(col, 0.0, 8.0);\ngl_FragColor = vec4(mix(base, col, clamp(weight, 0.0, 1.0)), 1.0);\n}}\n"
@@ -576,6 +590,15 @@ col = clamp(col, 0.0, 8.0);\ngl_FragColor = vec4(mix(base, col, clamp(weight, 0.
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invert_master_uses_unweighted_key_tangents() {
+        let src = fragment_source("Invert").unwrap();
+        assert!(src.contains("vec3(0.23723723, 0.0, 0.11918102)"));
+        assert!(src.contains("width * t * (1.0 - t) * mix(a.z, -b.z, t)"));
+        assert!(src.contains("mix(a.y, b.y, t*t*(3.0 - 2.0*t)) + tangent"));
+        assert_eq!(src.matches("return curveSegment(x,").count(), 3);
+    }
 
     #[test]
     fn ease_curves_match_dotween() {
