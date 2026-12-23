@@ -11,8 +11,8 @@
             let cue = pb.next(&mut g, &mut roll);
             if std::env::var("NEEDY_CUE_LOG").is_ok() { if let Some(c) = &cue { eprintln!("CUE frame {frame}: {c:?}"); } }
             match cue {
-                Some(needy::ending_script::Cue::Chainsaw(phase)) => {
-                    effect = Some(("Chainsaw".into(), phase.into(), now_s));
+                Some(needy::ending_script::Cue::Panel(id, phase)) => {
+                    effect = Some((id.into(), phase.into(), now_s));
                 }
                 Some(needy::ending_script::Cue::Anim(clip)) if clips.contains_key(&clip) => {
                     if pb.class() == "Ending_Jikka" {

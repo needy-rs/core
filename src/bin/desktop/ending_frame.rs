@@ -1,5 +1,5 @@
 if let Some(scr) = ending_screen.as_mut() {
-    if scr.id == "Ending_Yarisute" { effect = None; }
+    effect = None;
     let k = view.k;
     let (mut items, blocks) = scene::ending_screen_items(&prefabs, &scr.id, &settings.mita_end);
     if ADAPTIVE {

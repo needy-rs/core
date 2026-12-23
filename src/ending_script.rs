@@ -109,7 +109,7 @@ pub enum Cue {
     Osimai,
     ShaderWeight(f32),
     AnmakuWeight(f32),
-    Chainsaw(&'static str),
+    Panel(&'static str, &'static str),
     End,
 }
 
@@ -217,7 +217,7 @@ impl EndingScripts {
 
     fn playback_cues(&self, class: &str, method: &str, stops: &[&str]) -> Vec<Cue> {
         let raw = self.flatten(class, method, stops);
-        if !matches!(class, "Ending_Normal" | "Ending_Bad" | "Ending_Sukisuki" | "Ending_Yarisute" | "Ending_Work" | "Ending_Stressful") {
+        if !matches!(class, "Ending_Normal" | "Ending_Bad" | "Ending_Sukisuki" | "Ending_Yarisute" | "Ending_Work" | "Ending_Stressful" | "Ending_Lust") {
             return raw;
         }
         let mut out = Vec::new();
@@ -242,7 +242,15 @@ impl EndingScripts {
                     continue;
                 }
                 ("Ending_Normal", Cue::Bgm { id, .. }) if id == "BGM_endng_normal" => {
-                    out.extend([cue, Cue::AnmakuWeight(0.0)]);
+                    out.extend([cue, Cue::AnmakuWeight(0.0), Cue::Panel("Body", "in")]);
+                    continue;
+                }
+                ("Ending_Normal", Cue::Wait(_)) if matches!(out.last(), Some(Cue::Panel("Body", "in"))) => {
+                    out.extend([cue, Cue::Panel("Body", "win")]);
+                    continue;
+                }
+                ("Ending_Lust", Cue::Shader(kind)) if kind == "Otona" => {
+                    out.extend([cue, Cue::Panel("Porori", "in")]);
                     continue;
                 }
                 ("Ending_Sukisuki", Cue::Jine(_)) => {
@@ -265,11 +273,11 @@ impl EndingScripts {
                 }
                 ("Ending_Yarisute", Cue::Bgm { id, .. }) if id == "BGM_event_yami" => out.push(Cue::ShaderWeight(0.3)),
                 ("Ending_Yarisute", Cue::Tweet { id, .. }) if id == "Ending_Yarisute_Tweet014" => {
-                    out.push(Cue::Chainsaw("in"));
+                    out.push(Cue::Panel("Chainsaw", "in"));
                 }
                 ("Ending_Yarisute", Cue::Wait(_)) if matches!(out.as_slice(),
                     [.., Cue::Tweet { id, .. }, Cue::Wait(_)] if id == "Ending_Yarisute_Tweet019") => {
-                    out.push(Cue::Chainsaw("win"));
+                    out.push(Cue::Panel("Chainsaw", "win"));
                 }
                 ("Ending_Yarisute", Cue::Achievement(_)) => {
                     out.extend([cue, Cue::Osimai]);
@@ -1321,6 +1329,8 @@ mod tests {
         assert!(p.choose(&g, 1)); 
         let c = drain(&mut p, &mut g);
         assert!(c.contains(&Cue::Jine("Ending_Normal_JINE005".into())));
+        assert!(c.windows(5).any(|w| w == [Cue::AnmakuWeight(0.0), Cue::Panel("Body", "in"),
+            Cue::Wait(4400), Cue::Panel("Body", "win"), Cue::Shader("Noisy".into())]));
         assert!(!g.windows.get("Poketter").unwrap().closeable);
         assert_eq!(c.iter().filter_map(|c| match c { Cue::AnmakuWeight(w) => Some(*w), _ => None }).collect::<Vec<_>>(), [0.2, 0.3, 0.4, 0.0]);
         assert!(c.ends_with(&[Cue::Achievement("Ending_Normal".into()), Cue::Osimai, Cue::End]));
@@ -1351,6 +1361,7 @@ mod tests {
         let b = drain(&mut p2, &mut g2);
         assert!(p2.awaiting_choice().is_none());
         assert!(b.contains(&Cue::Shader("Noisy".into())) && b.last() == Some(&Cue::End));
+        assert!(!b.iter().chain(&c).any(|cue| matches!(cue, Cue::Panel(..))));
         assert!(b.ends_with(&[Cue::Achievement("Ending_Normal".into()), Cue::Osimai, Cue::End]));
     }
 
@@ -1386,7 +1397,8 @@ mod tests {
         let mut g = Game::new();
         g.status.set(MadeLoveCounter, 7);
         let mut p = Playback::start("Ending_Lust").unwrap();
-        run_all(&mut p, &mut g);
+        let cues = drain(&mut p, &mut g);
+        assert!(cues.windows(3).any(|w| w == [Cue::Shader("Otona".into()), Cue::Panel("Porori", "in"), Cue::Wait(2200)]));
         assert!(!g.windows.get("AsobuLust").unwrap().closeable);
         for expected in [8, 9] {
             let mut action = Playback::lust_step(&g).unwrap();
@@ -1665,8 +1677,8 @@ mod tests {
         assert!(all.contains(&Cue::Osimai));
         assert!(g.windows.get("Webcam").is_none() && g.windows.get("Jine").is_none());
         assert_eq!(all.iter().filter(|c| matches!(c, Cue::Tweet { .. })).count(), 19);
-        assert!(all.windows(2).any(|w| matches!(w, [Cue::Chainsaw("in"), Cue::Tweet { id, .. }] if id == "Ending_Yarisute_Tweet014")));
-        assert!(all.windows(5).any(|w| matches!(w, [Cue::Tweet { id: a, .. }, Cue::Wait(4400), Cue::Chainsaw("win"), Cue::Wait(4400), Cue::Tweet { id: b, .. }] if a == "Ending_Yarisute_Tweet019" && b == "Ending_Yarisute_Tweet020")));
+        assert!(all.windows(2).any(|w| matches!(w, [Cue::Panel("Chainsaw", "in"), Cue::Tweet { id, .. }] if id == "Ending_Yarisute_Tweet014")));
+        assert!(all.windows(5).any(|w| matches!(w, [Cue::Tweet { id: a, .. }, Cue::Wait(4400), Cue::Panel("Chainsaw", "win"), Cue::Wait(4400), Cue::Tweet { id: b, .. }] if a == "Ending_Yarisute_Tweet019" && b == "Ending_Yarisute_Tweet020")));
         assert_eq!(g.achievements, vec!["Ending_Yarisute".to_string()]);
         assert!(p.finished());
         
