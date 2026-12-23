@@ -1,5 +1,5 @@
 use crate::master::Table;
-use crate::stream::{body, Lang};
+use crate::stream::Lang;
 use serde::Deserialize;
 
 const KUSOREPS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/kusoreps.json"));
@@ -160,6 +160,10 @@ pub fn publication_day(id: &str, day: i32) -> i32 {
     if id == "Day0_Poketter_001" { 1 } else { day }
 }
 
+fn reply_body(row: &crate::master::Row, lang: Lang) -> &str {
+    row.str(&format!("Body{}", lang_suffix(lang)))
+}
+
 fn tweet_body(row: &crate::master::Row, omote: bool, lang: Lang) -> &str {
     if omote && matches!(lang, Lang::Ko) {
         return row.str("OtomeBodyKo");
@@ -230,11 +234,10 @@ impl Timeline {
             .map(|(id, r)| ReplyView {
                 id: id.clone(),
                 icon: reply_icon(r.str("IconId"), roll),
-                text: body(r, lang).to_string(),
+                text: reply_body(r, lang).to_string(),
                 user: r.str("UserId").to_string(),
                 image: reply_picture(r.str("ImageId")).to_string(),
             })
-            .filter(|r| !r.text.is_empty())
             .collect();
         self.publish(TweetView { day: None, id: tweet_id.to_string(), icon: { let v = r.str("IconId"); if v.is_empty() || v == "N/A" { String::new() } else { format!("{v}.png") } }, text, omote, image: if img == "N/A" { String::new() } else { img.to_string() }, cmd: r.str("CommandID").to_string(), rt, fav, replies });
         true
@@ -252,10 +255,7 @@ impl Timeline {
             }
             for rep in &mut t.replies {
                 if let Some(r) = krep.find(&rep.id) {
-                    let next = body(r, lang).to_string();
-                    if !next.is_empty() {
-                        rep.text = next;
-                    }
+                    rep.text = reply_body(r, lang).to_string();
                 }
             }
         }
@@ -475,6 +475,21 @@ mod tests {
         
         t.relocalize(&tw, &kr, Lang::Ru);
         assert_eq!(t.tweets[0].text, ru_body);
+    }
+
+    #[test]
+    fn empty_translation_keeps_reply_without_showing_another_language() {
+        let tw = master::tweet();
+        let mut kr = master::krep();
+        let row = kr.0.iter_mut().find(|r| r.id() == "KusoRep001").unwrap();
+        row.0.insert("BodyRu".into(), "".into());
+        let mut tl = Timeline::default();
+        assert!(tl.post(&tw, &kr, "Tweet009", &["KusoRep001".into()], true, Lang::Ru, 1000, &mut |_| 0));
+        assert!(tl.tweets[0].replies[0].text.is_empty());
+        tl.relocalize(&tw, &kr, Lang::En);
+        assert!(!tl.tweets[0].replies[0].text.is_empty());
+        tl.relocalize(&tw, &kr, Lang::Ru);
+        assert!(tl.tweets[0].replies[0].text.is_empty());
     }
 
     #[test]
