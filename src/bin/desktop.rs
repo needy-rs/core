@@ -570,7 +570,6 @@ async fn main() {
     script.reverse();
 
     let mut hover_at: Option<(f32, f32)> = None;
-    let mut shortcut_tap: Option<((f32, f32), f64)> = None;
 
     let mut cursor_at: Option<(f32, f32)> = env_cursor_at();
 
@@ -804,9 +803,6 @@ async fn main() {
             cp_drag = None;
         }
         let pointer_press = pointer.press.filter(|&point| !calendar_locked && playable.contains(point));
-        if pointer_press.is_some() || calendar_locked || !g.shortcuts_enabled || shortcut_tap.is_some_and(|(_, until)| clock >= until) {
-            shortcut_tap = None;
-        }
         let drag_point = pointer.drag.or_else(|| (!pointer.touch && is_mouse_button_down(MouseButton::Left)).then(|| {
             let (x, y) = mouse_position();
             view.to_canvas(x, y)
@@ -1440,7 +1436,7 @@ async fn main() {
         }
         live_scroll = live_scroll.clamp(0.0, scene::stream_scroll_limit(&live_comments));
         let (hmx, hmy) = mouse_position();
-        let hover_point = shortcut_tap.map(|(point, _)| point).or(hover_at).unwrap_or(view.to_canvas(hmx, hmy));
+        let hover_point = hover_at.unwrap_or(view.to_canvas(hmx, hmy));
 
 
 
@@ -1972,8 +1968,12 @@ async fn main() {
         }
 
         prev_win_hits = win_hits.clone();
+        let mut tip_cursor = hover_point;
+        let shortcut_point = pointer_input.shortcut_point(clock, g.shortcuts_enabled && !start_open);
         if hover_tip.is_none() && topmost_hover.is_none() && !start_open {
-            hover_tip = desktop_hint_at(&g, &hits, hover_point, &hinted_acts);
+            let point = shortcut_point.unwrap_or(hover_point);
+            hover_tip = desktop_hint_at(&g, &hits, point, &hinted_acts);
+            if hover_tip.is_some() { tip_cursor = point; }
         }
         #[cfg(target_os = "android")]
         if SOFT_KB.load(std::sync::atomic::Ordering::Relaxed) {
@@ -2131,7 +2131,7 @@ async fn main() {
         }
         if let Some(tip) = active_tip.filter(|_| chip_get.as_ref().is_none_or(|c| !c.blocks_clicks())) {
 
-            let cursor = hover_point;
+            let cursor = if tip.tutorial || live_tip.is_some() { hover_point } else { tip_cursor };
 
             let measure = |s: &str, size: f32| FONT.with(|f| measure_advance(s, f.borrow().as_ref(), size * k) / k);
             let items = scene::tooltip_layout(tip, cursor, playable, &measure);
@@ -4786,7 +4786,7 @@ async fn main() {
                         status_line = "новая игра".into();
                     } else if (app == "Pills" && !needy::yakujo::pills_available(&g.neta))
                         || (app == "NetaChoose" && !g.neta_choose_enabled()) {
-                        if pointer.touch { shortcut_tap = Some(((cx, cy), clock + 2.5)); }
+                        if pointer.touch { pointer_input.hold_shortcut((cx, cy), clock); }
                     } else if app == "Pills" {
                         let yami = g.status.get(StatusType::Yami);
                         for (a, need) in [("PillDypass", 0), ("PillPuron", 20), ("PillHipron", 40), ("PillHappa", 60), ("PillPsyche", 80)] {

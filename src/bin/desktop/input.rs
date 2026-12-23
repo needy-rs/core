@@ -134,6 +134,7 @@ impl Frame {
 
 #[derive(Default)]
 pub(super) struct PointerInput {
+    shortcut_tap: Option<(Point, f64)>,
     overlay_active: bool,
     transform: Option<[f32; 4]>,
     suppress_mouse: bool,
@@ -149,6 +150,19 @@ fn comment_id(action: &str) -> Option<u32> {
 }
 
 impl PointerInput {
+    pub(super) fn hold_shortcut(&mut self, point: Point, now: f64) {
+        self.shortcut_tap = Some((point, now + 2.5));
+    }
+
+    pub(super) fn shortcut_point(&mut self, now: f64, enabled: bool) -> Option<Point> {
+        let (point, until) = self.shortcut_tap?;
+        if enabled && now < until && Self::target_at(&self.regions, point).is_none() {
+            return Some(point);
+        }
+        self.shortcut_tap = None;
+        None
+    }
+
     pub(super) fn reset_slot(&mut self) {
         *self = Self { suppress_mouse: true, ..Self::default() };
     }
@@ -173,6 +187,7 @@ impl PointerInput {
 
     fn prepare_regions(&mut self, blocked: bool) {
         if self.overlay_active != blocked {
+            self.shortcut_tap = None;
             self.overlay_active = blocked;
             self.contact = None;
             self.regions.clear();
@@ -188,6 +203,7 @@ impl PointerInput {
     fn project(&mut self, view: Viewport, dpi: f32) -> Frame {
         let transform = [view.k, view.ox, view.oy, dpi];
         if self.transform.replace(transform).is_some_and(|old| old != transform) {
+            self.shortcut_tap = None;
             self.contact = None;
             self.regions.clear();
         }
@@ -285,6 +301,7 @@ impl PointerInput {
         }
         frame.touch = self.suppress_mouse;
         if !frame.touch {
+            if self.mouse.is_some() { self.shortcut_tap = None; }
             frame.press = self.mouse.map(&canvas);
         }
         self.mouse = None;
@@ -296,6 +313,7 @@ impl PointerInput {
                     if active.id != id { continue; }
                     frame = Frame { touch: true, ..Frame::default() };
                 }
+                self.shortcut_tap = None;
                 let target = Self::target_at(&self.regions, p).map(|target| match target {
                     Target::Edge(_) => Target::Drag,
                     _ => target.clone(),
@@ -807,6 +825,30 @@ mod tests {
         input.mouse_button_down_event(MouseButton::Left, x, y);
         let frame = input.project(view, 1.0);
         assert!(!frame.touch && frame.press.is_some());
+    }
+
+    #[test]
+    fn shortcut_hint_expires_and_cancels_on_input_or_scene_changes() {
+        let mut input = PointerInput::default();
+        let point = (50., 50.);
+        let view = super::super::viewport_for(2400., 1080.);
+        input.project(view, 1.0);
+        input.hold_shortcut(point, 0.0);
+        assert_eq!(input.shortcut_point(2.49, true), Some(point));
+        assert_eq!(input.shortcut_point(2.5, true), None);
+        input.hold_shortcut(point, 3.0);
+        input.project(view, 2.5);
+        assert_eq!(input.shortcut_point(3.1, true), None);
+        input.hold_shortcut(point, 4.0);
+        input.window("Jine", AREA, &[], None);
+        assert_eq!(input.shortcut_point(4.1, true), None);
+        input.hold_shortcut(point, 5.0);
+        input.touch_event(TouchPhase::Started, 1, 50., 50.);
+        assert_eq!(input.take_press(), None);
+        assert_eq!(input.shortcut_point(5.1, true), None);
+        input.hold_shortcut(point, 6.0);
+        input.reset_slot();
+        assert_eq!(input.shortcut_point(6.1, true), None);
     }
 
     #[test]
