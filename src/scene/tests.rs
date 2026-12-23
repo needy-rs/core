@@ -1842,7 +1842,7 @@ fn poke_feed_expands_and_inserts_each_reply_first() {
         let view = PokeView {
             tweets: vec![tweet.clone(), PokeTweet { text: "older".into(), ..Default::default() }],
             anims: vec![CellAnim::at(age, 1, 2)], day: 3, scroll: 0.0, extra: 0,
-            clip_bottom: 0.0, loading: None,
+            clip_bottom: 0.0, loading: None, loading_bottom: false,
         };
         let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&view), None);
         let y = |s: &str| items.iter().find(|i| matches!(&i.kind, Kind::Text { text, .. } if text == s)).map(|i| i.rect.y);
@@ -1865,7 +1865,7 @@ fn poke_new_tweet_animates_alpha_scale_and_replies_inside_window() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 600.0 };
     let tw = PokeTweet { text: "new tweet".into(), user: "fan".into(), replies: vec![crate::poketter::ReplyView { text: "re".into(), user: "N/A".into(), ..Default::default() }], ..Default::default() };
-    let view = |age: f32| PokeView { tweets: vec![tw.clone()], day: 3, scroll: 0.0, extra: 0, clip_bottom: 0.0, anims: vec![CellAnim::at(age, 9, 1)], loading: None };
+    let view = |age: f32| PokeView { tweets: vec![tw.clone()], day: 3, scroll: 0.0, extra: 0, clip_bottom: 0.0, anims: vec![CellAnim::at(age, 9, 1)], loading: None, loading_bottom: false };
 
     let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&view(0.1)), None);
     let body = items.iter().find(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "new tweet")).expect("текст твита");
@@ -1890,13 +1890,20 @@ fn poke_loading_indicator_shows_with_pending_queue_and_shifts_cells() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 600.0 };
     let tw = PokeTweet { text: "tweet".into(), ..Default::default() };
-    let view = |loading: Option<&str>| PokeView { tweets: vec![tw.clone()], day: 3, scroll: 0.0, extra: 0, clip_bottom: 0.0, anims: vec![CellAnim::default()], loading: loading.map(str::to_string) };
+    let view = |loading: Option<&str>| PokeView { tweets: vec![tw.clone()], day: 3, scroll: 0.0, extra: 0, clip_bottom: 0.0, anims: vec![CellAnim::default()], loading: loading.map(str::to_string), loading_bottom: false };
     let (plain, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&view(None)), None);
     let (shown, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&view(Some("icon_loading_poketter_003.png"))), None);
     let spinner = shown.iter().find(|i| i.path == "poke/loading").expect("индикатор");
     assert!(matches!(&spinner.kind, Kind::Image { sprite: Some(s), .. } if s.png == "icon_loading_poketter_003.png"));
     let y = |items: &[Item]| items.iter().find(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "tweet")).expect("текст").rect.y;
     assert!((y(&plain) - y(&shown) - 58.0).abs() < 0.01, "`_loading` занимает верхний слот (40 + зазор 18)");
+    let mut bottom = view(Some("icon_loading_poketter_003.png"));
+    bottom.loading_bottom = true;
+    let (older, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&bottom), None);
+    let clip = older.iter().find(|i| i.path == "poke").unwrap().rect;
+    let loader = older.iter().find(|i| i.path == "poke/loading").unwrap().rect;
+    assert_eq!(loader.y, clip.y + 18.0);
+    assert_eq!(y(&plain), y(&older));
 }
 
 #[test]
@@ -2144,10 +2151,10 @@ fn every_action_button_has_a_command_and_ideon_button_is_wired() {
 #[test]
 fn poke_paging_is_50_then_10() {
     let tweets: Vec<PokeTweet> = (0..65).map(|i| PokeTweet { text: format!("tweet {i}"), ..Default::default() }).collect();
-    assert_eq!(poke_visible(&tweets, 0), 50);
-    assert_eq!(poke_visible(&tweets, 1), 60);
-    assert_eq!(poke_visible(&tweets, 2), 65);
-    assert!(poke_content_height(&tweets, 1) > poke_content_height(&tweets, 0));
+    assert_eq!(poke_range(65, 0), 0..50);
+    assert_eq!(poke_range(65, 1), 10..60);
+    assert_eq!(poke_range(65, 2), 15..65);
+    assert_eq!(poke_content_height(&tweets, 1), poke_content_height(&tweets, 0));
 
     assert_eq!(tweets[0].text, "tweet 0");
 }
@@ -2182,7 +2189,10 @@ fn poke_paging_renders_first_page_then_loads_ten() {
     assert_eq!(items.iter().filter(|i| i.path == "poke/user").count(), 50);
     let v = PokeView { tweets, day: 3, scroll: 0.0, extra: 1, clip_bottom: 0.0, ..Default::default() };
     let (items, _) = window_layout_ex(&p, "Poketter", "P", r, &|_| None, None, None, None, Some(&v), None);
-    assert_eq!(items.iter().filter(|i| i.path == "poke/user").count(), 60);
+    assert_eq!(items.iter().filter(|i| i.path == "poke/user").count(), 50);
+    for (body, visible) in [("tweet 0", false), ("tweet 10", true), ("tweet 59", true), ("tweet 60", false)] {
+        assert_eq!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == body)), visible);
+    }
 }
 
 #[test]

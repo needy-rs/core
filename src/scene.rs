@@ -2501,6 +2501,7 @@ pub struct PokeData {
     pub anims: Vec<CellAnim>,
     
     pub loading: Option<String>,
+    pub loading_bottom: bool,
     pub measure: Option<fn(&str, f32) -> f32>,
 }
 
@@ -2517,6 +2518,7 @@ pub struct PokeView {
     pub anims: Vec<CellAnim>,
     
     pub loading: Option<String>,
+    pub loading_bottom: bool,
 }
 
 
@@ -2679,8 +2681,8 @@ const POKE_REPLY_BODY_COLOR: [f32; 4] = [0.078431375, 0.011764706, 0.6509804, 1.
 const POKE_REPLY_USER_COLOR: [f32; 4] = [0.068574235, 0.22741362, 0.6320754, 1.0];
 const POKE_IMAGE_H: f32 = 354.0;
 const POKE_IMAGE_W: f32 = 596.0;
-const POKE_PAGE: usize = 50;
-const POKE_PAGE_STEP: usize = 10;
+pub const POKE_PAGE: usize = 50;
+pub const POKE_PAGE_STEP: usize = 10;
 
 
 pub const POKE_SCROLL_S: f32 = 0.3;
@@ -2951,22 +2953,8 @@ pub fn poke_cell_height_measured(t: &PokeTweet, clip_width: f32, measure: Option
 }
 
 
-pub fn poke_visible(tweets: &[PokeTweet], extra: usize) -> usize {
-    (POKE_PAGE + extra.min(usize::MAX / POKE_PAGE_STEP) * POKE_PAGE_STEP).min(tweets.len())
-}
-
-
-pub fn poke_content_height(tweets: &[PokeTweet], extra: usize) -> f32 {
-    poke_content_height_measured(tweets, extra, POKE_CELL_W + 40.0, None)
-}
-
-pub fn poke_content_height_measured(tweets: &[PokeTweet], extra: usize, clip_width: f32, measure: Option<fn(&str, f32) -> f32>) -> f32 {
-    let n = poke_visible(tweets, extra);
-    if n == 0 {
-        return 90.0;
-    }
-    tweets.iter().take(n).map(|t| poke_cell_height_measured(t, clip_width, measure)).sum::<f32>() + 18.0 * (n as f32 - 1.0) + 35.0 + 55.0
-}
+mod poke_range;
+pub use poke_range::*;
 
 
 fn retain_in_clip(out: &mut Vec<Item>, marker: usize) {
@@ -3078,14 +3066,15 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, out: &mut Vec<Ite
     let from = sys_text("From").unwrap_or_else(|| "from".into());
     
     
-    let loading_shift = if pk.loading.is_some() { 58.0 } else { 0.0 };
+    let loading_shift = if pk.loading.is_some() && !pk.loading_bottom { 58.0 } else { 0.0 };
     if let Some(frame) = &pk.loading {
         let spinner = SpriteRef { png: frame.clone(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
-        out.push(Item { path: "poke/loading".into(), rect: Rect { x: clip.x + (clip.w - 18.0) / 2.0, y: clip.y + clip.h - 49.0 + pk.scroll, w: 18.0, h: 18.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(spinner), color: [1.0; 4], sliced: false } });
+        let y = if pk.loading_bottom { clip.y + 18.0 } else { clip.y + clip.h - 49.0 + pk.scroll };
+        out.push(Item { path: "poke/loading".into(), rect: Rect { x: clip.x + (clip.w - 18.0) / 2.0, y, w: 18.0, h: 18.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(spinner), color: [1.0; 4], sliced: false } });
     }
     let mut top = clip.y + clip.h - 35.0 - loading_shift + pk.scroll;
-    let limit = poke_visible(&pk.tweets, pk.extra);
-    for (idx, t) in pk.tweets.iter().take(limit).enumerate() {
+    for idx in poke_range(pk.tweets.len(), pk.extra) {
+        let t = &pk.tweets[idx];
         let text = &t.text;
         
         let anim = pk.anims.get(idx);
@@ -4569,7 +4558,7 @@ pub fn ending_content_height(app: &str) -> f32 {
 }
 
 pub fn ending_content_height_measured(app: &str, width: f32, measure: Option<fn(&str, f32) -> f32>) -> f32 {
-    poke_content_height_measured(&ending_tweets(app), 1000, width, measure)
+    poke_content_height_measured(&ending_tweets(app), usize::MAX, width, measure)
 }
 
 fn ending_static_overrides(root: &Node, o: &mut Over) {
@@ -4799,7 +4788,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             ending_static_overrides(n, &mut over);
             let tweets = ending_tweets(app);
             if let Some(c) = p.extra.get("TweetPrefab2D").and_then(|t| t.first()) {
-                over.ending = Some(PokeData { tweets, day: 0, cell: c.clone(), scroll: d.scroll, extra: 1000, clip_bottom: 0.0, anims: vec![], loading: None, measure: d.poke_measure });
+                over.ending = Some(PokeData { tweets, day: 0, cell: c.clone(), scroll: d.scroll, extra: usize::MAX, clip_bottom: 0.0, anims: vec![], loading: None, loading_bottom: false, measure: d.poke_measure });
             }
         }
         if app == "EgosaResult" {
@@ -4856,7 +4845,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
                 }
             }
         } else if let (Some(v), Some(c)) = (poke, p.extra.get("TweetPrefab2D").and_then(|t| t.first())) {
-            over.poke = Some(PokeData { tweets: v.tweets.clone(), day: v.day, cell: c.clone(), scroll: v.scroll, extra: v.extra, clip_bottom: v.clip_bottom, anims: v.anims.clone(), loading: v.loading.clone(), measure: d.poke_measure });
+            over.poke = Some(PokeData { tweets: v.tweets.clone(), day: v.day, cell: c.clone(), scroll: v.scroll, extra: v.extra, clip_bottom: v.clip_bottom, anims: v.anims.clone(), loading: v.loading.clone(), loading_bottom: v.loading_bottom, measure: d.poke_measure });
         }
         if let (Some(v), Some(a), Some(pi)) = (jine, p.extra.get("App_Jine_Ame_2D").and_then(|t| t.first()), p.extra.get("App_Jine_Pi_2D").and_then(|t| t.first())) {
             if let Some(button) = find_by_name(n, "latest").filter(|_| v.show_latest) {

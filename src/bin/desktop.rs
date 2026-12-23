@@ -4,6 +4,8 @@ use macroquad::prelude::*;
 mod lifecycle;
 #[path = "desktop/needy_timing.rs"]
 mod needy_timing;
+#[path = "desktop/poketter_paging.rs"]
+mod poketter_paging;
 #[cfg(target_os = "android")]
 use lifecycle::get_time;
 use needy::scene::{self, Kind, Rect as SRect, CANVAS_H, CANVAS_W};
@@ -504,7 +506,7 @@ async fn main() {
 
     let mut text_scroll: HashMap<String, (f32, f32)> = HashMap::new();
 
-    let mut poke_state: HashMap<String, (f32, usize)> = HashMap::new();
+    let mut poke_state: HashMap<String, poketter_paging::PagingState> = HashMap::new();
 
     let mut poke_feeds: HashMap<String, PokeFeed> = HashMap::new();
 
@@ -1696,27 +1698,17 @@ async fn main() {
                     anims.clear();
                 }
 
-                let loading = if st.queue.loading() {
+                let e = poke_state.entry(app.clone()).or_default();
+                let view = poke_clip.unwrap_or(rect);
+                let delta = scroll_delta(app, rect);
+                let queue_loading = st.queue.loading();
+                let paging = e.update(now, delta, &tweets, view, Some(measure_scene_text), queue_loading);
+                let loading = if paging.is_some() || queue_loading {
                     clips.get("icon_ loading_poketter2D").map(|c| c.frame_at(now as f32).to_string())
                 } else {
                     None
                 };
-                let e = poke_state.entry(app.clone()).or_insert((0.0, 0usize));
-                let view = poke_clip.unwrap_or(rect);
-                let mut max = (scene::poke_content_height_measured(&tweets, e.1, view.w, Some(measure_scene_text)) + if loading.is_some() { 58.0 } else { 0.0 } - view.h).max(0.0);
-                e.0 = (e.0 - scroll_delta(app, rect)).clamp(0.0, max);
-
-                let old_page = e.1;
-                if e.0 >= max - 0.5 && scene::poke_visible(&tweets, e.1) < tweets.len() {
-                    e.1 += 1;
-                } else if e.0 <= 0.5 && e.1 > 0 {
-                    e.1 -= 1;
-                }
-                if old_page != e.1 {
-                    max = (scene::poke_content_height_measured(&tweets, e.1, view.w, Some(measure_scene_text)) + if loading.is_some() { 58.0 } else { 0.0 } - view.h).max(0.0);
-                    e.0 = e.0.clamp(0.0, max);
-                }
-                scene::PokeView { tweets, day: g.status.get(StatusType::DayIndex), scroll: e.0, extra: e.1, clip_bottom: 0.0, anims, loading }
+                scene::PokeView { tweets, day: g.status.get(StatusType::DayIndex), scroll: e.scroll, extra: e.page, clip_bottom: 0.0, anims, loading, loading_bottom: paging == Some(true) }
             });
             if let Some((tid, omote)) = result_shot {
                 if let Some(i) = g.tweet_queue.iter().position(|q| q.0 == tid && q.1 == omote) {

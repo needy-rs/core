@@ -139,6 +139,8 @@ pub(super) struct PointerInput {
     transform: Option<[f32; 4]>,
     suppress_mouse: bool,
     mouse: Option<Point>,
+    mouse_path: Vec<(Point, bool)>,
+    mouse_list: Option<Contact>,
     events: Vec<(TouchPhase, u64, Point)>,
     contact: Option<Contact>,
     regions: Vec<(SRect, Target)>,
@@ -189,6 +191,7 @@ impl PointerInput {
         if self.overlay_active != blocked {
             self.shortcut_tap = None;
             self.overlay_active = blocked;
+            self.mouse_list = None;
             self.contact = None;
             self.regions.clear();
         }
@@ -208,6 +211,7 @@ impl PointerInput {
     fn project(&mut self, view: Viewport, dpi: f32) -> Frame {
         let transform = [view.k, view.ox, view.oy, dpi];
         if self.transform.replace(transform).is_some_and(|old| old != transform) {
+            self.mouse_list = None;
             self.shortcut_tap = None;
             self.contact = None;
             self.regions.clear();
@@ -305,10 +309,42 @@ impl PointerInput {
             self.suppress_mouse = false;
         }
         frame.touch = self.suppress_mouse;
-        if !frame.touch {
+        if frame.touch {
+            self.mouse_list = None;
+        } else {
             if self.mouse.is_some() { self.shortcut_tap = None; }
             frame.press = self.mouse.map(&canvas);
+            if let Some(start) = frame.press {
+                self.mouse_list = None;
+                if let Some(target @ Target::List(app, _)) = Self::target_at(&self.regions, start) {
+                    if matches!(app.as_str(), "Jine" | "Poketter") {
+                        self.mouse_list = Some(Contact { id: 0, start, last: start, target: target.clone(), moved: false });
+                        frame.press = None;
+                    }
+                }
+            }
+            if let Some(mut c) = self.mouse_list.take() {
+                if let Some(Target::List(app, _)) = Self::target_at(&self.regions, c.start) {
+                    if matches!(&c.target, Target::List(original, _) if original == app) {
+                        let mut ended = false;
+                        let mut dy = 0.0;
+                        for &(raw, up) in &self.mouse_path {
+                            let p = canvas(raw);
+                            c.moved |= (p.0 - c.start.0).hypot(p.1 - c.start.1) >= 10.0;
+                            if c.moved {
+                                dy += c.last.1 - p.1;
+                                c.last = p;
+                            }
+                            if up { ended = true; break; }
+                        }
+                        if dy != 0.0 { frame.scroll.push((app.clone(), dy)); }
+                        if !ended { self.mouse_list = Some(c); }
+                        else if !c.moved { frame.press = Some(c.start); }
+                    }
+                }
+            }
         }
+        self.mouse_path.clear();
         self.mouse = None;
         let mut completed = Frame { touch: frame.touch, ..Frame::default() };
         for (phase, id, raw) in self.events.drain(..) {
@@ -397,8 +433,17 @@ impl EventHandler for PointerInput {
 
     fn mouse_button_down_event(&mut self, button: MouseButton, x: f32, y: f32) {
         if button == MouseButton::Left {
+            if self.mouse.is_none() { self.mouse_path.clear(); }
             self.mouse.get_or_insert((x, y));
         }
+    }
+
+    fn mouse_motion_event(&mut self, x: f32, y: f32) {
+        if self.mouse.is_some() || self.mouse_list.is_some() { self.mouse_path.push(((x, y), false)); }
+    }
+
+    fn mouse_button_up_event(&mut self, button: MouseButton, x: f32, y: f32) {
+        if button == MouseButton::Left { self.mouse_path.push(((x, y), true)); }
     }
 
     fn touch_event(&mut self, phase: TouchPhase, id: u64, x: f32, y: f32) {
@@ -1073,6 +1118,36 @@ mod tests {
         assert_eq!(frame.press, Some((50.0, 50.0)));
         assert_eq!(frame.drag, Some((60.0, 50.0)));
         assert_eq!(input.consume(|p| p).drag, None);
+    }
+
+    #[test]
+    fn mouse_scroll_lists_distinguish_click_drag_and_cover() {
+        for app in ["Jine", "Poketter"] {
+            let mut input = PointerInput::default();
+            input.list(AREA, app);
+            input.mouse_button_down_event(MouseButton::Left, 50., 70.);
+            assert_eq!(input.take_press(), None);
+            input.list(AREA, app);
+            input.mouse_motion_event(50., 40.);
+            let f = input.consume(|p| p);
+            assert!(!f.touch && f.press.is_none());
+            assert_eq!(f.delta(app), 30.);
+            input.list(AREA, app);
+            input.mouse_button_up_event(MouseButton::Left, 50., 70.);
+            let f = input.consume(|p| p);
+            assert_eq!(f.delta(app), -30.);
+            assert!(f.press.is_none());
+            input.list(AREA, app);
+            input.mouse_button_down_event(MouseButton::Left, 50., 70.);
+            input.mouse_button_up_event(MouseButton::Left, 51., 71.);
+            assert_eq!(input.take_press(), Some((50., 70.)));
+            input.list(AREA, app);
+            input.mouse_button_down_event(MouseButton::Left, 50., 70.);
+            assert_eq!(input.take_press(), None);
+            input.window("Webcam", AREA, &[], None);
+            input.mouse_button_up_event(MouseButton::Left, 50., 70.);
+            assert_eq!(input.take_press(), None);
+        }
     }
 
     #[test]
