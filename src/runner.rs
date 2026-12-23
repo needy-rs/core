@@ -287,6 +287,9 @@ impl Runner {
 
     fn start_next_mode(&mut self, g: &mut Game, pc: bool) -> Option<&Active> {
         let name = self.queue.pop_front()?;
+        if name == "Status_Stress1_Night" {
+            g.command_achievements.insert("Command_Wrist".into());
+        }
         let wake_after = match name.as_str() {
             "Event_Okiru_Afternoon" => 1,
             "Event_Okiru_Night" => 2,

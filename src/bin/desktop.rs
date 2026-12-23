@@ -4664,6 +4664,9 @@ async fn main() {
         }
 
 
+        if settings.record_commands(&g.command_achievements) {
+            if let Err(e) = settings.save(&settings_path) { eprintln!("command achievements: {e}"); }
+        }
         let day_now = g.status.get(StatusType::DayIndex);
         let quicksave = boot_stage == 3 && is_key_pressed(KeyCode::F5) && !is_key_pressed(KeyCode::F9);
         let busy = quicksave && (runner.current.is_some() || !runner.queued().is_empty()

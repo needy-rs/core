@@ -12,6 +12,8 @@ pub struct Settings {
     pub adieu: bool,
     #[serde(default)]
     pub megaten_achieved: bool,
+    #[serde(default)]
+    pub command_achievements: std::collections::BTreeSet<String>,
     
     #[serde(default = "bgm_default")]
     pub bgm_volume: i32,
@@ -45,7 +47,7 @@ fn se_default() -> i32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: lang_name(language_from_locale(&system_locale())).into(), mita_end: vec![], adieu: false, megaten_achieved: false, bgm_volume: bgm_default(), se_volume: se_default(), image_history: vec![], unlocked_zip: vec![], haishin_speed: 0, manual_animation_history: vec![], resolution: res_default() }
+        Self { language: lang_name(language_from_locale(&system_locale())).into(), mita_end: vec![], adieu: false, megaten_achieved: false, command_achievements: Default::default(), bgm_volume: bgm_default(), se_volume: se_default(), image_history: vec![], unlocked_zip: vec![], haishin_speed: 0, manual_animation_history: vec![], resolution: res_default() }
     }
 }
 
@@ -178,6 +180,12 @@ impl Settings {
         self.distinct_seen_without_netshut() >= 24
     }
 
+    pub fn record_commands(&mut self, earned: &std::collections::BTreeSet<String>) -> bool {
+        if earned.is_subset(&self.command_achievements) { return false; }
+        self.command_achievements.extend(earned.iter().cloned());
+        true
+    }
+
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         std::fs::write(path, serde_json::to_string_pretty(self).map_err(std::io::Error::other)?)
     }
@@ -263,7 +271,9 @@ mod tests {
     fn megaten_survives_restart_without_a_gallery_entry() {
         let mut old = serde_json::to_value(Settings::default()).unwrap();
         old.as_object_mut().unwrap().remove("megaten_achieved");
+        old.as_object_mut().unwrap().remove("command_achievements");
         let mut s: Settings = serde_json::from_value(old).unwrap();
+        assert!(s.command_achievements.is_empty());
         assert!(!s.megaten_achieved);
         s.megaten_achieved = true;
         let path = std::env::temp_dir().join(format!("needy-megaten-{}.json", std::process::id()));

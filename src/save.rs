@@ -93,6 +93,8 @@ pub struct SaveData {
     #[serde(default)]
     achievements: Vec<String>,
     #[serde(default)]
+    command_achievements: std::collections::BTreeSet<String>,
+    #[serde(default)]
     jine_confirmation: bool,
     #[serde(default)]
     jine_webcam: bool,
@@ -174,6 +176,7 @@ impl SaveData {
             trauma: g.trauma,
             kitune_jien: g.kitune_jien.clone(),
             achievements: g.achievements.clone(),
+            command_achievements: g.command_achievements.clone(),
             jine_confirmation,
             jine_webcam: jine_confirmation && g.windows.is_app_open("Webcam"),
             midokumushi: g.midokumushi,
@@ -235,6 +238,7 @@ impl SaveData {
         g.trauma = self.trauma;
         g.kitune_jien = self.kitune_jien.clone();
         g.achievements = self.achievements.clone();
+        g.command_achievements = self.command_achievements.clone();
         g.midokumushi = self.midokumushi;
         let day = g.status.get(StatusType::DayIndex);
         let legacy_idle_morning = self.notifications.is_none()

@@ -80,6 +80,7 @@ pub struct Game {
     pub kitune_jien: String,
     
     pub achievements: Vec<String>,
+    pub command_achievements: std::collections::BTreeSet<String>,
     
     pub windows: crate::windows::Windows,
     
@@ -209,6 +210,7 @@ impl Game {
             first_date: None,
             trauma: None,
             achievements: vec![],
+            command_achievements: Default::default(),
             windows: crate::windows::Windows::new(),
             notifications: crate::notifications::Notifications::new(),
             executing_action: None,
@@ -454,6 +456,12 @@ impl Game {
         
         if crate::commands::sets_gangimari(&c.id) {
             self.status.is_today_gangimari = true;
+            let award = match c.id.as_str() {
+                "OkusuriPsyche" => "Command_Psyche",
+                "OkusuriHappaY4" | "OkusuriHappaY5" => "Command_Weed",
+                _ => "Command_OD",
+            };
+            self.command_achievements.insert(award.into());
         }
     }
 
@@ -1287,6 +1295,37 @@ mod tests {
         assert!(g.windows.is_app_open("TaskManager"));
         assert!(!g.windows.is_app_open("Asobu"), "рабочее окно закрыто");
         assert!(!g.windows.is_app_open("Poketter"));
+    }
+
+    #[test]
+    fn command_achievements_follow_committed_rewards_and_night_event() {
+        let mut settings = crate::settings::Settings::default();
+        for (id, award) in [("OkusuriDaypassOverdoseY1", "Command_OD"), ("OkusuriPuronOverdoseY2", "Command_OD"), ("OkusuriHiPuronOverdoseY3", "Command_OD"), ("OkusuriHappaY4", "Command_Weed"), ("OkusuriHappaY5", "Command_Weed"), ("OkusuriPsyche", "Command_Psyche")] {
+            let mut g = Game::new();
+            let action = g.begin_staged_action(id, true, true).unwrap();
+            let rewards = g.finish_rest_body(action).unwrap();
+            assert!(g.command_achievements.is_empty());
+            assert!(g.apply_staged_rewards(rewards));
+            let restored = crate::save::SaveData::capture(&g).restore().unwrap();
+            assert_eq!(restored.command_achievements.len(), 1);
+            assert!(restored.command_achievements.contains(award));
+            settings.record_commands(&restored.command_achievements);
+            assert!(!settings.record_commands(&restored.command_achievements));
+        }
+        let mut g = Game::new();
+        assert!(g.execute_event_command("OkusuriDaypassModerate"));
+        assert!(g.command_achievements.is_empty());
+        let mut runner = crate::runner::Runner::new();
+        runner.enqueue("Status_Stress1_Night");
+        runner.start_next_pc(&mut g).unwrap();
+        assert!(g.command_achievements.contains("Command_Wrist"));
+        assert!(settings.record_commands(&g.command_achievements));
+        let path = std::env::temp_dir().join(format!("needy-commands-{}.json", std::process::id()));
+        settings.save(&path).unwrap();
+        let loaded = crate::settings::Settings::load(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(loaded.command_achievements.len(), 4);
+        assert_eq!(loaded.distinct_seen(), 0);
     }
 
     #[test]
