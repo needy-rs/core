@@ -7,6 +7,24 @@ use crate::events::DayEvent;
 use crate::status::StatusType::*;
 
 #[test]
+fn hairstyle_waits_for_the_reply_on_all_four_branches() {
+    for choice in 0..4 {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        r.enqueue("Event_Hairstyle");
+        r.start_next(&mut g).unwrap();
+        while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(crate::dialogue::Step::Say(_))) {
+            assert!(r.advance());
+        }
+        r.choose(&mut g, choice).unwrap();
+        assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(crate::dialogue::Step::Say(line)) if line.id == "Event_Hairstyle_JINE002"));
+        assert!(r.finish(&mut g).is_none());
+        assert!(r.advance());
+        assert_eq!(r.finish(&mut g).as_deref(), Some("Event_Hairstyle"));
+    }
+}
+
+#[test]
 fn sleepless_night_unlocks_bonus_only_after_both_messages() {
     let mut g = Game::new();
     let mut r = Runner::new();

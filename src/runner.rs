@@ -599,7 +599,9 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night" | "Event_Okusan" | "Event_LoveJINE")) && !a.finished()) {
+        if self.current.as_ref().is_some_and(|a| (a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(),
+            "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night"
+            | "Event_Okusan" | "Event_LoveJINE" | "Event_Hairstyle")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
