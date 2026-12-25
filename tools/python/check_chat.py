@@ -38,8 +38,8 @@ def forum_frame(log, frame):
 def check_forum(root, binary):
     steps = ["open:Jine", "adv", "open:Keijiban", "open:Jine", "adv", "type:Forum42",
              "click:jine:send", "adv", "click:win:close:Jine", "", "", "click:win:close:Keijiban",
-             "", "", "", "", "open:Keijiban"]
-    log = replay(root, binary, "Event_Pinojien", steps, 130, dump_items=True)
+             "", "", "", "", "open:Keijiban", "", "", "", "", "click:Internet2ch"]
+    log = replay(root, binary, "Event_Pinojien", steps, 330, dump_items=True)
     trace = "\n".join(line for line in log.splitlines() if line.startswith(("TRACE f=", "CUE finish")))
     if not re.search(r'TRACE f=30 .*Event_Pinojien.*Keijiban.*\nCUE finish Event_Pinojien .*\nTRACE f=60 .*Keijiban', trace):
         raise SystemExit(f"Expected Pinojien to finish with the forum open\n{trace}")
@@ -51,7 +51,21 @@ def check_forum(root, binary):
     posts, inputs, limit = forum_frame(log, 120)
     if (posts, inputs) != before[:2] or limit - before[2] != 79:
         raise SystemExit("Expected unchanged visible posts and input plus one single-line reply after reopening")
-    print("Pinojien: visible posts and input preserved; scroll range grew by one row only after reopening")
+    _, action, scroll = log.partition("ACTION post Internet2ch")
+    if not action:
+        raise SystemExit("Expected a follow-up forum post to start scrolling")
+    for frame, items in re.findall(r"^FRAME (\d+) .*\n((?:ITEM .*\n)*)", scroll, re.M):
+        rows = re.findall(r'/App_Keijiban/.*?/Content/res(\d+)/(\w+) text="(.*)" size=', items)
+        headers = [i for i, (_, field, _) in enumerate(rows) if field == "no"]
+        if len(headers) != 12:
+            continue
+        reply = rows[headers[10]:headers[11]]
+        if (reply[0] != ("11", "no", "11：") or
+                [row for row in reply if row[1].startswith("line")] != [("11", "line0", "Forum42")]):
+            raise SystemExit(f"Wrong reopened reply at frame {frame}: {reply}")
+        print(f"Pinojien: open forum preserved; reopened #11 is exactly Forum42 at frame {frame}")
+        return
+    raise SystemExit("Forum scroll never exposed all twelve headers including the follow-up post")
 
 
 def check():

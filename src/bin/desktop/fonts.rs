@@ -127,6 +127,7 @@ thread_local! {
     pub(super) static FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
     pub(super) static FONTS: std::cell::RefCell<HashMap<&'static str, Font>> = std::cell::RefCell::new(HashMap::new());
     pub(super) static FONT_KEY: std::cell::Cell<&'static str> = const { std::cell::Cell::new("jp") };
+    static LOCALE_FALLBACK: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
     pub(super) static FALLBACK_FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
     pub(super) static COVERAGE: std::cell::RefCell<HashMap<&'static str, FontCoverage>> = std::cell::RefCell::new(HashMap::new());
     pub(super) static EMOJI_TEX: std::cell::RefCell<Option<Texture2D>> = const { std::cell::RefCell::new(None) };
@@ -149,12 +150,40 @@ pub(super) fn font_key(l: needy::stream::Lang) -> &'static str {
 
 
 pub(super) const NICO_FONT: &str = "dinkie9";
+pub(super) const MANUAL_FONT: &str = "jp";
+
+pub(super) struct FontOverride {
+    key: &'static str,
+    font: Option<Font>,
+    fallback: Option<&'static str>,
+}
+
+impl Drop for FontOverride {
+    fn drop(&mut self) {
+        FONT_KEY.set(self.key);
+        FONT.with(|c| *c.borrow_mut() = self.font.take());
+        LOCALE_FALLBACK.set(self.fallback);
+    }
+}
+
+pub(super) fn override_font(key: &'static str) -> Option<FontOverride> {
+    if key == FONT_KEY.get() { return None; }
+    let font = FONTS.with(|m| m.borrow().get(key).cloned())
+        .or_else(|| if key == "jp" { fallback_font() } else { None })?;
+    let previous = FONT_KEY.replace(key);
+    Some(FontOverride {
+        key: previous,
+        font: FONT.with(|c| c.replace(Some(font))),
+        fallback: LOCALE_FALLBACK.replace((key == "jp").then_some(previous)),
+    })
+}
 
 pub(super) fn label_font_key(path: &str) -> Option<&'static str> {
     label_font_for_language(path, needy::settings::current_lang())
 }
 
 fn label_font_for_language(path: &str, lang: needy::stream::Lang) -> Option<&'static str> {
+    if path.starts_with("manual/text/") { return Some(MANUAL_FONT); }
     if lang == needy::stream::Lang::Ru && path.ends_with("/Text (TMP)")
         && path.contains("/App_ideonNico/Scroll View/Viewport/Content/rank") {
         return Some(NICO_FONT);
@@ -229,6 +258,8 @@ pub(super) fn char_font_key(ch: char, primary: &'static str) -> &'static str {
         primary
     } else if primary != "jp" && coverage_has("jp", ch) {
         "jp"
+    } else if let Some(key) = LOCALE_FALLBACK.get().filter(|&key| coverage_has(key, ch)) {
+        key
     } else if primary == "jp" && coverage_has("latin", ch) {
         "latin"
     } else {
@@ -517,6 +548,20 @@ pub(super) fn retain_current_font() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_input_uses_pixelmplus_for_both_locales() {
+        use needy::stream::Lang;
+        for lang in [Lang::Ru, Lang::Jp] {
+            for path in ["manual/text/0", "manual/text/1/1"] {
+                assert_eq!(label_font_for_language(path, lang), Some("jp"));
+            }
+            assert_eq!(label_font_for_language("manual/caption", lang), None);
+        }
+        for ch in ['А', '界'] {
+            assert!(coverage_has(MANUAL_FONT, ch));
+        }
+    }
 
     #[test]
     fn nico_russian_headlines_fit_their_visible_width() {

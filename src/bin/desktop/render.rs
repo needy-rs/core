@@ -1,7 +1,7 @@
 use macroquad::prelude::*;
 use needy::scene::{self, Kind, CANVAS_H};
 use std::collections::HashMap;
-use super::fonts::{label_font_key, measure_advance, text, wrap_measured, FONT, FONTS, FONT_KEY};
+use super::fonts::{label_font_key, measure_advance, override_font, text, wrap_measured, FONT};
 use super::textures::USED_TEX;
 use super::viewport::{reset_scissor, viewport, Viewport};
 
@@ -120,8 +120,7 @@ fn draw_items_clipped(
                 }
 
                 let label_key = super::fonts::text_font_key(label_font_key(&it.path), t);
-                let saved = label_key.and_then(|k| FONTS.with(|m| m.borrow().get(k).cloned())).map(|f| FONT.with(|c| c.replace(Some(f))));
-                let saved_key = if saved.is_some() { label_key.map(|k| FONT_KEY.replace(k)) } else { None };
+                let _font = label_key.and_then(override_font);
 
 
                 let jimaku = it.path.contains("/jimaku/");
@@ -158,8 +157,6 @@ fn draw_items_clipped(
                     let base = if it.path.ends_with("/Title") { y + (h + sz * 0.7) / 2.0 } else { top + sz + i as f32 * lh - sz * 0.2 };
                     text(l, lx, base, sz, c);
                 }
-                if let Some(prev) = saved { FONT.with(|c| *c.borrow_mut() = prev); }
-                if let Some(prev) = saved_key { FONT_KEY.set(prev); }
             }
         }
     }

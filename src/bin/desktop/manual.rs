@@ -245,10 +245,21 @@ fn manual_scrolls_on_tick_after_append_only() {
 }
 
 
+#[derive(Default)]
+pub(super) struct Editor(scene::ManualEditor);
+
+impl Editor {
+    pub(super) fn layout(&mut self, view: &scene::ManualView, items: &mut Vec<scene::Item>,
+        hits: &mut Vec<scene::ActionHit>, delta: impl FnOnce(scene::Rect) -> f32, measure: fn(&str, f32) -> f32) {
+        let _font = super::fonts::override_font(super::fonts::MANUAL_FONT);
+        self.0.layout(view, items, hits, delta, measure);
+    }
+}
+
 pub(super) struct Manual {
     pub(super) fields: Vec<MhField>,
     pub(super) selected: usize,
-    pub(super) editor: scene::ManualEditor,
+    pub(super) editor: Editor,
     editor_tick: u64,
     focused: bool,
     focus_due: Option<u64>,
@@ -280,7 +291,7 @@ impl Default for Manual {
         Self {
             fields: vec![MhField::default()],
             selected: 0,
-            editor: scene::ManualEditor::default(),
+            editor: Editor::default(),
             editor_tick: 0,
             focused: false,
             focus_due: None,
@@ -361,12 +372,12 @@ impl Manual {
         self.editor_tick = tick;
         if self.bottom_due.is_some_and(|due| tick >= due) {
             self.bottom_due = None;
-            self.editor.bottom();
+            self.editor.0.bottom();
         }
         if self.focus_due.is_some_and(|due| tick >= due) {
             self.focus_due = None;
             self.focused = true;
-            self.editor.reveal(self.selected);
+            self.editor.0.reveal(self.selected);
         }
         self.focused
     }
@@ -547,7 +558,7 @@ impl Manual {
             "del" => self.delete_item(),
             "up" | "down" => {
                 self.select(if a == "up" { self.selected.saturating_sub(1) } else { self.selected + 1 });
-                self.editor.reveal(self.selected);
+                self.editor.0.reveal(self.selected);
             }
             "cat" => self.show_categories(),
             "hist" => self.show_history(),

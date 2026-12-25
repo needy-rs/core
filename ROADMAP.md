@@ -2,11 +2,11 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Next:** reproduce the day-18 lock with an affected save and verify fonts after two gaming streams on Android. Check live stream exit timing with unread messages, window switching and desktop focus on hardware.
+**Next:** retest Android activity recreation on the Pixel 7a, then check input, pause/resume and fonts after two gaming streams. The reported day-18 lock still needs an affected save.
 
 ## Per-system parity goals
 
-Linux integration through `daa8613`: **1,416 passed, 0 failed, 3 ignored**. All 359 checked rows resolved to passing tests. **26/26 fresh logical routes (100%)** reached 24 gallery outcomes and two achievement outcomes (Megaten and NetShut). Full graphical runs remain open.
+Linux integration with the editor font fix: **1,426 passed, 0 failed, 3 ignored**. All 365 checked rows resolved to passing tests. **26/26 fresh logical routes (100%)** reached 24 gallery outcomes and two achievement outcomes (Megaten and NetShut). Full graphical runs remain open.
 
 Target **100% in every row**, minimum **90% per system**. Initial estimates are historical. Current estimates are planning ranges. A complete behavior inventory is still missing, so test counts cannot establish a measured percentage. For measured parity, divide confirmed matches by all applicable behaviors, including untested cases. A progression blocker or save loss blocks acceptance.
 
@@ -16,8 +16,8 @@ Use **100%** for a fully implemented and verified system. The review gives the s
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 90–95% | 90 / 100% | Compare event selection, stacked modifiers and gameplay vs. presentation RNG order. |
 | Actions and day transitions | 85% | 90–95% | 90 / 100% | Repeat travel and the day 17–18 calendar on Android and verify the next command's rewards. |
-| Endings and conditions | 85–90% | 95–99% | 90 / 100% | Complete the graphical Ideon outro, restart into the gallery and exercise the live Happy probe. |
-| JINE, chats and stickers | 80% | 90–95% | 90 / 100% | Reach Event_tekiTalk through normal commands and compare read receipts after reopening chat. |
+| Endings and conditions | 85–90% | 95–99% | 90 / 100% | Verify gallery persistence after a fresh graphical playthrough and exercise the live Happy probe. |
+| JINE, chats and stickers | 80% | 90–95% | 90 / 100% | Check exceptional routes to Event_tekiTalk and compare read receipts after reopening chat. |
 | Streams and comments | 80% | 90–95% | 90 / 100% | Compare unread notifications during stream exit and audible superchat onset. |
 | Poketter, forum and Dinder | 75–80% | 90–95% | 90 / 100% | Check concurrent Result playback, RNG order and rapid Dinder swipes on Android. |
 | Desktop and apps | 80–85% | 90–95% | 90 / 100% | Compare rendered editor rows, overlapping windows and save history gestures. |
@@ -25,27 +25,39 @@ Use **100%** for a fully implemented and verified system. The review gives the s
 | Animation and visual effects | 65–75% | 80–90% | 90 / 100% | Resolve the missing Statue shader and compare six approximate panel profiles and combined passes on GPU. |
 | Sound and music | 80–85% | 85–95% | 90 / 100% | Compare recorded flanger, distortion and BANK-to-live levels with Unity. |
 | Android stability | 65–75% | 75–90% | 90 / 100% | Measure device latency and memory pressure; test rotation, IME, resume and fonts after two streams. |
-| Small details and original presentation | 60–70% | 85–90% | 90 / 100% | Compare the clipped Russian Nico headline, tooltip positions and localized typography at matching sizes. |
+| Small details and original presentation | 60–70% | 85–90% | 90 / 100% | Compare corrected Russian Nico headlines, tooltip positions and localized typography at matching sizes with Unity. |
 
 Local inventory at `cc0f333`: 355/376 direct NgoEvent subclasses have keys in event_ops, scenarios, action_events, event_meta or event_branches. The other 21 include eight Test_ classes and hand-written paths such as DayPassing. All 69 Action classes have keys (46 nonempty), all 83 LiveScenario scripts are nonempty and all 140 sound files exist. Master entries cover 126/130 command names and 84/92 app types. These are data checks only.
 
 ## Progress and evidence
 
-Prepared Linux release checks: `tools/python/check_overnight.py` (`c1d57e1`) starts on day 17 at night and uses scripted input from there. Two runs reached the visible day 18 calendar, wrote an autosave and accepted EntameGame. The replay assumes 60 fps. The affected player's save remains unavailable.
+Pixel 7a, Android 17: the isolated test package reached day 10 with JINE open. Android recreated the activity in the same process. Scudo then aborted with an invalid chunk state during deallocation. The old native entry point called quad_main on every creation. The stripped frames do not identify the failing allocation. This blocks Android acceptance pending a device retest.
 
-The prepared day 10 interview selected articles 003, 004, 008 and 012, then reduced stress from 5 to 4 once. Pinojien (`4b05f7f`) finished 100 ms after its input closed on a skip. The open forum's contents still need a visual comparison. At stream exit (`daa8613`), the reward completion click previously skipped a new notification delay. The regression failed before the fix and passed afterward.
+`2df1158` reuses the render thread on recreation, replaces the activity reference on that thread, releases the old surface and resets the cached keyboard position. The build also applies `a1aebe3` to close asset handles, release JNI locals and free read buffers. `check_android_patches.py` passed on clean and previously patched templates. The combined offline ARM64 and ARMv7 Rust compile check passed.
+
+Linux release, prepared states:
+
+- `check_overnight.py` (`c1d57e1`, `97b2683`) started on day 17 at night. Two runs showed the day 18 calendar, wrote an autosave and accepted EntameGame. The extended check observed Tweet258, the gaming idea and time notification once each, then day 18 part 1. The script assumes 60 fps. The affected player's save remains unavailable.
+- `check_bios_reset.py` (`96e53ff`) captured frame 185 after reboot, gallery return and a normal ending. Each requested BIOS audio once and wrote no day-one save. The check validates PNG signatures. A separate F9 replay after `c873f38` replaced active day 21 movie playback with day 10, resumed BGM_mainloop_kenjo and kept one notification.
+- `check_ideon.py` (`a9b1d05`) completed two English day 12 broadcasts, three four-second outro waits, the achievement, dialog and ending screen. A separate process reopened the gallery with only slot 24 and all six expected pictures. The blank Russian post-stream window agrees with Apps.asset type 88 (no InnerContent), Window.cs and Ending_Ideon_afterHaishin.cs. An original runtime capture and fresh-slot graphical run remain open.
+- `check_bank.py` (`9ceecd3`) passed twice. The 15.36 s BANK clip and live audio requests were 14.991 and 15.006 s apart across the two runs. The check covers request order and gains. Speaker output remains unmeasured.
+- `check_manual.py` (`86832ee`) exercised selection, an overlapping TaskManager, scrolling and returning to the editor at 960×540. Using the prefab's PixelMplus10 for measurement and drawing moved the Russian wrap from glyph 17 to 19. The Japanese and Russian text crops matched for the mixed test string.
+- `check_two_streams.py` (`53aae04`) passed twice from day 17 at night. It used skips for Gamejikkyou levels 1 and 2 with Akihabara between them. The day 18 and 19 autosaves matched the expected actions, posts, topics and consecutive stream counts. This does not exercise every comment or the higher levels.
+- `check_stream_exit.py` (`d0d01f4`) observed 26 live cues. Switching among JINE, Poketter and TaskManager preserved the pending time notification until its click. Day 4 advanced from part 0 to part 1; stress rose from 5 to 29 including one unread penalty. Original notification timing remains open.
+
+The prepared day 10 interview selected articles 003, 004, 008 and 012, then reduced stress from 5 to 4 once. Pinojien (`4b05f7f`, `e57119a`) finished 100 ms after its input closed on a skip. Two replays preserved posts 1–10 and the input until reopening the forum. The scroll range then grew by 79 units and a visual check confirmed Forum42 as reply 11. At stream exit (`daa8613`), the reward completion click previously skipped a new notification delay. The regression failed before the fix and passed afterward.
 
 After `f95a5c0`, `python3 tools/python/check_outing.py` passed all three prepared Linux release replays. Shibuya opened and closed the train on separate clicks and queued one post. Event_Sea opened the train at frame 30 and delivered the reply after returning at frame 60. The recording replay reached the last chat line, departed, returned, queued both posts, notified time passing and finished once. This resolves the reproduced failure below and raises the actions estimate. BIOS, Angel, Yachin and Vaporwave startup captures and the offline ARM64 compile check passed. Hardware input remains unverified.
 
 Review at `cc0f333`: Linux release captured BIOS, Angel, Yachin and Vaporwave at frame 10. In isolated day-4 morning runs, two early clicks opened and closed the Shibuya train with one message and one queued post. After accepting Event_Sea, both clicks left Webcam open and five effects pending at frame 90. The ordinary skip handler requires pending_goout; scripted travel checks for an already open train. Reproduce with `adv,adv,adv,adv,pick:0,at:500x340,,,,,at:500x340` in Event_Sea.
 
-ARM64 passed the offline compile check. adb listed no devices. The day-18 regression test builds a legacy save from day 17; the available player saves cover days 1, 2 and 10 only. The three ignored tests cover two movie checks and Windows bundle extraction.
+The day-18 regression test builds a legacy save from day 17. Available desktop saves cover days 1, 2 and 10; observed phone saves cover days 1–9. The three ignored tests cover two movie checks and Windows bundle extraction.
 
-Integration through `b959963`: Linux release startup captured BIOS, Angel, Yachin and Vaporwave. A scripted LoadData replay went from day 10 to day 1, showed only JINE before login and opened Webcam and TaskManager afterward. All five existing saves in the temporary copy remained byte-identical. The day 30 test setup wrote an additional save in that copy. Direct F9 and hardware input still need a separate replay.
+Integration through `b959963`: Linux release startup captured BIOS, Angel, Yachin and Vaporwave. A scripted LoadData replay went from day 10 to day 1, showed only JINE before login and opened Webcam and TaskManager afterward. All five existing saves in the temporary copy remained byte-identical. The day 30 test setup wrote an additional save in that copy.
 
 Ideon (`4e2c528`, `adbab5b`, `b959963`): a prepared day 12 morning with no pending notifications reproduced a premature EndingDialog. Six scripted Linux release captures now show the five article windows in turn and the start of the final broadcast without the dialog. The exporter resolves seven nested photo references; a clean export produced the same prefab JSON and seven byte-identical images. Verify the full cast, post-stream webcam and gallery after restarting from a fresh slot. The local app table has no inner prefab for Ideon_webcam.
 
-Android ARM64: Rust 1.87.0 and NDK r25 passed `cargo check --locked --offline --target aarch64-linux-android --bin desktop` in the pinned container with networking disabled. No device was listed by adb. Recheck rotation, IME, focus, pause/resume, input latency and fonts after two streams on hardware.
+Android ARM64: Rust 1.87.0 and NDK r25 passed `cargo check --locked --offline --target aarch64-linux-android --bin desktop` in the pinned container with networking disabled.
 
 Day-one restart (`87a8752`): scripted Linux release runs from LoadData showed JINE alone before login and both reply options after login. The five copied saves were byte-identical through this point. Normal autosave pruning resumes on day two.
 
@@ -131,7 +143,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 
 **JINE, chats and stickers**
 - [x] `interview_waits_for_each_question_and_continuation_separately` (`e8328d4`) checks four question pauses, the twelve article branches and the final line. Each click skips one 2,200 ms wait.
-- [x] `pinojien_reply_skips_or_expires_once` checks early input and the 1,600 ms deadline. The reply updates the stored message without rebuilding an open forum thread. Check the open thread and reply 11 after reopening graphically.
+- [x] `pinojien_reply_skips_or_expires_once` checks early input and the 1,600 ms deadline. The reply updates the stored message without rebuilding an open forum thread. After reopening, a follow-up post triggered auto-scroll and `check_chat.py` (`696a757`) verified the exact Forum42 text and numbering at frame 254 in the layout dump.
 - [x] `jine_reopening_resets_scroll_but_keeps_live_read_deadlines` (`940fa4b`) keeps live receipt deadlines at 1.4, 3.4 or 300.4 seconds across reopening. Restored recent replies show receipts immediately.
 - [x] `paged_jine_skips_only_old_separators_and_keeps_receipt_indices` and `jine_batched_delivery_keeps_scroll_and_latest_button_in_order` (`d2f7698`, `e94c8c3`) cover older pages and batched delivery.
 - [x] `fresh_commands_reach_day_30_before_teki_talk` and `completed_wishlist_leaves_too_few_mornings_for_teki_talk` (`1252cc6`) document insufficient mornings on the tested routes. Natural fallback remains unverified.
@@ -166,7 +178,8 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] `chat_history_follow_animates_from_the_previous_viewport` and `restored_part_survives_event_separators_but_stops_at_a_new_day` (`da24999`) check the 150 ms follow scroll with appended height, restored day-part and event separators, day changes and interrupted scrolling.
 - [x] `duplicate_jine_previews_stack_until_one_window_add_dismisses_both` and `minimized_jine_restores_and_dismisses_its_preview_on_delivery` check preview dismissal when the window is opened or restored. The message and receive sound survive restoration.
 - [x] `jine_live_receipts_wait_for_each_fade_and_message_delay`, `reactions_share_the_background_and_reverse_from_current_opacity` and `chat_history_page_and_delivery_preserve_only_appended_height` cover receipt delays, the shared 400 ms reaction fade and reading position during page loads.
-- [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
+- [x] `every_wishlist_reply_reserves_day_six_after_ordinary_sleep_commands`, `mandatory_chips_have_no_command_unlock_before_their_morning_scenarios` and `two_weekday_draws_per_day_cannot_exhaust_dokuhaku_by_day_30` (`b297b27`) support the completed-Wishlist bounds. Below 100k followers, 26 morning selections would be needed in 23 available slots; at or above 100k, 21 in 20 after milestones. Dokuhaku has 150 entries and at most 60 draws under these assumptions.
+- [ ] Check for exceptional routes outside these bounds before requiring a natural Event_tekiTalk replay.
 
 **Streams and comments**
 - [x] `rainbow_comments_wait_a_frame_after_yield_even_at_zero_delay` (`837a855`) covers a zero-delay rainbow comment after yield and resume. `stream_notification_delay_counts_jine_previews_before_dismissal` checks that a click on the reward completion frame cannot skip a newly started notification wait.
@@ -234,6 +247,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `closed_before_sync_rejects_jine_click_and_keeps_new_messages` and `closed_before_sync_only_successful_poketter_touch_expires_click` (`2981bb5`) retain the latest successful window addition across closure and reject stale notification clicks.
 - [x] `manual_measured_rows_reposition_hits_after_viewport_resize` (`f5b1626`, `7a43779`) checks dynamic row height and clipped hit areas after resizing. With the exported 400 px row and 365 px text area, 18 full-width characters fit at 35 px height and 19 wrap to 55 px.
 - [x] `background_task_minimize_preserves_focus_until_restore` (`fe8798a`) checks focus, layers, taskbar slots and sound cues through two minimize/restore cycles and close. Replay overlapping windows with real pointer input separately.
 - [x] `login_scenario_provides_all_initial_window_and_audio_cues_once` (`c7d910b`): a scripted Linux release run from LoadData through Login showed both reply options in foreground JINE at frame 430. BIOS and all three panel startup checks also passed. Manual taskbar navigation and the original focus loss remain unverified.
@@ -270,11 +284,12 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] `picture_thumbnail_visibility_does_not_depend_on_empty_cell_padding`, `picture_clip_preserves_full_image_fit_and_clips_only_hits`, `picture_folder_and_back_clip_independently_from_their_titles`, `picture_edges_clip_fallback_and_text_without_resizing_them` and `picture_window_clip_intersects_viewport_and_matches_hits` (`cd67f05`, `93aed15`) verify independent thumbnail visibility, full ImageFit preservation, scissor masks and clipped hits for both App_MyPictureSplit viewports. Load history scrolling beyond the first viewport remains open.
 - [x] `dismissed_hover_waits_for_a_new_pointer_enter`, `ending_a_tutorial_does_not_replay_the_replaced_hover` and `pointer_exit_cancels_a_replacement_and_direct_switch_rearms_hover` (`2fa1294`) verify tooltip dismissal and priority against TooltipCaller and TooltipManager. Original balloon placement and camera borders remain to be ported.
 - [x] `slides_snap_local_y_and_restore_to_the_snapped_origin`, `ordinary_open_is_immediate_and_minimize_completes_an_interrupted_pop` and `immediate_hide_keeps_showing_flag_until_the_hide_deadline` (`57fb911`) match 200 ms OutQuad window slides and 100 ms OutSine Start transitions with absolute local Y snapping.
-- [x] `manual_picker_tracks_original_row_across_navigation_and_edits`, `manual_repeated_loop_keeps_phase_and_one_shot_restarts` and `manual_row_text_strips_newlines_without_truncating_or_consuming_break_markup` (`1051f94`) follow Live_gen and TextInputItem row binding, loop phase and CR/LF stripping. Dynamic row height remains open in scene layout.
+- [x] `manual_picker_tracks_original_row_across_navigation_and_edits`, `manual_repeated_loop_keeps_phase_and_one_shot_restarts` and `manual_row_text_strips_newlines_without_truncating_or_consuming_break_markup` (`1051f94`) follow Live_gen and TextInputItem row binding, loop phase and CR/LF stripping.
 - [x] `egosa_pairs_each_candidate_with_its_icon_before_the_next_draw`, `egosa_horror_gates_history_and_hint_and_only_rolls_icons_for_ordered_rows` and `egosa_history_requires_underscore_and_missing_group_keeps_only_icon` (`15558b7`) match TweetFetcher result/avatar RNG order and candidate rules. Desktop uses the paired draws (`246a518`).
 - [ ] Verify dynamic manual editor row height and hit targets after resizing overlapping windows.
 
 **Saves and loading**
+- [x] `closed_before_sync_capture_excludes_expired_notices` (`2981bb5`) checks save capture before the next notification synchronization.
 - [x] `day18_stale_morning_lock_in_legacy_slot` and `previous_turn_timer_cannot_commit_a_staged_action_on_legacy_reload` (`1960b3b`) compare synthetic recovery with an uninterrupted turn through rewards, notification consumption and reload. The affected player save remains unavailable.
 - [x] `legacy_committed_action_recovers_one_silent_time_click_and_timer` and `reload_preserves_first_poketter_retry_until_consumed` cover missing legacy notices and the remaining retry time across repeated reloads.
 - [x] `first_night_slot_replays_intro_once_without_erasing_later_history` (`46d6a64`): direct slot reads repair partial intro history in memory. A fresh run saves before the first dialogue.
@@ -305,6 +320,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `panel_default_weights_match_scene_volumes_between_fades` (`f72fc98`) checks exported default volume weights between keyed intervals. Shader comparisons remain open.
 - [x] `unshifted_rgb_noise_preserves_previous_pass_color` (`79bf615`) checks that zero-shift noise keeps the accumulated color, including previous CRT blur, while OD and OD2 retain their separate RGB shift. Compare rendered output against Unity separately.
 - [x] `gothic_float_segments_follow_exported_tangents_and_steps`, `disabled_overrides_use_renderer_defaults` and `color_operations_follow_renderer_order_and_uvs_trace_back_to_source` check sampled curves and renderer order. Gothic tangents are inferred; matched frames remain open.
 - [x] `only_grandendlv5_exports_active_statue_parameters` (`bea0009`, `ef443a0`) checks the mesh reference. The GUID resolves to Statue.asset.meta locally. The exported shader is a placeholder; rendering remains open.
@@ -424,6 +440,8 @@ The separate quad-snd test `changing_loop_preserves_position_and_finishes_curren
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.
 
 **Small details and original presentation**
+- [x] `nico_russian_headlines_fit_their_visible_width` (`abb0837`) checks all five Russian headlines with the exported Dinkie font. The second measures 892.8 px within 972 px. A Linux release capture showed all five without clipping.
+- [x] `successive_gaming_streams_reuse_glyph_metrics_across_scale_changes` (`9cdabde`) exercises 82 French comments and captions, 31 sizes, fractional DPI, cache expiry and fallback on the host.
 - [x] `localized_hints_and_day_two_tutorial_fit_at_top_corners` (`b9c0d07`) checks 22 layouts across 11 languages with estimated text widths. Verify actual font rendering with matched captures.
 - [x] `only_default_arrow_uses_project_hotspot`, `sliders_follow_rendered_handles_and_floor_fractional_values` and `live_tutorial_is_shown_once_and_pointer_exit_cancels_it` check cursor placement, volume slider input and tooltip cancellation.
 - [x] `start_menu_awake_restores_visible_rows_and_taskbar_actions` (`1ca2258`) checks 12 px left padding and matching hit rectangles on all six rows against WindowUITestScene.
@@ -481,7 +499,7 @@ Build verification: `python3 tools/python/check_reproducible.py` produced identi
 
 | System | Difference | Source and acceptance check |
 |---|---|---|
-| Ideon Nico | The second thumbnail now stays inside its frame in the Linux release capture. The second Russian headline still clips on the right. | Compare the translated headline with the Unity window at the same width before changing wrapping. The supplied Russian window titles contain literal question marks. |
+| Ideon Nico | The thumbnail and all five Russian headlines fit in Linux release captures after `abb0837`. | Compare with Unity at the same width. The supplied Russian window titles contain literal question marks. |
 | Time progression | `7ff5022` separates the pending day-part value from daily statistics. Desktop advances its timer with the game clock. | `StatusManager.cs::timePassing`: tests cover replacement, 1799/1800 ms and overnight reset. Visual indicator parity remains unverified. |
 | Needy focus | `054cfdd` and desktop integration handle Linux and Windows focus returns while the final question is pending. | `Ending_Needy.cs::OnUnFocusedGameAsync`: simulated return events before and after input opens. Real Alt+Tab and macOS remain unverified. |
 
