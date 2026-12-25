@@ -576,6 +576,7 @@ async fn main() {
     let mut toast: Option<(String, f64)> = None;
     let mut script: Vec<String> = std::env::var("NEEDY_SCRIPT").map(|v| v.split(',').map(|x| x.to_string()).collect()).unwrap_or_default();
     script.reverse();
+    let script_text_only = !script.is_empty() && std::env::var_os("NEEDY_SCRIPT_TEXT_ONLY").is_some();
 
     let mut hover_at: Option<(f32, f32)> = None;
 
@@ -772,6 +773,7 @@ async fn main() {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     let mut desktop_focus = lifecycle::DesktopFocus::new();
     loop {
+        if script_text_only { input::discard_text(); }
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         {
             question_interrupted |= desktop_focus.interrupted(question_until.is_some());
@@ -784,6 +786,7 @@ async fn main() {
                 generation = epoch;
                 SOFT_KB.store(false, std::sync::atomic::Ordering::Relaxed);
                 keyboard_bottom = 0;
+                input::discard_text();
                 pointer_input.discard_pending(pointer_subscriber);
                 drag = None;
                 resize = None;
@@ -791,7 +794,7 @@ async fn main() {
                 post_rt = None;
                 post_rt2 = None;
             }
-            if paused { next_frame().await; continue; }
+            if paused { input::discard_text(); next_frame().await; continue; }
         }
         let clock = get_time();
         let elapsed_s = (clock - previous_clock).max(0.0) as f32;
@@ -1419,7 +1422,7 @@ async fn main() {
         if g.windows.is_app_active("ManualHaishin") { input::manual_keys(&mut mh, anim_tick); }
         if g.windows.is_app_active("Login") {
             input::read_text(&mut login_text);
-            if is_key_pressed(KeyCode::Backspace) { login_text.pop(); }
+            if !script_text_only && is_key_pressed(KeyCode::Backspace) { login_text.pop(); }
         } else if !g.windows.is_app_open("Login") && !login_text.is_empty() {
             login_text.clear();
         }
@@ -2185,10 +2188,14 @@ async fn main() {
             }
         }
         let mut forced_adv = false;
+        let mut forced_save = false;
+        let mut forced_load = false;
         let mut forced_pick: Option<usize> = None;
         let mut forced_point: Option<(f32, f32)> = None;
         if frame % 6 == 0 {
             if let Some(step) = script.pop() {
+                forced_save = step == "f5";
+                forced_load = step == "f9";
                 if let Some(a) = step.strip_prefix("open:") {
 
                     if a == "Pills" {
@@ -4081,7 +4088,7 @@ async fn main() {
                     Some(needy::dialogue::Step::Choice(opts)) => {
                         if d.awaiting_freeform() && g.windows.is_app_active("Jine") {
                             input::read_text(&mut pinojien_input);
-                            if is_key_pressed(KeyCode::Backspace) { pinojien_input.pop(); }
+                            if !script_text_only && is_key_pressed(KeyCode::Backspace) { pinojien_input.pop(); }
                             input_now = Some(pinojien_input.clone());
                         } else {
                             opts_now = opts.iter().map(|o| jine_token(&line_t, &o.id, o.text.lines().next().unwrap_or(""))).collect();
@@ -4100,7 +4107,7 @@ async fn main() {
             }
         }
 
-        if input_now.is_some() && (is_key_pressed(KeyCode::Enter) || jine_send) && !pinojien_input.is_empty() {
+        if input_now.is_some() && (jine_send || (!script_text_only && is_key_pressed(KeyCode::Enter))) && !pinojien_input.is_empty() {
             if runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).is_some_and(|d| d.pc_prompt().is_some()) {
                 pc_chat.frame(&mut runner, &mut timeline, now_ms, true, &mut pinojien_input, &mut pc_sent);
                 if let Some(body) = pc_sent {
@@ -4543,8 +4550,10 @@ async fn main() {
             if let Err(e) = settings.save(&settings_path) { eprintln!("command achievements: {e}"); }
         }
         let day_now = g.status.get(StatusType::DayIndex);
-        let quicksave = boot_stage == 3 && is_key_pressed(KeyCode::F5) && !is_key_pressed(KeyCode::F9);
-        let busy = quicksave && (runner.current.is_some() || !runner.queued().is_empty()
+        let quickload = boot_stage == 3 && (forced_load || is_key_pressed(KeyCode::F9));
+        let quicksave = boot_stage == 3 && !quickload && (forced_save || is_key_pressed(KeyCode::F5));
+        let busy = quicksave && (quicksave_dispatch_pending(&g, last_day, last_part)
+            || runner.current.is_some() || !runner.queued().is_empty()
             || pending_goout.is_some() || pending_action_post.is_some() || pending_rest.is_some() || pending_timepass.is_some()
             || stream_exit.busy() || pending_haishin.is_some() || pending_chip.is_some() || chip_get.is_some()
             || nade_task.is_some() || !fx_queue.is_empty() || fx_drain_gate.is_some()
@@ -4569,7 +4578,7 @@ async fn main() {
         } else if quicksave {
             status_line = match needy::save::save_quick(&g, boot_slot, std::path::Path::new("save.json")) { Ok(_) => "сохранено (save.json)".into(), Err(e) => format!("ошибка: {e}") };
         }
-        if boot_stage == 3 && is_key_pressed(KeyCode::F9) {
+        if quickload {
             status_line = match needy::save::load_quick(std::path::Path::new("save.json")) {
                 Ok((n, source)) => {
                     include!("desktop/reset_slot.rs");
@@ -4588,7 +4597,7 @@ async fn main() {
                     last_saved_day = g.status.get(StatusType::DayIndex);
                     restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
                     timeline.restore_localized(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, needy::settings::current_lang(), &mut roll);
-                    if g.awaiting_notification() || g.pending_day_notifier {
+                    if resume_quick_turn(&g, source) {
                         last_day = last_saved_day;
                         last_part = g.status.get(StatusType::DayPart);
                         want_bgm = needy::audio::mainloop_bgm(last_day, g.status.get(StatusType::Follower), g.flags.is_horror)

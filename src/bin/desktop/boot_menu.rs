@@ -158,6 +158,40 @@ pub(super) fn desktop_autosave(stage: u8, day: i32, saved: i32) -> bool {
     stage == 3 && autosave_needed(day, saved)
 }
 
+pub(super) fn quicksave_dispatch_pending(game: &Game, last_day: i32, last_part: i32) -> bool {
+    use needy::status::StatusType::{DayIndex, DayPart};
+    let day = game.status.get(DayIndex);
+    (2..=30).contains(&day) && (last_day != day || last_part != game.status.get(DayPart))
+}
+
+pub(super) fn resume_quick_turn(game: &Game, source: Option<u32>) -> bool {
+    let day = game.status.get(needy::status::StatusType::DayIndex);
+    game.awaiting_notification() || game.pending_day_notifier
+        || source.is_some() && (2..=30).contains(&day)
+}
+
+#[test]
+fn quick_turn_requires_both_dispatches_and_preserves_legacy_entry() {
+    use needy::status::StatusType::{DayIndex, DayPart};
+    let mut game = Game::new();
+    for day in [2, 29, 30] {
+        game.status.set(DayIndex, day);
+        for part in 0..=2 {
+            game.status.set(DayPart, part);
+            assert!(quicksave_dispatch_pending(&game, day - 1, part));
+            assert!(quicksave_dispatch_pending(&game, day, part - 1));
+            assert!(!quicksave_dispatch_pending(&game, day, part));
+            assert!(resume_quick_turn(&game, Some(1)));
+            assert!(!resume_quick_turn(&game, None));
+        }
+    }
+    game.status.set(DayIndex, 1);
+    assert!(!resume_quick_turn(&game, Some(1)));
+    game.pending_day_notifier = true;
+    assert!(resume_quick_turn(&game, None));
+    assert!(resume_quick_turn(&game, Some(1)));
+}
+
 pub(super) fn save_before_intro(slots: &needy::boot::Slots, game: &Game, slot: u32, saved: &mut i32) {
     if *saved == 1 || slot == 0 { return; }
     match slots.save_day(game, slot, 1) {

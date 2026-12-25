@@ -530,6 +530,10 @@ pub(super) fn read_text(text: &mut String) {
     while let Some(c) = get_char_pressed() { edit(text, c); }
 }
 
+pub(super) fn discard_text() {
+    while get_char_pressed().is_some() {}
+}
+
 fn manual_edit(mh: &mut Manual, c: char) {
     if c == '\u{8}' {
         if mh.text_mut().pop().is_none() { mh.delete_item(); }

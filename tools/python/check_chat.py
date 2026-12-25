@@ -13,7 +13,7 @@ def replay(root, binary, event, steps, frames, dump_items=False):
         env = {k: v for k, v in os.environ.items() if not k.startswith("NEEDY_")}
         env.update(NEEDY_NOBOOT="1", NEEDY_DAY="10", NEEDY_PART="0", NEEDY_CUE_LOG="1",
                    NEEDY_TRACE="1", NEEDY_SHOT_FRAME=str(frames), NEEDY_EVENT=event,
-                   NEEDY_SCRIPT=",".join(steps), NEEDY_SHOT=str(shot))
+                   NEEDY_SCRIPT=",".join(steps), NEEDY_SCRIPT_TEXT_ONLY="1", NEEDY_SHOT=str(shot))
         if dump_items:
             env.update(NEEDY_DUMP_ALL="1", NEEDY_DUMP_ITEMS="1")
         run = subprocess.run([binary], cwd=work, env=env, timeout=60, stderr=subprocess.PIPE, text=True)

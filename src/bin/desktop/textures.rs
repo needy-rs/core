@@ -195,6 +195,7 @@ pub(super) fn mem_log(tex: &TexCache, audio: &Audio, clips: usize) {
 
 
 pub(super) fn finish_frame(tex: &mut TexCache, audio: &Audio, clips: usize) {
+    super::input::discard_text();
     let used = USED_TEX.with(|u| u.take());
 
     if std::env::var("NEEDY_TEX_KEEP").is_ok() {
