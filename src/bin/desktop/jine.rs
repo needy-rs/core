@@ -73,6 +73,21 @@ pub(super) struct ChatHistory {
 }
 
 impl ChatHistory {
+    pub(super) fn load_page(&mut self, messages: &[(bool, String)], births: &[f64], now: f64, older: bool,
+                            lines: &needy::master::Table, images: &mut Vec<String>) -> needy::scene::JineView {
+        let previous = self.first.unwrap_or(messages.len()).min(messages.len());
+        self.visible_start(messages.len(), older);
+        let page = self.page(messages, births, now);
+        for index in self.first.unwrap_or(previous)..previous {
+            let (ame, raw) = &messages[index];
+            if !ame || births.get(index) != Some(&RESTORED_BIRTH) { continue; }
+            if let Some(file) = raw.strip_prefix("\u{1}line:").and_then(|id| super::endings::line_image(lines, id)) {
+                images.push(file);
+            }
+        }
+        page
+    }
+
     fn visible_indices<'a>(&self, messages: &'a [(bool, String)]) -> impl Iterator<Item = usize> + 'a {
         let first = self.first.unwrap_or(0);
         let newest = self.opened_len.saturating_sub(JINE_PAGE);
@@ -233,6 +248,30 @@ impl ChatHistory {
         let t = elapsed as f32 / 150.0;
         from * (1.0 - t * t)
     }
+}
+
+#[test]
+fn restored_chat_recovers_photos_only_when_their_page_loads() {
+    let lines = needy::master::line();
+    let mut game = Game::new();
+    let mut history = vec![(true, "old".to_owned()); 30];
+    history[1].1 = jine_token(&lines, "LineWeekDay022", "");
+    history[5].1 = jine_token(&lines, "Event_Flower_JINE001", "");
+    history[6].1 = jine_token(&lines, "LineWeekDay121", "");
+    history[7] = (false, jine_token(&lines, "Event_Test_JINE001", ""));
+    game.desktop_history.jine = history.clone();
+    let (mut messages, mut births, mut images) = (vec![], vec![], vec![]);
+    restore_history(&mut game, &mut messages, &mut births, &mut None, &mut Default::default());
+    let mut chat = ChatHistory::default();
+    chat.load_page(&messages, &births, 0., true, &lines, &mut images);
+    assert_eq!(images, ["hana"]);
+    chat.load_page(&messages, &births, 0.019, false, &lines, &mut images);
+    assert_eq!(images, ["hana"]);
+    chat.load_page(&messages, &births, 0.020, false, &lines, &mut images);
+    chat.load_page(&messages, &births, 0.021, false, &lines, &mut images);
+    assert_eq!(images, ["hana", "juuen"]);
+    assert_eq!(messages, history);
+    assert!(game.notifications.is_empty());
 }
 
 #[test]

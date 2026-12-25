@@ -1741,8 +1741,7 @@ async fn main() {
                 let delta = scroll_delta(app, rect);
                 let old_limit = (jine_content_h - area_h).max(0.0);
                 let older = delta > 0.0 && jine_scroll + delta >= old_limit * 0.99;
-                chat_history.visible_start(jine_msgs.len(), older);
-                let page = chat_history.page(&jine_msgs, &jine_births, get_time());
+                let page = chat_history.load_page(&jine_msgs, &jine_births, get_time(), older, &line_t, &mut img_new);
                 chat_history.sync_reactions(&jine_opts, jine_input.is_some(), stamps_hidden,
                     jine_msgs.len(), g.flags.ending_completed, now_ms, jine_scroll, old_limit);
                 let content_h = scene::jine_content_height(&page.msgs, area_w);
