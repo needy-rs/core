@@ -87,7 +87,9 @@ build_one() {
         -e ANDROID_HOME=/opt/android-sdk-linux \
         -e SOURCE_DATE_EPOCH -e TZ -e LC_ALL=C.UTF-8 \
         "$IMAGE" \
-        bash -lc 'export PATH=/opt/cargobin:/usr/local/cargo/bin:/opt/android-sdk-linux/build-tools/31.0.0:$PATH; cargo quad-apk build --release --bin desktop --offline --nosign'
+        bash -ec 'export PATH=/opt/cargobin:/usr/local/cargo/bin:/opt/android-sdk-linux/build-tools/31.0.0:$PATH
+            rm -f "target/$1/release/deps/"libminiquad-*.rlib
+            cargo quad-apk build --release --bin desktop --offline --nosign' build "$triple"
     local source="$PWD/target/android-artifacts/release/apk/desktop.apk"
     local output="needy-$name.apk"
     if [[ ${NEEDY_ANDROID_UNSIGNED:-0} == 1 ]]; then

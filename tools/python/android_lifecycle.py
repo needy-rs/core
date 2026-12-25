@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 
-def patch(source):
+def patch(source, path='src/native/android.rs'):
     def replace(old, new):
         nonlocal source
         if source.count(new) == 1:
@@ -13,7 +13,37 @@ def patch(source):
             raise RuntimeError(f'Unexpected miniquad Android lifecycle: {old}')
         source = source.replace(old, new)
 
-    replace('    Destroy,', '    Destroy,\n    Rebind(ndk_sys::jobject),')
+    if path == 'java/QuadNative.java':
+        replace('void activityOnDestroy();', 'void activityOnDestroy(boolean finishing);')
+        return source
+    if path == 'java/MainActivity.java':
+        declaration = 'public class MainActivity extends Activity {'
+        replace(declaration, declaration + '''
+    private static Object owner;
+    private final Object token = new Object();
+
+    boolean ownsRenderer() {
+        return owner == token;
+    }''')
+        create = '        super.onCreate(savedInstanceState);'
+        replace(create, create + '\n        owner = token;')
+        for method in ['onPause', 'onResume']:
+            callback = f'        super.{method}();'
+            replace(callback, callback + '\n        if (!ownsRenderer()) return;')
+        replace('        QuadNative.activityOnDestroy();', '''        if (!ownsRenderer()) return;
+        owner = null;
+        QuadNative.activityOnDestroy(isFinishing() && !isChangingConfigurations());''')
+        for callback in ['surfaceCreated', 'surfaceDestroyed', 'surfaceChanged']:
+            log = f'        Log.i("SAPP", "{callback}");'
+            replace(log, '        if (!((MainActivity)getContext()).ownsRenderer()) return;\n' + log)
+        return source
+    replace('    Destroy,', '    Destroy(bool),\n    Rebind(ndk_sys::jobject),')
+    replace('''    _: ndk_sys::jobject,
+) {
+    send_message(Message::Destroy);''', '''    _: ndk_sys::jobject,
+    finishing: u8,
+) {
+    send_message(Message::Destroy(finishing != 0));''')
     fullscreen = 'unsafe fn set_full_screen(env: *mut ndk_sys::JNIEnv, fullscreen: bool) {'
     replace(fullscreen, fullscreen + '\n    if ACTIVITY.is_null() { return; }')
     replace('''    ACTIVITY = (**env).NewGlobalRef.unwrap()(env, activity);
@@ -58,11 +88,16 @@ impl MainThreadState {
     replace('''            Message::Destroy => {
                 self.quit = true;
                 self.event_handler.quit_requested_event()
-            }''', '''            Message::Destroy => unsafe {
+            }''', '''            Message::Destroy(finishing) => unsafe {
                 self.release_window();
                 rebind_activity(std::ptr::null_mut());
+                if finishing {
+                    self.event_handler.quit_requested_event();
+                    self.quit = true;
+                }
             },
             Message::Rebind(next) => unsafe {
+                self.release_window();
                 rebind_activity(next);
             },''')
     replace('''            ShowKeyboard(show) => unsafe {
@@ -96,11 +131,13 @@ impl MainThreadState {
                 Ok(Message::SurfaceDestroyed) => {
                     if let Some(old) = pending.take() { ndk_sys::ANativeWindow_release(old); }
                 }
-                Ok(Message::Destroy) => {
+                Ok(Message::Destroy(finishing)) => {
                     if let Some(old) = pending.take() { ndk_sys::ANativeWindow_release(old); }
                     rebind_activity(std::ptr::null_mut());
+                    if finishing { std::process::exit(0); }
                 }
                 Ok(Message::Rebind(next)) => {
+                    if let Some(old) = pending.take() { ndk_sys::ANativeWindow_release(old); }
                     rebind_activity(next);
                     if conf.fullscreen { set_full_screen(attach_jni_env(), true); }
                 }
@@ -121,20 +158,30 @@ impl MainThreadState {
     replace('''            if !conf.platform.blocking_event_loop || s.update_requested {
                 s.frame();''', '''            if !s.surface.is_null() && (!conf.platform.blocking_event_loop || s.update_requested) {
                 s.frame();''')
+    drain = '''                while let Ok(msg) = rx.try_recv() {
+                    s.process_message(msg);'''
+    replace(drain, drain + '\n                    if s.quit { break; }')
+    replace('        (s.libegl.eglDestroySurface)(s.egl_display, s.surface);', '        s.release_window();')
+    terminate = '        (s.libegl.eglTerminate)(s.egl_display);'
+    replace(terminate, terminate + '\n        if s.quit { std::process::exit(0); }')
     return source
 
 
 def apply(vendor):
     root = Path(vendor) / 'miniquad'
-    path = 'src/native/android.rs'
-    native = root / path
     manifest = root / '.cargo-checksum.json'
     checksums = json.loads(manifest.read_text())
-    updated = patch(native.read_text())
-    if updated != patch(updated):
-        raise RuntimeError('Non-idempotent Android lifecycle patch')
-    native.write_text(updated)
-    checksums['files'][path] = hashlib.sha256(native.read_bytes()).hexdigest()
+    changes = {}
+    for path in ['src/native/android.rs', 'java/MainActivity.java', 'java/QuadNative.java']:
+        source = (root / path).read_text()
+        updated = patch(source, path)
+        if path not in checksums['files'] or updated != patch(updated, path):
+            raise RuntimeError(f'Unexpected Android lifecycle output: {path}')
+        if source != updated:
+            changes[path] = updated
+    for path, updated in changes.items():
+        (root / path).write_text(updated)
+        checksums['files'][path] = hashlib.sha256((root / path).read_bytes()).hexdigest()
     manifest.write_text(json.dumps(checksums))
 
 

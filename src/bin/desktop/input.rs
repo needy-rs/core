@@ -1547,6 +1547,31 @@ mod tests {
     }
 
     #[test]
+    fn resume_ignores_late_window_release_before_same_frame_regrab() {
+        let mut input = PointerInput::default();
+        let header = scene::ActionHit { action: "win:grab:Jine".into(), rect: AREA };
+        input.window("Jine", AREA, std::slice::from_ref(&header), None);
+        input.touch_event(TouchPhase::Started, 1, 50., 60.);
+        input.touch_event(TouchPhase::Moved, 1, 90., 60.);
+        assert_eq!(input.consume(|p| p).drag, Some((90., 60.)));
+
+        input.window_minimized_event();
+        input.window("Jine", AREA, &[header], None);
+        input.touch_event(TouchPhase::Ended, 1, 130., 60.);
+        input.touch_event(TouchPhase::Started, 1, 40., 80.);
+        input.prepare_regions(false);
+        let frame = input.consume(|p| p);
+        assert!(frame.touch && !frame.drag_ended);
+        assert_eq!(frame.press, Some((40., 80.)));
+        assert_eq!(frame.drag, frame.press);
+
+        input.touch_event(TouchPhase::Ended, 1, 70., 80.);
+        let frame = input.consume(|p| p);
+        assert!(frame.drag_ended);
+        assert_eq!((frame.press, frame.drag), (None, Some((70., 80.))));
+    }
+
+    #[test]
     fn backgrounding_discards_pending_presses() {
         let mut input = PointerInput::default();
         input.mouse_button_down_event(MouseButton::Left, 10.0, 20.0);

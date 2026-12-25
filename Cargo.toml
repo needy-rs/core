@@ -44,6 +44,7 @@ opengles_version_minor = 0
 "android:debuggable" = "true"
 
 [package.metadata.android.activity_attributes]
+"android:launchMode" = "singleTask"
 "android:screenOrientation" = "userLandscape"
 "android:exported" = "true"
 
