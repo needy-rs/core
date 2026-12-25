@@ -63,9 +63,11 @@ def parse_playing(inner):
     d = {"k": "jimaku" if jim == "true" else "comment", "text": text_ids(nakami), "bad": bad}
     if bad and rest:
         pass
-    if len(rest) >= 3 and rest[0].startswith("StatusType."):
+    if rest and rest[0].startswith("StatusType."):
         d["stat"] = rest[0][len("StatusType."):]
-        d["delta"] = int(rest[1]); d["add"] = int(rest[2])
+        d["delta"] = int(rest[1]) if len(rest) > 1 else 1
+    if "stat" in d and len(rest) >= 3:
+        d["add"] = int(rest[2])
         d["henji"] = text_ids(rest[3]) if len(rest) > 3 else []
         d["henji_anim"] = re.findall(r'"([^"]*)"', rest[4]) if len(rest) > 4 else []
         d["anim"] = re.findall(r'"([^"]*)"', rest[5]) if len(rest) > 5 else []
@@ -92,6 +94,9 @@ def parse_playing(inner):
             d["literal"] = lit
     return d
 
+with open("decomp/ngov3/LiveScenario.cs", encoding="utf-8") as base:
+    default_title = re.search(r'public string title = (.*);', base.read()).group(1)
+
 out = {}
 for p in sorted(glob.glob("decomp/ngov3/*.cs")):
     t = open(p, encoding="utf-8").read()
@@ -99,11 +104,16 @@ for p in sorted(glob.glob("decomp/ngov3/*.cs")):
     if not m:
         continue
     name = m.group(1)
-    title = re.search(r"title = ([^;]+);", t)
+    titles = re.findall(r"^\s*title = (.*);\s*$", t, re.M)
+    title = titles[-1] if titles else default_title
     items = []
     for pm in re.finditer(r"playing\.Add\(new Playing\((.*)\)\);", t):
         items.append(parse_playing(pm.group(1)))
-    out[name] = {"title": text_ids(title.group(1)) if title else [], "items": items}
+    out[name] = {"title": text_ids(title), "items": items}
+    if not out[name]["title"]:
+        literal = json.loads(title)
+        if literal:
+            out[name]["title_literal"] = literal
 json.dump(out, open("data/live_scenarios.json", "w"), ensure_ascii=False)
 n = sum(len(v["items"]) for v in out.values())
 import collections

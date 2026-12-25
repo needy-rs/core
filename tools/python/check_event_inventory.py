@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = 'src/bin/desktop.rs'
 RUNNER = 'src/runner.rs'
 GAME = 'src/game.rs'
+MANAGER = 'decomp/ngov3/EventManager.cs'
+NO_CALLERS = ('StartWatchingSp', 'Action_WaitTimePassing1ToEndResult')
 TABLES = {
     'event_ops': 'src/actionfx.rs',
     'scenarios': 'src/dialogue.rs',
@@ -47,6 +49,10 @@ def inventory():
     actions = set()
     for path in sorted((ROOT / 'decomp').rglob('*.cs')):
         source = path.read_text(encoding='utf-8')
+        for name in NO_CALLERS:
+            token = name.removeprefix('Action_')
+            if token in source.replace(f'class {name} : NgoEvent', ''):
+                raise SystemExit(f'Review potential {name} reference in {path}')
         actions.update(re.findall(r'\bclass\s+(Action_\w+)', source))
         for match in re.finditer(r'\bclass\s+(\w+)\s*:\s*(?:ngov3\.)?NgoEvent\b', source):
             name = match[1]
@@ -56,6 +62,23 @@ def inventory():
     if not events or not actions or actions - events.keys():
         raise SystemExit(f'Check decomp inputs; actions outside inventory: {sorted(actions - events.keys())}')
     return events, actions
+
+
+def check_references():
+    for path in sorted((ROOT / 'data').rglob('*.json')):
+        source = path.read_bytes()
+        for name in NO_CALLERS:
+            token = name.removeprefix('Action_').encode()
+            if token not in source:
+                continue
+            if path.parent == ROOT / 'data' and path.stem in ('action_events', 'event_meta'):
+                table = json.loads(source)
+                table.pop(name, None)
+                if token.decode() not in json.dumps(table):
+                    continue
+            raise SystemExit(f'Review potential {name} reference in {path}')
+    if read(MANAGER).count('<Event_CheckBGM>') != 3:
+        raise SystemExit('Review Event_CheckBGM dispatch in EventManager')
 
 
 def check_actions(events, actions, rows):
@@ -90,8 +113,11 @@ def classify(name, path, hits):
         return 'nade', [cite(path, 'await NadeNade('), cite('src/bin/desktop/actions.rs', 'matches!(id, "PlayIchatukuIchatuku"'),
                         cite(DESKTOP, 'g.begin_nade_action(&id)')]
     if name == 'Action_WaitTimePassing1ToEndResult':
-        return 'metadata-only', [cite(path, 'isResulting.Where'), cite(RUNNER, 'meta.next.iter()'),
-                                 'result wait unverified']
+        return 'no-caller', [cite(path, 'isResulting.Where'), cite(path, 'AddEventQueue<TimePassing1>'),
+                             cite(MANAGER, 'AddEvent("Action_" + a)'), cite(RUNNER, 'meta.next.iter()'),
+                             cite('decomp/ngov3/NotificationManager.cs', 'AddEvent($"TimePassing{time}")'),
+                             cite('src/notifications.rs', 'format!("TimePassing{t}")'),
+                             'metadata only; normal notification bypasses this wait']
     if hits:
         return 'metadata-only', []
     if name in HANDLERS:
@@ -108,22 +134,29 @@ def classify(name, path, hits):
         return 'base-only', [cite(path, 'base.startEvent(')]
     if name == 'StartWatchingSp':
         guard = 'if !ev.starts_with("Action_")'
-        return 'generic', [cite(path, '.WatchSp()'), cite(DESKTOP, guard),
-                           cite(DESKTOP, 'Action::WatchSp', read(DESKTOP).index(guard)), 'dispatch unverified']
+        return 'no-caller', [cite(path, '.WatchSp()'), cite('decomp/ngov3/NgoEvent.cs', '.WatchSp()'),
+                             cite(DESKTOP, guard), cite(DESKTOP, 'Action::WatchSp', read(DESKTOP).index(guard)),
+                             'generic WatchSp; separate invocation unobserved']
     if name == 'Event_CheckBGM':
-        references = []
-        for file in sorted((ROOT / 'src').rglob('*.rs')):
-            relative = file.relative_to(ROOT)
-            rust = file.read_text(encoding='utf-8')
-            if str(relative) in ('src/events.rs', 'src/uzagarami.rs'):
-                rust = rust.partition('#[cfg(test)]\nmod tests {')[0]
-            for number, line in enumerate(rust.splitlines(), 1):
-                if name in line:
-                    references.append(f'{relative}:{number}')
-        if len(references) != 2 or not all(ref.startswith('src/events.rs:') for ref in references):
-            raise SystemExit(f'Review Event_CheckBGM references: {references}')
-        return 'unresolved', [*references, cite('src/audio.rs', 'pub fn mainloop_bgm('),
-                              cite(DESKTOP, 'audio::mainloop_bgm(day,'), 'queued BGM change unverified']
+        guard = 'if name == "Event_CheckBGM" {'
+        runner = read(RUNNER)
+        start = runner.index(guard, runner.index('fn start_next_mode('))
+        selection = 'meta.bgm = crate::audio::mainloop_bgm(day, followers, g.flags.is_horror)'
+        if selection not in runner[start:runner.index('}', start)]:
+            raise SystemExit('Review Event_CheckBGM dispatch')
+        return 'explicit', [cite(MANAGER, 'AddEventQueue<Event_CheckBGM>'),
+                              cite(DESKTOP, 'audio::mainloop_bgm(day,'), 'day entry covered',
+                              cite(MANAGER, 'AddEvent<Event_CheckBGM>', read(MANAGER).index('void FetchDialog()')),
+                              cite(MANAGER, 'AddEvent<Event_CheckBGM>', read(MANAGER).index('void FetchUzagarami()')),
+                              cite('src/events.rs', '"Event_CheckBGM" } else { "Event_Uzagarami_Kaiwa"'),
+                              cite('src/events.rs', '"Event_CheckBGM" } else { "Event_Uzagarami_Dokuhaku"'),
+                              cite(GAME, 'fn resolve_jine_event('),
+                              cite(DESKTOP, 'g.afternoon_dialog('), cite(DESKTOP, 'g.enter_night_with_history('),
+                              cite(RUNNER, selection, start), cite(RUNNER, 'bgm: meta.bgm', start),
+                              cite(DESKTOP, 'a.bgm.first()'),
+                              cite('src/audio.rs', 'pub fn mainloop_bgm('),
+                              cite(RUNNER, 'fn check_bgm_uses_current_followers_when_stressed_dialog_starts('),
+                              cite(RUNNER, 'fn check_bgm_respects_day_overrides_and_horror_cutoff(')]
     return 'unresolved', []
 
 
@@ -132,6 +165,7 @@ def main():
     parser.add_argument('--all', action='store_true', help='Include every nonempty table match')
     args = parser.parse_args()
     events, actions = inventory()
+    check_references()
     tables = {key: json.loads(read(f'data/{key}.json')) for key in TABLES}
     tweets = check_actions(events, actions, tables['action_events'])
     if tables['event_meta'].get('Action_WaitTimePassing1ToEndResult', {}).get('next') != ['TimePassing1']:
@@ -156,11 +190,12 @@ def main():
         if args.all or category != 'table' or (name in actions and not tables['action_events'][name]):
             print(name, category, path, *sorted(hits), *evidence, sep='\t')
     print('Static evidence only; table rows do not establish dispatch, timing or parity.')
+    print('no-caller: no literal reference in decomp C# or generated JSON outside definitions and own rows.')
     print('NgoEvent', len(events), 'keyed', len(events.keys() & set().union(*tables.values())), dict(totals))
     print('Action_', len(actions), 'nonempty effects', sum(map(bool, tables['action_events'].values())),
           'tweet mappings', len(tweets), dict(action_totals))
-    print('Unresolved:', *unresolved)
-    if len(events) != 376 or len(actions) != 69 or unresolved != ['Event_CheckBGM']:
+    print('Unresolved:', len(unresolved), *unresolved)
+    if len(events) != 376 or len(actions) != 69 or unresolved:
         raise SystemExit('Inventory changed; review source and handler evidence')
 
 

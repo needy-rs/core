@@ -1,6 +1,43 @@
 use super::*;
 
 #[test]
+fn fresh_completed_to_gallery() {
+    let routes: [fn(); 24] = [
+        fresh_grand_to_gallery, fresh_happy_then_netshut_through_reload, fresh_meta_to_gallery,
+        fresh_normal_to_gallery, || play_fresh_bad(0, &mut Settings::default()), fresh_work_to_gallery,
+        fresh_needy_to_gallery, fresh_yami_to_gallery, fresh_av_to_gallery, fresh_healthy_to_gallery,
+        fresh_lust_to_gallery, fresh_ntr_to_gallery, fresh_sukisuki_to_gallery, fresh_stressful_to_gallery,
+        fresh_sucide_to_gallery, fresh_jine_to_gallery, fresh_kowai_internet_to_gallery,
+        fresh_yarisute_to_gallery, fresh_kyouso_to_gallery, fresh_jisatu_to_gallery, fresh_jikka_to_gallery,
+        fresh_ginga_to_gallery, fresh_dark_angel_to_gallery, fresh_ideon_to_gallery,
+    ];
+    let dir = std::env::temp_dir().join(format!("fresh-completed-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("settings.json");
+    let mut settings = Settings::default();
+    assert!(settings.mita_end.is_empty());
+    settings.save(&path).unwrap();
+    for (i, route) in routes.into_iter().enumerate() {
+        assert!(!needy::boot::start(&settings, &dir).1.data0_visible);
+        NEXT_GALLERY.set(Some(path.clone()));
+        route();
+        assert!(NEXT_GALLERY.take().is_none());
+        let restored = Settings::load(&path).unwrap();
+        assert_eq!(restored.mita_end[..i], settings.mita_end);
+        assert_eq!(restored.mita_end.len(), i + 1);
+        assert_eq!(restored.distinct_seen_without_netshut(), i + 1);
+        assert!(!restored.has_seen("Ending_Completed") && !restored.adieu);
+        settings = restored;
+    }
+    let gallery = needy::boot::ending_gallery(&settings, &needy::master::ending(), settings.lang());
+    assert_eq!(gallery.len(), 24);
+    assert!(gallery.iter().all(|entry| entry.achieved));
+    assert!(needy::boot::start(&settings, &dir).1.data0_visible);
+    std::fs::remove_dir_all(dir).unwrap();
+    completed_route(settings);
+}
+
+#[test]
 fn fresh_ideon_to_gallery() {
     for choice in 0..2 {
         let (mut r, mut g) = fresh_route::fresh(choice);
@@ -284,7 +321,9 @@ fn finish_dark_angel(r: Runner, mut g: Game, choice: usize) {
     assert!(g.achievements.iter().any(|id| id == "Ending_DarkAngel"));
     assert!(!g.windows.is_app_open("EndingDialog"));
     let mut settings = Settings::default();
-    assert_eq!(record_ending(&mut g, &mut settings, "Ending_DarkAngel".into()), "Ending_DarkAngel");
+    register_route(&mut settings, |settings| {
+        assert_eq!(record_ending(&mut g, settings, ending_full_id("DarkAngel")), "Ending_DarkAngel");
+    });
     let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
     let path = std::path::PathBuf::from(format!("/tmp/opencode/dark-angel-{}-{choice}-{nonce}.json", std::process::id()));
     settings.save(&path).unwrap();
@@ -376,7 +415,7 @@ fn finish_grand(r: Runner, mut g: Game) {
 fn fresh_happy_then_netshut_through_reload() {
     for choice in 0..2 {
         let mut settings = Settings::default();
-        let path = std::env::temp_dir().join(format!("fresh-happy-{}-{choice}.json", std::process::id()));
+        let path = std::env::temp_dir().join(format!("fresh-happy-{}-{choice}-{:?}.json", std::process::id(), std::thread::current().id()));
         for expected in ["Ending_Happy", "Ending_NetShut"] {
             let (mut r, mut g) = million_route(choice, false);
             let (ending, before) = g.choose_ending_queue();
@@ -431,7 +470,9 @@ fn fresh_happy_then_netshut_through_reload() {
             }
             assert!(r.queued().is_empty() && queue.is_empty());
             assert!(g.achievements.iter().any(|id| id == expected));
-            assert_eq!(submit_ending(&mut g, &mut settings).as_deref(), Some(expected));
+            register_route(&mut settings, |settings| {
+                assert_eq!(submit_ending(&mut g, settings).as_deref(), Some(expected));
+            });
             settings.save(&path).unwrap();
             settings = Settings::load(&path).unwrap();
             std::fs::remove_file(&path).unwrap();

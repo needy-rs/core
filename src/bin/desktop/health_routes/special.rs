@@ -187,7 +187,7 @@ fn fresh_jikka_to_gallery() {
         assert!(queue.is_empty() && runner.queued().is_empty());
         let mut settings = Settings::default();
         check_gallery(&mut g, &mut settings, id, "Ending_Common");
-        let path = std::env::temp_dir().join(format!("fresh-jikka-{}-{choice}.json", std::process::id()));
+        let path = std::env::temp_dir().join(format!("fresh-jikka-{}-{choice}-{:?}.json", std::process::id(), std::thread::current().id()));
         settings.save(&path).unwrap();
         let restored = Settings::load(&path).unwrap();
         std::fs::remove_file(path).unwrap();
@@ -618,8 +618,9 @@ fn direct(g: &mut Game, expected: &str, award: &str) {
     assert!(!g.windows.is_app_open("EndingDialog"));
     assert!(g.achievements.iter().any(|a| a == award));
     let mut settings = Settings::default();
-    let id = record_ending(g, &mut settings, ending_full_id(name));
+    let id = ending_full_id(name);
     assert_eq!(id, expected);
+    register_route(&mut settings, |settings| assert_eq!(record_ending(g, settings, id.clone()), id));
     assert!(needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang())
         .iter().any(|entry| entry.id == id && entry.achieved));
     assert!(!can_start_event(g, false, true));
@@ -826,7 +827,7 @@ fn finish_ideon(mut g: Game, mut d: Dispatch) {
     assert!(g.windows.is_app_open("Ideon_webcam"));
     assert!(settings.mita_end.is_empty());
     check_gallery(&mut g, &mut settings, "Ending_Ideon".into(), "Ending_Ideon");
-    let path = std::env::temp_dir().join(format!("ideon-{}-{}.json", std::process::id(), g.status.get(DayIndex)));
+    let path = std::env::temp_dir().join(format!("ideon-{}-{}-{:?}.json", std::process::id(), g.status.get(DayIndex), std::thread::current().id()));
     settings.save(&path).unwrap();
     let restart = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "health_routes::special::ideon_milestone_and_broadcast_to_gallery"])
@@ -843,7 +844,11 @@ fn completed_data0_to_secret_file() {
     for id in needy::boot::ENDING_TYPES {
         if !matches!(id, "Ending_Completed" | "Ending_NetShut") { settings.add_mita_end(id); }
     }
-    let path = std::env::temp_dir().join(format!("completed-route-{}", std::process::id()));
+    completed_route(settings);
+}
+
+fn completed_route(mut settings: Settings) {
+    let path = std::env::temp_dir().join(format!("completed-route-{}-{:?}", std::process::id(), std::thread::current().id()));
     std::fs::create_dir(&path).unwrap();
     assert!(needy::boot::start(&settings, &path).1.data0_visible);
     let mut g = completed_game();
@@ -866,7 +871,13 @@ fn completed_data0_to_secret_file() {
     assert!(g.achievements.iter().any(|a| a == "Ending_Completed"));
     let slots = needy::boot::Slots::new(&path);
     slots.save_day(&g, 0, 30).unwrap();
+    assert!(!settings.adieu);
     settings.adieu = true;
+    let file = path.join("settings.json");
+    settings.save(&file).unwrap();
+    drop(settings);
+    let settings = Settings::load(&file).unwrap();
+    assert!(settings.all_endings_seen());
     let Some(needy::boot::Action::Resume { slot: 0, file }) = needy::boot::start(&settings, &path).1.auto_resume else { panic!() };
     let mut g = slots.load_file(&file).unwrap();
     assert_eq!(g.status.get(DayIndex), 30);

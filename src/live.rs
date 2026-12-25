@@ -90,6 +90,7 @@ pub enum Item {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Scenario {
     pub title: Vec<String>,
+    pub title_literal: Option<String>,
     pub items: Vec<Item>,
 }
 
@@ -555,7 +556,7 @@ impl Session {
         let s = all.get(name)?;
         Some(Self {
             name: name.to_string(),
-            title: join_texts(&s.title, ten, lang),
+            title: s.title_literal.clone().unwrap_or_else(|| join_texts(&s.title, ten, lang)),
             anti: None,
             queue: s.items.iter().cloned().map(|item| Pending { item }).collect(),
             comments: vec![],
@@ -1664,6 +1665,33 @@ mod tests {
     }
 
     #[test]
+    fn literal_and_inherited_titles_survive_language_changes() {
+        let ten = master::ten_comment();
+        let all = scenarios();
+        for name in ["Netatip_Hnahaisin_Level5", "TestScenario", "TestScenario2", "TestScenario3", "TestScenarioLast", "TestScenarioMiddle"] {
+            let source = if name.starts_with("Test") { "LiveScenario" } else { name };
+            let cs = std::fs::read_to_string(format!("decomp/ngov3/{source}.cs")).unwrap();
+            let expected = cs.split_once("title = \"").unwrap().1.split_once('"').unwrap().0;
+            assert!(!expected.is_empty());
+            for lang in [Lang::Jp, Lang::En, Lang::Ru] {
+                let session = Session::new_lang(name, &all, &ten, "Hnahaisin", 5, lang).unwrap();
+                assert_eq!(session.title, expected, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn meta_uses_final_localized_title_and_explicit_empty_titles_stay_empty() {
+        let ten = master::ten_comment();
+        let all = scenarios();
+        let title = |name| Session::new_lang(name, &all, &ten, "None", 0, Lang::En).unwrap().title;
+        assert_eq!(title("Ending_Meta_haishin"), stream::talk(&ten, "Ending_Meta_Haisin_Title001", Lang::En).unwrap());
+        for name in ["Ending_DarkAngel_haishin", "Ending_Grand_haishin", "Netatip_Angel_Level6"] {
+            assert!(title(name).is_empty(), "{name}");
+        }
+    }
+
+    #[test]
     fn scenario_text_follows_player_language() {
         let ten = master::ten_comment();
         let all = scenarios();
@@ -1778,7 +1806,7 @@ mod tests {
             color,
         };
         let mut all = HashMap::new();
-        all.insert("T".to_string(), Scenario { title: vec![], items: vec![item] });
+        all.insert("T".to_string(), Scenario { title: vec![], title_literal: None, items: vec![item] });
         all
     }
 
@@ -1939,7 +1967,7 @@ mod tests {
             henji_anim: vec![],
             color: None,
         }).collect();
-        all.insert("T".to_string(), Scenario { title: vec![], items });
+        all.insert("T".to_string(), Scenario { title: vec![], title_literal: None, items });
         let ten = master::ten_comment();
         let mut s = Session::new("T", &all, &ten, "Zatudan", 1, true).unwrap();
         let kuso = master::kusocomment_alias();

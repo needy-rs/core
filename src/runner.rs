@@ -310,7 +310,14 @@ impl Runner {
         let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
         let chat = pc.then(|| Dialogue::pc_chat(&name, &self.lines, self.en)).flatten();
         if chat.is_none() && !after_message(&name) { effects::on_event_start(&self.effects, &name, &mut g.status); }
-        let meta = self.meta.get(&name).cloned().unwrap_or_default();
+        let mut meta = self.meta.get(&name).cloned().unwrap_or_default();
+        if name == "Event_CheckBGM" {
+            use crate::status::StatusType;
+            let day = g.status.get(StatusType::DayIndex);
+            let followers = g.status.get(StatusType::Follower);
+            meta.bgm = crate::audio::mainloop_bgm(day, followers, g.flags.is_horror)
+                .into_iter().map(str::to_owned).collect();
+        }
         for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
             if name == "Event_Nerarenai_Night" && k == "inNightBonus" {
                 continue;
@@ -1695,6 +1702,48 @@ mod tests {
         r.finish(&mut g);
         assert_eq!(g.status.get(StatusType::DayIndex), 5);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
+    }
+
+    #[test]
+    fn check_bgm_uses_current_followers_when_stressed_dialog_starts() {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        g.status.set(StatusType::DayIndex, 10);
+        g.status.set(StatusType::Stress, 80);
+        g.status.set(StatusType::Follower, 4999);
+        let event = g.afternoon_dialog(&mut |_| 0).unwrap();
+        assert_eq!(event, "Event_CheckBGM");
+        r.enqueue(&event);
+        g.status.set(StatusType::Follower, 5000);
+        let a = r.start_next_pc(&mut g).unwrap();
+        assert_eq!(a.bgm, ["BGM_mainloop_normal"]);
+        assert!(a.finished());
+        assert_eq!(r.finish(&mut g).as_deref(), Some("Event_CheckBGM"));
+        assert!(r.queued().is_empty());
+    }
+
+    #[test]
+    fn check_bgm_respects_day_overrides_and_horror_cutoff() {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        g.status.set(StatusType::Follower, 10_000);
+        for (day, horror, expected) in [
+            (1, false, None),
+            (10, false, Some("BGM_mainloop_yami")),
+            (11, false, Some("BGM_mainloop_middle")),
+            (20, false, Some("BGM_mainloop_shuban")),
+            (27, true, Some("BGM_mainloop_shuban")),
+            (28, true, None),
+            (28, false, Some("BGM_mainloop_shuban")),
+        ] {
+            g.status.set(StatusType::DayIndex, day);
+            g.flags.is_horror = horror;
+            r.enqueue("Event_CheckBGM");
+            let a = r.start_next(&mut g).unwrap();
+            assert_eq!(a.bgm, expected.as_slice(), "day {day}, horror {horror}");
+            assert!(a.finished());
+            r.finish(&mut g).unwrap();
+        }
     }
 
     #[test]

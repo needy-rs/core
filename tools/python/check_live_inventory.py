@@ -168,11 +168,23 @@ def main():
         checks['fields'] = checks['count'] and not problems
         title = titles[-1] if titles else default
         lookup = re.fullmatch(TALK, title)
-        checks['title'] = data[name]['title'] == ([lookup[1]] if lookup else []) and bool(lookup or title == '""')
+        literal = re.fullmatch(r'"([^"\\]*)"', title)
+        expected_literal = literal[1] if literal else ''
+        checks['title'] = (
+            bool(lookup or literal)
+            and data[name]['title'] == ([lookup[1]] if lookup else [])
+            and data[name].get('title_literal', '') == expected_literal
+        )
+        if not titles:
+            counts['inherited'] += 1
+        elif lookup:
+            counts['localized'] += 1
+        else:
+            counts['literal' if expected_literal else 'empty'] += 1
         for key, mapping in rust.items():
             checks[key] = flags.get(key) == mapping.get(name)
             counts[key] += int(key in flags)
-        failed |= not all(v for k, v in checks.items() if k != 'title' and not (k == 'fields' and name.startswith('TestScenario')))
+        failed |= not all(checks.values())
         checks['ordinary operations'] = not extra
         passed.update(k for k, ok in checks.items() if ok)
         if all(checks.values()):
@@ -180,14 +192,14 @@ def main():
         else:
             print(name, ', '.join(k for k, ok in checks.items() if not ok), *problems, '; '.join(sorted(set(extra))))
     print('Source cue kinds:', dict(kinds))
-    print('Cue totals and source overrides:', dict(counts))
+    print('Cue totals, titles and source overrides:', dict(counts))
     print('Differing fields:', dict(issues))
     print(f'Explicit non-looping caption animations: {sum(loop_overrides.values())} in {len(loop_overrides)} scenarios')
     for key in checks:
         print(f'{key}: {passed[key]}/{len(src)}')
     print(f'All static checks including ordinary exit: {len(complete)}/{len(src)}', *complete)
     print('Extra operations require separate review. No runtime behavior checked.')
-    print('Use --strict to fail also on title gaps, test cue fields and extra operations.')
+    print('Use --strict to fail also on extra operations.')
     return failed or ('--strict' in sys.argv and len(complete) != len(src))
 
 

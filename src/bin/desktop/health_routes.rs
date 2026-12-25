@@ -215,13 +215,31 @@ fn through_gallery(g: &mut Game, events: Vec<String>, name: &str, award: &str) -
     cues
 }
 
+thread_local! {
+    static NEXT_GALLERY: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+fn register_route(settings: &mut needy::settings::Settings, register: impl FnOnce(&mut needy::settings::Settings)) {
+    let Some(path) = NEXT_GALLERY.take() else { return register(settings) };
+    let mut history = needy::settings::Settings::load(&path).unwrap();
+    let before = history.mita_end.len();
+    assert!(settings.mita_end.is_empty());
+    for image in &settings.image_history { history.add_image(image); }
+    register(&mut history);
+    assert_eq!(history.mita_end.len(), before + 1);
+    history.save(&path).unwrap();
+    settings.mita_end = history.mita_end.split_off(before);
+}
+
 fn check_gallery(g: &mut Game, settings: &mut needy::settings::Settings, id: String, award: &str) {
     assert!(g.windows.is_app_active("EndingDialog"));
     assert!(!g.windows.get("EndingDialog").unwrap().closeable);
     assert!(g.achievements.iter().any(|a| a == award));
     assert!(!can_start_event(g, false, false));
-    assert_eq!(submit_ending(g, settings), Some(id.clone()));
-    assert!(submit_ending(g, settings).is_none());
+    register_route(settings, |settings| {
+        assert_eq!(submit_ending(g, settings), Some(id.clone()));
+        assert!(submit_ending(g, settings).is_none());
+    });
     assert_eq!(settings.mita_end, [id.clone()]);
     let (items, blocks) = scene::ending_screen_items(&scene::prefabs(), &id, &settings.mita_end);
     assert!(blocks.iter().any(|b| b.id == id));
