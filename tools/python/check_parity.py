@@ -1,6 +1,68 @@
+from collections import Counter
+import json
 from pathlib import Path
 import re
 import subprocess
+
+
+PREPARED = {
+    "tests::day30_queue_to_gallery": ("Bad", "Work", "Normal", "Yarisute", "Grand", "DarkAngel", "Kyouso", "Sucide"),
+    "health_routes::happy_day30_through_reload": ("Happy", "NetShut"),
+    "health_routes::sukisuki_precedes_megaten_to_gallery": ("Sukisuki",),
+    "health_routes::fifth_unread_jine_waits_for_last_tweet_to_gallery": ("Jine",),
+    "health_routes::healthy_precedes_ntr_to_gallery": ("Healthy",),
+    "health_routes::ntr_through_broadcast_to_gallery": ("Ntr",),
+    "health_routes::stressful_precedes_healthy_to_gallery": ("Stressful",),
+    "health_routes::lust_third_action_to_gallery": ("Lust",),
+    "health_routes::jikka_day_ten_to_gallery": ("Jikka",),
+    "health_routes::av_level_five_to_gallery": ("Av",),
+    "health_routes::special::yami_command_to_gallery": ("Yami",),
+    "health_routes::special::ginga_train_to_gallery": ("Ginga",),
+    "health_routes::special::horror_prepared_mornings_and_day29_to_gallery": ("KowaiInternet",),
+    "health_routes::special::jisatu_third_reply_to_gallery": ("Jisatu",),
+    "health_routes::special::meta_fifth_psyche_to_gallery": ("Meta",),
+    "health_routes::special::needy_questions_to_gallery": ("Needy",),
+    "health_routes::special::ideon_milestone_and_broadcast_to_gallery": ("Ideon",),
+    "health_routes::special::completed_data0_to_secret_file": ("Completed",),
+}
+
+
+def require_exact(label, actual, expected):
+    missing = sorted((expected - actual).elements())
+    extra = sorted((actual - expected).elements())
+    if missing or extra:
+        raise SystemExit(f"{label}: missing {missing}; unexpected or duplicate {extra}")
+
+
+def check_routes(passed, rows):
+    endings = Counter(row["Id"] for row in rows)
+    prepared = Counter(f"Ending_{name}" for group in PREPARED.values() for name in group)
+    require_exact("Ending table vs prepared route mapping", endings, prepared)
+    gallery = set(endings) - {"Ending_Completed", "Ending_NetShut"}
+    routes = {"fresh_happy_then_netshut_through_reload": "Ending_Happy"}
+    for ending in gallery - {"Ending_Happy"}:
+        route = re.sub(r"(?<!^)([A-Z])", r"_\1", ending[len("Ending_"):]).lower()
+        routes[f"fresh_{route}_to_gallery"] = ending
+    expected = Counter(routes.keys())
+    expected["fresh_megaten_to_achievement"] = 1
+    fresh = Counter()
+    for name in passed:
+        match = re.fullmatch(r"health_routes::(?:\w+::)*(fresh_\w+)", name)
+        if match:
+            fresh[match[1]] += 1
+    completed = fresh.pop("fresh_completed_to_gallery", 0)
+    if completed > 1:
+        raise SystemExit("Duplicate fresh_completed_to_gallery test")
+    require_exact("Fresh logical route tests", fresh, expected)
+    checks = Counter(name for name in passed if name in PREPARED)
+    require_exact("Prepared route tests", checks, Counter(PREPARED.keys()))
+    covered = {routes[name] for name in fresh if name in routes}
+    netshut = fresh["fresh_happy_then_netshut_through_reload"]
+    print(f"Fresh logical routes to ordinary gallery: {len(covered)}/{len(gallery)}")
+    print(f"Fresh logical non-gallery endings: NetShut {netshut}/1, Completed {completed}/1")
+    print(f"Fresh logical ending.json entries: {len(covered) + netshut + completed}/{len(endings)}")
+    print("Fresh logical achievement outside ending.json: Megaten")
+    print(f"Prepared route tests: {len(checks)} passed, mapped to {len(prepared)}/{len(endings)} ending.json entries")
 
 
 def check():
@@ -23,12 +85,8 @@ def check():
     if not summaries or sum(int(count) for count, _ in summaries) != len(passed):
         raise SystemExit("Parsed test names do not match cargo test totals")
     ignored = sum(int(count) for _, count in summaries)
-    routes = sorted(set(re.findall(r"^health_routes::(?:\w+::)*fresh_(\w+)_to_gallery$", "\n".join(passed), re.M)))
-    achievements = sorted(set(re.findall(r"^health_routes::(?:\w+::)*fresh_(\w+)_to_achievement$", "\n".join(passed), re.M)))
+    check_routes(passed, json.loads((root / "data/ending.json").read_text(encoding="utf-8")))
     names = [name.split("::")[-1] for name in passed]
-    if names.count("fresh_happy_then_netshut_through_reload") == 1:
-        routes = sorted(set(routes) | {"happy"})
-        achievements = sorted(set(achievements) | {"netshut"})
     errors = []
     for system, body in zip(systems, sections[2::2]):
         checks = re.findall(r"^- \[x\] (.+)$", body, re.M)
@@ -43,9 +101,6 @@ def check():
         print(f"{system}: {verified} verified checklist rows; {pending} open")
         if not checks:
             errors.append(f"No tests for {system}")
-    print(f"Fresh logical routes to gallery ({len(routes)}): {', '.join(routes)}")
-    print(f"Fresh logical routes to achievement ({len(achievements)}): {', '.join(achievements)}")
-    print(f"Distinct fresh logical routes: {len(set(routes).union(achievements))}")
     print(f"{len(passed)} tests passed, {ignored} ignored. Checklist counts are not parity percentages.")
     if errors:
         raise SystemExit("\n".join(errors))
