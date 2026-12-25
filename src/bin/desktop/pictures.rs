@@ -237,6 +237,14 @@ impl PhotoWindows {
         self.0.get(&id).map(|v| format!("pics/{}.png", v.file))
     }
 
+    pub(super) fn open_kyouso(&mut self, windows: &mut needy::windows::Windows, file: &str, now: f64) {
+        self.open(windows, file, true, now);
+        let Some(key) = windows.list().iter().find(|w| self.0.get(&w.id).is_some_and(|photo| photo.file == file))
+            .map(|w| w.input_key()) else { return };
+        windows.maximize(&key);
+        windows.unmovable(&key);
+    }
+
     pub(super) fn layout(&self, id: u64, prefabs: &scene::Prefabs, frame: scene::Rect, items: &mut Vec<scene::Item>, tex: &HashMap<String, Option<Texture2D>>, now: f64) {
         let Some(photo) = self.0.get(&id) else { return };
         let Some(area) = scene::nakami_rect(prefabs, "ImageViewer", frame) else { return };
@@ -271,6 +279,26 @@ impl PictureViewer {
         let sprite = if size.is_some() { png } else { "__solid".into() };
         items.push(layer("viewer/photo/image", image, sprite, color));
     }
+}
+
+#[test]
+fn kyouso_maximizes_only_the_ending_photo_and_keeps_it_behind_the_dialog() {
+    let mut game = needy::game::Game::new();
+    let mut photos = PhotoWindows::default();
+    photos.open(&mut game.windows, "hana", true, 0.);
+    let other = game.windows.list().last().unwrap().clone();
+    let file = super::endings::ending_images("Ending_Kyouso")[0];
+    photos.open_kyouso(&mut game.windows, file, 1.);
+    let ending = game.windows.list().last().unwrap().clone();
+    assert_eq!(photos.0[&ending.id].file, file);
+    assert!(game.windows.is_maximized(ending.id));
+    assert!(!ending.movable && ending.closeable);
+    assert!(!game.windows.move_window(&ending.input_key(), 12., 15.));
+    assert!(!game.windows.is_maximized(other.id));
+    assert!(game.windows.get(&other.input_key()).unwrap().movable);
+    super::endings::finish_cast_dialog(&mut game, "Ending_Kyouso");
+    assert!(game.windows.is_app_active("EndingDialog"));
+    assert!(game.windows.is_app_open(&ending.input_key()));
 }
 
 #[test]

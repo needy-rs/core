@@ -355,6 +355,7 @@ async fn main() {
 
     enum LiveEnd {
         Card { since: f32 },
+        Kyouso { since: f32 },
         Tutorial,
     }
     let mut live_end = None;
@@ -2256,18 +2257,18 @@ async fn main() {
             }
         }
 
-        if let Some(since) = kyouso_picture_since {
-            if kyouso_picture_done(now_ms.saturating_sub(since), click.take().is_some()) {
-                viewer = None;
-                kyouso_picture_since = None;
-                finish_cast_dialog(&mut g, "Ending_Kyouso");
-            }
-        }
         if let Some(target) = forced_click.take() {
             if let Some(h) = hits.iter().find(|h| h.app == target) { click = Some((h.rect.x + h.rect.w / 2.0, h.rect.y + h.rect.h / 2.0)); }
         }
 
         if let Some(p) = forced_point.take() { click = Some(p); }
+        if let Some(since) = kyouso_picture_since {
+            if kyouso_picture_done(now_ms.saturating_sub(since), click.is_some()) {
+                click = None;
+                kyouso_picture_since = None;
+                finish_cast_dialog(&mut g, "Ending_Kyouso");
+            }
+        }
         if let Some(p) = pending_goout.as_mut().filter(|p| !p.returned() && viewer.is_none() && click.is_some()) {
             if g.windows.is_app_open(p.train) {
                 click = None;
@@ -3063,6 +3064,17 @@ async fn main() {
             if let Some(end) = &live_end {
                 match end {
                     LiveEnd::Card { .. } if horror_playing => stream_finish = live::horror_dialog_due(horror_caption_ms, now_ms),
+                    LiveEnd::Card { since } if sess.name == "Ending_kyouso_haishin" => {
+                        if now - since >= live::MIDDLE as f32 / 1000.0 {
+                            shader_active.clear();
+                            shader_tween = None;
+                            shader_fade_out = false;
+                            live_end = Some(LiveEnd::Kyouso { since: now });
+                        }
+                    }
+                    LiveEnd::Kyouso { since } => {
+                        stream_finish = now - since >= (cast_tail_ms(&sess.name) - live::MIDDLE) as f32 / 1000.0;
+                    }
                     LiveEnd::Card { since } if now - since >= cast_tail_ms(&sess.name) as f32 / 1000.0 => {
                         if sess.name == "Haishin_Day0" {
                             live_end = Some(LiveEnd::Tutorial);
@@ -3082,6 +3094,14 @@ async fn main() {
                     sess.bgm_started = true;
 
                     if scenario_starts_with_stop_all(&sess.name) { want_stop_all = true; }
+                    if sess.name == "Ending_kyouso_haishin" {
+                        needy::postfx::switch_enable(&mut shader_active, "Kakusei");
+                        shader_tween = None;
+                        shader_fade_out = false;
+                        shader_w = 1.0;
+                        panel_fades = PanelFades::default();
+                        anmaku.reset();
+                    }
                     if let Some(b) = sess.bgm { want_bgm = Some((b.to_string(), sess.bgm_looped)); }
                     let start_tip = if sess.name == "Haishin_Day0" {
                         Some(("turorial_beforeHaishin2", 3))
@@ -3206,8 +3226,9 @@ async fn main() {
             if let CastExit::Picture(file) = exit {
                 ensure_tex(&mut tex, &format!("pics/{file}.png")).await;
                 img_new.push(file.into());
-                viewer = Some(PictureViewer::instant(file));
-                kyouso_picture_since = Some((get_time() * 1000.0) as u64);
+                let started = get_time();
+                photos.open_kyouso(&mut g.windows, file, started);
+                kyouso_picture_since = Some((started * 1000.0) as u64);
             } else if matches!(exit, CastExit::Finished) {
                 status_line = format!("финальный эфир: {}", ended_scenario.as_deref().unwrap_or_default());
             } else if let Some(ev) = scenario_followup {
@@ -4804,12 +4825,8 @@ async fn main() {
         let darkness = anmaku.sample(&shader_active, get_time());
         composite(&post_fx, [&rt, post_rt2.as_ref().unwrap()], (sw, sh), &shader_active, shader_w, darkness, &panel_fades, daypass_noise, poem_noise);
 
-        if let Some(f) = &viewer { draw_viewer(&tex, f); }
-
-
-
         {
-            let keep_sides = viewer.is_some() || g.flags.now_ending_name.as_deref() == Some("Meta");
+            let keep_sides = g.flags.now_ending_name.as_deref() == Some("Meta");
             draw_letterbox(Viewport { ox: if keep_sides && !ADAPTIVE { view.ox } else { 0.0 }, ..view });
             let pt = cursor_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
             let edge = resize.as_ref().map(|r| r.1).or_else(|| edge_at(&hits, pt.0, pt.1).map(|(_, e, _)| e));
