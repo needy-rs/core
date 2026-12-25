@@ -385,7 +385,7 @@ impl Game {
 
     fn execute_confirmed_with(&mut self, c: &Cmd, event_command: bool) {
         self.begin_command(c, event_command);
-        self.apply_command_deltas(c);
+        self.finish_command_body(c);
         if self.commit_command(c) {
             self.time_pass();
         }
@@ -411,7 +411,7 @@ impl Game {
         if !self.moved || self.executing_action.as_deref() != Some(c.id.as_str()) {
             return None;
         }
-        self.apply_command_deltas(&c);
+        self.finish_command_body(&c);
         if !self.tweet_queue.is_empty() {
             self.windows.new_window("Result", true);
         }
@@ -460,6 +460,9 @@ impl Game {
     fn apply_command_rewards(&mut self, c: &Cmd) {
         self.time_delta(c.passing_time);
         self.status.delta_to_status();
+    }
+
+    fn finish_command_body(&mut self, c: &Cmd) {
         if c.id == "OkusuriPsyche" {
             self.flags.psyche_count += 1;
         }
@@ -473,6 +476,8 @@ impl Game {
             };
             self.command_achievements.insert(award.into());
         }
+        self.time_delta(0);
+        self.apply_command_deltas(c);
     }
 
     pub fn finish_unread_penalty(&mut self) -> bool {
@@ -1391,9 +1396,16 @@ mod tests {
         for (id, award) in [("OkusuriDaypassOverdoseY1", "Command_OD"), ("OkusuriPuronOverdoseY2", "Command_OD"), ("OkusuriHiPuronOverdoseY3", "Command_OD"), ("OkusuriHappaY4", "Command_Weed"), ("OkusuriHappaY5", "Command_Weed"), ("OkusuriPsyche", "Command_Psyche")] {
             let mut g = Game::new();
             let action = g.begin_staged_action(id, true, true).unwrap();
-            let rewards = g.finish_rest_body(action).unwrap();
             assert!(g.command_achievements.is_empty());
+            assert!(!g.status.is_today_gangimari);
+            assert_eq!(g.flags.psyche_count, 0);
+            let rewards = g.finish_rest_body(action).unwrap();
+            assert!(g.command_achievements.contains(award));
+            assert!(g.status.is_today_gangimari);
+            let expected = if id == "OkusuriPsyche" { 1 } else { 0 };
+            assert_eq!(g.flags.psyche_count, expected);
             assert!(g.apply_staged_rewards(rewards));
+            assert_eq!(g.flags.psyche_count, expected);
             let restored = crate::save::SaveData::capture(&g).restore().unwrap();
             assert_eq!(restored.command_achievements.len(), 1);
             assert!(restored.command_achievements.contains(award));
@@ -1658,6 +1670,26 @@ mod tests {
             assert!(g.awaiting_notification());
             assert_eq!(g.status.get(DayPart), part);
         }
+    }
+
+    #[test]
+    fn staged_result_clears_previous_time_display_before_publication() {
+        use StatusType::*;
+        let mut g = Game::new();
+        g.status.set(DayPart, 0);
+        g.time_delta(1);
+        g.advance_event_time(1);
+        let body = g.begin_rest("OdekakeAkihabara", true, false).unwrap();
+        assert_eq!(g.status.day_part_delta, 1);
+        g.add_tweet(&crate::master::tweet(), "Event_Hometown_Tweet001");
+        let rewards = g.finish_rest_body(body).unwrap();
+        assert!(!g.tweet_queue.is_empty());
+        assert_eq!(g.status.day_part_delta, 0);
+        assert_eq!(g.status.day_part_remaining_ms, 0);
+        g.shoot_all_tweets();
+        assert!(g.finish_rest_rewards(rewards));
+        assert_eq!(g.status.day_part_delta, 2);
+        assert_eq!(g.status.get(DayPart), 1);
     }
 
     #[test]

@@ -96,17 +96,8 @@ pub fn page_count() -> usize {
 
 
 pub fn nav_order(count: usize) -> Vec<usize> {
-    let rows = count.div_ceil(2);
-    let mut out = Vec::with_capacity(count);
-    for row in 0..rows {
-        for col in 0..2 {
-            let i = rows * col + row;
-            if i < count {
-                out.push(i);
-            }
-        }
-    }
-    out
+    let rows = count / 2;
+    (0..rows).flat_map(|row| [row, rows + row]).collect()
 }
 
 
@@ -130,7 +121,11 @@ pub fn page(n: &Neta, page_no: usize) -> Vec<NetaChip> {
 
 
 pub fn slots(n: &Neta, page_no: usize) -> Vec<(&'static str, i32)> {
-    page(n, page_no).into_iter().map(|c| (c.alpha, c.level)).collect()
+    page(n, page_no)
+        .into_iter()
+        .filter(|c| c.clickable)
+        .map(|c| (c.alpha, c.level))
+        .collect()
 }
 
 
@@ -263,10 +258,36 @@ mod tests {
 
     #[test]
     fn nav_order_goes_down_columns() {
-        
+        assert_eq!(nav_order(PER_PAGE), vec![0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11]);
         assert_eq!(nav_order(10), vec![0, 5, 1, 6, 2, 7, 3, 8, 4, 9]);
-        assert_eq!(nav_order(3), vec![0, 2, 1]);
-        assert_eq!(nav_order(1), vec![0]);
+        assert_eq!(nav_order(3), vec![0, 1]);
+        assert!(nav_order(1).is_empty());
+    }
+
+    #[test]
+    fn chooser_accepts_only_unused_top_levels_on_the_visible_page() {
+        let mut n = Neta::default();
+        assert_eq!(slots(&n, 0), [("Zatudan", 1)]);
+        n.got_alpha.extend([("Angel", 0), ("Darkness", 1), ("Zatudan", 2)]);
+        n.used_alpha.insert(("Zatudan", 2));
+        assert!(slots(&n, 0).is_empty());
+        assert!(slots(&n, 1).is_empty());
+        n.got_alpha.extend([("Angel", 1), ("Zatudan", 3)]);
+        assert_eq!(slots(&n, 0), [("Zatudan", 3), ("Angel", 1)]);
+    }
+
+    #[test]
+    fn darkness_advances_hints_outside_the_chooser() {
+        let mut n = Neta::default();
+        let hint = |n: &Neta| next_hints(n, 0).into_iter().find(|(_, a, _)| *a == "Darkness");
+        for level in 1..=2 {
+            assert_eq!(hint(&n), Some(("Darkness".into(), "Darkness", level)));
+            n.got_alpha.insert(("Darkness", level));
+            assert_eq!(hint(&n), None);
+            assert!(page(&n, 0).iter().all(|c| c.alpha != "Darkness"));
+            n.used_alpha.insert(("Darkness", level));
+        }
+        assert_eq!(hint(&n), None);
     }
 
     #[test]

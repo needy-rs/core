@@ -236,6 +236,7 @@ enum Pending {
 
 #[derive(Debug, Default)]
 pub struct Tekitouhenji {
+    button_lang: Option<crate::stream::Lang>,
     unlock_ms: [u64; crate::scene::USER_STAMPS.len()],
     
     count: u32,
@@ -254,7 +255,16 @@ fn deadline_reached(now: f64, due: f64) -> bool {
 }
 
 impl Tekitouhenji {
+    fn sync_buttons(&mut self) {
+        let lang = crate::settings::current_lang();
+        if self.button_lang != Some(lang) {
+            self.button_lang = Some(lang);
+            self.unlock_ms.fill(0);
+        }
+    }
+
     pub fn try_stamp(&mut self, index: usize, now_ms: u64, now: f64) -> bool {
+        self.sync_buttons();
         let Some(unlock) = self.unlock_ms.get_mut(index) else { return false };
         if now_ms < *unlock {
             return false;
@@ -285,7 +295,7 @@ impl Tekitouhenji {
     
     
     pub fn tick(&mut self, now: f64, ctx: &Ctx, mut rng: impl FnMut(u32) -> u32) -> Vec<Reply> {
-        
+        self.sync_buttons();
         if let Some(t) = self.last {
             if deadline_reached(now, t + THROTTLE_SEC) {
                 let counter = self.count;
@@ -346,6 +356,40 @@ mod tests {
     
     fn mid(n: u32) -> u32 {
         n / 2
+    }
+
+    #[test]
+    fn language_rebuild_unlocks_buttons_and_preserves_sticker_burst() {
+        use crate::settings::select_lang;
+        use crate::stream::Lang;
+
+        let mut t = Tekitouhenji::new();
+        select_lang(Lang::Jp);
+        assert!(t.try_stamp(0, 0, 0.0));
+        assert!(t.try_stamp(1, 50, 0.05));
+        select_lang(Lang::En);
+        assert!(t.tick(0.1, &ok_ctx(), mid).is_empty());
+        select_lang(Lang::Jp);
+        assert!(t.try_stamp(0, 150, 0.15));
+        assert!(!t.try_stamp(0, 160, 0.16));
+        select_lang(Lang::En);
+        assert!(t.try_stamp(0, 200, 0.2));
+        assert!(t.tick(1.7, &ok_ctx(), |_| unreachable!()).is_empty());
+        select_lang(Lang::Jp);
+        assert_eq!(t.tick(2.7, &ok_ctx(), |_| 0), [Reply::Line("renda_add1")]);
+    }
+
+    #[test]
+    fn interruption_blocks_only_replies_still_waiting_for_throttle() {
+        let mut t = Tekitouhenji::new();
+        t.on_stamp(0.0, "OK");
+        assert!(t.tick(1.5, &ok_ctx(), mid).is_empty());
+        t.on_stamp(1.6, "Love");
+        let interrupted = Ctx { last_is_player_stamp: false, ..ok_ctx() };
+        assert_eq!(t.tick(1.9, &interrupted, |_| 0), [Reply::Line("Jine_Reply_ok_1")]);
+        assert!(t.tick(3.1, &interrupted, |_| unreachable!()).is_empty());
+        assert!(t.tick(3.5, &ok_ctx(), |_| unreachable!()).is_empty());
+        assert_eq!(t.pending(), 0);
     }
 
     #[test]

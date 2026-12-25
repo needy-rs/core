@@ -156,7 +156,7 @@ pub fn action_skips_watch_sp(id: &str) -> bool {
 }
 
 
-pub fn effects(cmd_id: &str, st: &StatusManager, horror: bool, roll: &mut dyn FnMut(u32) -> u32) -> Vec<(u32, Fx)> {
+pub fn effects(cmd_id: &str, st: &StatusManager, horror: bool, _roll: &mut dyn FnMut(u32) -> u32) -> Vec<(u32, Fx)> {
     if cmd_id.starts_with("Odekake") {
         return odekake_effects(cmd_id, st, horror);
     }
@@ -196,13 +196,13 @@ pub fn effects(cmd_id: &str, st: &StatusManager, horror: bool, roll: &mut dyn Fn
                 heart_beats(&mut out, t);
                 t += 3200;
             }
+            "webcam" if s("fn") == "RandomizeAmeAnimation" => out.push((t, Fx::RandomizeAme)),
             "webcam" => {
                 
                 let (clip, base) = match s("fn") {
                     "Gaming" => (Some(webcam::action_clip(Action::Gaming, yami, love, horror)), false),
                     "Movie" => (Some(webcam::action_clip(Action::Movie, yami, love, horror)), false),
                     "GoOut" => (Some(webcam::action_clip(Action::GoOut, yami, love, horror)), false),
-                    "RandomizeAmeAnimation" => (Some(webcam::randomize(st, horror, roll)), true),
                     "PlayAnim" | "SetBaseAnim" => {
                         let a = s("arg").trim_matches('"');
                         
@@ -428,6 +428,56 @@ mod tests {
         assert_eq!(fx[0], (0, Fx::Se("SE_gamePlay".into())));
         assert!(matches!(&fx[1], (0, Fx::Anim(c)) if c.starts_with("stream_ame_game")), "{fx:?}");
         assert_eq!(fx[2], (4400, Fx::Stop("SE_gamePlay".into())));
+    }
+
+    #[test]
+    fn dinder_randomizes_only_when_the_final_cue_runs() {
+        let st = StatusManager::new();
+        for _ in 0..2 {
+            let fx = effects("InternetDeai2", &st, false, &mut |_| panic!("premature webcam roll"));
+            assert_eq!(fx, [
+                (0, Fx::Anim("stream_ame_out_a".into())),
+                (2200, Fx::Se("SE_zugyaaaann".into())),
+                (3300, Fx::RandomizeAme),
+            ]);
+        }
+        assert_eq!(duration_ms("InternetDeai2", &st, false), 3300);
+    }
+
+    #[test]
+    fn internet_search_clips_and_egosa_window_match_action_delays() {
+        let st = StatusManager::new();
+        for (id, private, duration) in [
+            ("Internet2chY12", false, 4400),
+            ("Internet2chY3", false, 4400),
+            ("Internet2chY45", false, 4400),
+            ("InternetPoketterF0Y12", false, 2200),
+            ("InternetPoketterF0Y3", false, 15400),
+            ("InternetPoketterF0Y45", true, 2200),
+            ("InternetPoketterF1Y12", false, 2200),
+            ("InternetPoketterF1Y3", true, 2200),
+            ("InternetPoketterF1Y45", true, 2200),
+            ("InternetPoketterPoem", false, 2200),
+        ] {
+            let clip = if private { "stream_ame_egosearching_ura" } else { "stream_ame_egosearching" };
+            let mut expected = vec![(0, Fx::Anim(clip.into()))];
+            if id == "InternetPoketterF0Y3" {
+                expected.push((2200, Fx::Window("EgosaResult".into())));
+            }
+            assert_eq!(effects(id, &st, false, &mut |_| unreachable!()), expected, "{id}");
+            assert_eq!(duration_ms(id, &st, false), duration, "{id}");
+        }
+    }
+
+    #[test]
+    fn youtube_starts_sound_and_movie_without_a_game_stop() {
+        let mut st = StatusManager::new();
+        st.set(crate::status::StatusType::Love, 80);
+        st.set(crate::status::StatusType::Yami, 80);
+        assert_eq!(effects("InternetYoutube", &st, false, &mut |_| unreachable!()), [
+            (0, Fx::Se("SE_gosogoso".into())),
+            (0, Fx::Anim("stream_ame_movie_g".into())),
+        ]);
     }
 
     #[test]
@@ -805,6 +855,7 @@ mod shader_tests {
     #[test]
     fn anmaku_weight_is_0_8s_out_quad() {
         let v = shader_ops("Action_InternetDeai2");
+        assert_eq!(v.iter().map(|(t, _)| *t).collect::<Vec<_>>(), [2200, 3300]);
         assert_eq!(op(&v[0].1), ("anmaku", "", 1.0, 0.8, "OutQuad"));
         assert_eq!(op(&v[1].1).0, "reset");
     }
@@ -861,9 +912,6 @@ mod shader_tests {
         let mut roll = |_| 0;
         let fx = effects("PlayIchatukuTalk", &st, false, &mut roll);
         assert!(fx.iter().any(|(_, f)| *f == Fx::AnimBase("stream_ame_smile".into())), "{fx:?}");
-        
-        let fx = effects("InternetDeai2", &st, false, &mut roll);
-        assert!(fx.iter().any(|(_, f)| matches!(f, Fx::AnimBase(_))), "{fx:?}");
         
         let fx = effects("SleepToNight1", &st, false, &mut roll);
         assert!(fx.iter().any(|(_, f)| matches!(f, Fx::Anim(_))), "{fx:?}");

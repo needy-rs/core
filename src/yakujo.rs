@@ -63,13 +63,25 @@ mod tests {
     use crate::master;
 
     #[test]
-    fn visibility_thresholds() {
-        assert_eq!(visible_drugs(0), vec!["dypass"]);
-        assert_eq!(visible_drugs(19), vec!["dypass"]);
-        assert_eq!(visible_drugs(20), vec!["dypass", "puron"]);
-        assert_eq!(visible_drugs(40), vec!["dypass", "puron", "hyporon"]);
-        assert_eq!(visible_drugs(60).len(), 4);
-        assert_eq!(visible_drugs(80), DRUGS.to_vec());
+    fn visibility_and_shortcut_actions_share_yami_thresholds() {
+        let actions = [
+            "OkusuriDaypassModerate", "OkusuriDaypassOverdose",
+            "OkusuriPuronModerate", "OkusuriPuronOverdose",
+            "OkusuriHipuronModerate", "OkusuriHiPuronOverdose",
+            "OkusuriHappa", "OkusuriPsyche",
+        ];
+        for (range, drugs, unlocked) in [
+            (0..=19, 1, 2),
+            (20..=39, 2, 4),
+            (40..=59, 3, 6),
+            (60..=79, 4, 7),
+            (80..=100, 5, 8),
+        ] {
+            for yami in range {
+                assert_eq!(visible_drugs(yami), &DRUGS[..drugs], "Yami {yami}");
+                assert_eq!(crate::neta::shortcut_actions("okusuri", yami), &actions[..unlocked], "Yami {yami}");
+            }
+        }
     }
 
     #[test]
@@ -105,6 +117,10 @@ mod tests {
         let mut n = Neta::default();
         assert!(pills_available(&n));
         n.used_alpha.insert(("Angel", 4));
+        assert!(pills_available(&n));
+        n.got_alpha.insert(("Angel", 5));
+        n.used_alpha.insert(("Angel", 6));
+        n.used_alpha.insert(("Hnahaisin", 5));
         assert!(pills_available(&n));
         n.used_alpha.insert(("Angel", 5));
         assert!(!pills_available(&n));

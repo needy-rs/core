@@ -290,6 +290,9 @@ impl Runner {
     }
 
     fn start_next_mode(&mut self, g: &mut Game, pc: bool) -> Option<&Active> {
+        if self.current.is_some() {
+            return None;
+        }
         let name = self.queue.pop_front()?;
         if matches!(name.as_str(), "Scenario_horror_day1_day" | "Scenario_horror_day2_day") { g.shortcuts_enabled = false; }
         if name == "Status_Stress1_Night" {
@@ -612,6 +615,13 @@ impl Runner {
         Some(a.branch_duration_ms)
     }
 
+    fn notify_time_passing(&mut self, g: &mut Game, time: i32) {
+        let part = g.status.get(crate::status::StatusType::DayPart);
+        let lang = g.notifications.lang.unwrap_or(if self.en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
+        g.notifications.add_time_passing_lang(time, part, crate::master::system_text_cached(), lang);
+        self.queue.clear();
+    }
+
     pub fn finish(&mut self, g: &mut Game) -> Option<String> {
         if let Some(a) = self.current.as_mut() {
             if a.event == "Event_DateHolic" {
@@ -644,9 +654,7 @@ impl Runner {
         }
         if a.event == "Event_Rentan_Comeback" {
             g.windows.toggle_maximize("Webcam");
-            let part = g.status.get(crate::status::StatusType::DayPart);
-            let lang = g.notifications.lang.unwrap_or(if self.en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
-            g.notifications.add_time_passing_lang(3, part, crate::master::system_text_cached(), lang);
+            self.notify_time_passing(g, 3);
         }
         if a.event == "Event_MailInterview" {
             g.status.update(crate::status::StatusType::Stress, -1);
@@ -683,11 +691,8 @@ impl Runner {
             if a.sea_trip {
                 effects::option_stats(&self.effects, &a.event, "Event_Sea_JINE002_Option001", &mut g.status);
                 g.add_tweet(&crate::master::tweet(), "Event_Sea_Tweet001");
-                let part = g.status.get(crate::status::StatusType::DayPart);
-                let lang = g.notifications.lang.unwrap_or(if self.en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
-                g.notifications.add_time_passing_lang(2, part, crate::master::system_text_cached(), lang);
+                self.notify_time_passing(g, 2);
                 g.windows.new_window("Webcam", false);
-                self.queue.clear();
             } else {
                 g.shortcuts_enabled = true;
             }
@@ -1076,6 +1081,7 @@ mod tests {
         g.flags.now_ending = true;
         let mut r = Runner::new();
         r.enqueue("Event_Rentan_Comeback");
+        r.enqueue("Event_Sea");
         r.start_next_pc(&mut g).unwrap();
         assert!(!g.flags.now_ending && !g.shortcuts_enabled);
         let id = g.windows.get("Webcam").unwrap().id;
@@ -1087,7 +1093,9 @@ mod tests {
             assert_eq!(line.id, format!("Event_Rentan_Comeback{n:03}"));
             r.advance();
         }
+        assert_eq!(r.queued(), ["Event_Sea"]);
         r.finish(&mut g).unwrap();
+        assert!(r.queued().is_empty());
         assert!(!g.windows.is_maximized(id));
         let mut notes = std::mem::take(&mut g.notifications);
         assert_eq!(notes.list().len(), 1);
@@ -1539,6 +1547,29 @@ mod tests {
     }
 
     #[test]
+    fn busy_runner_preserves_choice_and_queue_until_explicit_cancellation() {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        r.enqueue("Event_Sea");
+        r.start_next(&mut g).unwrap();
+        while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+            assert!(r.advance());
+        }
+        r.enqueue("Event_Pudding");
+        r.enqueue("Event_MailInterview");
+        assert!(r.start_next_pc(&mut g).is_none());
+        assert!(r.start_next(&mut g).is_none());
+        assert_eq!(r.queued(), ["Event_Pudding", "Event_MailInterview"]);
+        assert_eq!(g.events_history, ["Event_Sea"]);
+        assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Choice(_))));
+        r.clear();
+        assert!(r.choose(&mut g, 0).is_none());
+        assert!(r.start_next(&mut g).is_none());
+        r.enqueue("Event_Pudding");
+        assert_eq!(r.start_next_pc(&mut g).unwrap().event, "Event_Pudding");
+    }
+
+    #[test]
     fn event_with_dialogue_choice_and_effects() {
         let mut g = Game::new();
         g.status.set(StatusType::Stress, 50);
@@ -1675,7 +1706,8 @@ mod tests {
         r.enqueue("Scenario_loop1_day1_night");
         let a = r.start_next(&mut g).unwrap();
         assert_eq!(a.tooltip.as_deref(), Some("lets stream and get some more followers"));
-        assert!(a.finished()); 
+        assert!(a.finished());
+        r.finish(&mut g).unwrap();
         let with_bgm = load_meta().into_iter().find(|(_, m)| !m.bgm.is_empty()).unwrap().0;
         r.enqueue(&with_bgm);
         assert!(!r.start_next(&mut g).unwrap().bgm.is_empty());

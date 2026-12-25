@@ -29,17 +29,17 @@ impl RentIntro {
 pub(crate) struct PopupBurst {
     rng: u32,
     remaining: u8,
-    next: u64,
+    next: Option<u64>,
 }
 
 impl PopupBurst {
     pub(crate) fn new(g: &mut Game) -> Self {
-        Self { rng: g.roll(u32::MAX), remaining: 30, next: 0 }
+        let mut burst = Self { rng: g.roll(u32::MAX), remaining: 30, next: None };
+        burst.open(g);
+        burst
     }
 
-    pub(crate) fn tick(&mut self, g: &mut Game, now: u64) -> bool {
-        if now < self.next { return false; }
-        if self.remaining == 0 { return true; }
+    fn open(&mut self, g: &mut Game) {
         if g.windows.new_window_random("CrashNakami", &mut |n| {
             self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
             (self.rng >> 8) % n.max(1)
@@ -47,7 +47,15 @@ impl PopupBurst {
             g.windows.sounds.push("SE_kari");
         }
         self.remaining -= 1;
-        self.next = now + 4;
+    }
+
+    pub(crate) fn tick(&mut self, g: &mut Game, now: u64) -> bool {
+        if let Some(next) = self.next {
+            if now < next { return false; }
+            if self.remaining == 0 { return true; }
+            self.open(g);
+        }
+        self.next = Some(now + 4);
         false
     }
 }
@@ -76,7 +84,7 @@ pub fn window_event(g: &mut Game, name: &str) -> bool {
         
         "Event_AyasiiSystem_Crasher" => {
             let mut burst = PopupBurst::new(g);
-            while !burst.tick(g, burst.next) {}
+            while burst.remaining > 0 { burst.open(g); }
             true
         }
         _ => false,
@@ -92,6 +100,46 @@ pub fn crash_mail_submit() -> &'static str {
 mod tests {
     use super::*;
     use crate::master;
+
+    #[test]
+    fn interview_requires_over_half_a_million_followers_and_unused_event() {
+        use crate::status::StatusType::{Follower, Love, Stress, Yami};
+        let mut g = Game::new();
+        for stat in [Love, Stress, Yami] { g.status.set(stat, 40); }
+        let event = "Event_MailInterview";
+        for (followers, done, eligible) in [(500_000, false, false), (500_001, false, true), (500_001, true, false)] {
+            g.status.set(Follower, followers);
+            let history = if done { vec![event.to_owned()] } else { vec![] };
+            let mut size = 0;
+            let pick = |roll: &mut dyn FnMut(u32) -> u32| crate::uzagarami::pick(&g.status, &[], &history, roll);
+            pick(&mut |n| { size = n; 0 });
+            assert_eq!((0..size).any(|i| pick(&mut |_| i) == event), eligible, "{followers}, {done}");
+        }
+    }
+
+    #[test]
+    fn interview_rejects_invalid_choices_and_shows_only_selected_articles() {
+        use crate::dialogue::Step;
+        let mut g = Game::new();
+        let mut r = crate::runner::Runner::new();
+        r.enqueue("Event_MailInterview");
+        r.start_next_pc(&mut g).unwrap();
+        let mut articles = Vec::new();
+        let mut choices = [2, 0, 1, 2].into_iter();
+        while let Some(step) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
+            match step {
+                Step::Say(line) => {
+                    if line.id.contains("_Kiji") { articles.push(line.id.clone()); }
+                    assert!(r.advance());
+                }
+                Step::Choice(_) => {
+                    assert!(r.choose(&mut g, 3).is_none());
+                    r.choose(&mut g, choices.next().unwrap()).unwrap();
+                }
+            }
+        }
+        assert_eq!(articles, [3, 4, 8, 12].map(|n| format!("Event_MailInterbiew_Kiji{n:03}")));
+    }
 
     #[test]
     fn rent_letter_waits_twice_before_jine_and_skips_one_stage_per_click() {
@@ -146,6 +194,7 @@ mod tests {
         let mut r = crate::runner::Runner::new();
         r.enqueue(crash_mail_submit());
         r.start_next_pc(&mut g).unwrap();
+        assert_eq!(g.windows.list().iter().filter(|w| w.app == "CrashNakami").count(), 1);
         assert!(crate::actionfx::event_effects(crash_mail_submit(), &g.status, false).is_empty());
         let mut now = 100;
         for count in 1..=30 {

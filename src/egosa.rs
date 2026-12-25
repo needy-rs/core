@@ -133,8 +133,13 @@ mod tests {
         assert_eq!(result_scale_alpha(599), (0.0, 0.0));
         assert_eq!(result_scale_alpha(600), (0.0, 0.0));
         assert_eq!(result_scale_alpha(900), (0.75, 0.0));
+        let (scale, alpha) = result_scale_alpha(1199);
+        assert!(scale < 1.0);
+        assert_eq!(alpha, 0.0);
         assert_eq!(result_scale_alpha(1200), (1.0, 0.0));
+        assert!(result_scale_alpha(1201).1 > 0.0);
         assert_eq!(result_scale_alpha(1700), (1.0, 0.75));
+        assert!(result_scale_alpha(2199).1 < 1.0);
         assert_eq!(result_scale_alpha(2200), (1.0, 1.0));
         assert_eq!(result_scale_alpha(3000), (1.0, 1.0));
     }
@@ -144,12 +149,43 @@ mod tests {
         assert_eq!(content_count(1), 1);
         assert_eq!(content_count(99_999), 1); 
         assert_eq!(content_count(100_000), 1);
+        assert_eq!(content_count(999_999), 1);
         assert_eq!(content_count(1_000_000), 2);
         
         assert_eq!(content_count(9_999_999), 3);
         assert_eq!(follower_rank(9_999), "small");
         assert_eq!(follower_rank(10_000), "middle");
         assert_eq!(follower_rank(100_000), "large");
+    }
+
+    #[test]
+    fn egosa_rank_boundaries_select_exported_pools_before_icon_draws() {
+        let t = master::egosa();
+        for (followers, rank, size) in [
+            (9_999, "small", 3),
+            (10_000, "middle", 8),
+            (99_999, "middle", 8),
+            (100_000, "large", 4),
+        ] {
+            let mut bounds = vec![];
+            let (rows, icons) = page_with_icons(&t, Lang::En, &ctx(followers), &mut |n| {
+                bounds.push(n);
+                n - 1
+            });
+            assert_eq!(bounds, [size, 32, 23, 32]);
+            assert_eq!(icons, ["icon_kusoripu32.png"; 2]);
+            let last = t.0.iter().rfind(|r| r.str("Jouken") == rank).unwrap();
+            assert_eq!(rows[1], body(last, Lang::En));
+        }
+    }
+
+    #[test]
+    fn egosa_filters_require_both_keys_even_for_existing_conditions() {
+        let t = master::egosa();
+        for (ty, condition) in [("random", "small"), ("follower", "random"), ("haisin", "zatudan_1")] {
+            assert_eq!(random_line(&t, Lang::En, ty, condition, &mut |_| panic!()), "");
+            assert_eq!(ordered_line(&t, Lang::En, 0, ty, condition), "");
+        }
     }
 
     #[test]

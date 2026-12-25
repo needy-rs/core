@@ -80,11 +80,12 @@ pub fn choose_command(action: &str, st: &StatusManager, is_today_gangimari: bool
 
 
 pub fn sets_gangimari(cmd_id: &str) -> bool {
-    cmd_id.starts_with("OkusuriDaypassOverdose")
-        || cmd_id.starts_with("OkusuriPuronOverdose")
-        || cmd_id.starts_with("OkusuriHiPuronOverdose")
-        || cmd_id.starts_with("OkusuriHappa")
-        || cmd_id == "OkusuriPsyche"
+    crate::cmd::find(crate::cmd::all(), cmd_id).is_some_and(|row| {
+        matches!(row.parent_act.as_str(),
+            "OkusuriDaypassOverdose" | "OkusuriPuronOverdose" | "OkusuriHiPuronOverdose"
+                | "OkusuriHappa" | "OkusuriPsyche"
+        )
+    })
 }
 
 #[cfg(test)]
@@ -231,6 +232,29 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn gangimari_requires_a_registered_command_with_a_source_trigger() {
+        let mut triggers = std::collections::BTreeSet::new();
+        for entry in std::fs::read_dir("decomp/ngov3").unwrap() {
+            let path = entry.unwrap().path();
+            let Some(id) = path.file_name().unwrap().to_str().unwrap()
+                .strip_prefix("Action_").and_then(|name| name.strip_suffix(".cs")) else {
+                continue;
+            };
+            if std::fs::read_to_string(&path).unwrap().contains("isTodayGangimari = true;") {
+                triggers.insert(id.to_owned());
+            }
+        }
+        assert_eq!(triggers.len(), 15);
+        for row in cmd::all() {
+            assert_eq!(sets_gangimari(&row.id), triggers.remove(&row.id), "{}", row.id);
+        }
+        assert!(triggers.is_empty());
+        for id in ["OkusuriDaypassOverdose", "OkusuriPuronOverdoseY1", "OkusuriHiPuronOverdoseY2", "OkusuriHappaY6"] {
+            assert!(!sets_gangimari(id), "{id}");
         }
     }
 

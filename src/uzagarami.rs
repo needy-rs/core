@@ -204,6 +204,51 @@ mod tests {
     }
 
     #[test]
+    fn afternoon_draws_once_from_ordered_unseen_lines_through_stress_79() {
+        let mut game = crate::game::Game::new();
+        game.events_history = [
+            "LineWeekDay151", "LineWeekDay004", "LineWeekDay004", "LineWeekDay002",
+            "LineWeekDay153", "lineweekday005", "Event_Fetish",
+        ].map(String::from).to_vec();
+        for (stress, count, index, expected) in [
+            (59, 148, 1, "LineWeekDay005"),
+            (60, 147, 1, "LineWeekDay006"),
+            (79, 146, 145, "LineWeekDay152"),
+        ] {
+            game.status.set(StatusType::Stress, stress);
+            let before = game.events_history.len();
+            let mut draws = Vec::new();
+            let event = game.afternoon_dialog(&mut |n| {
+                draws.push(n);
+                index
+            });
+            assert_eq!(draws, [count]);
+            assert_eq!(event.as_deref(), Some(expected));
+            assert_eq!(&game.events_history[before..], [expected]);
+        }
+    }
+
+    #[test]
+    fn afternoon_gates_preserve_history_and_skip_rng() {
+        let mut game = crate::game::Game::new();
+        let before = game.events_history.clone();
+        for (stress, gedatsu, completed, expected) in [
+            (80, false, false, Some("Event_CheckBGM")),
+            (79, true, false, None),
+            (80, true, false, None),
+            (79, false, true, None),
+            (80, false, true, None),
+        ] {
+            game.status.set(StatusType::Stress, stress);
+            game.flags.is_gedatsu = gedatsu;
+            game.flags.ending_completed = completed;
+            let event = game.afternoon_dialog(&mut |_| panic!("blocked monologue drew a line"));
+            assert_eq!(event.as_deref(), expected);
+            assert_eq!(game.events_history, before);
+        }
+    }
+
+    #[test]
     fn haishin_siyou_after_12_without_stream() {
         let mut st = StatusManager::new();
         st.set(StatusType::Follower, 20_000);

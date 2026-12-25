@@ -101,12 +101,54 @@ fn drag_release_stops_the_whole_regular_source_before_the_next_cue() {
 #[test]
 fn ttl_releases_the_channel_together_with_the_cached_sound() {
     let mut a = audio();
-    for (id, t) in [("SE_gamePlay", 0.0), ("SE_poko", 0.5)] {
+    for (id, t) in [("unknown_a", 0.0), ("unknown_b", 0.5)] {
         a.channels.play_se(id);
         a.se_last.insert(id.into(), t);
     }
     a.evict_se(SE_TTL + 0.25);
-    assert_eq!(a.channels.se, ["SE_poko"]);
+    assert_eq!(a.channels.se, ["unknown_b"]);
+    a.channels.play_se("unknown_a");
+    assert_eq!(a.channels.se, ["unknown_b", "unknown_a"]);
+}
+
+#[test]
+fn one_shots_finish_before_cache_eviction_even_for_preloaded_cues() {
+    let mut a = audio();
+    for id in ["SE_gamePlay", "SE_kari", "CLICK_Click"] {
+        a.channels.play_se(id);
+        a.se_last.insert(id.into(), 0.0);
+    }
+    a.evict_se(se_duration("SE_kari").max(se_duration("CLICK_Click")));
+    assert_eq!(a.channels.se, ["SE_gamePlay"]);
+    assert_eq!(a.se_last.len(), 3);
+    a.evict_se(se_duration("SE_gamePlay"));
+    assert!(a.channels.se.is_empty());
+    a.evict_se(SE_TTL + 1.0);
+    assert_eq!(a.se_last.len(), 1);
+    assert!(a.se_last.contains_key("SE_kari"));
+}
+
+#[test]
+fn repeated_one_shot_uses_latest_finish_and_frozen_clock_preserves_remaining_time() {
+    let mut a = audio();
+    let id = "SE_gamePlay";
+    let duration = se_duration(id);
+    for start in [0.0, 2.0] {
+        a.channels.play_se(id);
+        a.se_last.insert(id.into(), start);
+        a.evict_se(start);
+    }
+    let anchor = se_cache_anchor(duration, 2.0, 4.0, 1.0, 0.5);
+    a.se_last.insert(id.into(), anchor);
+    for _ in 0..3 {
+        a.evict_se(duration + 2.0);
+        assert_eq!(a.channels.se, [id]);
+    }
+    a.evict_se(anchor + duration);
+    assert!(a.channels.se.is_empty());
     a.channels.play_se("SE_gamePlay");
-    assert_eq!(a.channels.se, ["SE_poko", "SE_gamePlay"]);
+    a.se_last.insert(id.into(), anchor + duration);
+    a.stop_by_type("SE_pill_guiiin");
+    assert!(a.channels.se.is_empty());
+    assert!(a.se_last.is_empty());
 }

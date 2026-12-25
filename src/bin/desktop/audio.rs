@@ -394,6 +394,11 @@ impl Audio {
 
     pub(super) fn evict_se(&mut self, now: f64) {
         self.finish_bgm();
+        self.channels.se.retain(|id| {
+            let Some(anchor) = self.se_last.get(id) else { return true; };
+            let duration = se_duration(id);
+            self.looping_se.contains(id) || duration == 0.0 || now < anchor + duration
+        });
         for id in stale_se(&self.se_last, self.channels.bgm.as_deref(), &self.looping_se, now) {
             self.channels.stop_se(&id);
             self.release(&id);

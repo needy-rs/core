@@ -40,6 +40,7 @@ fn jine_view_relocalizes_stamps_without_rewriting_history() {
 }
 
 const JINE_PAGE: usize = 25;
+const JINE_PAGE_DELAY: f64 = 0.020;
 
 fn receipt_delay(raw: &str) -> f64 {
     let seconds = match raw.strip_prefix("\u{1}line:Ending_Futaride_JINE005_Option") {
@@ -62,6 +63,8 @@ enum Reactions {
 pub(super) struct ChatHistory {
     pub(super) show_latest: bool,
     first: Option<usize>,
+    older_requested: bool,
+    load_at: Option<f64>,
     opened_len: usize,
     reactions: Option<Reactions>,
     bottom: Option<(u64, f32)>,
@@ -77,12 +80,19 @@ impl ChatHistory {
         })
     }
 
-    pub(super) fn page(&self, messages: &[(bool, String)], births: &[f64], now: f64) -> needy::scene::JineView {
+    pub(super) fn page(&mut self, messages: &[(bool, String)], births: &[f64], now: f64) -> needy::scene::JineView {
+        if std::mem::take(&mut self.older_requested) {
+            self.load_at.get_or_insert(now + JINE_PAGE_DELAY);
+        }
+        if self.load_at.is_some_and(|deadline| now >= deadline) {
+            self.load_at = None;
+            self.first = self.first.map(|first| first.saturating_sub(JINE_PAGE));
+        }
         let first = self.first.unwrap_or(0);
         let receipts = self.read_receipts(messages, births, now);
         let mut page = needy::scene::JineView { now, ..Default::default() };
         page.msgs = localize_rows(self.visible_indices(messages).map(|idx| {
-            page.births.push(births[idx]);
+            page.births.push(births.get(idx).copied().unwrap_or(now - 10.0));
             page.read_receipts.push(receipts[idx - first]);
             &messages[idx]
         }), needy::settings::current_lang());
@@ -157,12 +167,8 @@ impl ChatHistory {
             self.to_latest(now, 0.0);
             return 0.0;
         }
-        let previous_height = if first < self.opened_len.saturating_sub(JINE_PAGE) {
-            let rows = localize_rows(self.visible_indices(&messages[..previous_len]).map(|i| &messages[i]), needy::settings::current_lang());
-            needy::scene::jine_content_height(&rows, width)
-        } else {
-            needy::scene::jine_content_height(&messages[first..previous_len], width)
-        };
+        let rows = localize_rows(self.visible_indices(&messages[..previous_len]).map(|i| &messages[i]), needy::settings::current_lang());
+        let previous_height = needy::scene::jine_content_height(&rows, width);
         let anchored = scroll + (content_height - previous_height).max(0.0);
         for end in previous_len + 1..=messages.len() {
             if Self::follow_new_message(&messages[..end], completed, scroll, old_limit) {
@@ -196,11 +202,12 @@ impl ChatHistory {
     }
 
     pub(super) fn visible_start(&mut self, len: usize, older: bool) -> usize {
+        if len < self.opened_len { *self = Self::default(); }
         if self.first.is_none() { self.opened_len = len; }
         let newest = len.saturating_sub(JINE_PAGE);
         let first = self.first.get_or_insert(newest);
         *first = (*first).min(newest);
-        if older { *first = first.saturating_sub(JINE_PAGE); }
+        self.older_requested = older && *first > 0 && self.load_at.is_none();
         *first
     }
 
@@ -236,6 +243,7 @@ fn paged_jine_skips_only_old_separators_and_keeps_receipt_indices() {
     let births: Vec<_> = (0..30).map(f64::from).collect();
     chat.visible_start(30, false);
     chat.visible_start(30, true);
+    assert_eq!(chat.page(&messages, &births, 30.0).msgs.len(), 25);
     let page = chat.page(&messages, &births, 31.0);
     assert_eq!(page.msgs, messages[4..]);
     assert_eq!(page.births, births[4..]);
@@ -277,7 +285,9 @@ fn jine_restored_receipts_distinguish_newest_paged_and_live_rows() {
     assert_eq!(chat.read_receipts(&messages, &births, 0.0), vec![true; 25]);
     messages.push(row);
     births.push(1.0);
-    assert_eq!(chat.visible_start(31, true), 0);
+    assert_eq!(chat.visible_start(31, true), 5);
+    chat.page(&messages, &births, 0.9);
+    chat.page(&messages, &births, 1.0);
     let read = chat.read_receipts(&messages, &births, 1.0);
     assert_eq!(&read[..5], &[false; 5]);
     assert_eq!(&read[5..30], &[true; 25]);
@@ -389,13 +399,17 @@ fn chat_history_page_and_delivery_preserve_only_appended_height() {
     let mut messages = vec![(true, "hello".into()); 70];
     let mut chat = ChatHistory::default();
     chat.visible_start(70, false);
+    messages[21].1 = "\u{1}day:4".into();
+    chat.visible_start(70, true);
+    chat.page(&messages, &[], 0.0);
     messages.push((true, "new".into()));
-    let first = chat.visible_start(71, true);
-    assert_eq!(first, 20);
-    let height = |end| needy::scene::jine_content_height(&messages[first..end], 400.0);
-    let scroll = chat.receive(&messages, 70, false, 100, 800.0, 800.0, 400.0, height(71));
+    chat.visible_start(71, false);
+    let page = chat.page(&messages, &[], 0.020);
+    assert_eq!(page.msgs.len(), 50);
+    let height = |end| needy::scene::jine_content_height(&page.msgs[..end], 400.0);
+    let scroll = chat.receive(&messages, 70, false, 100, 800.0, 800.0, 400.0, height(50));
     assert!(scroll > 800.0);
-    assert_eq!(scroll, 800.0 + (height(71) - height(70)));
+    assert_eq!(scroll, 800.0 + (height(50) - height(49)));
     assert_eq!(chat.update(100, scroll, 40.0), scroll + 40.0);
     messages[69].0 = false;
     chat.receive(&messages, 69, false, 150, scroll, 900.0, 400.0, 3000.0);
@@ -422,9 +436,18 @@ fn jine_longline_preserves_position_even_near_bottom() {
 #[test]
 fn chat_history_pages_back_and_allows_interrupting_scroll() {
     let mut chat = ChatHistory::default();
+    let messages: Vec<_> = (0..68).map(|i| (true, i.to_string())).collect();
     assert_eq!(chat.visible_start(67, false), 42);
     assert_eq!(chat.visible_start(68, false), 42);
-    assert_eq!(chat.visible_start(68, true), 17);
+    chat.visible_start(68, true);
+    assert_eq!(chat.page(&messages, &[], 0.0).msgs, messages[42..]);
+    chat.visible_start(68, true);
+    assert_eq!(chat.page(&messages, &[], 0.019).msgs, messages[42..]);
+    assert_eq!(chat.page(&messages, &[], 0.020).msgs, messages[17..]);
+    assert_eq!(chat.update(20, 400.0, 0.0), 400.0);
+    chat.visible_start(68, true);
+    chat.page(&messages, &[], 0.025);
+    assert_eq!(chat.page(&messages, &[], 0.046).msgs, messages);
     assert_eq!(chat.visible_start(68, true), 0);
     chat.to_latest(50, 400.0);
     assert_eq!(chat.update(125, 400.0, 0.0), 300.0);
@@ -432,6 +455,33 @@ fn chat_history_pages_back_and_allows_interrupting_scroll() {
     assert_eq!(chat.update(250, 320.0, 0.0), 320.0);
     chat.to_latest(250, 320.0);
     assert_eq!(chat.update(400, 320.0, 0.0), 0.0);
+}
+
+#[test]
+fn jine_replacing_history_cancels_loading_and_repairs_birth_indices() {
+    let mut chat = ChatHistory::default();
+    let mut messages = vec![(false, "old".to_owned()); 60];
+    chat.visible_start(60, true);
+    chat.page(&messages, &[], 0.0);
+    messages.truncate(30);
+    chat.visible_start(30, false);
+    let mut births = vec![0.0; 29];
+    let page = chat.page(&messages, &births, 1.0);
+    assert_eq!(page.msgs.len(), 25);
+    assert_eq!(page.births.len(), 25);
+    assert_eq!(page.births[24], -9.0);
+    assert_eq!(page.read_receipts, vec![true; 25]);
+    let mut game = Game::new();
+    let mut part = Some(1);
+    for now in [2.0, 3.0] {
+        push_jine_msg_at(&mut game, &mut messages, &mut births, &mut part, 1, false, "new".into(), now);
+        assert_eq!(births.len(), messages.len());
+        assert_eq!(births.last(), Some(&now));
+        births.push(99.0);
+    }
+    let page = chat.page(&messages, &births, 3.5);
+    assert_eq!(&page.births[25..], &[2.0, 3.0]);
+    assert_eq!(&page.read_receipts[25..], &[true, false]);
 }
 
 pub(super) fn restore_history(
@@ -504,6 +554,7 @@ pub(super) fn push_jine_msg(g: &mut Game, msgs: &mut Vec<(bool, String)>, births
 }
 
 pub(super) fn push_jine_msg_at(g: &mut Game, msgs: &mut Vec<(bool, String)>, births: &mut Vec<f64>, part_tag: &mut Option<i32>, part: i32, from_ame: bool, text: String, now: f64) {
+    births.resize(msgs.len(), now - 10.0);
     if *part_tag != Some(part) {
         msgs.push((true, format!("\u{1}part:{part}")));
         births.push(now);

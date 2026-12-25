@@ -75,11 +75,10 @@ impl ChipGet {
     
     
     pub fn update(&mut self, now: f32) -> Option<&'static str> {
-        let t = (now - self.t0).max(0.0);
-        if self.phase == Phase::FadingOut && t + 1e-5 >= FADE_OUT_S {
+        if self.phase == Phase::FadingOut && now >= self.t0 + FADE_OUT_S {
             self.phase = Phase::Done;
         }
-        if self.sound_at.is_some_and(|at| now + 1e-5 >= at) {
+        if self.sound_at.is_some_and(|at| now >= at) {
             self.sound_at = None;
             if self.phase == Phase::FadingIn {
                 self.phase = Phase::Shown;
@@ -166,6 +165,32 @@ mod tests {
         assert_eq!(c.pending_sound_at(), Some(FADE_IN_S));
         assert_eq!(c.update(0.4), Some(SE_FADE_IN));
         assert_eq!(c.pending_sound_at(), None);
+        assert!(c.finished());
+    }
+
+    #[test]
+    fn close_releases_input_at_the_deadline_after_a_long_session() {
+        let mut c = ChipGet::start("Zatudan", 3, 1023.0);
+        assert_eq!(c.update(1024.0), Some(SE_FADE_IN));
+        c.begin_close(1024.0);
+        assert_eq!(c.update(1024.199), None);
+        assert!(c.blocks_clicks());
+        assert_eq!(c.update(1024.2), None);
+        assert!(!c.blocks_clicks());
+        assert!(!c.is_getting());
+        assert_eq!(c.cover_alpha(1024.2), 0.0);
+    }
+
+    #[test]
+    fn reveal_and_close_wait_until_their_deadlines() {
+        let mut c = ChipGet::start("Zatudan", 3, 0.0);
+        assert_eq!(c.update(0.399995), None);
+        assert_eq!(c.phase, Phase::FadingIn);
+        assert_eq!(c.update(0.4), Some(SE_FADE_IN));
+        c.begin_close(0.4);
+        assert_eq!(c.update(0.599995), None);
+        assert!(c.blocks_clicks());
+        assert_eq!(c.update(0.6), None);
         assert!(c.finished());
     }
 

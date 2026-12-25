@@ -280,6 +280,75 @@ mod tests {
     }
 
     #[test]
+    fn follower_milestones_take_one_missing_topic_before_day_two_dialogue() {
+        let mut s = at(2);
+        let mut f = EventFlags::default();
+        let mut n = Neta::default();
+        let fallback = ev("Scenario_loop1_day1_day");
+        for (threshold, topic, event) in [
+            (10_000, ("Angel", 1), "Scenario_Angel1"),
+            (30_000, ("PR", 1), "Scenario_PR1"),
+            (100_000, ("Angel", 2), "Scenario_Angel2"),
+            (250_000, ("Angel", 3), "Scenario_Angel3"),
+            (500_000, ("Angel", 4), "Scenario_Angel4"),
+            (1_000_000, ("Angel", 5), "Scenario_Angel5"),
+        ] {
+            s.set(StatusType::Follower, threshold - 1);
+            assert_eq!(fetch_day_event(&mut f, &s, &n), fallback);
+            s.set(StatusType::Follower, threshold);
+            assert_eq!(fetch_day_event(&mut f, &s, &n), ev(event));
+            s.set(StatusType::Follower, 1_000_000);
+            assert_eq!(fetch_day_event(&mut f, &s, &n), ev(event));
+            n.got_alpha.insert(topic);
+        }
+        assert_eq!(fetch_day_event(&mut f, &s, &n), fallback);
+        f.is_hakkyo = true;
+        assert_eq!(fetch_day_event(&mut f, &s, &n), ev("Scenario_Angel6"));
+        n.used_alpha.insert(("Angel", 5));
+        assert_eq!(fetch_day_event(&mut f, &s, &n), fallback);
+    }
+
+    #[test]
+    fn day24_outing_preserves_pending_stress_until_love_falls_below_80() {
+        let mut s = at(24);
+        let mut f = EventFlags { before_wrist_cut: true, ..Default::default() };
+        let n = Neta::default();
+        s.set(StatusType::Stress, 80);
+        s.set(StatusType::Follower, 10_000);
+        s.set(StatusType::Love, 80);
+        assert_eq!(fetch_day_event(&mut f, &s, &n), DayEvent::ForceOdekakeZikka);
+        assert!(f.before_wrist_cut && !f.is_wrist_cut);
+        s.set(StatusType::Love, 79);
+        assert_eq!(fetch_day_event(&mut f, &s, &n), ev("Status_Stress1_Day"));
+        assert!(f.before_wrist_cut && f.is_wrist_cut);
+    }
+
+    #[test]
+    fn day25_stress_escalation_preempts_horror_and_active_horror_skips_recording() {
+        use StatusType::*;
+        let mut s = at(25);
+        let mut f = EventFlags { is_wrist_cut: true, ..Default::default() };
+        let n = Neta::default();
+        s.set(Follower, 500_000);
+        s.set(Stress, 100);
+        assert_eq!(fetch_day_event(&mut f, &s, &n), ev("Status_Stress2_Day"));
+        assert!(f.is_hakkyo && !f.is_horror);
+        s.set(Stress, 79);
+        assert_eq!(fetch_day_event(&mut f, &s, &n), ev("Scenario_Angel1"));
+        assert!(!f.is_horror);
+        s.set(Stress, 80);
+        assert_eq!(fetch_day_event(&mut f, &s, &n), ev("Scenario_horror_day1_day"));
+        assert!(f.is_horror);
+        s.set(Stress, 79);
+        for day in 26..=29 {
+            s.set(DayIndex, day);
+            let expected = format!("Scenario_horror_day{}_day", day - 24);
+            assert_eq!(fetch_day_event(&mut f, &s, &n), ev(&expected));
+            assert!(!f.is_shurokued);
+        }
+    }
+
+    #[test]
     fn wrist_cut_chain_and_horror() {
         let n = Neta::default();
         let mut f = EventFlags::default();

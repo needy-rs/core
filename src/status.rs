@@ -367,6 +367,45 @@ mod tests {
     }
 
     #[test]
+    fn direct_sets_and_max_changes_wait_for_a_relative_update_to_clamp() {
+        use StatusType::*;
+        let mut m = StatusManager::new();
+        m.set(Stress, 115);
+        assert_eq!(m.get(Stress), 115);
+        m.set_max(Stress, 90);
+        assert_eq!(m.get_max(Stress), 90);
+        assert_eq!(m.get(Stress), 115);
+        m.update(Stress, -5);
+        assert_eq!(m.get(Stress), 90);
+        m.set(Wadaisei, 50);
+        assert_eq!(m.get(Wadaisei), 50);
+        m.update(Wadaisei, 0);
+        assert_eq!(m.get(Wadaisei), 100);
+    }
+
+    #[test]
+    fn daily_deltas_use_current_values_and_limits_once_at_apply_time() {
+        use StatusType::*;
+        let mut m = StatusManager::new();
+        m.set(Stress, 95);
+        m.set(Love, 3);
+        m.day_part_delta = 2;
+        m.apply_cmd(&Cmd { stress_delta: 30, favor_delta: -8, yami_delta: 4, ..Default::default() }, false);
+        m.apply_cmd(&Cmd { stress_delta: -10, favor_delta: 6, yami_delta: -4, ..Default::default() }, false);
+        assert_eq!((m.get(Stress), m.todays_delta(Stress)), (95, 20));
+        assert_eq!((m.get(Love), m.todays_delta(Love)), (3, -2));
+        m.set_max(Stress, 120);
+        m.update(Stress, 10);
+        m.set_max(Yami, 10);
+        m.delta_to_status();
+        assert_eq!((m.get(Stress), m.get(Love), m.get(Yami)), (120, 1, 15));
+        assert!(m.statuses.iter().all(|s| s.todays_delta == 0));
+        assert_eq!(m.day_part_delta, 2);
+        m.delta_to_status();
+        assert_eq!(m.get(Love), 1);
+    }
+
+    #[test]
     fn follower_gain_formula() {
         
         let mut m = StatusManager::new();
