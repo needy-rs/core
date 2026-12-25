@@ -392,13 +392,19 @@ fn play_horror(mut r: Runner, mut g: Game) {
         }
         if day < 28 {
             assert_eq!(d.runner.queued(), ["Action_HaishinStart"]);
-            d.runner.remove_queued("Action_HaishinStart");
             assert!(g.enter_night(&mut |_| 0).is_empty());
+            assert!(d.runner.start_ending_bank(&mut g));
+            assert!(g.windows.is_app_open("Bank"));
+            assert!(!d.runner.start_ending_bank(&mut g));
+            g.windows.close_app("Bank");
             open_broadcast(&mut g);
         }
         assert_eq!(g.status.get(DayPart), 2);
         g.stream_started();
         d.cast(&mut g, &format!("haishin_horror_day{}", day - 24));
+        assert!(!g.flags.now_ending);
+        assert_eq!(g.flags.now_ending_name.as_deref(), (day >= 26).then_some("KowaiInternet"));
+        g.haishin_clean();
         if day == 26 || day == 28 {
             let after = format!("Scenario_horror_day{}_Afterhaisin", day - 24);
             fresh_route::play(&mut d.runner, &mut g, &after, 0);

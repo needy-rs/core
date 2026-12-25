@@ -247,7 +247,8 @@ impl Runner {
     }
 
     pub fn start_ending_bank(&mut self, g: &mut Game) -> bool {
-        if self.current.is_some() || !g.flags.now_ending || self.queue.front().map(String::as_str) != Some("Action_HaishinStart") {
+        let horror = g.flags.is_horror && (25..=27).contains(&g.status.get(crate::status::StatusType::DayIndex));
+        if self.current.is_some() || !(g.flags.now_ending || horror) || self.queue.front().map(String::as_str) != Some("Action_HaishinStart") {
             return false;
         }
         g.events_history.push(self.queue.pop_front().unwrap());
@@ -294,7 +295,10 @@ impl Runner {
             return None;
         }
         let name = self.queue.pop_front()?;
-        if matches!(name.as_str(), "Scenario_horror_day1_day" | "Scenario_horror_day2_day") { g.shortcuts_enabled = false; }
+        if matches!(name.as_str(), "Scenario_horror_day1_day" | "Scenario_horror_day2_day" | "Scenario_horror_day3_day"
+            | "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed" | "Scenario_horror_day5_day") {
+            g.shortcuts_enabled = false;
+        }
         if name == "Status_Stress1_Night" {
             g.command_achievements.insert("Command_Wrist".into());
         }
@@ -1446,6 +1450,10 @@ mod tests {
         }
         assert!(fx.contains(&(32050, Fx::Clean { all: false })));
         assert!(fx.contains(&(32050, Fx::Close("Webcam".into()))));
+        assert!(fx.contains(&(32050, Fx::Window("Bank".into()))));
+        assert!(fx.contains(&(48050, Fx::Close("Bank".into()))));
+        assert!(fx.contains(&(48050, Fx::Window("Broadcast".into()))));
+        assert!(fx.contains(&(48050, Fx::Bgm("BGM_horrornoise_B".into()))));
         assert!(fx.iter().any(|(t, f)| *t == 32050 && matches!(f, Fx::Shader { kind, .. } if kind == "Psyche")));
         let psyche = fx.iter().position(|(_, f)| matches!(f, Fx::Shader { kind, .. } if kind == "Psyche")).unwrap();
         assert!(matches!(&fx[psyche + 1], (32050, Fx::Shader { op, dur, ease, .. }) if op == "calm" && *dur == 16.0 && ease == "Linear"));
@@ -2150,16 +2158,27 @@ mod tests {
         
         assert_eq!(g.status.get(StatusType::DayPart), 0);
         r.enqueue("Scenario_horror_day3_day_AfterSine");
-        r.start_next(&mut g);
+        let event = &r.start_next(&mut g).unwrap().event;
+        for (_, cue) in actionfx::event_effects(event, &g.status, true) {
+            match cue {
+                Fx::Time(n) => assert!(g.advance_event_time(n).is_empty()),
+                Fx::Window(app) => { g.windows.new_window(&app, false); }
+                Fx::Close(app) => g.windows.close_app(&app),
+                _ => {}
+            }
+        }
+        assert!(!g.windows.is_app_open("Darkness"));
+        assert_eq!(g.status.get(StatusType::DayPart), 0);
         g.moved = true;
         r.finish(&mut g).unwrap();
         assert!(r.finish(&mut g).is_none());
         assert!(!g.moved);
         assert_eq!(r.queued(), vec!["Action_HaishinStart"], "финал AfterSine — стрим дня 3");
-        r.remove_queued("Action_HaishinStart");
-
-        
-        
+        assert!(r.start_ending_bank(&mut g));
+        assert!(g.windows.is_app_open("Bank"));
+        assert_eq!(g.status.get(StatusType::DayIndex), 27);
+        g.windows.close_app("Bank");
+        g.haishin_clean();
         assert_eq!(g.status.get(StatusType::DayPart), 2);
         r.enqueue("TimePassing1");
         r.start_next(&mut g);

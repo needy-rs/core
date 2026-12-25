@@ -4,6 +4,8 @@ use crate::webcam::{self, Action};
 use serde_json::Value;
 use std::collections::HashMap;
 
+pub mod after_sine;
+
 const JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/action_events.json"));
 const EVENT_OPS: &str = include_str!(concat!(env!("OUT_DIR"), "/data/event_ops.json"));
 
@@ -15,6 +17,7 @@ pub enum DrainKind {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Fx {
+    AfterSine(after_sine::Step),
     ShootTweets,
     Drain(DrainKind),
     BranchState(Value),
@@ -366,6 +369,7 @@ pub(crate) fn closing_stress(event: &str) -> Option<i32> {
 }
 
 pub fn event_effects(event: &str, st: &StatusManager, horror: bool) -> Vec<(u32, Fx)> {
+    if event == after_sine::EVENT { return after_sine::effects(); }
     if event == crate::mail::crash_mail_submit() || matches!(event, "Scenario_Yachin" | "Event_DateHolic") { return vec![]; }
     let Some(ops) = event_ops(event) else { return vec![] };
     let mut fx = ops_to_fx(ops, st, horror);
@@ -393,6 +397,7 @@ pub fn event_effects(event: &str, st: &StatusManager, horror: bool) -> Vec<(u32,
 
 
 pub fn event_duration_ms(event: &str, st: &StatusManager, horror: bool) -> u32 {
+    if event == after_sine::EVENT { return after_sine::DURATION; }
     let Some(ops) = event_ops(event) else { return 0 };
     let mut t = 0u32;
     for o in ops {
@@ -593,8 +598,9 @@ mod tests {
         let st = StatusManager::new();
         
         let fx = event_effects("Scenario_horror_day3_day_AfterSine", &st, true);
-        assert_eq!(fx.last(), Some(&(30 + 1000 + 1000 + 800 + 400, Fx::Time(2))), "{fx:?}");
-        assert_eq!(event_duration_ms("Scenario_horror_day3_day_AfterSine", &st, true), 3230);
+        assert!(!fx.iter().any(|(_, cue)| matches!(cue, Fx::Time(_) | Fx::Morning)));
+        assert!(fx.contains(&(5630, Fx::Close("Darkness".into()))));
+        assert_eq!(event_duration_ms(after_sine::EVENT, &st, true), 5630);
         
         let fx = event_effects("Scenario_horror_day2_Afterhaisin", &st, true);
         assert!(fx.iter().any(|(_, f)| *f == Fx::Morning), "{fx:?}");
@@ -778,7 +784,7 @@ const SHADER_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/shader_op
 
 
 pub fn shader_ops(class: &str) -> Vec<(u32, Fx)> {
-    if class == "Event_Hairstyle" {
+    if class == "Event_Hairstyle" || class == after_sine::EVENT {
         return vec![];
     }
     let all: HashMap<String, Vec<Value>> = serde_json::from_str(SHADER_JSON).unwrap_or_default();

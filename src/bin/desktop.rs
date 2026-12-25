@@ -42,6 +42,8 @@ use postfx::*;
 
 #[path = "desktop/horror_reply.rs"]
 mod horror_reply;
+#[path = "desktop/horror.rs"]
+mod horror;
 
 #[path = "desktop/poem.rs"]
 mod poem;
@@ -476,10 +478,7 @@ async fn main() {
     let mut love_drawn: usize = 0;
     let mut love_texts: Vec<(f32, f32)> = vec![];
 
-    let mut die_start: Option<f64> = None;
-    let mut die_next = 0.0f64;
-    let mut die_drawn: usize = 0;
-    let mut die_texts: Vec<(f32, f32)> = vec![];
+    let mut horror = horror::Horror::default();
 
 
     let mut ending_screen: Option<EndingScreenState> = std::env::var("NEEDY_ENDING_SCREEN").ok().map(|id| EndingScreenState { id: ending_full_id(&id), jisatu: false, t0: get_time(), clicked: None });
@@ -591,6 +590,8 @@ async fn main() {
     let mut script: Vec<String> = std::env::var("NEEDY_SCRIPT").map(|v| v.split(',').map(|x| x.to_string()).collect()).unwrap_or_default();
     script.reverse();
     let script_text_only = !script.is_empty() && std::env::var_os("NEEDY_SCRIPT_TEXT_ONLY").is_some();
+    let scripted_pointer = std::env::var_os("NEEDY_SHOT").is_some()
+        && std::env::var_os("NEEDY_SCRIPT_POINTER_ONLY").is_some();
 
     let mut hover_at: Option<(f32, f32)> = None;
 
@@ -650,7 +651,12 @@ async fn main() {
             None => (v.clone(), String::new(), 1),
         };
         if let Some(mut sess) = live::Session::new_lang(&name, &live_all, &ten_t, &alpha, level, needy::settings::current_lang()) {
-
+            if name.starts_with("haishin_horror_day") {
+                if matches!(name.as_str(), "haishin_horror_day3" | "haishin_horror_day4") {
+                    g.flags.now_ending_name = Some("KowaiInternet".into());
+                }
+                ten_clip = live::bind_cast_ending(&mut g, &mut sess).into();
+            }
             sess.delete_blocked = g.flags.is_horror && g.status.get(StatusType::DayIndex) == 29;
             sess.start_with_speed(settings.haishin_speed);
             sess.init_watcher(g.status.get(StatusType::Follower));
@@ -824,6 +830,7 @@ async fn main() {
         clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
         let view = viewport();
         let mut pointer = pointer_input.next_frame(pointer_subscriber, view, viewer.is_some() || ending_screen.is_some());
+        if scripted_pointer { pointer = input::Frame::default(); }
         let playable = view.playable_bounds(ADAPTIVE);
         let calendar_locked = needy::daypass::blocks_input(now_s, daypass.map(|d| d.3), yearspass.map(|y| y.1));
         if calendar_locked {
@@ -833,7 +840,7 @@ async fn main() {
             cp_drag = None;
         }
         let pointer_press = pointer.press.filter(|&point| !calendar_locked && playable.contains(point));
-        let drag_point = pointer.drag.or_else(|| (!pointer.touch && is_mouse_button_down(MouseButton::Left)).then(|| {
+        let drag_point = pointer.drag.or_else(|| (!scripted_pointer && !pointer.touch && is_mouse_button_down(MouseButton::Left)).then(|| {
             let (x, y) = mouse_position();
             view.to_canvas(x, y)
         }));
@@ -922,7 +929,10 @@ async fn main() {
             Some("Happy")
         } else { g.flags.now_ending_name.as_deref() };
         let ending_alpha = ending_shortcut_alpha(ending_name, g.windows.is_app_open("Keijiban"));
-        let want_shortcuts_alpha = ending_alpha.unwrap_or(if g.shortcuts_enabled { 1.0 } else { 0.2 });
+        let horror_day = g.flags.is_horror && (25..=29).contains(&g.status.get(StatusType::DayIndex));
+        let want_shortcuts_alpha = if horror.hakkyo { 0.0 }
+            else if horror_day && g.status.get(StatusType::DayIndex) <= 27 { 0.4 }
+            else { ending_alpha.unwrap_or(if g.shortcuts_enabled { 1.0 } else { 0.2 }) };
         if (shortcuts_alpha - want_shortcuts_alpha).abs() > 0.001 {
             shortcuts_alpha = want_shortcuts_alpha;
             scene::set_alpha(&mut roots, "ShortCutParent", shortcuts_alpha);
@@ -1001,8 +1011,8 @@ async fn main() {
         let grand = g.flags.now_ending_name.as_deref() == Some("Grand");
         let dark_cast = horror_cast || ((ginga || grand) && g.windows.is_app_open("LiveDark"));
         let taskbar_locked = (live_s.is_some() && g.windows.is_app_open("Broadcast")) || wrist_red_since.is_some()
-            || ginga || ending_alpha.is_some() || g.flags.now_ending_name.as_deref() == Some("KowaiInternet")
-            || runner.current.as_ref().is_some_and(|a| matches!(a.event.as_str(), "Scenario_horror_day1_day" | "Scenario_horror_day5_day"));
+            || ginga || ending_alpha.is_some() || !horror.hakkyo && (horror_day || g.flags.now_ending_name.as_deref() == Some("KowaiInternet")
+                || runner.current.as_ref().is_some_and(|a| a.event.starts_with("Scenario_horror_")));
         if taskbar_locked {
             g.windows.close_app("LoadData");
             g.windows.close_app("LoadDialog");
@@ -1029,6 +1039,13 @@ async fn main() {
             start_shifted = animating;
         }
         let split = scene::taskbar_index(&list);
+        if horror.black || horror.red {
+            if let Some(panel) = list[..split].iter_mut().find(|it| it.path.ends_with("/MainPanel")) {
+                if let Kind::Image { color, .. } = &mut panel.kind {
+                    *color = [if horror.black { 0.0 } else { 1.0 }, 0.0, 0.0, 1.0];
+                }
+            }
+        }
         if crash_wallpaper {
             ensure_tex(&mut tex, "boot_logo_0.png").await;
             let mut background = list[..split].to_vec();
@@ -1068,11 +1085,17 @@ async fn main() {
             }
 
             if std::env::var("NEEDY_DIE").is_ok() {
-                let now = get_time();
-                die_start = Some(now);
-                die_next = now;
-                die_drawn = 0;
-                die_texts.clear();
+                horror.start(now_ms, None);
+            }
+        }
+        if let Some(next) = horror.tick(now_ms, || (macroquad::rand::gen_range(0.0, 1.0), macroquad::rand::gen_range(0.0, 1.0))) {
+            if std::env::var_os("NEEDY_CUE_LOG").is_some() { eprintln!("CUE DieOut labels={} next={next} at={now_ms}", horror.labels.len()); }
+            enq(&mut runner, &mut ending_q, next);
+        }
+        if !horror.labels.is_empty() {
+            let t = scene::sys_text("Die").unwrap_or_default();
+            for (x, y) in &horror.labels {
+                text(&t, x * k, (CANVAS_H - y) * k, 40.0 * k, Color::new(0.4339623, 0.0061409646, 0.0061409646, 1.0));
             }
         }
         if frame == 5 {
@@ -1319,7 +1342,8 @@ async fn main() {
             let clip = bank_clip(needy::settings::current_lang(), angel6 || g.flags.now_ending_name.as_deref() == Some("DarkAngel"));
             bank_frame = clips.get(&clip).map(|c| c.frame_at((real_now - t0) as f32).to_string());
             let dur = bank_ad_duration(bank_short) + if bank_ad { 0.35 } else { 0.0 };
-            if real_now - t0 >= dur {
+            let scripted_close = !bank_ad && fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::Close(app) if app == "Bank"));
+            if !scripted_close && real_now - t0 >= dur {
                 if std::env::var("NEEDY_TRACE").is_ok() { eprintln!("TRACE bank close f={frame} t={real_now:.2} t0={t0:.2} dur={dur}"); }
                 g.windows.close_app("Bank");
                 if bank_short { missing_wig = Some((1, real_now)); }
@@ -1421,13 +1445,14 @@ async fn main() {
             }
         }
 
+        let scripted_wrist = runner.current.as_ref().is_some_and(|a| a.event == needy::actionfx::after_sine::EVENT);
         let mut wrist_view: Option<scene::WristView> = None;
         if g.windows.is_app_open("Darkness") {
             let t0 = *wrist_t0.get_or_insert(real_now);
             let phase = ((real_now - t0) % 6.0) as f32;
-            wrist_bar_y = -100.0 + wrist_bar_offset(phase);
+            wrist_bar_y = if scripted_wrist { -100.0 } else { -100.0 + wrist_bar_offset(phase) };
             if wrist_label.is_none() { wrist_label = Some(scene::sys_text("WristGO").unwrap_or_else(|| "GO!".into())); }
-            wrist_view = Some(scene::WristView { bar_y: wrist_bar_y, scars: wrist_scars.clone(), label: wrist_label.clone().unwrap_or_default() });
+            wrist_view = Some(scene::WristView { bar_y: wrist_bar_y, scars: wrist_scars.clone(), label: wrist_label.clone().unwrap_or_default(), scripted: scripted_wrist });
         } else {
             wrist_t0 = None;
             wrist_bar_y = -100.0;
@@ -1469,7 +1494,7 @@ async fn main() {
         }
         live_scroll = live_scroll.clamp(0.0, scene::stream_scroll_limit(&live_comments));
         let (hmx, hmy) = mouse_position();
-        let hover_point = hover_at.unwrap_or(view.to_canvas(hmx, hmy));
+        let hover_point = hover_at.or(cursor_at.filter(|_| scripted_pointer)).unwrap_or(view.to_canvas(hmx, hmy));
 
 
 
@@ -1508,7 +1533,8 @@ async fn main() {
             } else { None };
 
 
-            let tooltips_off = app == "TaskManager" && g.flags.now_ending_name.as_deref() == Some("Ideon");
+            let tooltips_off = *win_kind == needy::windows::WinKind::NoInteractive
+                || app == "TaskManager" && g.flags.now_ending_name.as_deref() == Some("Ideon");
             if topmost_hover == Some(wi) && !tooltips_off && hover_point.0 >= rect.x && hover_point.0 <= rect.x + rect.w && hover_point.1 >= rect.y && hover_point.1 <= rect.y + rect.h {
                 let hovers_here = scene::window_hovers(&prefabs, app, rect, &hinted_acts);
                 if std::env::var("NEEDY_TIP_DEBUG").is_ok() {
@@ -1805,12 +1831,12 @@ async fn main() {
                 scene::PillView { headers: f.map(|c| g("midasi", c)), values: f.map(|c| g(d, c)) }
             });
 
-            let pill_sheet = pill_tekiryou(app).map(|tekiryou| scene::PillSheetView {
+            let pill_sheet = horror.sheet(*id, now_ms).or_else(|| pill_tekiryou(app).map(|tekiryou| scene::PillSheetView {
                 app: app.as_str(),
                 dose: *pill_dose.get(app).unwrap_or(&0),
                 tekiryou,
                 shake: pill_shake.get(app).map(|t0| pill_shake_offset((get_time() - t0) as f32)).unwrap_or(0.0),
-            });
+            }));
             let wc_frame = (app == "Webcam").then(|| {
                 let clip = if completed_after_out { "stream_ame_out_a" } else { &ame.current };
                 clips.get(clip).map(|c| c.frame_at(now_s - ame.started).to_string())
@@ -1902,6 +1928,7 @@ async fn main() {
             }
             scene::clip_window_hits(&items, &mut hits_w);
             if ADAPTIVE { adapt_header(rect, &mut items, &mut hits_w); }
+            header_hits(g.windows.get(key).is_some_and(|w| w.closeable), &mut hits_w);
             if scene::scrollable_page(app) {
                 if let Some(e) = text_scroll.get_mut(app.as_str()) {
                     e.1 = scene::text_page_max_scroll(&items, page_scroll, &|t, w, sz| needy::ui::wrap_px(t, w, sz).len().max(1) as f32 * sz * 1.25);
@@ -2031,7 +2058,7 @@ async fn main() {
             }
         }
         draw_items(&list[split..taskbar_end], &tex, k);
-        let task_buttons_enabled = !taskbar_locked && (g.shortcuts_enabled || day == 1 && g.executing_action.is_none());
+        let task_buttons_enabled = !taskbar_locked && (horror.hakkyo || g.shortcuts_enabled || day == 1 && g.executing_action.is_none());
         let (task_items, mut task_hits) = taskbar_buttons(&roots, &list[split..], &g.windows, task_buttons_enabled);
         for it in &task_items {
             if let Some(sp) = it.sprite() { ensure_tex(&mut tex, &sp.png).await; }
@@ -2100,29 +2127,6 @@ async fn main() {
             let t = scene::sys_text("Status_Affection80").unwrap_or_default();
             for (x, y) in &love_texts {
                 text(&t, x * k, (CANVAS_H - y) * k, 38.0 * k, Color::new(1.0, 0.4575, 0.9044, 1.0));
-            }
-        }
-
-        if die_start.is_some() {
-            let now = get_time();
-            while die_drawn < needy::endings::DIE_COUNT && now >= die_next {
-                let rx = macroquad::rand::gen_range(0.0f32, 1.0);
-                let ry = macroquad::rand::gen_range(0.0f32, 1.0);
-
-                die_texts.push(needy::endings::die_position((1436.0, CANVAS_H), (200.0, 60.0), rx, ry));
-                die_next += needy::endings::DIE_DELAY_MS as f64 / 1000.0;
-                die_drawn += 1;
-            }
-
-            if now - die_start.unwrap_or(now) > 5.0 {
-                die_start = None;
-                die_texts.clear();
-            }
-        }
-        if !die_texts.is_empty() {
-            let t = scene::sys_text("Die").unwrap_or_default();
-            for (x, y) in &die_texts {
-                text(&t, x * k, (CANVAS_H - y) * k, 52.0 * k, Color::new(0.85, 0.05, 0.08, 1.0));
             }
         }
 
@@ -2264,6 +2268,9 @@ async fn main() {
         if let Some(p) = forced_point.take() { click = Some(p); }
         if let Some(since) = kyouso_picture_since {
             if kyouso_picture_done(now_ms.saturating_sub(since), click.is_some()) {
+                if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                    eprintln!("CUE Kyouso picture elapsed={} click={}", now_ms.saturating_sub(since), click.is_some());
+                }
                 click = None;
                 kyouso_picture_since = None;
                 finish_cast_dialog(&mut g, "Ending_Kyouso");
@@ -2574,7 +2581,12 @@ async fn main() {
             } else if act == "live:skip" {
 
                 do_action = None;
-                if let Some(sess) = live_s.as_mut().filter(|s| !s.speed_locked) { sess.skip(); }
+                if let Some(sess) = live_s.as_mut().filter(|s| !s.speed_locked) {
+                    if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                        eprintln!("CUE skip {} f={frame} at={now_ms} remaining={}", sess.name, sess.remaining());
+                    }
+                    sess.skip();
+                }
             } else if act == "chipget:next" {
 
                 do_action = None;
@@ -2657,7 +2669,7 @@ async fn main() {
             } else if act == "wrist:go" {
 
                 do_action = None;
-                if wrist_remaining > 0 && wrist_finish_at.is_none() {
+                if !scripted_wrist && wrist_remaining > 0 && wrist_finish_at.is_none() {
                     wrist_scars.push(wrist_bar_y);
                     wrist_remaining -= 1;
                     wrist_label = Some(wrist_remaining.to_string());
@@ -2745,10 +2757,10 @@ async fn main() {
                 }
             } else if let Some(app) = act.strip_prefix("win:max:") {
                 do_action = None;
-                g.windows.toggle_maximize(app);
+                if g.windows.get(app).is_some_and(|w| w.closeable) { g.windows.toggle_maximize(app); }
             } else if let Some(app) = act.strip_prefix("win:min:") {
                 do_action = None;
-                g.windows.minify_app(app);
+                if g.windows.get(app).is_some_and(|w| w.closeable) { g.windows.minify_app(app); }
                 if app == "Webcam" && !completed_after_out && !g.windows.is_app_open(app) {
                     webcam_angry = Some(get_time() + 0.3);
                 }
@@ -2955,9 +2967,7 @@ async fn main() {
         }
 
         {
-            let (mx, my) = mouse_position();
-            let (cx, cy) = view.to_canvas(mx, my);
-
+            let (cx, cy) = hover_point;
             live_hover = None;
 
 
@@ -3001,7 +3011,7 @@ async fn main() {
             let al = g.flags.alpha.clone().unwrap_or_default();
             let sctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: g.loop_count, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: g.flags.is_horror, alpha: &al, level: g.flags.alpha_level };
             if let Some((name, mut sess)) = live::choose_scenario(&sctx, &live_all).and_then(|n| live::Session::new_lang(&n, &live_all, &ten_t, &al, g.flags.alpha_level, needy::settings::current_lang()).map(|s| (n, s))) {
-                live::bind_cast_ending(&mut g, &mut sess);
+                ten_clip = live::bind_cast_ending(&mut g, &mut sess).into();
                 if horror_playing || grand { settings.haishin_speed = 0; }
                 if grand {
                     want_bgm = Some(("BGM_event_emo".into(), true));
@@ -3028,7 +3038,6 @@ async fn main() {
                     g.windows.unmovable("Broadcast");
                 }
 
-                ten_clip = needy::webcam::haishin_first_animation(g.status.get(StatusType::DayIndex), g.flags.now_ending_name.as_deref(), g.flags.is_horror, &al, g.flags.alpha_level).into();
                 ten_t0 = now;
                 if !dark_playing { g.stream_started(); }
                 tutorial_stream = name == "Haishin_Day0";
@@ -3094,6 +3103,16 @@ async fn main() {
                     sess.bgm_started = true;
 
                     if scenario_starts_with_stop_all(&sess.name) { want_stop_all = true; }
+                    if matches!(sess.name.as_str(), "haishin_horror_day3" | "haishin_horror_day4") {
+                        let third = sess.name == "haishin_horror_day3";
+                        horror.black = true;
+                        needy::postfx::switch_enable(&mut shader_active, if third { "horror" } else { "Yugami" });
+                        shader_w = if third { 0.13 } else { 0.3 };
+                        shader_fade_out = false;
+                        shader_tween = None;
+                        panel_fades = PanelFades::default();
+                        anmaku.reset();
+                    }
                     if sess.name == "Ending_kyouso_haishin" {
                         needy::postfx::switch_enable(&mut shader_active, "Kakusei");
                         shader_tween = None;
@@ -3178,6 +3197,9 @@ async fn main() {
                     }
                 }
                 if sess.finished() && (live_anti_at.is_none() || horror_playing) {
+                    if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                        eprintln!("CUE cast finished {} at={now_ms} weight={shader_w} black={}", sess.name, horror.black);
+                    }
 
 
                     let ending = g.flags.now_ending_name.as_deref();
@@ -3205,17 +3227,18 @@ async fn main() {
             effect = None;
 
 
-            let scenario_followup = live_s.as_ref().and_then(|s| live::scenario_next(&s.name)).map(|e| e.to_string());
+            let scenario_followup = live_s.as_ref().and_then(|s| live::scenario_next(&s.name));
             let ended_scenario = live_s.as_ref().map(|s| s.name.clone());
             include!("desktop/reset_broadcast.rs");
 
-            if ended_scenario.as_deref() == Some("haishin_horror_day3") {
-                let now = get_time();
-                die_start = Some(now);
-                die_next = now;
-                die_drawn = 0;
-                die_texts.clear();
+            if ended_scenario.as_deref() != Some("Ending_Ideon_haishin") {
+                shader_active.clear();
+                shader_tween = None;
+                shader_fade_out = false;
+                panel_fades = PanelFades::default();
+                anmaku.reset();
             }
+            if ended_scenario.as_deref() == Some("haishin_horror_day4") { shader_w = 1.0; }
             let exit = finish_broadcast(&mut g, ended_scenario.as_deref());
             let cleanup_only = tutorial_stream || matches!(ended_scenario.as_deref(),
                 Some("Haishin_Day0" | "Haishin_Happyend" | "Ending_Ginga_haishin" | "haishin_horror_day1"
@@ -3223,7 +3246,11 @@ async fn main() {
             if cleanup_only {
                 stream_exit.clean(&mut g, now_ms);
             }
-            if let CastExit::Picture(file) = exit {
+            if ended_scenario.as_deref() == Some("haishin_horror_day3") {
+                needy::postfx::switch_enable(&mut shader_active, "horror");
+                shader_w = 0.13;
+                horror.start(now_ms, scenario_followup);
+            } else if let CastExit::Picture(file) = exit {
                 ensure_tex(&mut tex, &format!("pics/{file}.png")).await;
                 img_new.push(file.into());
                 let started = get_time();
@@ -3235,7 +3262,7 @@ async fn main() {
 
 
 
-                enq(&mut runner, &mut ending_q, &ev);
+                enq(&mut runner, &mut ending_q, ev);
                 status_line = format!("стрим окончен: {ev}");
             } else if tutorial_stream || ended_scenario.as_deref() == Some("Haishin_Day0") {
 
@@ -3249,6 +3276,9 @@ async fn main() {
                     Ok(()) => status_line = "стрим окончен".into(),
                     Err(e) => status_line = e,
                 }
+            }
+            if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                eprintln!("CUE cast exit at={now_ms} shader={shader_active:?} weight={shader_w}");
             }
         }
         if wrist_finish_at.is_some_and(|at| get_time() >= at) {
@@ -3442,6 +3472,9 @@ async fn main() {
             if fx_drain_gate.is_some() { fx_queue.push((at, fx)); continue; }
             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE fx {fx:?}"); }
             match fx {
+                needy::actionfx::Fx::AfterSine(step) => {
+                    horror.apply(step, &mut g.windows, &mut roll, now_ms, &mut want_se, &mut wrist_scars);
+                }
                 needy::actionfx::Fx::Drain(kind) => {
                     runner.begin_drain(kind);
                     if !runner.poll_drain(g.notifications.list().is_empty(), g.tweet_queue.is_empty()) { fx_drain_gate = Some(at); }
@@ -3563,7 +3596,7 @@ async fn main() {
                         g.windows.touched("Die");
                     } else {
                         g.windows.new_window(&app, false);
-                        if app == "Darkness" || app == "Train_Ginga" || app == "LiveDark" { g.windows.uncloseable(&app); }
+                        if matches!(app.as_str(), "Darkness" | "Train_Ginga" | "LiveDark" | "Die") { g.windows.uncloseable(&app); }
                         if app == "LiveDark" { g.windows.unmovable(&app); }
                     }
                 }
@@ -3747,6 +3780,13 @@ async fn main() {
 
                 load_entry = false;
                 if std::env::var("NEEDY_NOBASIC").is_err() { restore_scene_windows(&mut g); }
+                if last_day == g.status.get(StatusType::DayIndex) {
+                    horror.restore_prompt(&mut g);
+                    if horror.hakkyo {
+                        scene::set_alpha(&mut roots, "HakkyoShortCutParent", 1.0);
+                        shortcuts_alpha = -1.0;
+                    }
+                }
                 if g.wrist_event_pending() {
                     g.windows.new_window("Darkness", false);
                     g.windows.uncloseable("Darkness");
@@ -3909,19 +3949,25 @@ async fn main() {
                     if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE haishin from event {alpha}_{}", g.flags.alpha_level); }
                 } else {
                     status_line = format!("событие: {ev}");
-                    if ev == "Scenario_horror_day4_day" { horror_wait_until = 0; }
+                    if ev == "Scenario_horror_day4_day" {
+                        horror.black = true;
+                        horror.start(now_ms, None);
+                        horror_wait_until = now_ms + u64::from(live::MIDDLE);
+                    }
                     if ev == "Scenario_horror_day4_day_hakkyoed" {
                         horror_water_at = Some(get_time() + 1.2);
                         horror_wait_until = now_ms + 3000;
                     }
                     if ev == "Action_HaishinDark" { want_se.push("SE_busuri".into()); }
                     if ev == "Scenario_horror_day5_day" {
+                        horror.black = true;
                         horror_panel = HorrorPanel::default();
                         horror_wait_until = 0;
                     }
 
 
                     if ev == "Scenario_horror_day4_day_hakkyoed" || ev == "Scenario_horror_day5_day" {
+                        horror.hakkyo = false;
                         scene::set_alpha(&mut roots, "HakkyoShortCutParent", 0.0);
                         hits = scene::shortcuts_ex(&roots, start_open);
                         list = scene::draw_list_ex(&roots, Some(&only), start_open);
@@ -4484,8 +4530,8 @@ async fn main() {
                 tips.hide("event done");
             }
             if done == "Scenario_horror_day4_day" {
-
-
+                horror.hakkyo = true;
+                g.shortcuts_enabled = false;
                 scene::set_alpha(&mut roots, "HakkyoShortCutParent", 1.0);
                 hits = scene::shortcuts_ex(&roots, start_open);
                 list = scene::draw_list_ex(&roots, Some(&only), start_open);
@@ -4594,6 +4640,7 @@ async fn main() {
         let quickload = boot_stage == 3 && (forced_load || is_key_pressed(KeyCode::F9));
         let quicksave = boot_stage == 3 && !quickload && (forced_save || is_key_pressed(KeyCode::F5));
         let busy = quicksave && (quicksave_dispatch_pending(&g, last_day, last_part)
+            || horror.pending() || horror::waiting_morning(&g) || broadcast_after_bank
             || runner.current.is_some() || !runner.queued().is_empty()
             || pending_goout.is_some() || pending_action_post.is_some() || pending_rest.is_some() || pending_timepass.is_some()
             || stream_exit.busy() || pending_haishin.is_some() || pending_chip.is_some() || chip_get.is_some()
@@ -4614,6 +4661,9 @@ async fn main() {
             }
         }
         if busy {
+            if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                eprintln!("CUE quicksave blocked f={frame} at={now_ms} horror_pending={}", horror.pending());
+            }
             status_line = "Сохранение недоступно до завершения действия".into();
             want_se.push("SE_Error".into());
         } else if quicksave {
@@ -4683,10 +4733,12 @@ async fn main() {
                 let hit = if on_taskbar && taskbar_locked {
                     None
                 } else if on_taskbar {
-                    hits.iter().rev().find(|h| h.on_taskbar && inside(h) && h.enabled(g.shortcuts_enabled))
+                    hits.iter().rev().find(|h| h.on_taskbar && inside(h) && h.enabled(g.shortcuts_enabled || horror.hakkyo))
                 } else {
 
-                    hits.iter().rev().find(|h| inside(h) && ending_alpha.is_none() && (g.shortcuts_enabled || h.app == "Login"))
+                    hits.iter().rev().find(|h| inside(h) && ending_alpha.is_none() && if horror.hakkyo {
+                        h.app == "Hakkyo"
+                    } else { (g.shortcuts_enabled && !horror_day || h.app == "Login") && h.app != "Hakkyo" })
                 };
                 if let Some(h) = hit {
                     let app = h.app.clone();

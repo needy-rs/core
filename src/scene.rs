@@ -4652,7 +4652,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
         }
         if let Some(v) = d.pill { pill_overrides(n, v, &mut over); }
         if let Some(v) = d.pill_sheet { pill_sheet_overrides(n, v, &mut over); }
-        if let Some(v) = d.wrist { wrist_overrides(n, v, &mut over); }
+        if let Some(v) = d.wrist.filter(|_| app == "Darkness") { wrist_overrides(n, v, &mut over); }
         if let Some(f) = d.bank_frame {
             if let Some(a) = find_by_name(n, "BankAnimation") { over.img.insert(a.id.clone(), f.to_string()); }
         }
@@ -4808,6 +4808,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
     }
     if let Some(v) = stream { stream_read_items(&mut out, v); }
     if app == "MyPicture" { clip_window_hits(&out, &mut hits); }
+    if over.win_kind == crate::windows::WinKind::NoInteractive { hits.clear(); }
     (out, hits)
 }
 

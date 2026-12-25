@@ -112,9 +112,10 @@
     meta.take();
     pb_prompt.clear();
     love_start.take();
-    die_start.take();
+    horror = horror::Horror::default();
+    scene::set_alpha(&mut roots, "HakkyoShortCutParent", 0.0);
+    shortcuts_alpha = -1.0;
     love_texts.clear();
-    die_texts.clear();
     tips = Tips::default();
     pb_wait = 0.0;
     needy = None;

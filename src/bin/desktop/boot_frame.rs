@@ -210,6 +210,7 @@ if boot_stage < 3 {
             localize_dialog(app, &mut items);
             lastend_buttons(app, &mut items, &mut hits);
             if ADAPTIVE { adapt_header(rect, &mut items, &mut hits); }
+            header_hits(win.closeable, &mut hits);
             for h in hits.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{key}", h.action); } }
             ensure_window_assets(&items, &mut tex).await;
             if app == "ImageViewer" {

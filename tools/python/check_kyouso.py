@@ -7,6 +7,9 @@ import tempfile
 
 
 def check_trace(log):
+    durations = re.findall(r'^CUE Kyouso picture elapsed=(\d+) click=false$', log, re.M)
+    if len(durations) != 1 or int(durations[0]) < 26400:
+        raise SystemExit(f'Expected one automatic picture timeout after 26400 ms: {durations}')
     live = 'LIVE Ending_kyouso_haishin '
     if live not in log or 'day=30 part=0 ' not in log.split(live, 1)[0]:
         raise SystemExit('Missing day 30 Kyouso broadcast')
@@ -55,7 +58,7 @@ def check_trace(log):
                 raise SystemExit(f'Unexpected Kyouso shader: {line}')
     if dialog_frame is None or photo_frame <= dialog_frame:
         raise SystemExit('Missing maximized Kyouso photo behind dialog')
-    print(f'Kakusei broadcast, picture for {elapsed:.1f}s, dialog over maximized photo at frame {photo_frame}')
+    print(f'Kakusei broadcast, picture for {durations[0]} ms, dialog over maximized photo at frame {photo_frame}')
 
 
 def check():
@@ -72,7 +75,8 @@ def check():
     shot = work / 'dialog.png'
     env.update(NEEDY_NOBOOT='1', NEEDY_DAY='30', NEEDY_PART='0', NEEDY_ENDING_PLAY='Kyouso',
                NEEDY_TRACE='1', NEEDY_CUE_LOG='1', NEEDY_DUMP_ALL='1', NEEDY_DUMP_ITEMS='1',
-               NEEDY_SCRIPT=',' * 14 + 'at:960x380,click:live:skip,' * 20,
+               NEEDY_SCRIPT_POINTER_ONLY='1', NEEDY_CURSOR_AT='1x1',
+               NEEDY_SCRIPT=',' * 14 + 'at:960x380,click:live:skip',
                NEEDY_SHOT=str(shot), NEEDY_SHOT_FRAME='2400')
     trace = work / 'kyouso.log'
     with trace.open('w', encoding='utf-8') as log, subprocess.Popen(

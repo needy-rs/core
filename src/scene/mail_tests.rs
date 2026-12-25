@@ -228,7 +228,7 @@ fn window2d_content_is_clipped_to_app_bounds() {
 fn wristcut_window_colors_bar_and_scars() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 400.0, h: 400.0 };
-    let v = WristView { bar_y: 50.0, scars: vec![-100.0, 50.0], label: "2".into() };
+    let v = WristView { bar_y: 50.0, scars: vec![-100.0, 50.0], label: "2".into(), scripted: false };
     let (items, hits) = window_layout_dyn(&p, "Darkness", "だーくねす", r, &|_| None, &Dyn { wrist: Some(&v), ..Default::default() });
 
     for name in ["BackGround", "Wrist", "WristcutBar"] {
@@ -253,6 +253,32 @@ fn wristcut_window_colors_bar_and_scars() {
 
     assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "2")));
     assert!(hits.iter().any(|h| h.action == "wrist:go"));
+    let v = WristView { scripted: true, ..v };
+    let (items, hits) = window_layout_dyn(&p, "Darkness", "", r, &|_| None, &Dyn { wrist: Some(&v), ..Default::default() });
+    assert!(!items.iter().any(|i| i.path.contains("/GoButton") || i.path.contains("/ActionButton (1)")));
+    assert!(!hits.iter().any(|h| h.action == "wrist:go"));
+}
+
+#[test]
+fn horror_puron_sheet_follows_scripted_doses_without_pill_input() {
+    let p = prefabs();
+    let app = "PillPuron_Horror";
+    let r = Rect { x: 0.0, y: 0.0, w: 475.0, h: 550.0 };
+    let mut resting_y = None;
+    for dose in 0..=4 {
+        let shake = if dose == 1 { -10.0 } else { 0.0 };
+        let v = PillSheetView { app, dose, tekiryou: 1, shake };
+        let (items, hits) = window_layout_dyn(&p, app, "プロン", r, &|_| None, &Dyn { pill_sheet: Some(&v), win_kind: Some(crate::windows::WinKind::NoInteractive), ..Default::default() });
+        let sheet = items.iter().find(|i| i.path.ends_with("/App_KusuriPuron_horror/BG/BronLayout")).unwrap();
+        let y = *resting_y.get_or_insert(sheet.rect.y);
+        assert!((sheet.rect.y - y - shake).abs() < 0.01, "dose {dose}");
+        for n in 1..=4 {
+            let path = format!("/BronLayout/Tablet{n}");
+            assert_eq!(items.iter().any(|i| i.path.ends_with(&path)), n > dose, "Tablet{n}, dose {dose}");
+        }
+        assert_eq!(items.iter().any(|i| i.path.ends_with("/ActionButton/ButtonText")), dose > 1, "dose {dose}");
+        assert!(hits.is_empty(), "dose {dose}");
+    }
 }
 
 #[test]

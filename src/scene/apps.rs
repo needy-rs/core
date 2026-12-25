@@ -830,6 +830,7 @@ pub(super) fn dinder_overrides(root: &Node, v: &DinderView, o: &mut Over) {
 
 
 pub struct WristView {
+    pub scripted: bool,
 
     pub bar_y: f32,
 
@@ -846,6 +847,12 @@ pub(super) fn wrist_overrides(root: &Node, v: &WristView, o: &mut Over) {
 
     if let Some(b) = find_by_name(root, "WristcutBar") { o.shift.insert(b.id.clone(), (0.0, v.bar_y + 100.0)); }
 
+    if v.scripted {
+        for name in ["GoButton", "ActionButton (1)"] {
+            if let Some(b) = find_by_name(root, name) { o.off.insert(b.id.clone()); }
+        }
+        return;
+    }
     if let Some(b) = find_by_name(root, "GoButton") {
         o.hit.insert(b.id.clone(), "wrist:go".into());
         if let Some(t) = find_by_name(b, "ButtonText") { o.text.insert(t.id.clone(), v.label.clone()); }
@@ -885,7 +892,8 @@ pub(super) fn pill_sheet_overrides(root: &Node, v: &PillSheetView, o: &mut Over)
 
     hide_sheet_badges(root, false, o);
 
-    o.hit.insert(sheet.id.clone(), format!("pill:dose:{}", v.app));
+    let horror = v.app == "PillPuron_Horror";
+    if !horror { o.hit.insert(sheet.id.clone(), format!("pill:dose:{}", v.app)); }
     if v.shake != 0.0 { o.shift.insert(sheet.id.clone(), (0.0, v.shake)); }
     let mut tabs = vec![];
     pill_tablets(sheet, &mut tabs);
@@ -903,7 +911,9 @@ pub(super) fn pill_sheet_overrides(root: &Node, v: &PillSheetView, o: &mut Over)
     tabs.sort_by(|a, b| a.name.cmp(&b.name));
     for t in tabs.iter().take(v.dose.max(0) as usize) { o.off.insert(t.id.clone()); }
 
-    for (n, show) in [(find_by_name(root, "ActionButton"), v.dose == v.tekiryou), (find_by_name(root, "ActionButton (1)"), v.dose > v.tekiryou)] {
+    let overdose = v.dose > v.tekiryou;
+    let first_visible = if horror { overdose } else { v.dose == v.tekiryou };
+    for (n, show) in [(find_by_name(root, "ActionButton"), first_visible), (find_by_name(root, "ActionButton (1)"), overdose)] {
         if let Some(n) = n {
             if show { o.on.insert(n.id.clone()); } else { o.off.insert(n.id.clone()); }
         }

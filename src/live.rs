@@ -451,12 +451,20 @@ pub fn finish_scenario(game: &mut crate::game::Game, scenario: Option<&str>) {
     }
 }
 
-pub fn bind_cast_ending(game: &mut crate::game::Game, session: &mut Session) {
+pub fn bind_cast_ending(game: &mut crate::game::Game, session: &mut Session) -> &'static str {
     if session.name == "Ending_kyouso_haishin" {
         game.flags.now_ending = true;
         game.flags.now_ending_name = Some("Kyouso".into());
     }
+    let clip = crate::webcam::haishin_first_animation(
+        game.status.get(crate::status::StatusType::DayIndex), game.flags.now_ending_name.as_deref(),
+        game.flags.is_horror, &session.alpha, session.level,
+    );
+    if session.name == "haishin_horror_day2" {
+        game.flags.now_ending_name = Some("KowaiInternet".into());
+    }
     session.ending = game.flags.now_ending_name.clone();
+    clip
 }
 
 pub fn scenario_tick_ready(broadcast_open: bool, bank_ad: bool) -> bool {
@@ -1266,6 +1274,28 @@ mod tests {
             game.pass_day();
             game.status.set(StatusType::DayPart, 2);
             assert_eq!(game.neta_choose_enabled(), remaining == 0);
+        }
+    }
+
+    #[test]
+    fn horror_cast_sets_name_after_first_clip_without_finishing_the_route() {
+        let mut g = crate::game::Game::new();
+        g.flags.is_horror = true;
+        let all = scenarios();
+        let ten = master::ten_comment();
+        for day in 26..=28 {
+            g.status.set(crate::status::StatusType::DayIndex, day);
+            let name = format!("haishin_horror_day{}", day - 24);
+            let mut cast = Session::new(&name, &all, &ten, "", 0, true).unwrap();
+            let clip = bind_cast_ending(&mut g, &mut cast);
+            assert_eq!(clip, if day == 26 { "stream_cho_kashikoma" } else { "stream_cho_horror_iei" });
+            assert_eq!(cast.ending.as_deref(), Some("KowaiInternet"));
+            assert!(!stream_end_se(cast.ending.as_deref(), crate::stream::Lang::En));
+            assert!(!g.flags.now_ending);
+            g.this_turn_midoku = true;
+            assert!(!g.haishin_clean());
+            assert_eq!(g.midokumushi, day - 25);
+            assert!(g.achievements.is_empty());
         }
     }
 

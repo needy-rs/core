@@ -100,6 +100,32 @@ fn focus_follows_window_order_without_changing_title_geometry() {
     }
 }
 
+pub(super) fn header_hits(closeable: bool, hits: &mut Vec<scene::ActionHit>) {
+    if !closeable {
+        hits.retain(|hit| !matches!(hit.action.as_str(), "win:close" | "win:min" | "win:max"));
+    }
+}
+
+#[test]
+fn locked_header_disables_all_three_buttons_without_blocking_dialog_input() {
+    let mut windows = Windows::new();
+    let prefabs = scene::prefabs();
+    for app in ["Die", "Broadcast", "ImageViewer"] {
+        let key = windows.new_window(app, false).unwrap().input_key();
+        let rect = SRect { x: 200.0, y: 200.0, w: 812.0, h: 325.0 };
+        let (_, hits) = scene::window_layout(&prefabs, app, app, rect, &|_| None);
+        for enabled in [true, false, true] {
+            if enabled { windows.closeable(&key); } else { windows.uncloseable(&key); }
+            let mut targets = hits.clone();
+            header_hits(windows.get(&key).unwrap().closeable, &mut targets);
+            for button in ["win:min", "win:max", "win:close"] {
+                assert_eq!(targets.iter().any(|h| h.action == button), enabled, "{app}: {button}");
+            }
+            if app == "Die" { assert_eq!(targets.iter().filter(|h| h.action == "die:submit").count(), 2); }
+        }
+    }
+}
+
 pub(super) fn adapt_header(window: SRect, items: &mut [scene::Item], hits: &mut [scene::ActionHit]) {
     let pitch = (window.w / 5.0).min(54.0);
     if pitch < 32.0 { return; }

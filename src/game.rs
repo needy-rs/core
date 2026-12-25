@@ -634,7 +634,7 @@ impl Game {
     
     
     pub fn midoku_tweet(&mut self) {
-        if self.flags.now_ending {
+        if self.flags.now_ending || self.flags.now_ending_name.is_some() {
             return;
         }
         self.status.update(StatusType::Stress, 4);
@@ -973,7 +973,7 @@ impl Game {
             return false;
         }
         self.midokumushi += 1;
-        !self.flags.now_ending
+        !self.flags.now_ending && self.flags.now_ending_name.is_none()
     }
 
     pub fn begin_haishin_end(&mut self, tweets: &crate::master::Table) -> Result<bool, String> {

@@ -227,6 +227,11 @@ impl SaveData {
         g.status.day_part_remaining_ms = self.day_part_remaining_ms;
         g.status.is_today_haishined = self.is_today_haishined;
         g.flags = self.flags.clone();
+        if g.flags.is_horror && matches!(g.status.get(StatusType::DayIndex), 27..=29)
+            && !g.flags.now_ending && g.flags.now_ending_name.is_none()
+        {
+            g.flags.now_ending_name = Some("KowaiInternet".into());
+        }
         g.neta.got_alpha = alpha_from(&self.got_alpha);
         if self.notifications.is_none() {
             g.neta.got_alpha.insert(("Zatudan", 1));
@@ -987,6 +992,24 @@ mod tests {
         assert!(r.shortcuts_enabled);
         assert!(!r.windows.is_app_open("Darkness"));
         assert!(!Game::new().wrist_event_pending());
+    }
+
+    #[test]
+    fn horror_legacy_save_recovers_cast_name_only_after_day_26() {
+        for day in 26..=30 {
+            for horror in [false, true] {
+                let mut g = Game::new();
+                g.status.set(DayIndex, day);
+                g.flags.is_horror = horror;
+                let loaded = SaveData::capture(&g).restore().unwrap();
+                let expected = (horror && (27..=29).contains(&day)).then_some("KowaiInternet");
+                assert_eq!(loaded.flags.now_ending_name.as_deref(), expected);
+                assert!(!loaded.flags.now_ending);
+                g.flags.now_ending_name = Some("Jine".into());
+                let loaded = SaveData::capture(&g).restore().unwrap();
+                assert_eq!(loaded.flags.now_ending_name.as_deref(), Some("Jine"));
+            }
+        }
     }
 
     #[test]

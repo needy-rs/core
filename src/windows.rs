@@ -646,17 +646,23 @@ impl Windows {
 
     pub fn close(&mut self, app: &str) {
         if let Some(i) = self.idx(app) {
-            
-            if self.is_target_window(app) {
-                let w = &self.list[i];
-                self.stored.insert(app.to_string(), (w.x, w.y, w.w, w.h));
-            }
-            self.maximized.remove(&self.list[i].id);
-            self.list.remove(i);
-            self.events = self.events.wrapping_add(1);
-            self.sounds.push("SE_window_close");
-            self.activate_first();
+            self.close_at(i);
         }
+    }
+
+    pub fn close_instance(&mut self, id: u64) {
+        if let Some(i) = self.list.iter().position(|w| w.id == id) { self.close_at(i); }
+    }
+
+    fn close_at(&mut self, i: usize) {
+        let w = self.list.remove(i);
+        if self.is_target_window(&w.app) {
+            self.stored.insert(w.app, (w.x, w.y, w.w, w.h));
+        }
+        self.maximized.remove(&w.id);
+        self.events = self.events.wrapping_add(1);
+        self.sounds.push("SE_window_close");
+        self.activate_first();
     }
 
     
@@ -977,13 +983,15 @@ impl Windows {
     
     pub fn new_window_random(&mut self, app: &str, roll: &mut dyn FnMut(u32) -> u32) -> bool {
         let Some(w) = self.new_window(app, false) else { return false };
-        let (id, size) = (w.id, (w.w, w.h));
-        let (x, y) = Self::random_position(size.0, size.1, roll);
-        if let Some(last) = self.list.iter_mut().find(|w| w.id == id) {
-            last.x = x;
-            last.y = y;
-        }
+        let id = w.id;
+        self.randomize_instance(id, roll);
         true
+    }
+
+    pub fn randomize_instance(&mut self, id: u64, roll: &mut dyn FnMut(u32) -> u32) {
+        if let Some(w) = self.list.iter_mut().find(|w| w.id == id) {
+            (w.x, w.y) = Self::random_position(w.w, w.h, roll);
+        }
     }
 
     
