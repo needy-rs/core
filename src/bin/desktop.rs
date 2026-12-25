@@ -1814,7 +1814,7 @@ async fn main() {
             let lgv = (app == "Login").then(|| scene::LoginView { text: login_text.clone(), caret: anim_tick / 30 % 2 == 0 });
             let dv = (app == "Dinder").then(|| deck.as_mut().map(|d| d.frame(now_ms, &mut roll))).flatten();
 
-            let page_scroll = if scene::TEXT_PAGES.contains(&app.as_str()) {
+            let page_scroll = if scene::scrollable_page(app) {
                 let e = text_scroll.entry(app.clone()).or_insert((0.0, 0.0));
                 e.0 -= scroll_delta(app, rect);
                 e.0 = e.0.clamp(0.0, e.1);
@@ -1891,7 +1891,7 @@ async fn main() {
             }
             scene::clip_window_hits(&items, &mut hits_w);
             if ADAPTIVE { adapt_header(rect, &mut items, &mut hits_w); }
-            if scene::TEXT_PAGES.contains(&app.as_str()) {
+            if scene::scrollable_page(app) {
                 if let Some(e) = text_scroll.get_mut(app.as_str()) {
                     e.1 = scene::text_page_max_scroll(&items, page_scroll, &|t, w, sz| needy::ui::wrap_px(t, w, sz).len().max(1) as f32 * sz * 1.25);
                 }
@@ -3989,7 +3989,6 @@ async fn main() {
 
                         let stream_pending = live_s.is_some()
                             || name == "Ginga" && (pending_goout.is_some() || g.windows.is_app_open("LiveDark"))
-                            || matches!(name.as_str(), "KowaiInternet" | "Grand" | "Sucide" | "Kyouso")
                             || bank_ad
                             || broadcast_after_bank
                             || g.windows.is_app_open("Bank")
@@ -3997,7 +3996,7 @@ async fn main() {
                             || fx_queue.iter().any(|(_, f)| matches!(f, needy::actionfx::Fx::Window(w) if w == "Bank" || w == "Broadcast"));
 
 
-                        if !matches!(name.as_str(), "Lust" | "Jine") && !stream_pending && g.notifications.is_empty() && !g.windows.is_app_open("EndingDialog") && !g.windows.is_app_open("Uratter") {
+                        if needs_fallback_dialog(&name) && !stream_pending && g.notifications.is_empty() && !g.windows.is_app_open("EndingDialog") && !g.windows.is_app_open("Uratter") {
                             g.windows.new_window("EndingDialog", true);
                             g.windows.uncloseable("EndingDialog");
                             status_line = format!("концовка: {name} (окно)");
@@ -4198,7 +4197,6 @@ async fn main() {
 
                 runner.apply_meta_flags(&mut g, &id);
             }
-            if !matches!(id.as_str(), "Ending_NetShut" | "Ending_Kyouso") { img_new.extend(ending_images(&id).iter().map(|s| s.to_string())); }
             blocked_poketter = false;
             deleted_poketter = false;
             hide_ending_girl = false;

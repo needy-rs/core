@@ -2,13 +2,18 @@ import sys, re, json, glob, collections, struct, os
 from parse_scene import parse, val, vec
 A = "assets_export/ExportedProject/Assets/"
 
-def build_sprite_index():
+def build_sprite_index(pictures=None):
     tex_guid2png = {}
-    for m in glob.glob(A + "Texture2D/*.png.meta"):
+    textures = glob.glob(A + "Texture2D/*.png.meta")
+    sprites = glob.glob(A + "Sprite/*.asset.meta")
+    if pictures:
+        textures.extend(path + '.meta' for path in pictures)
+        sprites.extend(path[:-4] + '.asset.meta' for path in pictures if os.path.isfile(path[:-4] + '.asset.meta'))
+    for m in textures:
         g = re.search(r"guid: (\w+)", open(m, encoding="utf-8").read()).group(1)
-        tex_guid2png[g] = os.path.basename(m)[:-5]
+        tex_guid2png[g] = (pictures or {}).get(m[:-5], os.path.basename(m)[:-5])
     idx = {}
-    for m in glob.glob(A + "Sprite/*.asset.meta"):
+    for m in sprites:
         sg = re.search(r"guid: (\w+)", open(m, encoding="utf-8").read()).group(1)
         t = open(m[:-5], encoding="utf-8").read()
         tx = re.search(r"texture: \{fileID: \d+, guid: (\w+)", t)
@@ -57,11 +62,12 @@ def guid2cls():
             _GUID2CLS[re.search(r"guid: (\w+)", open(m, encoding="utf-8").read()).group(1)] = os.path.basename(m)[:-8]
     return _GUID2CLS
 
-def export(scene, out, path=None, quiet=False):
+def export(scene, out, path=None, quiet=False, spr=None):
     objs = parse(path or (A + "Scenes/" + scene + ".unity"))
     app_names = enum_names("decomp/ngov3/AppType.cs")
     act_names = enum_names("decomp/ngov3/ActionType.cs")
-    spr = build_sprite_index()
+    if spr is None:
+        spr = build_sprite_index()
     if scene == "WindowUITestScene":
         frames = []
         for _, (c, b, _) in objs.items():
@@ -103,6 +109,10 @@ def export(scene, out, path=None, quiet=False):
                 cls = guid2cls().get(mg.group(1)) if mg else None
                 if cls:
                     g.setdefault("scripts", []).append(cls)
+                if ("m_Script: {fileID: -146154839, guid: d3e719b59ab71ba3f6b398058c866280" in b
+                        and val(b, "m_Enabled") == "1" and val(b, "m_Padding") == "{x: 0, y: 0, z: 0, w: 0}"
+                        and val(b, "m_Softness") == "{x: 0, y: 0}"):
+                    g.setdefault("scripts", []).append("RectMask2D")
 
             if c == 114 and "d3e719b59ab71ba3f6b398058c866280" in b and re.search(r"m_Script: \{fileID: (1297475563|-405508275)", b) and not re.search(r"^  m_Enabled: 0", b, re.M):
                 def vi(k): return int(val(b, k, "0"))

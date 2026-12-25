@@ -197,6 +197,7 @@ pub struct Window {
     pub kind: WinKind,
     
     pub task_button: bool,
+    pub task_order: u64,
     pub x: f32,
     pub y: f32,
     pub w: f32,
@@ -426,7 +427,7 @@ impl Windows {
                 self.touched(app);
                 return self.get(app);
             }
-            self.list.push(Window { id: self.events, added_at: self.events, app: app.into(), state: State::Opened, order: FOREGROUND_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x: 0.0, y: 0.0, w: 0.0, h: 0.0, tag: None });
+            self.list.push(Window { id: self.events, added_at: self.events, app: app.into(), state: State::Opened, order: FOREGROUND_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, task_order: self.events, x: 0.0, y: 0.0, w: 0.0, h: 0.0, tag: None });
             self.events = self.events.wrapping_add(1);
             self.activate_first();
             return self.list.last();
@@ -441,7 +442,7 @@ impl Windows {
         let x = if d.is2d { d.x } else { d.x.clamp(0.0, (BORDER_W - d.w).max(0.0)) };
         let x = x + Self::anchor_offset(app, self.margin_extension);
         let y = if app == "Jine" { d.y + Self::jine_offset(self.margin_extension) } else { d.y };
-        self.list.push(Window { id: self.events, added_at: self.events, app: app.into(), state: State::Opened, order: MIN_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x, y, w: d.w, h: d.h, tag: None });
+        self.list.push(Window { id: self.events, added_at: self.events, app: app.into(), state: State::Opened, order: MIN_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, task_order: self.events, x, y, w: d.w, h: d.h, tag: None });
         if app == "ManualHaishin" {
             let w = self.list.last_mut().unwrap();
             w.movable = false;
@@ -479,6 +480,7 @@ impl Windows {
             movable,
             kind,
             task_button,
+            task_order: self.events,
             x: d.x,
             y: d.y,
             w: d.w,
@@ -541,13 +543,15 @@ impl Windows {
     }
 
     
-    pub fn reset_position_tagged(&mut self, app: &str, tag: &str) -> bool {
-        let Some(d) = self.data.get(app) else { return false };
-        let (x, y) = (d.x, d.y);
-        match self.list.iter_mut().find(|w| w.app == app && w.tag.as_deref() == Some(tag)) {
-            Some(w) => { w.x = x; w.y = y; true }
-            None => false,
-        }
+    pub(crate) fn reveal_compact(&mut self, app: &str, tag: &str, offset: f32) {
+        let Some(i) = self.list.iter().position(|w| w.app == app && w.tag.as_deref() == Some(tag)) else { return };
+        let w = &mut self.list[i];
+        w.x -= offset;
+        w.y -= offset;
+        w.task_button = true;
+        w.task_order = self.events;
+        self.touch_at(i);
+        self.sounds.push("SE_kari");
     }
 
     
@@ -830,7 +834,7 @@ impl Windows {
     pub fn cycle_task(&mut self, backwards: bool) {
         let mut tasks: Vec<_> = self.list.iter().enumerate()
             .filter(|(_, w)| w.task_button && w.state != State::Closed).collect();
-        tasks.sort_unstable_by_key(|(_, w)| w.id);
+        tasks.sort_unstable_by_key(|(_, w)| w.task_order);
         let count = self.list.len();
         if count == 0 { return; }
         let next = match tasks.iter().position(|(_, w)| w.active) {

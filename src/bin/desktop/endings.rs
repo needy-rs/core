@@ -288,6 +288,10 @@ pub(super) fn ending_is_direct(name: &str) -> bool {
     matches!(name, "Meta" | "Needy" | "DarkAngel" | "Jisatu")
 }
 
+pub(super) fn needs_fallback_dialog(name: &str) -> bool {
+    !matches!(name, "Lust" | "Jine" | "Ideon" | "KowaiInternet" | "Grand" | "Sucide" | "Kyouso")
+}
+
 
 pub(super) fn ending_full_id(name: &str) -> String {
     if name.starts_with("Ending_") { name.to_string() } else { format!("Ending_{name}") }

@@ -312,7 +312,7 @@ impl PointerInput {
     }
 
     pub(super) fn window_area(&mut self, app: &str, r: SRect, hits: &[scene::ActionHit], resize: Option<bool>, area: Option<SRect>) {
-        let list = scene::TEXT_PAGES.contains(&app) || matches!(app, "MyPicture" | "Jine" | "Poketter" | "Result" | "App_Ending_Grand" | "App_Ending_Netshut" | "EgosaResult" | "Keijiban");
+        let list = scene::scrollable_page(app) || matches!(app, "MyPicture" | "Jine" | "Poketter" | "Result" | "App_Ending_Grand" | "App_Ending_Netshut" | "EgosaResult" | "Keijiban");
         self.regions.push((r, Target::Window(app.into())));
         if list { self.list(area.unwrap_or(r), app); }
         if let Some(is2d) = resize { self.regions.push((r, Target::Edge(is2d, app.into()))); }
@@ -736,6 +736,20 @@ mod tests {
         assert_eq!(input.wheel_target((50., 50.)).as_deref(), Some("Poketter"));
         input.prepare_regions(true);
         assert_eq!(input.wheel_target((50., 50.)), None);
+    }
+
+    #[test]
+    fn ideon_page_swipe_and_wheel_stop_at_the_front_window() {
+        let mut input = PointerInput::default();
+        input.window("Ideon_news", AREA, &[], None);
+        input.window("Ideon_hutaba", AREA, &[], None);
+        assert_eq!(input.wheel_target((50., 50.)).as_deref(), Some("Ideon_hutaba"));
+        input.touch_event(TouchPhase::Started, 1, 50., 50.);
+        input.touch_event(TouchPhase::Ended, 1, 50., 120.);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.press, None);
+        assert_eq!(frame.delta("Ideon_hutaba"), -70.);
+        assert_eq!(frame.delta("Ideon_news"), 0.);
     }
 
     #[test]

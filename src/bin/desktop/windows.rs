@@ -253,7 +253,7 @@ pub(super) fn taskbar_buttons(
     let Some(parent) = scene::find(roots, "TaskBarParent").filter(|n| n.active) else { return (vec![], vec![]) };
     let area = scene::layout(&parent.xf, bar.rect);
     let mut windows: Vec<_> = windows.list().iter().filter(|w| w.task_button && w.state != State::Closed).collect();
-    windows.sort_unstable_by_key(|w| w.id);
+    windows.sort_unstable_by_key(|w| w.task_order);
     let spacing = parent.layout.as_ref().map_or(0.0, |layout| layout.spacing);
     let count = windows.len().max(1) as f32;
     let gap = spacing.min(area.w / count / 4.0);

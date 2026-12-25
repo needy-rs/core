@@ -1815,6 +1815,9 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
     if n.name == "Text Area" {
         out.push(Item { path: path.clone(), rect, alpha: 0.0, kind: Kind::Image { sprite: None, color: [0.0; 4], sliced: false } });
     }
+    if over.win_kind == crate::windows::WinKind::Compact && n.scripts.iter().any(|s| s == "RectMask2D") {
+        out.push(Item { path: format!("{path}/rectclip"), rect, alpha: 0.0, kind: Kind::Image { sprite: None, color: [0.0; 4], sliced: false } });
+    }
     let a = alpha * over.alpha.get(&n.id).copied().or_else(|| n.canvas_group.as_ref().map(|g| g.alpha)).unwrap_or(1.0);
     if let Some((id, file)) = &over.ame {
         if *id == n.id {
@@ -2858,6 +2861,7 @@ pub fn clip_views(list: &[Item]) -> Vec<(String, Rect)> {
         }))
         .chain(list.iter().filter(|i| i.path.ends_with("/Scroll View") || i.path.ends_with("/2DScroll View")).map(|i| (format!("{}/Viewport/", i.path), i.rect)))
         .chain(list.iter().filter(|i| i.path.ends_with("/Text Area")).map(|i| (format!("{}/", i.path), i.rect)))
+        .chain(list.iter().filter_map(|i| i.path.strip_suffix("/rectclip").map(|path| (format!("{path}/"), i.rect))))
         .chain(list.iter().filter(|i| i.path == "poke").map(|i| ("poke/".to_string(), i.rect)))
         .chain(list.iter().filter(|i| i.path == "list").map(|i| ("list/".to_string(), i.rect)))
         .chain(list.iter().filter(|i| i.path == "pic/clip").map(|i| ("pic/".to_string(), i.rect)))
@@ -4309,6 +4313,10 @@ pub struct Dyn<'a> {
 
 pub const TEXT_PAGES: [&str; 11] = ["YachinMail", "TextEditor", "Psyche1", "Psyche2", "Psyche3", "Psyche4", "Event_Diary001", "Event_Diary002", "Event_Diary003", "Event_Diary004", "HintTextAfterEnding"];
 
+pub fn scrollable_page(app: &str) -> bool {
+    TEXT_PAGES.contains(&app) || matches!(app, "Ideon_wiki" | "Ideon_news" | "Ideon_Insta" | "Ideon_hutaba" | "Ideon_nico")
+}
+
 
 pub fn nakami_rect(p: &Prefabs, app: &str, rect: Rect) -> Option<Rect> {
     base_for(p, app).first().and_then(|b| find_by_name(b, "Nakami")).map(|n| layout(&n.xf, rect))
@@ -4691,7 +4699,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             }
         }
         over.scroll = d.scroll;
-        if d.scroll != 0.0 && TEXT_PAGES.contains(&app) {
+        if d.scroll != 0.0 && scrollable_page(app) {
             if let Some(c) = find_by_name(n, "Scroll View").and_then(|s| find_by_name(s, "Content")) { over.shift.insert(c.id.clone(), (0.0, d.scroll)); }
         }
         if !d.egosa_ms.is_some_and(|ms| ms < crate::egosa::SEARCH_MS) { over.lines = lines.map(<[String]>::to_vec); }

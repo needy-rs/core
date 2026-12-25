@@ -768,7 +768,10 @@ fn ideon_milestone_and_broadcast_to_gallery() {
 }
 
 fn finish_ideon(mut g: Game, mut d: Dispatch) {
-    d.script(&mut g, "Ending_Ideon");
+    let intro = d.script(&mut g, "Ending_Ideon");
+    assert!(intro.contains(&Cue::Call("PopWindows".into())));
+    assert!(!needs_fallback_dialog(g.flags.now_ending_name.as_deref().unwrap()));
+    assert!(!g.windows.is_app_open("EndingDialog"));
     g.windows.close_button("Ideon_taiki");
     assert!(g.windows.is_app_open("Ideon_taiki"));
     assert!(!g.shortcuts_enabled);
@@ -786,7 +789,9 @@ fn finish_ideon(mut g: Game, mut d: Dispatch) {
     assert!(g.windows.is_app_open("Broadcast"));
     assert!(!g.windows.is_app_open("Webcam"));
     d.cast(&mut g, "Ending_Ideon_haishin");
-    d.script(&mut g, "Ending_Ideon_afterHaishin");
+    let outro = d.script(&mut g, "Ending_Ideon_afterHaishin");
+    assert!(outro.contains(&Cue::Osimai));
+    assert!(g.windows.is_app_active("EndingDialog"));
     assert!(g.windows.is_app_open("Ideon_webcam"));
     check_gallery(&mut g, &mut settings, "Ending_Ideon".into(), "Ending_Ideon");
     let path = std::env::temp_dir().join(format!("ideon-{}-{}.json", std::process::id(), g.status.get(DayIndex)));

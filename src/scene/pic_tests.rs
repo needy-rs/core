@@ -1,5 +1,67 @@
 use super::*;
 
+#[test]
+fn ideon_nico_thumbnail_masks_clip_both_layers_and_track_scroll() {
+    let p = prefabs();
+    let rect = Rect { x: 0., y: 0., w: 1300., h: 950. };
+    let mut previous: Option<f32> = None;
+    for scroll in [0., 80.] {
+        let items = window_layout_dyn(&p, "Ideon_nico", "", rect, &|_| None, &Dyn {
+            win_kind: Some(crate::windows::WinKind::Compact), scroll, ..Default::default()
+        }).0;
+        let views = clip_views(&items);
+        let layers: Vec<_> = items.iter().filter(|i| i.path.contains("/rank (1)/GameObject/") && i.sprite().is_some()).collect();
+        assert_eq!(layers.len(), 2);
+        let mask = clip_for(&views, &layers[0].path).unwrap();
+        assert_eq!((mask.w, mask.h), (174., 113.5));
+        for layer in layers {
+            let clipped = clip_for(&views, &layer.path).unwrap();
+            assert_eq!((clipped.x, clipped.y, clipped.w, clipped.h), (mask.x, mask.y, mask.w, mask.h));
+            assert!(layer.rect.x < mask.x && layer.rect.x + layer.rect.w > mask.x + mask.w);
+        }
+        if let Some(y) = previous { assert!((mask.y - y - scroll).abs() < 0.01); }
+        previous = Some(mask.y);
+    }
+}
+
+#[test]
+fn ideon_compact_pages_show_all_seven_exported_photos() {
+    let prefabs = prefabs();
+    let apps = crate::windows::app_data();
+    for (app, file, width, height) in [
+        ("Ideon_wiki", "wikipedia", 596., 684.),
+        ("Ideon_Insta", "insta", 596., 684.),
+        ("Ideon_news", "news", 596., 692.),
+        ("Ideon_hutaba", "futaba2", 596., 692.),
+        ("Ideon_hutaba", "futaba", 596., 692.),
+        ("Ideon_nico", "tweet_selfie_cho_net_disconnection", 174., 113.5),
+        ("Ideon_nico", "seinarukana", 174., 113.5),
+    ] {
+        let data = &apps[app];
+        let rect = Rect { x: 0., y: 0., w: data.w, h: data.h };
+        let draw = |scroll| window_layout_dyn(&prefabs, app, "", rect, &|_| None, &Dyn {
+            win_kind: Some(crate::windows::WinKind::Compact), scroll, ..Default::default()
+        }).0;
+        let png = format!("pics/{file}.png");
+        assert!(std::path::Path::new("assets/scene").join(&png).is_file(), "{png}");
+        let photo = |items: &[Item]| {
+            let item = items.iter().find(|i| i.sprite().is_some_and(|s| s.png == png)).unwrap_or_else(|| panic!("{app}: {png}"));
+            assert!(item.alpha > 0.0);
+            assert_eq!((item.rect.w, item.rect.h), (width, height));
+            let clip = clip_for(&clip_views(items), &item.path).unwrap();
+            (item.rect, clip)
+        };
+        let items = draw(0.0);
+        let (area, view) = photo(&items);
+        let limit = text_page_max_scroll(&items, 0.0, &|_, _, _| 0.0);
+        let scroll = (view.y - area.y).clamp(0.0, limit);
+        let (moved, clip) = photo(&draw(scroll));
+        assert!((moved.y - area.y - scroll).abs() < 0.01, "{app}: {png}, {scroll}");
+        let visible = visible_overlap(moved, clip);
+        assert!(visible.w > 0.0 && visible.h > 0.0, "{app}: {png}, {moved:?}, {clip:?}");
+    }
+}
+
 fn layout(v: &PicView) -> (Vec<Item>, Vec<ActionHit>) {
     let p = prefabs();
     window_layout_dyn(&p, "MyPicture", "t", Rect { x: 0.0, y: 0.0, w: 1000.0, h: 560.0 }, &|_| None, &Dyn { pics: Some(v), ..Default::default() })

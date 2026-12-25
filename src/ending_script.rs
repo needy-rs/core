@@ -370,9 +370,7 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
         
         Cue::Call(m) if m == "PopWindows" => {
             for app in IDEON_COMPACT {
-                g.windows.reset_position_tagged(app, IDEON_TAG);
-                g.windows.touched_tagged(app, IDEON_TAG);
-                g.windows.sounds.push("SE_kari");
+                g.windows.reveal_compact(app, IDEON_TAG, 2000.0);
             }
         }
         _ => {}
@@ -1026,7 +1024,15 @@ mod tests {
         let mut saw_calls = vec![];
         loop {
             match p.next(&mut g, &mut |_| 5) {
-                Some(Cue::Call(c)) => saw_calls.push(c),
+                Some(Cue::Call(c)) => {
+                    if c == "GenerateWindowOutOfScreen" {
+                        for app in IDEON_COMPACT {
+                            let w = g.windows.get_tagged(app, IDEON_TAG).unwrap();
+                            assert!(!w.task_button && w.x > 1500.0);
+                        }
+                    }
+                    saw_calls.push(c);
+                }
                 Some(_) => {}
                 None => break,
             }
@@ -1035,6 +1041,12 @@ mod tests {
         assert!(saw_calls.contains(&"PopWindows".to_string()), "PopWindows не развернулся в отдельные SE");
         let ideon: Vec<&crate::windows::Window> = g.windows.list().iter().filter(|w| w.tag.as_deref() == Some(IDEON_TAG)).collect();
         assert_eq!(ideon.len(), 7, "семь компактных окон Ideon");
+        let mut order = g.windows.get("Poketter").unwrap().task_order;
+        for app in IDEON_COMPACT {
+            let w = g.windows.get_tagged(app, IDEON_TAG).unwrap();
+            assert!(w.task_button && w.task_order > order);
+            order = w.task_order;
+        }
         assert!(ideon.iter().all(|w| w.kind == crate::windows::WinKind::Compact));
         assert!(!g.shortcuts_enabled);
         assert!(ideon.iter().all(|w| w.closeable == (w.app != "Ideon_taiki")));

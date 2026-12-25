@@ -1,4 +1,6 @@
 import sys, re, json, glob, os
+import shutil
+from pathlib import Path
 import export_scene as E
 A = E.A
 guid2prefab = {}
@@ -27,9 +29,29 @@ for sec in order:
             continue
         by_app[app] = pf
 out = {}
+pictures = {}
+for folder in ('Image/ideon', 'LocalData/Tweet'):
+    for meta in (Path(A) / '_NGO/Nen_ai' / folder).glob('*.png.meta'):
+        source = meta.with_suffix('')
+        pictures[str(source)] = 'pics/' + source.name
+sprites = E.build_sprite_index()
+with_pictures = E.build_sprite_index(pictures)
 for app, pf in by_app.items():
-    tree = E.export(None, None, path=pf, quiet=True)
+    index = with_pictures if app.startswith('Ideon_') else sprites
+    tree = E.export(None, None, path=pf, quiet=True, spr=index)
     out[app] = {"prefab": os.path.basename(pf)[:-7], "tree": tree}
+    if index is with_pictures:
+        stack = list(tree)
+        while stack:
+            node = stack.pop()
+            stack.extend(node['children'])
+            sprite = node.get('image', {}).get('sprite')
+            if sprite and sprite['png'].startswith('pics/'):
+                dest = Path('assets/scene') / sprite['png']
+                if not dest.exists():
+                    source = next(path for path, png in pictures.items() if png == sprite['png'])
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, dest)
 base = E.export(None, None, path=A + "GameObject/WindowBase2D.prefab", quiet=True)
 base3d = E.export(None, None, path=A + "GameObject/WindowBase.prefab", quiet=True)
 compact = E.export(None, None, path=A + "GameObject/WindowBase_Compact.prefab", quiet=True)
