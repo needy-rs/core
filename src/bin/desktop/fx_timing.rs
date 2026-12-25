@@ -98,6 +98,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn day26_tweet_gate_follows_six_waits_and_aftercast_reaches_morning() {
+        let game = needy::game::Game::new();
+        let mut queue: Vec<_> = needy::actionfx::event_effects("Scenario_horror_day2_day", &game.status, false)
+            .into_iter().map(|(ms, fx)| (u64::from(ms), fx)).collect();
+        for (at, app) in [(2200, "EgosaResult"), (15400, "Webcam"), (17600, "Keijiban"), (30800, "Webcam"), (35200, "Poketter")] {
+            assert!(queue.contains(&(at, Fx::Window(app.into()))));
+        }
+        let (gate, fx) = queue.pop().unwrap();
+        assert_eq!(fx, Fx::Drain(needy::actionfx::DrainKind::Tweets));
+        assert_eq!(gate, 35200 + 6 * 4400);
+
+        let after = needy::actionfx::event_effects("Scenario_horror_day2_Afterhaisin", &game.status, false);
+        assert!(after.contains(&(1100, Fx::Window("EgosaResult".into()))));
+        assert!(after.contains(&(18700, Fx::Window("Keijiban".into()))));
+        assert!(after.contains(&(36300, Fx::Anim("stream_ame_vomiting2".into()))));
+        assert_eq!(after.last(), Some(&(41800, Fx::Morning)));
+    }
+
+    #[test]
+    fn day25_clicks_after_tweet_stall_keep_each_pill_and_chat_wait_separate() {
+        let mut game = needy::game::Game::new();
+        let mut runner = needy::runner::Runner::new();
+        runner.enqueue("Scenario_horror_day1_day");
+        runner.start_next_pc(&mut game).unwrap();
+        for _ in 0..3 { assert!(runner.advance()); }
+        let active = runner.current.as_ref().unwrap();
+        let mut queue = vec![];
+        let mut hold = horror_day25("Ending_KowaiInternet_Day1_LINE003", 0, &mut queue);
+        queue.retain(|(at, _)| *at > 19800);
+        resume(&mut queue, &mut hold, 19800, 30000);
+        for (now, remaining) in [(30000, 39600), (30100, 37400), (30200, 35200), (30300, 17600), (30400, 0)] {
+            skip_day25(active, &mut queue, &mut hold, now);
+            assert_eq!(hold - now, remaining);
+        }
+        assert!(queue.contains(&(30100, Fx::Se("SE_takepill_lv1".into()))));
+        assert!(queue.contains(&(30200, Fx::ShootTweets)));
+    }
+
+    #[test]
     fn jikka_skip_keeps_the_pause_after_the_animation() {
         let mut game = needy::game::Game::new();
         let mut runner = needy::runner::Runner::new();

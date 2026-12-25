@@ -285,7 +285,9 @@ async fn main() {
             tex.put(png.to_string(), t);
         }
     }
+    let app_load_started = get_time();
     let prefabs = scene::prefabs();
+    let app_loaded_at = get_time();
 
     let (notif_plate, notif_color, notif_size) = {
         let tree = prefabs.extra.get("Notification").map(|v| v.as_slice()).unwrap_or(&[]);
@@ -562,7 +564,6 @@ async fn main() {
 
 
     let mut day1_wait_stamp = false;
-    let _ = &mut neta_page;
     let sys_text = needy::master::system_text_cached();
     let titles = needy::windows::app_data();
     let mut hits = scene::shortcuts_ex(&roots, start_open);
@@ -604,13 +605,12 @@ async fn main() {
     let mut last_click = String::new();
     let mut auto_open: Option<String> = std::env::var("NEEDY_APP").ok();
     let mut forced_click: Option<String> = None;
-    let _ = &mut forced_click;
     let shot = std::env::var("NEEDY_SHOT").ok();
     let shot_frame: u64 = std::env::var("NEEDY_SHOT_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or(40);
     let mut frame = 0u64;
 
     let mut frame_t0 = get_time();
-    let post_fx: HashMap<&'static str, PostFx> = ["OD", "OD2", "OD3", "Psyche", "Weed", "GoCrazy", "Kyouizon", "Bleeding", "SatujinNoise", "SatujinGata", "Anmaku", "Otona", "Noisy", "Invert", "horror", "Yugami", "BloomLight", "Kakusei", "Powapowa", "NetShut", "DayPassingNoise", "PoemNoise"]
+    let mut post_fx: HashMap<&'static str, PostFx> = ["OD", "OD2", "OD3", "Psyche", "Weed", "GoCrazy", "Kyouizon", "Bleeding", "SatujinNoise", "SatujinGata", "Anmaku", "Otona", "Noisy", "Invert", "horror", "Yugami", "BloomLight", "Kakusei", "Powapowa", "NetShut", "DayPassingNoise", "PoemNoise"]
         .into_iter()
         .filter_map(|k| PostFx::new(k).map(|p| (k, p)))
         .collect();
@@ -659,6 +659,7 @@ async fn main() {
     list = scene::draw_list_ex(&roots, Some(&only), start_open);
     let (mut boot_menu, mut boot_info) = needy::boot::start(&settings, &saves_dir);
     let boot_slots = needy::boot::Slots::new(&saves_dir);
+    let mut load_offsets = [0.0; 3];
     let mut boot_stage: u8 = if std::env::var("NEEDY_NOBOOT").is_ok() { 3 } else { std::env::var("NEEDY_BOOT_STAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0) };
     let show_hud = std::env::var("NEEDY_HUD").is_ok();
     let mut fx_queue: Vec<(u64, needy::actionfx::Fx)> = vec![];
@@ -706,7 +707,7 @@ async fn main() {
     let mut boot_frames = 0u32;
     let mut boot_started = 0.0;
     let mut hdd_played = false;
-    let mut bios_template = None;
+    let mut bios_template: Option<Vec<scene::Node>> = None;
     let mut drag: Option<WindowDrag> = None;
 
     let mut resize: Option<(String, needy::windows::Edge, (f32, f32), (f32, f32, f32, f32), bool)> = None;
@@ -814,7 +815,9 @@ async fn main() {
             let (x, y) = mouse_position();
             view.to_canvas(x, y)
         }));
-        let scroll_delta = |app: &str, rect| pointer.delta(app) + if !calendar_locked && mouse_in_canvas_rect(rect) { mouse_wheel().1 * 40.0 } else { 0.0 };
+        let scroll_delta = |app: &str, rect| pointer.delta(app) + if pointer.wheel_target.as_deref() == Some(app) && mouse_in_canvas_rect(rect) {
+            mouse_wheel().1 * 40.0
+        } else { 0.0 };
         #[cfg(target_os = "android")]
         {
             let want_kb = if boot_stage < 3 {
@@ -1116,6 +1119,7 @@ async fn main() {
         chip_next_rect = None;
 
         let result_open = g.windows.is_app_open("Result");
+        if !g.windows.is_app_open("LoadData") { load_offsets = [0.0; 3]; }
         let result_running = result_open && poke_feeds.get("Result").is_some_and(|feed| feed.queue.loading());
         if poke_fresh.advance(
             &mut g, poke_feeds.entry("Poketter".into()).or_default(), result_running,
@@ -1730,20 +1734,20 @@ async fn main() {
                     }
                 }
             }
-            let mut first_message = 0;
             let stamps_hidden = pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| a.event == "Event_DateHolic"
                 || (a.event == "Event_Yutabon" && a.finished() && now_ms < event_hold_until));
-            if app == "Jine" {
+            let jv = (app == "Jine").then(|| {
                 if jine_msgs.len() < jine_len { chat_history = ChatHistory::default(); }
                 let area_w = (rect.w - 8.0).max(0.0);
                 let area_h = (rect.h - 248.0).max(0.0);
                 let delta = scroll_delta(app, rect);
                 let old_limit = (jine_content_h - area_h).max(0.0);
                 let older = delta > 0.0 && jine_scroll + delta >= old_limit * 0.99;
-                first_message = chat_history.visible_start(jine_msgs.len(), older);
+                chat_history.visible_start(jine_msgs.len(), older);
+                let page = chat_history.page(&jine_msgs, &jine_births, get_time());
                 chat_history.sync_reactions(&jine_opts, jine_input.is_some(), stamps_hidden,
                     jine_msgs.len(), g.flags.ending_completed, now_ms, jine_scroll, old_limit);
-                let content_h = scene::jine_content_height(&jine_msgs[first_message..], area_w);
+                let content_h = scene::jine_content_height(&page.msgs, area_w);
                 let limit = (content_h - area_h).max(0.0);
                 if jine_msgs.len() != jine_len {
 
@@ -1756,16 +1760,12 @@ async fn main() {
                 }
                 jine_content_h = content_h;
                 jine_scroll = chat_history.update(now_ms, jine_scroll, delta).clamp(0.0, limit);
-            }
-            let jine_now = get_time();
-            let jv = (app == "Jine").then(|| scene::JineView {
-                show_latest: chat_history.show_latest,
-                options_age: get_time() - jine_options_since,
-                stamps_hidden,
-                msgs: jine_view_messages(&jine_msgs[first_message..], needy::settings::current_lang()),
-                births: jine_births[first_message..].to_vec(),
-                now: jine_now, options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll,
-                read_receipts: chat_history.read_receipts(&jine_msgs, &jine_births, jine_now),
+                scene::JineView {
+                    show_latest: chat_history.show_latest,
+                    options_age: page.now - jine_options_since,
+                    stamps_hidden, options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll,
+                    ..page
+                }
             });
             let nv = (app == "NetaChoose").then(|| neta::view(&g.neta, neta_page, neta_chosen));
             if app == "Dinder" && deck.is_none() { deck = needy::dinder::Deck::new(needy::dinder::card_files(), &mut roll); }
@@ -1883,6 +1883,9 @@ async fn main() {
             if matches!((g.flags.now_ending_name.as_deref(), app.as_str()), (Some("Work"), "Jine") | (Some("Normal"), "Poketter")) {
                 hits_w.retain(|h| !matches!(h.action.as_str(), "win:min" | "win:max"));
             }
+            if let Some(load) = &ldv {
+                input::load_history(load, &mut load_offsets, &mut items, &mut hits_w, &scroll_delta);
+            }
             scene::clip_window_hits(&items, &mut hits_w);
             if ADAPTIVE { adapt_header(rect, &mut items, &mut hits_w); }
             if scene::TEXT_PAGES.contains(&app.as_str()) {
@@ -1908,6 +1911,7 @@ async fn main() {
             if pose.interactive {
                 let area = pcv.as_ref().and_then(|v| input::picture_area(&items, v, &mut pic_scroll));
                 pointer_input.window_area(app, pose.rect, &hits_w, (*win_kind == needy::windows::WinKind::Normal).then(|| titles.get(app).is_some_and(|a| a.is2d)), area);
+                if ldv.is_some() { hits_w.retain(|h| !h.action.starts_with("ld:scroll:")); }
             }
             if pose.interactive {
                 win_rects.push((app.clone(), pose.rect, *win_kind));
@@ -2031,6 +2035,7 @@ async fn main() {
 
         let (margin, width) = sidebar_bounds(view, shell_extra);
         let mut drew_effect = false;
+        let mut panel_effects = None;
         if let Some((id, clip_name, t0)) = effect.clone() {
             let mut rr = roots.clone();
             let t = now_s - t0;
@@ -2038,7 +2043,10 @@ async fn main() {
             let visible = match id.as_str() {
                 "Gothic" => scene::gothic::apply(&mut rr, &clip_name, t),
                 "Ide" => scene::chance_effect(&mut rr, &id, clip.map(|c| (c, t))),
-                _ => scene::gothic::apply_panel(&mut rr, &id, &clip_name, t),
+                _ => {
+                    panel_effects = scene::gothic::apply_panel_with_effects(&mut rr, &id, &clip_name, t);
+                    panel_effects.is_some()
+                }
             };
             if visible {
                 let mut el = scene::draw_list(&rr, Some(&format!("ChanceEffect_{id}Layout")));
@@ -4813,8 +4821,6 @@ async fn main() {
             eprintln!("FRAME_LOG f={frame} dt={:.1}ms clip={} shader={shader_active:?}", (now - frame_t0) * 1000.0 / 30.0, ame.current);
             frame_t0 = now;
         }
-        if is_key_pressed(KeyCode::Escape) && !mv_shown { break; }
-        let hud = format!("DAY {} part {} | followers {} stress {} love {} yami {}", g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart), g.status.get(StatusType::Follower), g.status.get(StatusType::Stress), g.status.get(StatusType::Love), g.status.get(StatusType::Yami));
         if panel_flipped { set_camera(&camera_for_rt(sw, sh, view, rt.clone())); }
         if horror_water && !water_frames.is_empty() {
             let sprite = water_frames[(anim_tick / 4) as usize % water_frames.len()].clone();
@@ -4895,6 +4901,8 @@ async fn main() {
 
         if shader_fade_out { anmaku.reset(); panel_fades = PanelFades::default(); }
         panel_fades.retain(&shader_active);
+        panel_fades.effects = panel_effects;
+        panel_fades.sync_materials(&mut post_fx);
         let darkness = anmaku.sample(&shader_active, get_time());
         composite(&post_fx, [&rt, post_rt2.as_ref().unwrap()], (sw, sh), &shader_active, shader_w, darkness, &panel_fades, daypass_noise, poem_noise);
 
@@ -4953,6 +4961,7 @@ async fn main() {
         }
 
         if show_hud {
+            let hud = format!("DAY {} part {} | followers {} stress {} love {} yami {}", g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart), g.status.get(StatusType::Follower), g.status.get(StatusType::Stress), g.status.get(StatusType::Love), g.status.get(StatusType::Yami));
             text(&hud, view.ox + 8.0, view.oy + 18.0, 16.0, RED);
             text(&status_line, view.ox + 8.0, view.oy + 38.0, 16.0, RED);
             if !last_click.is_empty() { text(&last_click, view.ox + 8.0, view.oy + 58.0, 14.0, RED); }

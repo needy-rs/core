@@ -5,8 +5,7 @@ use needy::{game::Game, scene, status::StatusType};
 
 #[derive(Default)]
 pub(super) struct Publication {
-    pending: Option<(String, bool, i32)>,
-    next_ms: u64,
+    next_ms: Option<u64>,
     reading_ms: u64,
     hold_ms: u64,
 }
@@ -17,14 +16,15 @@ impl Publication {
     }
 
     pub(super) fn loading(&self) -> bool {
-        self.pending.is_some()
+        self.next_ms.is_some()
     }
 
     pub(super) fn start(&mut self, game: &Game, now_ms: u64) {
         if !game.windows.is_app_open("Poketter") { return; }
-        if self.pending.as_ref() != game.tweet_queue.first() {
-            self.pending = game.tweet_queue.first().cloned();
-            self.next_ms = self.hold_ms.max(now_ms) + (scene::POKE_SPAWN_S * 1000.0).round() as u64;
+        if game.tweet_queue.is_empty() {
+            self.next_ms = None;
+        } else if !self.loading() {
+            self.next_ms = Some(self.hold_ms.max(now_ms) + (scene::POKE_SPAWN_S * 1000.0).round() as u64);
         }
     }
 
@@ -49,9 +49,9 @@ impl Publication {
             self.clear();
             return false;
         }
-        if game.tweet_queue.is_empty() { self.pending = None; }
-        let waiting = self.pending.is_some() && self.pending.as_ref() == game.tweet_queue.first();
-        if !game.windows.is_app_open("Result") || retry || self.loading() {
+        if game.tweet_queue.is_empty() { self.next_ms = None; }
+        let waiting = self.next_ms;
+        if !game.windows.is_app_open("Result") || retry {
             self.start(game, now_ms);
         }
         if now_ms < self.hold_ms {
@@ -59,23 +59,35 @@ impl Publication {
                 if let Some(key) = &feed.active {
                     *feed.reading_skips.entry(key.clone()).or_default() += (self.hold_ms - now_ms) as f32 / 1000.0;
                 }
-                self.next_ms = self.next_ms.saturating_sub(self.hold_ms - now_ms);
+                self.next_ms = self.next_ms.map(|ms| ms.saturating_sub(self.hold_ms - now_ms));
                 self.hold_ms = now_ms;
             }
             return false;
         }
-        if !waiting || (!clicked && now_ms < self.next_ms) { return false; }
-        let (id, public, day) = self.pending.take().unwrap();
+        let Some(deadline) = waiting else { return false };
+        if !clicked && now_ms < deadline { return false; }
+        self.next_ms = None;
+        let (id, public, day) = game.tweet_queue[0].clone();
+        let action = game.queued_tweet_action(0);
+        let engagement = game.queued_tweet_engagement(0);
         let before = timeline.tweets.len();
-        if let Some(post) = result.tweets.iter().find(|t| t.id == id && t.omote == public) {
+        if let Some(post) = result.tweets.iter().find(|t| {
+            t.id == id && t.omote == public && t.day == Some(needy::poketter::publication_day(&id, day))
+                && action.is_none_or(|cmd| t.cmd == if cmd == "None" { "" } else { cmd })
+                && engagement.is_none_or(|e| t.rt == e.rt && t.fav == e.fav
+                    && t.replies.iter().map(|r| &r.id).eq(e.replies.iter()))
+        }) {
             timeline.publish(post.clone());
         } else {
             let followers = game.queued_tweet_followers(0).unwrap_or(game.status.get(StatusType::Follower));
             post_queued(timeline, tweets, replies, pools, &id, public, day,
-                game.queued_tweet_action(0), followers, game.queued_tweet_engagement(0), lang, roll);
+                action, followers, engagement, lang, roll);
         }
         game.publish_queued_tweet(0);
-        if timeline.tweets.len() == before { return false; }
+        if timeline.tweets.len() == before {
+            self.start(game, now_ms);
+            return false;
+        }
         let len = scene::poke_text_len(&timeline.tweets[0].text);
         self.reading_ms = now_ms + (scene::poke_cell_show_duration(0) * 1000.0).round() as u64;
         self.hold_ms = now_ms + (scene::poke_cell_show_duration(len) * 1000.0).round() as u64;
@@ -177,6 +189,95 @@ mod tests {
             assert_eq!(g.tweet_queue.is_empty(), mode == "idle");
             assert_eq!(timeline.tweets.len(), usize::from(mode == "idle"));
         }
+    }
+
+    #[test]
+    fn result_removing_the_front_does_not_restart_poketter_fast_wait() {
+        let tweets = needy::master::tweet();
+        let replies = needy::master::krep();
+        let pools = needy::poketter::pools();
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 3);
+        g.windows.new_window("Poketter", false);
+        g.windows.new_window("Result", false);
+        g.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        let second = g.tweet_queue[1].clone();
+        let mut state = Publication::default();
+        let mut feed = super::super::PokeFeed::default();
+        let mut timeline = Timeline::default();
+        let mut step = |g: &mut Game, ms| state.advance(g, &mut feed, false, ms, false,
+            &mut timeline, &Timeline::default(), &tweets, &replies, &pools, Lang::Jp, &mut |_| 0);
+        g.tick_time_delta(1200);
+        assert!(!step(&mut g, 1200));
+        g.publish_queued_tweet(0);
+        assert!(!step(&mut g, 2299));
+        assert!(step(&mut g, 2300));
+        assert!(g.tweet_queue.is_empty());
+        assert_eq!(timeline.tweets.len(), 1);
+        assert_eq!(timeline.tweets[0].omote, second.1);
+    }
+
+    #[test]
+    fn poketter_rejects_stale_result_preview_for_requeued_post() {
+        let tweets = needy::master::tweet();
+        let replies = needy::master::krep();
+        let pools = needy::poketter::pools();
+        let mut g = Game::new();
+        g.windows.new_window("Poketter", false);
+        g.status.set(StatusType::DayIndex, 4);
+        g.executing_action = Some("EntameGame".into());
+        g.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        let (id, public, day) = g.tweet_queue[0].clone();
+        let engagement = g.queued_tweet_engagement(0).unwrap().clone();
+        let mut result = Timeline::default();
+        post_queued(&mut result, &tweets, &replies, &pools, &id, public, day,
+            g.queued_tweet_action(0), 100, Some(&engagement), Lang::Jp, &mut |_| 0);
+        let current = result.tweets[0].clone();
+        for change in ["day", "action", "counts", "replies", "unchanged"] {
+            let mut game = needy::save::SaveData::capture(&g).restore().unwrap();
+            game.windows.new_window("Poketter", false);
+            let mut preview = current.clone();
+            match change {
+                "day" => preview.day = Some(3),
+                "action" => preview.cmd.clear(),
+                "counts" => preview.fav += 1,
+                "replies" => preview.replies.clear(),
+                _ => preview.replies[0].icon = "preview.png".into(),
+            }
+            result.tweets[0] = preview;
+            let mut state = Publication::default();
+            let mut timeline = Timeline::default();
+            state.start(&game, 0);
+            assert!(state.advance(&mut game, &mut Default::default(), false, 1100, false,
+                &mut timeline, &result, &tweets, &replies, &pools, Lang::Jp, &mut |_| 0));
+            let expected = if change == "unchanged" { &result.tweets[0] } else { &current };
+            assert_eq!(&timeline.tweets[0], expected, "{change}");
+        }
+    }
+
+    #[test]
+    fn missing_queue_row_keeps_next_spawn_alive_until_queue_is_drained() {
+        let tweets = needy::master::tweet();
+        let replies = needy::master::krep();
+        let pools = needy::poketter::pools();
+        let mut g = Game::new();
+        g.windows.new_window("Poketter", false);
+        g.windows.new_window("Result", false);
+        g.tweet_queue.push(("missing".into(), true, 3));
+        g.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        let mut state = Publication::default();
+        state.start(&g, 0);
+        let mut feed = super::super::PokeFeed::default();
+        let mut timeline = Timeline::default();
+        let mut step = |g: &mut Game, ms| state.advance(g, &mut feed, false, ms, false,
+            &mut timeline, &Timeline::default(), &tweets, &replies, &pools, Lang::Jp, &mut |_| 0);
+        assert!(!step(&mut g, 1100));
+        assert!(!step(&mut g, 2199));
+        assert!(step(&mut g, 2200));
+        g.shoot_all_tweets();
+        assert!(!step(&mut g, 10000));
+        assert!(!state.loading());
+        assert_eq!(timeline.tweets.len(), 1);
     }
 
     #[test]

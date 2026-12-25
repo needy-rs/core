@@ -185,7 +185,15 @@ fn fresh_jikka_to_gallery() {
         assert_eq!(lines, ["Event_Aim_NotAchieved_Day14_LINE001", "Event_Aim_NotAchieved_Day14_LINE002"]);
         assert!(cues.contains(&Cue::Anim("stream_ame_out_a".into())));
         assert!(queue.is_empty() && runner.queued().is_empty());
-        check_gallery(&mut g, &mut Settings::default(), id, "Ending_Common");
+        let mut settings = Settings::default();
+        check_gallery(&mut g, &mut settings, id, "Ending_Common");
+        let path = std::env::temp_dir().join(format!("fresh-jikka-{}-{choice}.json", std::process::id()));
+        settings.save(&path).unwrap();
+        let restored = Settings::load(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(restored.mita_end, ["Ending_Jikka"]);
+        let (_, blocks) = scene::ending_screen_items(&scene::prefabs(), "Ending_None", &restored.mita_end);
+        assert_eq!(blocks.iter().filter(|b| b.id == "Ending_Jikka").count(), 1);
     }
 }
 
@@ -756,6 +764,10 @@ fn ideon_milestone_and_broadcast_to_gallery() {
     g.flags.is_500mil = true;
     let mut d = Dispatch::default();
     for event in needy::scenario::fetch_scenario_event(&mut g.flags, &g.status, &g.neta, &mut |_| 0).1 { d.push(&event); }
+    finish_ideon(g, d);
+}
+
+fn finish_ideon(mut g: Game, mut d: Dispatch) {
     d.script(&mut g, "Ending_Ideon");
     let mut settings = Settings::default();
     for image in ending_images("Ending_Ideon") { settings.add_image(image); }

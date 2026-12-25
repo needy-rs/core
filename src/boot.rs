@@ -158,11 +158,34 @@ pub fn splash_alpha(elapsed_ms: u32) -> f32 {
     }
 }
 
+pub const COLD_BOOT_MS: u32 = 3000;
+
+pub fn boot_sequence_done(stage: u8, elapsed: u32, clicked: bool, loaded: bool) -> bool {
+    match stage {
+        0 => elapsed >= BIOS_HDD_MS + BIOS_TEXT_MS || (clicked && loaded),
+        1 => loaded && (elapsed >= SPLASH_MS || clicked),
+        _ => false,
+    }
+}
+
+#[test]
+fn boot_click_requires_loaded_assets_and_splash_waits_for_completion() {
+    for stage in [0, 1] {
+        assert!(!boot_sequence_done(stage, 9399, true, false));
+        assert!(!boot_sequence_done(stage, 9399, false, true));
+        assert!(boot_sequence_done(stage, 0, true, true));
+        assert!(boot_sequence_done(stage, 9400, false, true));
+    }
+    assert!(boot_sequence_done(0, 9400, false, false));
+    assert!(!boot_sequence_done(1, 9400, false, false));
+    assert!(!boot_sequence_done(2, 10000, true, true));
+}
+
 pub fn boot_timeline(app_data_cached: bool) -> Vec<(u32, &'static str)> {
     let mut t = vec![];
     let mut at = 0u32;
     if !app_data_cached {
-        at += 3000; 
+        at += COLD_BOOT_MS;
     }
     t.push((at, "SE_BIOS_piko"));
     at += BIOS_HDD_MS;

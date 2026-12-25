@@ -1,4 +1,8 @@
 if boot_stage < 3 {
+    if boot_stage == 0 && clock < app_load_started + f64::from(needy::boot::COLD_BOOT_MS) / 1000.0 {
+        next_frame().await;
+        continue;
+    }
     let k = view.k;
     boot_frames += 1;
     let mut roots_b = bios_template.get_or_insert_with(scene::bios_scene).clone();
@@ -340,8 +344,10 @@ if boot_stage < 3 {
     };
     match boot_stage {
 
-        0 => if bt >= 9.4 || click_b.is_some() { boot_stage = 1; boot_frames = 0; },
-        1 => if elapsed_ms >= needy::boot::SPLASH_MS || click_b.is_some() { boot_stage = 2; boot_frames = 0; },
+        0 | 1 => if needy::boot::boot_sequence_done(boot_stage, elapsed_ms, click_b.is_some(), clock >= app_loaded_at) {
+            boot_stage += 1;
+            boot_frames = 0;
+        },
         _ => {
             use needy::boot::{Action, Screen};
             let is = |n: &str| pressed.as_deref() == Some(n) || hit(n);

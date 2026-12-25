@@ -43,18 +43,9 @@ pub(super) fn load_overrides(root: &Node, v: &LoadView, o: &mut Over) {
 }
 
 
-pub(super) fn load_day_items(slot: usize, days: &[u32], area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
-    let (w, h) = (200.0, 100.0);
-    for (k, d) in days.iter().enumerate() {
-        let x = area.x + k as f32 * w;
-        if x + w > area.x + area.w { break; }
-        let rect = Rect { x, y: area.y + area.h - h, w, h };
-        let icon = Rect { x: x + (w - 64.0) / 2.0, y: rect.y + h - 64.0, w: 64.0, h: 64.0 };
-        out.push(Item { path: format!("load/day{slot}_{d}"), rect: icon, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("icon_desktop_text_0.png")), color: [1.0; 4], sliced: false } });
-        out.push(Item { path: "load/label".into(), rect: Rect { h: 27.0, ..rect }, alpha: 1.0, kind: Kind::Text { text: format!("Data{}_Day{d}", slot + 1), size: 16.0, color: [0.302, 0.137, 0.812, 1.0], align: 1 } });
-        hits.push(ActionHit { action: format!("ld:load:{}:{d}", slot + 1), rect: icon });
-    }
-}
+mod load_scroll;
+pub(super) use load_scroll::load_day_items;
+pub use load_scroll::LoadRow;
 
 
 pub fn login_password_ok(text: &str) -> bool {

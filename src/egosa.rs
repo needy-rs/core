@@ -64,27 +64,11 @@ pub struct EgosaCtx<'a> {
 }
 
 
-pub fn page(t: &Table, lang: Lang, c: &EgosaCtx, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
-    create_rows(t, lang, c, roll, None)
-}
-
 pub fn page_with_icons(t: &Table, lang: Lang, c: &EgosaCtx, roll: &mut dyn FnMut(u32) -> u32) -> (Vec<String>, Vec<String>) {
-    let mut icons = Vec::new();
-    let rows = create_rows(t, lang, c, roll, Some(&mut icons));
-    icons.reverse();
-    (rows, icons)
-}
-
-fn create_rows(
-    t: &Table,
-    lang: Lang,
-    c: &EgosaCtx,
-    roll: &mut dyn FnMut(u32) -> u32,
-    mut icons: Option<&mut Vec<String>>,
-) -> Vec<String> {
     use crate::scene::SUTEAKA_ICONS;
 
     let mut out = vec![];
+    let mut icons = Vec::new();
     let mut add = |ty: &str, condition: &str, order: Option<usize>| {
         let mut line = match order {
             Some(i) => ordered_line(t, lang, i, ty, condition),
@@ -94,10 +78,8 @@ fn create_rows(
             line.clear();
         }
         out.push(line);
-        if let Some(icons) = &mut icons {
-            let icon = SUTEAKA_ICONS[roll(SUTEAKA_ICONS.len() as u32) as usize];
-            icons.push(format!("{icon}.png"));
-        }
+        let icon = SUTEAKA_ICONS[roll(SUTEAKA_ICONS.len() as u32) as usize];
+        icons.push(format!("{icon}.png"));
     };
     if !c.horror || c.day == 25 {
         if let Some(cmd) = c.last_haishin_cmd.filter(|cmd| cmd.contains('_')) {
@@ -109,7 +91,7 @@ fn create_rows(
             25 => ("horrorday1", 2),
             26 if c.day_part == 0 => ("horrorday2Before", 10),
             26 => ("horrorday2Afterr", 8),
-            _ => return out,
+            _ => return (out, icons),
         };
         for i in 0..count {
             add("horror", group, Some(i));
@@ -124,7 +106,8 @@ fn create_rows(
         }
     }
     out.reverse();
-    out
+    icons.reverse();
+    (out, icons)
 }
 
 #[cfg(test)]
@@ -190,8 +173,13 @@ mod tests {
             ordered_line(&t, Lang::En, 3, "follower", "large"),
             String::new(),
         ]);
-        let mut index = 4..9;
-        assert_eq!(icons, crate::scene::egosa_icons(5, &mut |_| index.next().unwrap()));
+        assert_eq!(icons, [
+            "icon_kusoripu9.png",
+            "icon_kusoripu8.png",
+            "icon_kusoripu_yellow.png",
+            "icon_kusoripu_purple.png",
+            "icon_kusoripu_pink.png",
+        ]);
     }
 
     #[test]
@@ -244,13 +232,13 @@ mod tests {
     fn normal_page_layout() {
         let t = master::egosa();
         let mut roll = |_n: u32| 0;
-        let p = page(&t, Lang::En, &ctx(500), &mut roll);
+        let (p, _) = page_with_icons(&t, Lang::En, &ctx(500), &mut roll);
         assert_eq!(p.len(), 2); 
         assert!(p.iter().all(|s| !s.is_empty()));
         let mut c = ctx(5_000_000);
         c.last_haishin_cmd = Some("Zatudan_1");
         c.hint_pr5 = true;
-        let p = page(&t, Lang::En, &c, &mut roll);
+        let (p, _) = page_with_icons(&t, Lang::En, &c, &mut roll);
         assert_eq!(p.len(), 1 + 1 + 2 + 1); 
         assert_eq!(p[0], ordered_line(&t, Lang::En, 0, "NetaGet_PR5", "NetaGet_PR5"));
         assert_eq!(p[4], ordered_line(&t, Lang::En, 0, "haisin", "Zatudan_1"));
@@ -261,10 +249,12 @@ mod tests {
         let t = master::egosa();
         let mut c = ctx(10_000);
         c.hint_pr5 = true;
-        let first = page(&t, Lang::Ru, &c, &mut |_| 0);
+        let (first, first_icons) = page_with_icons(&t, Lang::Ru, &c, &mut |_| 0);
+        assert_eq!(first_icons, ["icon_kusoripu_black.png"; 3]);
         assert_eq!(first[0], ordered_line(&t, Lang::Ru, 0, "NetaGet_PR5", "NetaGet_PR5"));
         c.hint_pr5 = false;
-        let next = page(&t, Lang::Ru, &c, &mut |n| n - 1);
+        let (next, next_icons) = page_with_icons(&t, Lang::Ru, &c, &mut |n| n - 1);
+        assert_eq!(next_icons, ["icon_kusoripu32.png"; 2]);
         assert_eq!(next.len(), 2);
         for (i, ty, condition) in [(1, "follower", "middle"), (0, "random", "random")] {
             let last = t.0.iter().rfind(|r| r.str("Type") == ty && r.str("Jouken") == condition).unwrap();
@@ -280,7 +270,8 @@ mod tests {
         for cmd in ["Hnahaisin_5", "Yamihaishin_5"] {
             assert_eq!(ordered_line(&t, Lang::En, 0, "haisin", cmd), "N/A");
             c.last_haishin_cmd = Some(cmd);
-            let rows = page(&t, Lang::En, &c, &mut |_| 0);
+            let (rows, icons) = page_with_icons(&t, Lang::En, &c, &mut |_| 0);
+            assert_eq!(icons, ["icon_kusoripu_black.png"; 3]);
             assert_eq!(rows.len(), 3);
             assert!(rows[2].is_empty());
         }
@@ -294,7 +285,13 @@ mod tests {
         c.day = 26;
         for (part, group, count) in [(0, "horrorday2Before", 10), (1, "horrorday2Afterr", 8)] {
             c.day_part = part;
-            let rows = page(&t, Lang::Ru, &c, &mut |_| panic!());
+            let mut draws = 0;
+            let (rows, icons) = page_with_icons(&t, Lang::Ru, &c, &mut |n| {
+                assert_eq!(n, 32);
+                draws += 1;
+                0
+            });
+            assert_eq!((draws, icons.len()), (count, count));
             let expected: Vec<_> = (0..count).rev().map(|i| ordered_line(&t, Lang::Ru, i, "horror", group)).collect();
             assert_eq!(rows, expected);
         }
@@ -307,16 +304,17 @@ mod tests {
         let mut c = ctx(1000);
         c.horror = true;
         c.day = 26; 
-        assert_eq!(page(&t, Lang::En, &c, &mut roll).len(), 10);
-        assert!(page(&t, Lang::En, &c, &mut roll).iter().all(|s| !s.is_empty()));
+        let (p, _) = page_with_icons(&t, Lang::En, &c, &mut roll);
+        assert_eq!(p.len(), 10);
+        assert!(p.iter().all(|s| !s.is_empty()));
         c.day_part = 1;
-        let p = page(&t, Lang::En, &c, &mut roll);
+        let (p, _) = page_with_icons(&t, Lang::En, &c, &mut roll);
         assert_eq!(p.len(), 8);
         assert!(p.iter().all(|s| !s.is_empty()));
         c.day = 25; 
-        assert_eq!(page(&t, Lang::En, &c, &mut roll).len(), 2);
+        assert_eq!(page_with_icons(&t, Lang::En, &c, &mut roll).0.len(), 2);
         c.day = 27;
-        assert!(page(&t, Lang::En, &c, &mut roll).is_empty());
+        assert!(page_with_icons(&t, Lang::En, &c, &mut roll).0.is_empty());
     }
 
     #[test]

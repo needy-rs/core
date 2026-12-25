@@ -379,6 +379,48 @@ mod tests {
     }
 
     #[test]
+    fn follower_gain_switches_from_whole_hundreds_to_logarithmic_cap() {
+        use StatusType::Follower;
+        let c = Cmd { follower_delta: 3, ..Default::default() };
+        for (followers, gain) in [(99, 0), (100, 3), (10_099, 300), (10_100, 301), (100_000, 375)] {
+            let mut m = StatusManager::new();
+            m.set(Follower, followers);
+            m.apply_cmd(&c, false);
+            assert_eq!(m.todays_delta(Follower), gain, "followers={followers}");
+        }
+    }
+
+    #[test]
+    fn follower_modifiers_round_per_command_and_gate_stream_bonuses() {
+        use StatusType::*;
+        let mut m = StatusManager::new();
+        m.set(Follower, 1000);
+        m.set(RenzokuHaishinCount, 1);
+        m.set(SnsZizenKokutiBonus, 2);
+        m.set(GameCountBonus, 1);
+        m.set(DougaTvShabekuriCountBonus, 5);
+        m.set(Harumagedo, 25);
+        let mut c = Cmd {
+            parent_act: "Haishin".into(),
+            id: "Game_1".into(),
+            follower_delta: 1,
+            ..Default::default()
+        };
+        m.apply_cmd(&c, false);
+        m.apply_cmd(&c, false);
+        assert_eq!(m.todays_delta(Follower), 82);
+        m.set(Harumagedo, 100);
+        m.apply_cmd(&c, false);
+        assert_eq!(m.todays_delta(Follower), 82);
+        c.parent_act.clear();
+        m.apply_cmd(&c, false);
+        assert_eq!(m.todays_delta(Follower), 100);
+        m.delta_to_status();
+        assert_eq!(m.get(Follower), 1100);
+        assert_eq!(m.todays_delta(Follower), 0);
+    }
+
+    #[test]
     fn haishin_multipliers_and_angel_immunity() {
         let mut m = StatusManager::new();
         m.set(StatusType::Follower, 1000);

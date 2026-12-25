@@ -336,6 +336,7 @@ def main():
     branches = json.load(open('data/event_branches.json', encoding='utf-8'))
     report = Report()
     simple, branched = {}, {}
+    old_simple = set()
     for p in sorted(glob.glob('decomp/ngov3/Event_*.cs') + glob.glob('decomp/ngov3/Scenario_*.cs')
                     + glob.glob('decomp/ngov3/Status_*.cs') + glob.glob('decomp/ngov3/ChipGet_*.cs')):
         src = open(p, encoding='utf-8').read()
@@ -343,21 +344,19 @@ def main():
         if not m:
             continue
         cls = m.group(1)
-        ops = extract(src, cls, report)
+        ops = trim(collect(src, cls, report))
         if 'StartOption' in src or 'OnChangeHistory' in src:
             branched[cls] = ops
         else:
             simple[cls] = ops
+            if cls in event_ops and os.path.basename(p).startswith('Event_'):
+                old_simple.add(cls)
     changed, kept, dropped = [], [], []
     for cls, ops in sorted({**simple, **branched}.items()):
         old = event_ops.get(cls)
         if old and cls in MANUAL_KEEP:
             continue
         if old and cls not in LINEAR_OVERRIDE:
-
-
-
-
             have = collections.Counter((o[0], o[1] if len(o) > 1 else '') for o in ops)
             for ev in (branches.get(cls) or {}).values():
                 have.update((o[0], o[1]) for o in ev if len(o) >= 2)
@@ -379,11 +378,10 @@ def main():
                 event_ops.pop(cls, None)
                 dropped.append(cls)
             continue
-        ops = trim(ops)
         if old != ops:
             changed.append(cls)
         event_ops[cls] = ops
-    n_new = sum(1 for c in changed if c not in _OLD_SIMPLE)
+    n_new = sum(1 for c in changed if c not in old_simple)
     for cls, lost in kept:
         report.add(cls, 'fx из подписок/циклов: ' + ', '.join(f'{k}:{v}' for k, v in lost) +
                    ('' if cls in branched else ' (оставлен старый дамп целиком)'))
@@ -400,29 +398,5 @@ def main():
         print('(dry-run; запись — с --write)')
 
 
-def extract(src, cls, report):
-
-
-    if 'StartOption' in src or 'OnChangeHistory' in src:
-        return trim(collect(src, cls, report))
-    return trim(collect(src, cls, report))
-
-
-_OLD_SIMPLE = {}
-
-
-def _load_old():
-    try:
-        old = json.load(open(OUT, encoding='utf-8'))
-    except FileNotFoundError:
-        return
-    for p in glob.glob('decomp/ngov3/Event_*.cs'):
-        src = open(p, encoding='utf-8').read()
-        m = RE_CLASS.search(src)
-        if m and m.group(1) in old and 'StartOption' not in src and 'OnChangeHistory' not in src:
-            _OLD_SIMPLE[m.group(1)] = old[m.group(1)]
-
-
 if __name__ == '__main__':
-    _load_old()
     main()

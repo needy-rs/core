@@ -2243,11 +2243,15 @@ fn egosa_search_then_fade_then_scroll() {
 
 #[test]
 fn egosa_avatars_follow_creation_order_and_stay_fixed_on_scroll() {
+    let ctx = crate::egosa::EgosaCtx {
+        followers: 500, day: 25, day_part: 0, horror: true, last_haishin_cmd: None, hint_pr5: false,
+    };
     let mut rolls = [0, 31].into_iter();
-    let icons = egosa_icons(2, &mut |n| {
+    let (_, icons) = crate::egosa::page_with_icons(&crate::master::egosa(), crate::stream::Lang::En, &ctx, &mut |n| {
         assert_eq!(n, 32);
         rolls.next().unwrap()
     });
+    assert_eq!(rolls.next(), None);
     assert_eq!(icons, ["icon_kusoripu32.png", "icon_kusoripu_black.png"]);
     let area = Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 };
     for scroll in [0.0, 42.0] {

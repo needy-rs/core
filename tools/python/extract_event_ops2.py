@@ -39,7 +39,6 @@ def ops_of(src):
     return out
 
 BRANCH = ('OnChangeHistory', 'StartOption', 'switch (')
-SKIP_IF = ('ToggleSpeed', 'isTestScene')
 added = {}
 for name, src in sorted(DE.items()):
     if name in OPS: continue

@@ -249,6 +249,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn horror_overnights_change_dates_before_releasing_input() {
+        for (day, from, to) in [(26, -4775.0, -4963.0), (27, -4963.0, -5151.0)] {
+            let sample = |t| frame(day - 1, day, 0, t);
+            assert_eq!(sample(SCROLL_AT).scroll, from);
+            assert_eq!(sample(0.8).label_day, day - 1);
+            let notified = sample(NOTIFY_AT);
+            assert_eq!((notified.label_day, notified.scroll), (day, to));
+            assert!(blocks_input(2.5, Some(0.0), None));
+            assert!(!blocks_input(RELEASE_AT, Some(0.0), None));
+            let released = sample(RELEASE_AT);
+            assert_eq!((released.label_day, released.alpha, released.noise), (day, 0.0, 1.0));
+            assert!(sample(TOTAL).done);
+        }
+    }
+
+    #[test]
     fn calendar_releases_input_while_noise_fades() {
         assert!(blocks_input(2.499, Some(0.0), None));
         assert!(blocks_input(2.5, Some(0.0), None));

@@ -1,11 +1,11 @@
 use super::get_time;
 use needy::game::Game;
 
-pub(super) fn jine_view_messages(messages: &[(bool, String)], lang: needy::stream::Lang) -> Vec<(bool, String)> {
+fn localize_rows<'a>(messages: impl Iterator<Item = &'a (bool, String)>, lang: needy::stream::Lang) -> Vec<(bool, String)> {
     use std::collections::HashMap;
     use std::sync::OnceLock;
     static TYPES: OnceLock<HashMap<String, String>> = OnceLock::new();
-    messages.iter().map(|(ame, raw)| {
+    messages.map(|(ame, raw)| {
         let localized = raw.strip_prefix("\u{1}stamp:").and_then(|file| {
             let types = TYPES.get_or_init(|| {
                 let table: HashMap<String, HashMap<String, String>> =
@@ -35,8 +35,8 @@ fn jine_view_relocalizes_stamps_without_rewriting_history() {
     ];
     let saved = history(Jp);
     assert_ne!(saved, history(Ru));
-    assert_eq!(jine_view_messages(&saved, Ru), history(Ru));
-    assert_eq!(jine_view_messages(&saved, Jp), saved);
+    assert_eq!(localize_rows(saved.iter(), Ru), history(Ru));
+    assert_eq!(localize_rows(saved.iter(), Jp), saved);
 }
 
 const JINE_PAGE: usize = 25;
@@ -68,6 +68,27 @@ pub(super) struct ChatHistory {
 }
 
 impl ChatHistory {
+    fn visible_indices<'a>(&self, messages: &'a [(bool, String)]) -> impl Iterator<Item = usize> + 'a {
+        let first = self.first.unwrap_or(0);
+        let newest = self.opened_len.saturating_sub(JINE_PAGE);
+        (first..messages.len()).filter(move |&idx| {
+            let kind = messages[idx].1.strip_prefix('\u{1}').and_then(|s| s.split_once(':'));
+            idx >= newest || !matches!(kind, Some(("day" | "part" | "sep" | "sepline", _)))
+        })
+    }
+
+    pub(super) fn page(&self, messages: &[(bool, String)], births: &[f64], now: f64) -> needy::scene::JineView {
+        let first = self.first.unwrap_or(0);
+        let receipts = self.read_receipts(messages, births, now);
+        let mut page = needy::scene::JineView { now, ..Default::default() };
+        page.msgs = localize_rows(self.visible_indices(messages).map(|idx| {
+            page.births.push(births[idx]);
+            page.read_receipts.push(receipts[idx - first]);
+            &messages[idx]
+        }), needy::settings::current_lang());
+        page
+    }
+
     pub(super) fn read_receipts(
         &self,
         messages: &[(bool, String)],
@@ -132,19 +153,23 @@ impl ChatHistory {
             self.show_latest = false;
             return 0.0;
         }
-        let follow = (previous_len + 1..=messages.len()).any(|end| {
-            Self::follow_new_message(&messages[..end], completed, scroll, old_limit)
-        });
-        if follow && old_limit == 0.0 {
+        if old_limit == 0.0 && messages[previous_len..].iter().any(|(_, raw)| !Self::long_line(raw)) {
             self.to_latest(now, 0.0);
             return 0.0;
         }
-        let previous_height = needy::scene::jine_content_height(&messages[first..previous_len], width);
+        let previous_height = if first < self.opened_len.saturating_sub(JINE_PAGE) {
+            let rows = localize_rows(self.visible_indices(&messages[..previous_len]).map(|i| &messages[i]), needy::settings::current_lang());
+            needy::scene::jine_content_height(&rows, width)
+        } else {
+            needy::scene::jine_content_height(&messages[first..previous_len], width)
+        };
         let anchored = scroll + (content_height - previous_height).max(0.0);
-        if follow {
-            self.to_latest(now, anchored);
-        } else if messages[previous_len..].iter().any(|(_, raw)| !Self::long_line(raw)) {
-            self.show_latest = true;
+        for end in previous_len + 1..=messages.len() {
+            if Self::follow_new_message(&messages[..end], completed, scroll, old_limit) {
+                self.to_latest(now, anchored);
+            } else if !Self::long_line(&messages[end - 1].1) {
+                self.show_latest = true;
+            }
         }
         anchored
     }
@@ -198,6 +223,24 @@ impl ChatHistory {
         let t = elapsed as f32 / 150.0;
         from * (1.0 - t * t)
     }
+}
+
+#[test]
+fn paged_jine_skips_only_old_separators_and_keeps_receipt_indices() {
+    let mut chat = ChatHistory::default();
+    let mut messages = vec![(false, "text".to_string()); 30];
+    for (i, kind) in ["day", "part", "sep", "sepline"].iter().enumerate() {
+        messages[i].1 = format!("\u{1}{kind}:1");
+    }
+    messages[5] = (true, "\u{1}day:2".into());
+    let births: Vec<_> = (0..30).map(f64::from).collect();
+    chat.visible_start(30, false);
+    chat.visible_start(30, true);
+    let page = chat.page(&messages, &births, 31.0);
+    assert_eq!(page.msgs, messages[4..]);
+    assert_eq!(page.births, births[4..]);
+    assert_eq!(page.read_receipts[..3], [false, false, true]);
+    assert_eq!(page.read_receipts.len(), 26);
 }
 
 #[test]
@@ -268,6 +311,27 @@ fn jine_reaction_changes_follow_once_without_forcing_distant_history() {
     chat.sync_reactions(&[], false, false, 20, false, 600, 60.0, 100.0);
     assert!(!chat.show_latest);
     assert_eq!(chat.update(750, 60.0, 0.0), 0.0);
+}
+
+#[test]
+fn jine_batched_delivery_keeps_scroll_and_latest_button_in_order() {
+    let mut chat = ChatHistory::default();
+    let mut messages = vec![(true, "old".to_owned()); 19];
+    chat.visible_start(19, false);
+    messages.push((true, "\u{1}part:1".into()));
+    messages.push((true, "incoming".into()));
+    let height = needy::scene::jine_content_height(&messages, 400.0);
+    let start = chat.receive(&messages, 19, false, 100, 500.0, 1000.0, 400.0, height);
+    assert!(chat.show_latest);
+    assert_eq!(chat.update(175, start, 0.0), start * 0.75);
+
+    messages.push((true, "incoming".into()));
+    messages.push((false, "reply".into()));
+    messages.push((true, "\u{1}line:Event_LongLINE001".into()));
+    let height = needy::scene::jine_content_height(&messages, 400.0);
+    let start = chat.receive(&messages, 21, false, 200, 500.0, 1000.0, 400.0, height);
+    assert!(!chat.show_latest);
+    assert_eq!(chat.update(350, start, 0.0), 0.0);
 }
 
 #[test]

@@ -105,10 +105,10 @@ impl TexCache {
 
 
     pub(super) fn finish_frame(&mut self, used: HashSet<String>, pinned: &HashSet<String>) -> usize {
-        self.tick();
         for png in &used { self.touch(png); }
         let plan = self.evict_plan(&used, pinned);
         for k in &plan { self.remove(k); }
+        self.tick();
         plan.len()
     }
 }
@@ -272,6 +272,34 @@ mod tests {
         for n in 0..TEX_MAX_COUNT { cache.insert_sized(n.to_string(), None, 4); }
         assert_eq!(cache.finish_frame(HashSet::new(), &HashSet::new()), 1);
         assert!(cache.needs_load("missing"));
+    }
+
+    #[test]
+    fn newly_loaded_pose_is_newer_than_previous_draw_under_byte_pressure() {
+        let mut cache = TexCache::new();
+        cache.insert_sized("previous".into(), None, 1024);
+        cache.finish_frame(HashSet::from(["previous".into()]), &HashSet::new());
+        cache.insert_sized("next".into(), None, TEX_MAX_BYTES);
+        assert!(cache.last_used["previous"] < cache.last_used["next"]);
+        assert_eq!(cache.finish_frame(HashSet::new(), &HashSet::new()), 1);
+        assert!(!cache.needs_load("next"));
+    }
+
+    #[test]
+    fn retouched_pose_outlives_previous_draw_under_count_pressure() {
+        let mut cache = TexCache::new();
+        cache.insert_sized("next".into(), None, 1024);
+        cache.insert_sized("previous".into(), None, 1024);
+        cache.finish_frame(HashSet::from(["previous".into()]), &HashSet::new());
+        cache.touch("next");
+        let mut used = HashSet::new();
+        for n in 0..TEX_MAX_COUNT - 1 {
+            cache.insert_sized(n.to_string(), None, 4);
+            used.insert(n.to_string());
+        }
+        assert!(cache.last_used["previous"] < cache.last_used["next"]);
+        assert_eq!(cache.finish_frame(used, &HashSet::new()), 1);
+        assert!(cache.needs_load("previous"));
     }
 
     #[test]

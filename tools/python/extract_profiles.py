@@ -70,7 +70,6 @@ def parse_component(path):
             if val == "":
 
                 j = i + 1
-                got = False
                 while j < len(lines) and (lines[j].startswith("    ") or lines[j].strip() == ""):
                     vm = re.match(r"^    m_Value:\s*(.*)$", lines[j])
                     if vm:
@@ -79,14 +78,8 @@ def parse_component(path):
                             params[key] = vec(v)
                         else:
                             params[key] = num(v)
-                        got = True
                         break
                     j += 1
-                if not got:
-
-                    obj = parse_brace_block(lines, i + 1)
-                    if obj is not None:
-                        params[key] = obj
             elif val.startswith("{"):
                 params[key] = vec(val)
             else:
@@ -98,12 +91,10 @@ def parse_component(path):
 
 
 def vec(s):
+    if s.startswith("{fileID:"):
+        fields = (pair.split(":", 1) for pair in s[1:-1].split(","))
+        return {k.strip(): v.strip() if k.strip() == "guid" else num(v) for k, v in fields}
     return [num(x) for x in re.findall(r"-?[\d.]+", s)]
-
-
-def parse_brace_block(lines, start):
-
-    return None
 
 
 def parse_master_curve(txt):
@@ -162,7 +153,8 @@ def main():
 
 
 
-    for extra, profile in (("DayPassingNoise", "LCD"), ("PoemNoise", "poem")):
+    panels = ("AngelHaisin", "AngelHaisin_win", "grandend", "grandendlv2", "grandendlv4", "grandendlv5")
+    for extra, profile in [("DayPassingNoise", "LCD"), ("PoemNoise", "poem")] + [(name, name) for name in panels]:
         name, comps = load_profile(os.path.join(MB, profile + ".asset"))
         if name != profile or not comps:
             raise ValueError(f"Invalid {profile} profile in {MB}; check the exported assets and .meta files")

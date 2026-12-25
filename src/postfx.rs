@@ -13,6 +13,9 @@
 
 use serde_json::Value;
 
+mod panels;
+pub use panels::PANEL_PROFILES;
+
 const PROFILES: &str = include_str!(concat!(env!("OUT_DIR"), "/data/postfx_profiles.json"));
 
 fn profiles() -> Value {
@@ -538,6 +541,9 @@ pub fn fragment_source(effect: &str) -> Option<String> {
     let data = profiles();
     let e = data.get(effect)?;
     let comps = e.get("components")?.as_array()?;
+    if PANEL_PROFILES.contains(&effect) {
+        return panels::fragment(comps);
+    }
     if let [single] = comps.as_slice() {
         if single["name"] == "Dizziness" {
             let warp = dizziness(&single["params"], "clamp(weight, 0.0, 1.0)");

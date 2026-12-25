@@ -1,3 +1,6 @@
+use std::collections::VecDeque;
+
+const SWIPE_MS: u64 = 910;
 
 #[derive(Debug, Clone)]
 pub struct Deck {
@@ -8,7 +11,7 @@ pub struct Deck {
     
     pub front_is_first: bool,
     pub chosen: bool,
-    swipe: Option<u64>,
+    swipes: VecDeque<u64>,
     returning: bool,
     lift: Option<u64>,
 }
@@ -29,12 +32,14 @@ impl Deck {
         }
         shuffle(&mut cards, roll);
         let shown = [cards[0].clone(), cards[1].clone()];
-        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false, swipe: None, returning: false, lift: None })
+        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false, swipes: VecDeque::new(), returning: false, lift: None })
     }
 
     pub fn reject_at(&mut self, now: u64) -> bool {
-        if self.chosen || self.swipe.is_some() { return false; }
-        self.swipe = Some(now);
+        if self.chosen || self.swipes.back().is_some_and(|&start| now.saturating_sub(start) < SWIPE_MS) {
+            return false;
+        }
+        self.swipes.push_back(now);
         true
     }
 
@@ -46,19 +51,21 @@ impl Deck {
     }
 
     pub fn frame(&mut self, now: u64, roll: &mut dyn FnMut(u32) -> u32) -> crate::scene::DinderView {
-        let elapsed = self.swipe.map_or(0, |start| now.saturating_sub(start));
+        while let Some(&start) = self.swipes.front() {
+            if now.saturating_sub(start) < SWIPE_MS { break; }
+            self.prepare_next(roll);
+            self.advance();
+            self.swipes.pop_front();
+        }
+        let elapsed = self.swipes.front().map_or(0, |&start| now.saturating_sub(start));
         if elapsed >= 10 {
             self.prepare_next(roll);
         }
-        if elapsed >= 910 {
-            self.advance();
-            self.swipe = None;
-        }
-        self.returning = self.swipe.is_some() && elapsed >= 810;
+        self.returning = elapsed >= 810;
         let ease = |ms: u64, duration: f32| 1.0 - (1.0 - (ms as f32 / duration).min(1.0)).powi(2);
         let mut view = crate::scene::DinderView {
             front: self.front().into(), back: self.shown[1 - self.front_slot()].clone(),
-            chosen: self.chosen, busy: self.swipe.is_some() && elapsed >= 10, ..Default::default()
+            chosen: self.chosen, busy: elapsed >= 10, ..Default::default()
         };
         if let Some(start) = self.lift {
             let lifted_ms = now.saturating_sub(start);
@@ -69,7 +76,7 @@ impl Deck {
         }
         if self.returning {
             view.back_x = -1920.0 * (1.0 - ease(elapsed - 810, 100.0));
-        } else if self.swipe.is_some() {
+        } else if elapsed >= 10 {
             view.front_x = -1920.0 * ease(elapsed.saturating_sub(10), 800.0);
         }
         view
@@ -86,7 +93,7 @@ impl Deck {
 
     
     pub fn nope(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> bool {
-        if self.chosen || self.swipe.is_some() {
+        if self.chosen || !self.swipes.is_empty() {
             return false;
         }
         self.prepare_next(roll);
@@ -258,6 +265,24 @@ mod tests {
         assert!(d.reject_at(1010));
         assert!(!d.frame(1019, &mut |_| 0).busy);
         assert!(d.frame(1020, &mut |_| 0).busy);
+    }
+
+    #[test]
+    fn next_rejection_can_arrive_before_the_return_frame() {
+        let mut deck = Deck::new(cards(3), &mut |_| 0).unwrap();
+        assert!(deck.reject_at(100));
+        assert!(deck.frame(1009, &mut |_| panic!()).busy);
+        assert!(!deck.reject_at(1009));
+        assert!(deck.reject_at(1010));
+        assert!(!deck.reject_at(1011));
+        let view = deck.frame(1019, &mut |_| panic!());
+        assert_eq!((view.front.as_str(), view.back.as_str()), ("c1", "c2"));
+        assert!(!view.busy);
+        assert!(deck.frame(1020, &mut |n| n - 1).busy);
+        assert_eq!(deck.frame(1420, &mut |_| panic!()).front_x, -1440.0);
+        let view = deck.frame(1920, &mut |_| panic!());
+        assert_eq!((view.front.as_str(), view.back.as_str()), ("c2", "c1"));
+        assert!(!view.busy);
     }
 
     #[test]

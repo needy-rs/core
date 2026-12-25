@@ -2493,14 +2493,6 @@ fn egosa_row_height(text: &str) -> f32 {
     (lines as f32 * EGOSA_SIZE * 1.25).max(51.0)
 }
 
-pub fn egosa_icons(count: usize, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
-    let mut icons = (0..count).map(|_| {
-        let index = roll(SUTEAKA_ICONS.len() as u32) as usize;
-        format!("{}.png", SUTEAKA_ICONS[index])
-    }).collect::<Vec<_>>();
-    icons.reverse();
-    icons
-}
 
 pub fn apply_egosa_icons(items: &mut [Item], icons: &[String]) {
     for (item, png) in items.iter_mut().filter(|i| i.path == "list/icon").zip(icons) {

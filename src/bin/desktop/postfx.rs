@@ -3,7 +3,8 @@ use super::get_time;
 use std::collections::HashMap;
 use super::viewport::{camera_for_rt, reset_scissor, Viewport};
 
-use needy::postfx::FX_VERT;
+use needy::postfx::{FX_VERT, PANEL_PROFILES};
+use needy::scene::gothic::PanelEffects;
 
 pub(super) const RT_PLAIN_FLIP: bool = false;
 
@@ -49,22 +50,35 @@ fn horror_panel_pulses_start_on_render() {
 }
 
 
-pub(super) struct PostFx { mat: Material }
+pub(super) struct PostFx { mat: Material, panel: bool }
 
 impl PostFx {
 
     pub(super) fn new(effect: &str) -> Option<Self> {
         let frag = needy::postfx::fragment_source(effect)?;
+        let panel = PANEL_PROFILES.contains(&effect);
+        let mut uniforms = vec![UniformDesc::new("weight", UniformType::Float1), UniformDesc::new("time", UniformType::Float1)];
+        if panel {
+            uniforms.push(UniformDesc::new("panelScale", UniformType::Float1));
+            uniforms.push(UniformDesc::new("panelExtra", UniformType::Float1));
+        }
         let mat = load_material(ShaderSource::Glsl { vertex: FX_VERT, fragment: &frag }, MaterialParams {
-            uniforms: vec![UniformDesc::new("weight", UniformType::Float1), UniformDesc::new("time", UniformType::Float1)],
+            uniforms,
             ..Default::default()
         }).map_err(|error| eprintln!("PostFX {effect}: {error:?}")).ok()?;
-        Some(Self { mat })
+        Some(Self { mat, panel })
     }
 
     pub(super) fn apply_to(&self, src: &Texture2D, weight: f32, flip: bool) {
         self.mat.set_uniform("weight", weight);
         self.mat.set_uniform("time", get_time() as f32);
+        if self.panel {
+            use super::viewport::{desktop_extension, viewport, ADAPTIVE};
+            let view = viewport();
+            let extra = if ADAPTIVE { desktop_extension(view) } else { 0.0 };
+            self.mat.set_uniform("panelScale", view.k / screen_width().max(1.0));
+            self.mat.set_uniform("panelExtra", view.ox.max(0.0) / view.k - extra);
+        }
         gl_use_material(&self.mat);
         draw_texture_ex(src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), flip_y: flip, ..Default::default() });
         gl_use_default_material();
@@ -73,11 +87,30 @@ impl PostFx {
 
 #[derive(Default)]
 pub(super) struct PanelFades {
+    pub(super) effects: Option<PanelEffects>,
     otona: Option<needy::postfx::Tween>,
     noisy: Option<needy::postfx::Tween>,
 }
 
 impl PanelFades {
+    pub(super) fn sync_materials(&self, materials: &mut HashMap<&'static str, PostFx>) {
+        let Some(effects) = &self.effects else { return };
+        let profiles = || effects.volumes.iter().filter_map(|v| v.profile);
+        if profiles().all(|name| materials.contains_key(name)) { return; }
+        materials.retain(|name, _| !PANEL_PROFILES.contains(name) || profiles().any(|p| p == *name));
+        for name in profiles() {
+            if !materials.contains_key(name) {
+                if let Some(fx) = PostFx::new(name) { materials.insert(name, fx); }
+            }
+        }
+    }
+
+    fn passes(&self) -> impl Iterator<Item = (&'static str, f32)> + '_ {
+        self.effects.iter().flat_map(|effects| &effects.volumes)
+            .filter(|v| v.active && v.weight > 0.0)
+            .filter_map(|v| Some((v.profile?, v.weight.min(1.0))))
+    }
+
     pub(super) fn start(&mut self, kind: &str, now: f64) -> bool {
         use needy::postfx::{Ease, Tween};
         match kind {
@@ -198,6 +231,9 @@ pub(super) fn composite(
             if let Some(fx) = post_fx.get(*k) { fx_list.push((fx, weight)); }
         }
     }
+    for (name, weight) in fades.passes() {
+        if let Some(fx) = post_fx.get(name) { fx_list.push((fx, weight)); }
+    }
     if daypass_noise > 0.003 {
         if let Some(fx) = post_fx.get("DayPassingNoise") { fx_list.push((fx, daypass_noise)); }
     }
@@ -223,4 +259,24 @@ pub(super) fn composite(
         }
         draw_texture_ex(&src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: false, ..Default::default() });
     }
+}
+
+#[test]
+fn panel_passes_follow_sampled_volumes_without_shared_fades() {
+    use needy::scene::{gothic::apply_panel_with_effects, main_scene};
+    let mut roots = main_scene();
+    let mut fades = PanelFades::default();
+    fades.start("Noisy", 0.0);
+    let mut sample = |id, phase, time| {
+        fades.effects = apply_panel_with_effects(&mut roots, id, phase, time);
+        fades.passes().collect::<Vec<_>>()
+    };
+    assert!(sample("Kenjo", "win", 0.3).is_empty());
+    assert_eq!(sample("Yachin", "in", 0.0), [("grandendlv2", 1.0)]);
+    assert_eq!(sample("Yachin", "win", 0.3), [("grandendlv2", 1.0)]);
+    let passes = sample("Yachin", "win_stop", 10.0 / 60.0);
+    assert_eq!(passes.iter().map(|p| p.0).collect::<Vec<_>>(), ["grandend", "grandendlv2"]);
+    assert!(passes.iter().all(|p| (p.1 - 0.5).abs() < 0.00001));
+    assert!(sample("Yachin", "out", 1.0).is_empty());
+    assert_eq!(sample("Yachin", "idle", 0.0), [("grandend", 1.0), ("grandendlv2", 1.0)]);
 }

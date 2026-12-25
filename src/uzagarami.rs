@@ -127,6 +127,10 @@ pub fn pick_dokuhaku(events_done: &[String], roll: &mut dyn FnMut(u32) -> u32) -
 }
 
 #[cfg(test)]
+#[path = "runner/teki_tests.rs"]
+mod teki_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

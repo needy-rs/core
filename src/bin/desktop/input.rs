@@ -5,6 +5,23 @@ use needy::{scene, windows::Edge};
 
 type Point = (f32, f32);
 
+pub(super) fn load_history(view: &scene::LoadView, offsets: &mut [f32; 3], items: &mut Vec<scene::Item>, hits: &mut Vec<scene::ActionHit>, delta: impl Fn(&str, SRect) -> f32) {
+    let rows = view.apply_scroll(offsets, items, hits);
+    let old = *offsets;
+    for (slot, row) in rows.into_iter().enumerate() {
+        let Some(row) = row else { continue };
+        if row.limit == 0.0 { continue; }
+        let action = format!("ld:scroll:{slot}");
+        offsets[slot] = (offsets[slot] - delta(&action, row.area)).clamp(0.0, row.limit);
+        hits.insert(0, scene::ActionHit { action, rect: row.area });
+    }
+    if old != *offsets { view.apply_scroll(offsets, items, hits); }
+}
+
+fn list_motion(app: &str, last: Point, point: Point) -> f32 {
+    if app.starts_with("ld:scroll:") { point.0 - last.0 } else { last.1 - point.1 }
+}
+
 pub(super) fn picture_area(items: &[scene::Item], view: &scene::PicView, scroll: &mut f32) -> Option<SRect> {
     let area = items.iter().find(|i| i.path.ends_with("/ChooseFolderView/Viewport") || i.path.ends_with("/PictureVIew/Viewport"))?.rect;
     *scroll = scroll.clamp(0.0, scene::picture_scroll_limit(view, area));
@@ -79,6 +96,7 @@ pub(super) struct Frame {
     drag_ended: bool,
     tap_after_drag: bool,
     scroll: Vec<(String, f32)>,
+    pub(super) wheel_target: Option<String>,
 }
 
 impl Frame {
@@ -188,7 +206,20 @@ impl PointerInput {
         macroquad::input::utils::repeat_all_miniquad_input(self, subscriber);
         self.prepare_regions(blocked);
         let dpi = macroquad::miniquad::window::dpi_scale();
-        self.project(view, dpi)
+        let target = if macroquad::prelude::mouse_wheel().1 != 0.0 && self.transform == Some([view.k, view.ox, view.oy, dpi]) {
+            let (x, y) = macroquad::prelude::mouse_position();
+            self.wheel_target(view.to_canvas(x, y))
+        } else { None };
+        let mut frame = self.project(view, dpi);
+        frame.wheel_target = target;
+        frame
+    }
+
+    fn wheel_target(&self, point: Point) -> Option<String> {
+        match Self::target_at(&self.regions, point) {
+            Some(Target::List(name, _)) => Some(name.clone()),
+            _ => None,
+        }
     }
 
     fn prepare_regions(&mut self, blocked: bool) {
@@ -283,6 +314,7 @@ impl PointerInput {
         if let Some(is2d) = resize { self.regions.push((r, Target::Edge(is2d, app.into()))); }
         for h in hits {
             if matches!(h.action.as_str(), "live:scroll" | "mh:scroll") { self.list(h.rect, app); }
+            if h.action.starts_with("ld:scroll:") { self.list(h.rect, &h.action); }
         }
         for h in hits {
             if !list && !h.action.contains(':') && needy::master::act_cached().find(&h.action).is_some() {
@@ -336,7 +368,7 @@ impl PointerInput {
             if let Some(start) = frame.press {
                 self.mouse_list = None;
                 if let Some(target @ Target::List(app, _)) = Self::target_at(&self.regions, start) {
-                    if matches!(app.as_str(), "Jine" | "Poketter") {
+                    if matches!(app.as_str(), "Jine" | "Poketter") || app.starts_with("ld:scroll:") {
                         self.mouse_list = Some(Contact { id: 0, start, last: start, target: target.clone(), moved: false });
                         frame.press = None;
                     }
@@ -351,7 +383,7 @@ impl PointerInput {
                             let p = canvas(raw);
                             c.moved |= (p.0 - c.start.0).hypot(p.1 - c.start.1) >= 10.0;
                             if c.moved {
-                                dy += c.last.1 - p.1;
+                                dy += list_motion(app, c.last, p);
                                 c.last = p;
                             }
                             if up { ended = true; break; }
@@ -401,8 +433,8 @@ impl PointerInput {
                     c.target = Target::Drag(DragTarget::Resize(app.clone()));
                 }
                 if let Target::List(app, _) = &c.target {
-                    let delta = c.last.1 - p.1;
-                    if let Some((_, dy)) = frame.scroll.first_mut() {
+                    let delta = list_motion(app, c.last, p);
+                    if let Some((_, dy)) = frame.scroll.iter_mut().find(|(name, _)| name == app) {
                         *dy += delta;
                     } else {
                         frame.scroll.push((app.clone(), delta));
@@ -686,6 +718,39 @@ mod tests {
             scene::ActionHit { action: "live:scroll".into(), rect: AREA },
             scene::ActionHit { action: format!("comment:{id}"), rect: SRect { h: 80., ..AREA } },
         ], None);
+    }
+
+    #[test]
+    fn wheel_only_reaches_the_topmost_visible_list() {
+        let mut input = PointerInput::default();
+        input.window("Jine", AREA, &[], None);
+        input.window("LoadData", AREA, &[scene::ActionHit { action: "ld:scroll:2".into(), rect: SRect { w: 60., ..AREA } }], None);
+        assert_eq!(input.wheel_target((50., 50.)).as_deref(), Some("ld:scroll:2"));
+        assert_eq!(input.wheel_target((80., 50.)), None);
+        input.window("Poketter", AREA, &[], None);
+        assert_eq!(input.wheel_target((50., 50.)).as_deref(), Some("Poketter"));
+        input.prepare_regions(true);
+        assert_eq!(input.wheel_target((50., 50.)), None);
+    }
+
+    #[test]
+    fn load_row_swipes_and_mouse_drags_do_not_trigger_a_save() {
+        let name = "ld:scroll:1";
+        for touch in [false, true] {
+            let mut input = PointerInput::default();
+            input.window("LoadData", AREA, &[scene::ActionHit { action: name.into(), rect: AREA }], None);
+            if touch {
+                input.touch_event(TouchPhase::Started, 1, 80., 50.);
+                input.touch_event(TouchPhase::Ended, 1, 20., 40.);
+            } else {
+                input.mouse_button_down_event(MouseButton::Left, 80., 50.);
+                input.mouse_button_up_event(MouseButton::Left, 20., 40.);
+            }
+            let frame = input.consume(|p| p);
+            assert_eq!(frame.press, None);
+            assert_eq!(frame.delta(name), -60.);
+            assert_eq!(frame.delta("ld:scroll:0"), 0.);
+        }
     }
 
     #[test]
