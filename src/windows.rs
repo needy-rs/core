@@ -205,6 +205,16 @@ pub struct Window {
     pub tag: Option<String>,
 }
 
+impl Window {
+    pub fn input_key(&self) -> String {
+        if self.app == "ImageViewer" {
+            format!("ImageViewer#{}", self.id)
+        } else {
+            self.app.clone()
+        }
+    }
+}
+
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CachedWindow {
@@ -374,7 +384,8 @@ impl Windows {
     }
 
     pub fn app_info(&self, app: &str) -> Option<&AppData> {
-        self.data.get(app)
+        let name = if app.starts_with("ImageViewer#") { &self.get(app)?.app } else { app };
+        self.data.get(name)
     }
 
     pub fn count(&self) -> usize {
@@ -382,10 +393,15 @@ impl Windows {
     }
 
     pub fn get(&self, app: &str) -> Option<&Window> {
-        self.list.iter().find(|w| w.app == app)
+        self.list.get(self.idx(app)?)
     }
 
     fn idx(&self, app: &str) -> Option<usize> {
+        if let Some(suffix) = app.strip_prefix("ImageViewer#") {
+            let id = suffix.parse::<u64>().ok()?;
+            if suffix.starts_with('+') || (suffix.len() > 1 && suffix.starts_with('0')) { return None; }
+            return self.list.iter().position(|w| w.id == id && w.app == "ImageViewer");
+        }
         self.list.iter().position(|w| w.app == app)
     }
 
@@ -656,14 +672,14 @@ impl Windows {
         self.touched(app);
         let Some(i) = self.list.iter().position(|w| w.id == id) else { return false };
         if self.maximized.remove(&self.list[i].id) {
-            let Some(d) = self.data.get(app) else { return false };
+            let Some(d) = self.data.get(&self.list[i].app) else { return false };
             let win = &mut self.list[i];
             (win.w, win.h) = (d.w, d.h);
             self.sounds.push("SE_pirodown");
         } else {
             
             
-            let is2d = self.data.get(app).is_some_and(|d| d.is2d);
+            let is2d = self.data.get(&self.list[i].app).is_some_and(|d| d.is2d);
             let win = &mut self.list[i];
             self.maximized.insert(win.id);
             self.sounds.push("SE_kari");
@@ -692,7 +708,7 @@ impl Windows {
     pub fn reset_size(&mut self, app: &str) -> bool {
         match self.idx(app) {
             Some(i) => {
-                if let Some(a) = self.data.get(app) {
+                if let Some(a) = self.data.get(&self.list[i].app) {
                     self.list[i].w = a.w;
                     self.list[i].h = a.h;
                 }
@@ -751,7 +767,7 @@ impl Windows {
         if !self.list[i].movable {
             return false;
         }
-        let is2d = self.data.get(app).is_some_and(|d| d.is2d);
+        let is2d = self.data.get(&self.list[i].app).is_some_and(|d| d.is2d);
         let (w, h) = (self.list[i].w, self.list[i].h);
         let (x, y) = Self::clamp_in_desktop(is2d, w, h, self.list[i].x + dx, self.list[i].y + dy, self.margin_extension);
         self.list[i].x = x;
@@ -776,9 +792,10 @@ impl Windows {
         } else {
             (x, y - h, -extra, BORDER_W + extra, BORDER_BOTTOM, CANVAS.1)
         };
-        let (mw, mh) = self.data.get(app).map_or((MIN_W, MIN_H), |d| {
-            (d.w.clamp(MIN_W, xmax - xmin), d.h.clamp(MIN_H, ymax - ymin))
-        });
+        let (mw, mh) = match self.data.get(&self.list[i].app) {
+            Some(d) if d.app != "ImageViewer" => (d.w.clamp(MIN_W, xmax - xmin), d.h.clamp(MIN_H, ymax - ymin)),
+            _ => (MIN_W, MIN_H),
+        };
         let (left, w) = Self::resize_axis(left, w, tdx, edge.left, edge.right, mw, xmin, xmax);
         let (bottom, h) = Self::resize_axis(bottom, h, tdy, edge.bottom, edge.top, mh, ymin, ymax);
         let (x, y) = if is2d {
@@ -1002,6 +1019,100 @@ impl Windows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn viewer_keys_keep_geometry_and_task_buttons_independent() {
+        let mut windows = Windows::new();
+        let first = windows.new_window("ImageViewer", true).unwrap().clone();
+        let second = windows.new_window("ImageViewer", true).unwrap().clone();
+        let (a, b) = (first.input_key(), second.input_key());
+        assert_eq!(a, format!("ImageViewer#{}", first.id));
+        assert_ne!(a, b);
+        assert_eq!(windows.get("ImageViewer").unwrap().id, first.id);
+        let data = windows.app_info(&b).unwrap();
+        assert_eq!(data.app, "ImageViewer");
+        assert!(!data.only && !data.is2d);
+        let orig = (second.x, second.y, second.w, second.h);
+        assert_eq!(orig, (300., 780., 700., 480.));
+        let frame = crate::scene::Rect { x: 242. + second.x, y: second.y - second.h, w: second.w, h: second.h };
+        let area = crate::scene::nakami_rect(&crate::scene::prefabs(), &second.app, frame).unwrap();
+        assert_eq!((area.x, area.y, area.w, area.h), (550., 322., 680., 416.));
+
+        assert!(windows.resize_window(&b, orig, edge(false, true, false, true), 80., -40., false));
+        assert!(windows.move_window(&b, 10., 20.));
+        let moved = windows.get(&b).unwrap();
+        assert_eq!((moved.x, moved.y, moved.w, moved.h), (310., 800., 780., 520.));
+        assert!(windows.reset_size(&b));
+        assert_eq!(windows.get(&b).unwrap().w, 700.);
+        windows.touched(&a);
+        assert!(windows.is_app_active(&a));
+        windows.maximize(&b);
+        assert!(windows.is_maximized(second.id));
+        assert!(!windows.is_maximized(first.id));
+        assert!(windows.toggle_maximize(&b));
+        let restored = windows.get(&b).unwrap();
+        assert_eq!((restored.w, restored.h), (700., 480.));
+        assert_eq!((restored.id, restored.task_order), (second.id, second.task_order));
+        windows.minify_app(&b);
+        assert!(!windows.is_app_open(&b));
+        assert!(windows.is_app_open(&a));
+        windows.toggle_task_button(second.id);
+        assert!(windows.is_app_active(&b));
+        windows.minimize(&a);
+        windows.pop(&a);
+        let unchanged = windows.get(&a).unwrap();
+        assert!(unchanged.active);
+        assert_eq!((unchanged.x, unchanged.y, unchanged.w, unchanged.h), orig);
+    }
+
+    #[test]
+    fn viewer_resize_uses_frame_minimum_and_preserves_opposite_corner() {
+        let mut windows = Windows::new();
+        let first = windows.new_window("ImageViewer", false).unwrap().input_key();
+        let second = windows.new_window("ImageViewer", false).unwrap().input_key();
+        let orig = (300., 780., 700., 480.);
+        let geometry = |w: &Window| (w.x, w.y, w.w, w.h);
+        assert!(windows.resize_window(&second, orig, edge(false, true, false, true), -900., 900., false));
+        assert_eq!(geometry(windows.get(&second).unwrap()), (300., 780., 120., 60.));
+        assert_eq!(geometry(windows.get(&first).unwrap()), orig);
+        assert!(windows.reset_size(&second));
+        assert_eq!(geometry(windows.get(&second).unwrap()), orig);
+        assert!(windows.resize_window("ImageViewer", orig, edge(true, false, true, false), 900., -900., false));
+        assert_eq!(geometry(windows.get(&first).unwrap()), (880., 360., 120., 60.));
+    }
+
+    #[test]
+    fn stale_viewer_keys_cannot_control_other_windows() {
+        let mut windows = Windows::new();
+        let other = windows.new_window("Jine", false).unwrap();
+        assert_eq!(other.input_key(), "Jine");
+        let wrong = format!("ImageViewer#{}", other.id);
+        let a = windows.new_window("ImageViewer", true).unwrap().input_key();
+        let b = windows.new_window("ImageViewer", true).unwrap().input_key();
+        windows.uncloseable(&b);
+        windows.close_button(&b);
+        assert!(windows.is_app_open(&b));
+        windows.closeable(&b);
+        windows.close_button(&b);
+        let c = windows.new_window("ImageViewer", true).unwrap().input_key();
+        windows.take_sounds();
+        for key in [wrong.as_str(), &b, "ImageViewer#", "ImageViewer#bad", "ImageViewer#01"] {
+            assert!(windows.get(key).is_none());
+            assert!(windows.app_info(key).is_none());
+            windows.touched(key);
+            windows.minify_app(key);
+            windows.close(key);
+            assert!(!windows.toggle_maximize(key));
+            assert!(!windows.move_window(key, 10., 20.));
+            assert!(!windows.reset_size(key));
+        }
+        assert!(windows.take_sounds().is_empty());
+        assert!(windows.is_app_active(&c));
+        assert!(windows.is_app_open(&a));
+        assert!(windows.is_app_open("Jine"));
+        windows.close_app(&a);
+        assert_eq!(windows.get("ImageViewer").unwrap().input_key(), c);
+    }
 
     #[test]
     fn opening_and_closing_raise_the_active_window() {

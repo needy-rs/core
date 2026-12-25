@@ -138,57 +138,10 @@ if boot_stage < 3 {
 
     };
     let scroll_delta = |app: &str, rect| if boot_dd_open { 0.0 } else { scroll_delta(app, rect) };
-    let mut boot_rects = vec![];
     if boot_stage == 2 {
+        boot_photos.sync(&boot_win);
         boot_motion.sync(&boot_win, clock);
-        for win in boot_win.list().iter().filter(|win| boot_motion.visible(win.id)) {
-            let app = &win.app;
-            let pose = boot_motion.pose(win.id, window_screen_rect(&titles, app, win.x, win.y, win.w, win.h));
-            let rect = pose.layout;
-            let title = titles.get(app).map_or_else(|| app.to_string(), |a| a.title());
-            if app == "ControlPanel" && cp.is_none() { cp = Some(Cp::from(&settings)); }
-            let pnl = (app == "ControlPanel").then(|| cp.as_ref().map(|c| scene::PanelView { bgm: c.bgm, se: c.se, lang: c.lang, res: c.res })).flatten();
-            if app == "MyPicture" { pic_scroll = (pic_scroll - scroll_delta(app, rect)).max(0.0); }
-            let pcv = (app == "MyPicture").then(|| pic_view(&settings, pic_open, pic_scroll));
-            if app == "ManualHaishin" && !boot_dd_open { input::manual_keys(&mut mh, anim_tick); }
-            let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
-            if mhv.as_ref().is_some_and(|v| mh.typing_sound(&v.subtitle)) { audio.se("SE_per").await; }
-            let scroll = if app == "HintTextAfterEnding" {
-                let e = text_scroll.entry(app.clone()).or_default();
-                e.0 = (e.0 - scroll_delta(app, rect)).clamp(0.0, e.1);
-                e.0
-            } else { 0.0 };
-            let (mut items, mut hits) = scene::window_layout_dyn(&prefabs, app, &title, rect, &|_| None, &scene::Dyn { scroll, panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), ..Default::default() });
-            if let Some(v) = &mhv {
-                mh.editor.layout(v, &mut items, &mut hits, |area| scroll_delta(app, area), measure_scene_text);
-            }
-            if let Some(e) = text_scroll.get_mut(app).filter(|_| app == "HintTextAfterEnding") {
-                e.1 = scene::text_page_max_scroll(&items, scroll, &|t, w, sz| needy::ui::wrap_px(t, w, sz).len().max(1) as f32 * sz * 1.25);
-            }
-            localize_dialog(app, &mut items);
-            lastend_buttons(app, &mut items, &mut hits);
-            if ADAPTIVE { adapt_header(rect, &mut items, &mut hits); }
-            for h in hits.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{app}", h.action); } }
-            ensure_window_assets(&items, &mut tex).await;
-            focus_frame(&mut items, win.active);
-            pose.apply(&mut items, &mut hits);
-            draw_items(&items, &tex, k);
-            if !pose.interactive { continue; }
-            let area = pcv.as_ref().and_then(|v| input::picture_area(&items, v, &mut pic_scroll));
-            pointer_input.window_area(app, pose.rect, &hits, None, area);
-            #[cfg(target_os = "android")]
-            if let Some(bottom) = input::field_bottom(view, &hits, mh.selected, macroquad::miniquad::window::dpi_scale()) {
-                if keyboard_bottom != bottom {
-                    keyboard_bottom = bottom;
-                    input::position_keyboard(bottom);
-                }
-            }
-            boot_rects.push((app.clone(), pose.rect, hits));
-        }
     }
-
-
-    draw_dropdown(&mut boot_dd_scroll);
     let mut boot_gal_hover = false;
     if boot_stage == 2 && matches!(boot_menu.screen, needy::boot::Screen::ChooseUser) {
         let gal = needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang());
@@ -202,6 +155,13 @@ if boot_stage < 3 {
             let (x, y, w, h) = (r.x * k, (CANVAS_H - r.y - r.h) * k, r.w * k, r.h * k);
             draw_rectangle(x, y, w, h, if e.achieved { Color::new(1.0, 1.0, 1.0, 1.0) } else { Color::new(0.09, 0.0, 0.996, 1.0) });
             if ptx >= r.x && ptx <= r.x + r.w && pty >= r.y && pty <= r.y + r.h { tip = Some(format!("{}\n{}", e.name, e.jisseki)); boot_gal_hover = true; }
+        }
+        if boot_gal_hover && boot_win.list().iter().filter(|w| boot_motion.visible(w.id)).any(|w| {
+            let rect = window_screen_rect(&titles, &w.app, w.x, w.y, w.w, w.h);
+            boot_motion.pose(w.id, rect).rect.contains((ptx, pty))
+        }) {
+            tip = None;
+            boot_gal_hover = false;
         }
         if let Some(t) = tip {
 
@@ -220,6 +180,78 @@ if boot_stage < 3 {
         }
     }
 
+    let mut boot_rects = vec![];
+    if boot_stage == 2 {
+        for win in boot_win.list().iter().filter(|win| boot_motion.visible(win.id)) {
+            let app = &win.app;
+            let key = win.input_key();
+            let pose = boot_motion.pose(win.id, window_screen_rect(&titles, app, win.x, win.y, win.w, win.h));
+            let rect = pose.layout;
+            let title = titles.get(app).map_or_else(|| app.to_string(), |a| a.title());
+            if app == "ControlPanel" && cp.is_none() { cp = Some(Cp::from(&settings)); }
+            let pnl = (app == "ControlPanel").then(|| cp.as_ref().map(|c| scene::PanelView { bgm: c.bgm, se: c.se, lang: c.lang, res: c.res })).flatten();
+            if app == "MyPicture" { pic_scroll = (pic_scroll - scroll_delta(&key, rect)).max(0.0); }
+            let pcv = (app == "MyPicture").then(|| pic_view(&settings, pic_open, pic_scroll));
+            if app == "ManualHaishin" && win.active && !boot_dd_open { input::manual_keys(&mut mh, anim_tick); }
+            let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
+            if mhv.as_ref().is_some_and(|v| mh.typing_sound(&v.subtitle)) { audio.se("SE_per").await; }
+            let scroll = if app == "HintTextAfterEnding" {
+                let e = text_scroll.entry(app.clone()).or_default();
+                e.0 = (e.0 - scroll_delta(&key, rect)).clamp(0.0, e.1);
+                e.0
+            } else { 0.0 };
+            let (mut items, mut hits) = scene::window_layout_dyn(&prefabs, app, &title, rect, &|_| None, &scene::Dyn { scroll, panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), ..Default::default() });
+            if let Some(v) = &mhv {
+                mh.editor.layout(v, &mut items, &mut hits, |area| scroll_delta(&key, area), measure_scene_text);
+            }
+            if let Some(e) = text_scroll.get_mut(app).filter(|_| app == "HintTextAfterEnding") {
+                e.1 = scene::text_page_max_scroll(&items, scroll, &|t, w, sz| needy::ui::wrap_px(t, w, sz).len().max(1) as f32 * sz * 1.25);
+            }
+            localize_dialog(app, &mut items);
+            lastend_buttons(app, &mut items, &mut hits);
+            if ADAPTIVE { adapt_header(rect, &mut items, &mut hits); }
+            for h in hits.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{key}", h.action); } }
+            ensure_window_assets(&items, &mut tex).await;
+            if app == "ImageViewer" {
+                if let Some(png) = boot_photos.png(win.id) { ensure_tex(&mut tex, &png).await; }
+                boot_photos.layout(win.id, &prefabs, rect, &mut items, &tex, get_time());
+            }
+            focus_frame(&mut items, win.active);
+            pose.apply(&mut items, &mut hits);
+            draw_items(&items, &tex, k);
+            if !pose.interactive { continue; }
+            let area = pcv.as_ref().and_then(|v| input::picture_area(&items, v, &mut pic_scroll));
+            let resizable = (win.movable && win.kind == needy::windows::WinKind::Normal)
+                .then(|| titles.get(app).is_some_and(|a| a.is2d));
+            pointer_input.window_area(&key, pose.rect, &hits, resizable, area);
+            #[cfg(target_os = "android")]
+            if let Some(bottom) = input::field_bottom(view, &hits, mh.selected, macroquad::miniquad::window::dpi_scale()) {
+                if keyboard_bottom != bottom {
+                    keyboard_bottom = bottom;
+                    input::position_keyboard(bottom);
+                }
+            }
+            boot_rects.push((key, pose.rect, hits, resizable));
+        }
+    }
+
+
+    let window_at = |pt: (f32, f32), extended: bool| {
+        boot_rects.iter().rev().find_map(|(key, r, hits, resizable)| {
+            let inside = r.contains(pt);
+            let hit = hits.iter().rfind(|h| inside && h.rect.contains(pt));
+            let edge = resizable.and_then(|is2d| {
+                if hit.is_some() { return None; }
+                let sc = if is2d { 0.926 } else { 1.0 };
+                let (x, y) = (pt.0 - r.x, pt.1 - r.y);
+                let e = needy::windows::Edge::hit(is2d, r.w / sc, r.h / sc, x / sc, y / sc)
+                    .or_else(|| if extended && !is2d { needy::windows::Edge::touch_extension(r.w, r.h, x, y) } else { None });
+                e.map(|e| (e, is2d))
+            });
+            (inside || edge.is_some()).then_some((key, hit, edge))
+        })
+    };
+    draw_dropdown(&mut boot_dd_scroll);
     let area = |name: &str| -> Option<SRect> {
 
 
@@ -264,17 +296,33 @@ if boot_stage < 3 {
     }
     if let Some(st) = pressed.as_deref().filter(|p| p.starts_with("pic:")) {
         if st.starts_with("pic:folder:") { audio.se("SE_piporo").await; }
-        if let Some(f) = pic_action(st, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(PictureViewer::open(f)); }
+        if let Some(f) = pic_action(st, &mut pic_open, &mut pic_scroll) {
+            ensure_tex(&mut tex, &format!("pics/{f}.png")).await;
+            boot_photos.open(&mut boot_win, f, false, get_time());
+        }
     }
-    let mut click_b = if viewer.is_some() && click_b.is_some() { viewer = None; None } else { click_b };
+    if boot_stage != 2 || boot_dd_open || welcome.is_some() || click_b.is_some() {
+        drag = None;
+        resize = None;
+    }
+    if welcome.is_some() { click_b = None; }
     let dd_click = dd_take_click(boot_dd_open, &mut click_b);
     if let Some((cx, cy)) = click_b {
-        let front = boot_rects.iter().rev().find(|(_, r, _)| r.contains((cx, cy)));
-        if let Some((app, _, _)) = front.filter(|(app, _, _)| !boot_win.is_app_active(app)) {
-            boot_win.touched(app);
+        let front = window_at((cx, cy), pointer.extended_resize && pointer.press == click_b);
+        if pointer.press == click_b && !pointer.accepts_hit(front.and_then(|(_, h, _)| h.map(|h| h.action.as_str()))) {
             click_b = None;
-        } else if let Some(h) = front.and_then(|(_, _, hits)| hits.iter().rfind(|h| h.rect.contains((cx, cy)))) {
-            if let Some(app) = h.action.strip_prefix("win:close:") {
+        } else if let Some((key, _, _)) = front.filter(|(key, _, _)| !boot_win.is_app_active(key)) {
+            boot_win.touched(key);
+            click_b = None;
+        } else if let Some((key, _, Some((edge, is2d)))) = front {
+            if let Some(w) = boot_win.get(key) {
+                resize = Some((key.clone(), edge, (cx, cy), (w.x, w.y, w.w, w.h), is2d));
+            }
+            click_b = None;
+        } else if let Some((_, Some(h), _)) = front {
+            if let Some(key) = h.action.strip_prefix("win:grab:") {
+                drag = Some(WindowDrag { app: key.into(), x: cx, y: cy, moved: false, guiiin: false });
+            } else if let Some(app) = h.action.strip_prefix("win:close:") {
                 boot_win.close_app(app);
                 if app == "ManualHaishin" { audio.bgm("BGM_OP_PV", false).await; }
                 if app == "ControlPanel" {
@@ -290,7 +338,10 @@ if boot_stage < 3 {
             }
             else if h.action.starts_with("pic:") {
                 if h.action.starts_with("pic:folder:") { audio.se("SE_piporo").await; }
-                if let Some(f) = pic_action(&h.action, &mut pic_open, &mut pic_scroll) { ensure_tex(&mut tex, &format!("pics/{f}.png")).await; viewer = Some(PictureViewer::open(f)); }
+                if let Some(f) = pic_action(&h.action, &mut pic_open, &mut pic_scroll) {
+                    ensure_tex(&mut tex, &format!("pics/{f}.png")).await;
+                    boot_photos.open(&mut boot_win, f, false, get_time());
+                }
             }
             else if h.action.starts_with("cp:") {
                 if let Some(c) = cp.as_mut() {
@@ -313,7 +364,6 @@ if boot_stage < 3 {
             }
             else if h.action == "lastend:ok" {
 
-                boot_win.clean_all();
                 include!("reset_slot.rs");
                 g = completed_game();
                 reset_wrist!(g);
@@ -477,10 +527,24 @@ if boot_stage < 3 {
             }
         }
     }
+    for snd in boot_win.take_sounds() { audio.se(snd).await; }
     if mh.sync_settings(&mut settings) {
         let _ = settings.save(&settings_path);
     }
-    if let Some(f) = &viewer { draw_viewer(&tex, f); }
+    if let Some((cx, cy)) = drag_point.filter(|_| boot_stage == 2 && !boot_dd_open && welcome.is_none()) {
+        if let Some(d) = drag.as_mut().filter(|d| boot_win.is_app_active(&d.app)) {
+            let sc = if boot_win.get(&d.app).and_then(|w| titles.get(&w.app)).is_some_and(|a| a.is2d) { 0.926 } else { 1.0 };
+            boot_win.move_window(&d.app, (cx - d.x) / sc, (cy - d.y) / sc);
+            (d.x, d.y) = (cx, cy);
+        }
+        if let Some((key, edge, (sx, sy), orig, is2d)) = resize.as_ref().filter(|r| boot_win.is_app_active(&r.0)) {
+            let sc = if *is2d { 0.926 } else { 1.0 };
+            boot_win.resize_window(key, *orig, *edge, (cx - sx) / sc, (cy - sy) / sc, *is2d);
+        }
+    } else {
+        drag = None;
+        resize = None;
+    }
 
 
     set_default_camera();
@@ -490,13 +554,17 @@ if boot_stage < 3 {
         if !boot_cursor_shown { boot_cursor_shown = true; boot_center = 1; }
         let pt = cursor_at.unwrap_or_else(|| { let (mx, my) = mouse_position(); view.to_canvas(mx, my) });
         let inside = |r: SRect| pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= r.y && pt.1 <= r.y + r.h;
-        let mut over_click = boot_rects.iter().rev().find(|(_, rect, _)| inside(*rect))
-            .is_some_and(|(_, _, hits)| hits.iter().any(|h| inside(h.rect)));
-        for n in ["OK", "Cancel", "data0", "data1", "data2", "data3", "Dropdown", "kettei", "tensei", "Back", "hint", "button_setting", "button_picture", "button_livestream_generator"] {
-            if area(n).is_some_and(inside) { over_click = true; }
-        }
-        over_click |= boot_gal_hover;
-        let kind = cursor::pick(cursor::Hover { over_clickable: over_click, edge: None, waiting: false, denied: false });
+        let front = window_at(pt, false);
+        let (over_click, edge) = if boot_dd_open {
+            (area("Dropdown").is_some_and(|r| inside(r) || boot_dm.as_ref().is_some_and(|dm| inside(dd_list_rect(r, dm.days.len())))), None)
+        } else if let Some((_, hit, edge)) = front {
+            (hit.is_some(), edge.map(|e| e.0))
+        } else {
+            let buttons = ["OK", "Cancel", "data0", "data1", "data2", "data3", "Dropdown", "kettei", "tensei", "Back", "hint", "button_setting", "button_picture", "button_livestream_generator"];
+            (boot_gal_hover || buttons.iter().any(|n| area(n).is_some_and(inside)), None)
+        };
+        let edge = resize.as_ref().map(|r| r.1).or(edge);
+        let kind = cursor::pick(cursor::Hover { over_clickable: over_click, edge, waiting: false, denied: false });
 
         let at = if boot_center > 0 { boot_center -= 1; view.to_screen(CANVAS_W * 0.5, CANVAS_H * 0.5) } else { view.to_screen(pt.0, pt.1) };
         if std::env::var("NEEDY_CURSOR_DEBUG").is_ok() { eprintln!("CURSOR {kind:?} canvas={pt:?} click={over_click}"); }

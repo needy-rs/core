@@ -75,7 +75,7 @@ pub(super) fn pic_view(settings: &needy::settings::Settings, open: Option<usize>
 
 
 pub(super) fn image_viewer_file(action: &str) -> Option<&str> {
-    let f = action.strip_prefix("poke:img:")?;
+    let f = action.strip_prefix("poke:img:").or_else(|| action.strip_prefix("jine:img:"))?;
     (!f.is_empty() && f != "MV_thumbnail").then_some(f)
 }
 
@@ -176,11 +176,18 @@ fn credit_pages_with_equal_titles_open_distinct_images() {
 }
 
 
-fn viewer_rect(sw: f32, sh: f32, width: f32, height: f32) -> (f32, f32, f32, f32) {
-    let fit = (scene::CANVAS_W / width).min(scene::CANVAS_H / height);
+fn photo_rect(area: scene::Rect, width: f32, height: f32) -> scene::Rect {
+    let fit = (area.w / width).min(area.h / height);
     let scale = if fit >= 1.0 { fit.floor() } else { fit };
+    let (w, h) = (width * scale, height * scale);
+    scene::Rect { x: area.x + (area.w - w) * 0.5, y: area.y + (area.h - h) * 0.5, w, h }
+}
+
+fn viewer_rect(sw: f32, sh: f32, width: f32, height: f32) -> (f32, f32, f32, f32) {
+    let canvas = scene::Rect { x: 0., y: 0., w: scene::CANVAS_W, h: scene::CANVAS_H };
+    let photo = photo_rect(canvas, width, height);
     let k = (sw / scene::CANVAS_W).min(sh / scene::CANVAS_H);
-    let (w, h) = (width * scale * k, height * scale * k);
+    let (w, h) = (photo.w * k, photo.h * k);
     ((sw - w) * 0.5, (sh - h) * 0.5, w, h)
 }
 
@@ -198,10 +205,6 @@ pub(super) struct PictureViewer {
 }
 
 impl PictureViewer {
-    pub fn open(file: impl Into<String>) -> Self {
-        Self { file: file.into(), start: Some(get_time()) }
-    }
-
     pub fn instant(file: impl Into<String>) -> Self {
         Self { file: file.into(), start: None }
     }
@@ -211,6 +214,114 @@ impl PictureViewer {
         let progress = (now - start).clamp(0.0, 1.0).powi(3) as f32;
         ((screen_h * progress - top) / height.max(0.001)).clamp(0.0, 1.0)
     }
+}
+
+#[derive(Default)]
+pub(super) struct PhotoWindows(HashMap<u64, PictureViewer>);
+
+impl PhotoWindows {
+    pub(super) fn sync(&mut self, windows: &needy::windows::Windows) {
+        self.0.retain(|id, _| windows.list().iter().any(|w| w.id == *id && w.app == "ImageViewer"));
+    }
+
+    pub(super) fn open(&mut self, windows: &mut needy::windows::Windows, file: impl Into<String>, unique: bool, now: f64) {
+        self.sync(windows);
+        let file = file.into();
+        if unique && self.0.values().any(|v| v.file == file) { return; }
+        if let Some(w) = windows.new_window("ImageViewer", true) {
+            self.0.insert(w.id, PictureViewer { file, start: Some(now) });
+        }
+    }
+
+    pub(super) fn png(&self, id: u64) -> Option<String> {
+        self.0.get(&id).map(|v| format!("pics/{}.png", v.file))
+    }
+
+    pub(super) fn layout(&self, id: u64, prefabs: &scene::Prefabs, frame: scene::Rect, items: &mut Vec<scene::Item>, tex: &HashMap<String, Option<Texture2D>>, now: f64) {
+        let Some(photo) = self.0.get(&id) else { return };
+        let Some(area) = scene::nakami_rect(prefabs, "ImageViewer", frame) else { return };
+        let png = format!("pics/{}.png", photo.file);
+        let size = tex.get(&png).and_then(Option::as_ref).map(|t| (t.width(), t.height()));
+        photo.place(items, area, png, size, now);
+    }
+}
+
+impl PictureViewer {
+    fn place(&self, items: &mut Vec<scene::Item>, area: scene::Rect, png: String, size: Option<(f32, f32)>, now: f64) {
+        items.retain(|i| !i.path.contains("/content/App_ImageView/"));
+        if area.w <= 0.0 || area.h <= 0.0 { return; }
+        let layer = |path: &str, rect, png, color| scene::Item {
+            path: path.into(), rect, alpha: 1.0,
+            kind: scene::Kind::Image {
+                sprite: Some(scene::SpriteRef { png, rect: None, border: [0.; 4], pivot: [0.5; 2], ppu: 100. }),
+                color, sliced: false,
+            },
+        };
+        items.push(layer("viewer/bg", area, "__solid".into(), [1.; 4]));
+        let (image, color) = match size {
+            Some((w, h)) if w > 0. && h > 0. => (photo_rect(area, w, h), [1.; 4]),
+            _ if self.file == scene::MISSING_PICTURE => (area, [0.78, 0.74, 0.9, 1.0]),
+            _ => return,
+        };
+        let h = area.h * self.visible_fraction(now, area.h, 0., area.h);
+        let mask = scene::Rect { y: area.y + area.h - h, h, ..area };
+        if mask.y >= image.y + image.h { return; }
+        items.push(scene::Item { path: "viewer/photo/rectclip".into(), rect: mask, alpha: 0.,
+            kind: scene::Kind::Image { sprite: None, color: [0.; 4], sliced: false } });
+        let sprite = if size.is_some() { png } else { "__solid".into() };
+        items.push(layer("viewer/photo/image", image, sprite, color));
+    }
+}
+
+#[test]
+fn photo_windows_keep_duplicate_album_entries_and_reject_repeat_chat_links() {
+    let mut windows = needy::windows::Windows::new();
+    let mut photos = PhotoWindows::default();
+    let file = image_viewer_file("jine:img:hana").unwrap();
+    photos.open(&mut windows, file, false, 1.);
+    photos.open(&mut windows, file, false, 2.);
+    photos.open(&mut windows, file, true, 3.);
+    assert_eq!(windows.count(), 2);
+    let first = windows.list()[0].clone();
+    let second = windows.list()[1].clone();
+    assert_eq!(photos.0[&first.id].start, Some(1.));
+    assert_eq!(photos.0[&second.id].start, Some(2.));
+    windows.close_button(&second.input_key());
+    photos.open(&mut windows, image_viewer_file("poke:img:yakiniku").unwrap(), true, 4.);
+    assert_eq!(photos.png(second.id), None);
+    assert_eq!(photos.png(first.id).as_deref(), Some("pics/hana.png"));
+    windows.close_button(&first.input_key());
+    photos.open(&mut windows, file, true, 5.);
+    assert_eq!(windows.count(), 2);
+    assert_eq!(photos.0[&windows.list().last().unwrap().id].start, Some(5.));
+    windows.clean_all();
+    photos.sync(&windows);
+    assert!(photos.0.is_empty());
+}
+
+#[test]
+fn photo_window_mask_tracks_content_and_clips_letterboxed_images() {
+    use scene::Rect;
+    let p = scene::prefabs();
+    let frame = Rect { x: 542., y: 300., w: 700., h: 480. };
+    let area = scene::nakami_rect(&p, "ImageViewer", frame).unwrap();
+    let photo = PictureViewer { file: "hana".into(), start: Some(2.) };
+    let render = |area, size, now| {
+        let mut items = scene::window_draw_list(&p, "ImageViewer", "", frame);
+        photo.place(&mut items, area, "pics/hana.png".into(), Some(size), now);
+        items
+    };
+    let early = render(area, (320., 140.), 2.5);
+    assert!(!early.iter().any(|it| it.path == "viewer/photo/image"));
+    assert_eq!(early.last().unwrap().rect, area);
+    let half = render(area, (680., 416.), 2.5);
+    assert_eq!(scene::clip_for(&scene::clip_views(&half), "viewer/photo/image"),
+        Some(Rect { x: 550., y: 686., w: 680., h: 52. }));
+    let complete = render(area, (320., 140.), 3.);
+    assert_eq!(complete.last().unwrap().rect, Rect { x: 570., y: 390., w: 640., h: 280. });
+    assert_eq!(photo_rect(area, 1360., 832.), area);
+    let collapsed = scene::nakami_rect(&p, "ImageViewer", Rect { w: 120., h: 60., ..frame }).unwrap();
+    assert!(!render(collapsed, (680., 416.), 3.).iter().any(|i| i.path.starts_with("viewer/")));
 }
 
 #[test]

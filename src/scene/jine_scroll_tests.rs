@@ -10,6 +10,67 @@ fn has(items: &[Item], t: &str) -> bool {
 }
 
 #[test]
+fn jine_photos_match_resource_filenames_and_ame_prefab() {
+    let p = prefabs();
+    let image = find_by_name(&p.extra["App_Jine_Ame_2D"][0], "Image2D").unwrap();
+    assert_eq!(image.xf.size, Some([299.0, 177.0]));
+    let mut photos = Vec::new();
+    for row in &jine_line_table().0 {
+        let token = format!("\u{1}line:{}", row.id());
+        let ame = row.str("Speaker") == "ame";
+        let JineMsg::Text { photo, .. } = parse_jine_msg(ame, &token) else { panic!() };
+        let file = row.str("ImageId");
+        if matches!(file, "" | "N/A" | "”") {
+            assert_eq!(photo, None);
+            continue;
+        }
+        assert_eq!(photo, Some(file));
+        assert!(std::path::Path::new(&format!("assets/scene/pics/{file}.png")).is_file());
+        photos.push((row.id(), file));
+        let v = JineView { msgs: vec![(ame, token)], births: vec![0.0], now: 0.2, ..Default::default() };
+        let (items, hits) = window_layout_dyn(&p, "Jine", "J", Rect { x: 0.0, y: 0.0, w: 574.0, h: 630.0 }, &|_| None, &Dyn { jine: Some(&v), ..Default::default() });
+        let balloon = items.iter().find(|i| i.path == "jine/balloon").unwrap();
+        let pic = items.iter().find(|i| i.path == "jine/photo").unwrap();
+        assert_eq!(pic.sprite().unwrap().png, format!("pics/{file}.png"));
+        assert_eq!(pic.alpha, 1.0);
+        assert_eq!(balloon.alpha, 0.75);
+        assert_eq!(pic.rect.x, balloon.rect.x);
+        assert_eq!(Some([pic.rect.w, pic.rect.h]), image.xf.size);
+        assert!((balloon.rect.y - pic.rect.y - pic.rect.h - 10.0).abs() < 0.01);
+        assert_eq!(hits.iter().find(|h| h.action == format!("jine:img:{file}")).unwrap().rect, pic.rect);
+    }
+    photos.sort();
+    assert_eq!(photos, [
+        ("Ending_Happy_JINE001", "tweet_selfie_cho_happy_end"),
+        ("Event_Flower_JINE001", "hana"),
+        ("Event_Test_JINE001", "ink"),
+        ("LineWeekDay022", "juuen"),
+    ]);
+}
+
+#[test]
+fn jine_photo_hit_follows_visible_part_while_scrolling() {
+    let p = prefabs();
+    let mut v = JineView { msgs: vec![(true, "old".into()); 14], ..Default::default() };
+    v.msgs.push((true, "\u{1}line:Event_Flower_JINE001".into()));
+    for scroll in [100.0, 210.0] {
+        v.scroll = scroll;
+        let (items, hits) = window_layout_dyn(&p, "Jine", "J", Rect { x: 45.0, y: 60.0, w: 574.0, h: 630.0 }, &|_| None, &Dyn { jine: Some(&v), ..Default::default() });
+        let pic = items.iter().find(|i| i.path == "jine/photo");
+        let hit = hits.iter().find(|h| h.action == "jine:img:hana");
+        if scroll == 100.0 {
+            let rect = pic.unwrap().rect;
+            let clip = clip_for(&clip_views(&items), "jine/photo").unwrap();
+            let visible = visible_overlap(rect, clip);
+            assert!(visible.h > 0.0 && visible.h < rect.h);
+            assert_eq!(hit.unwrap().rect, visible);
+        } else {
+            assert!(pic.is_none() && hit.is_none());
+        }
+    }
+}
+
+#[test]
 fn latest_button_uses_the_exported_sprite_and_hit_rect() {
     let p = prefabs();
     for show_latest in [false, true] {

@@ -125,6 +125,11 @@
     failure_messages = Default::default();
     kyouso_picture_since = None;
     viewer = None;
+    photos = PhotoWindows::default();
+    boot_photos = PhotoWindows::default();
+    boot_win.clean_all();
+    boot_win.take_sounds();
+    boot_motion = window_motion::WindowMotion::default();
     effect = None;
     jine_finale = Default::default();
 }

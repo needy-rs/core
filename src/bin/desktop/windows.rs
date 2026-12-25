@@ -303,9 +303,8 @@ pub(super) fn taskbar_buttons(
 pub(super) fn raise_clicked_window(windows: &mut needy::windows::Windows, click: Option<(f32, f32)>, rects: &[(String, SRect, needy::windows::WinKind)]) {
     let Some((cx, cy)) = click else { return };
     let Some((app, _, _)) = rects.iter().rev().find(|(_, r, _)| cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) else { return };
-    let app = app.clone();
-    if windows.list().last().map(|w| w.app.as_str()) != Some(app.as_str()) {
-        windows.touched(&app);
+    if !windows.list().last().is_some_and(|w| w.input_key() == *app) {
+        windows.touched(app);
     }
 }
 

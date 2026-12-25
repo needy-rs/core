@@ -1774,7 +1774,7 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
     }
     if n.name == "Nakami2D" {
         if let Some(j) = &over.jine {
-            jine_items(j, rect, parent, out);
+            jine_items(j, rect, parent, out, hits);
         }
     }
     
@@ -2856,7 +2856,7 @@ fn intersect(a: Rect, b: Rect) -> Rect {
 pub fn clip_views(list: &[Item]) -> Vec<(String, Rect)> {
     list.iter().filter(|i| i.path.ends_with("/winclip")).map(|i| (format!("{}/content/", i.path.trim_end_matches("/winclip")), i.rect))
         .chain(list.iter().filter(|i| i.path.ends_with("/winclip")).flat_map(|i| {
-            ["jine/stamp", "jine/input", "jine/inputtext", "jine/inputcount", "jine/send", "jine/opt", "jine/latest", "pic/"]
+            ["jine/stamp", "jine/photo", "jine/input", "jine/inputtext", "jine/inputcount", "jine/send", "jine/opt", "jine/latest", "pic/"]
                 .into_iter().map(move |p| (p.to_string(), i.rect))
         }))
         .chain(list.iter().filter(|i| i.path.ends_with("/Scroll View") || i.path.ends_with("/2DScroll View")).map(|i| (format!("{}/Viewport/", i.path), i.rect)))
@@ -2865,7 +2865,7 @@ pub fn clip_views(list: &[Item]) -> Vec<(String, Rect)> {
         .chain(list.iter().filter(|i| i.path == "poke").map(|i| ("poke/".to_string(), i.rect)))
         .chain(list.iter().filter(|i| i.path == "list").map(|i| ("list/".to_string(), i.rect)))
         .chain(list.iter().filter(|i| i.path == "pic/clip").map(|i| ("pic/".to_string(), i.rect)))
-        .chain(list.iter().filter(|i| i.path == "jine/clip").flat_map(|i| ["jine/balloon", "jine/tail", "jine/icon", "jine/text", "jine/separator", "jine/stampmsg", "jine/kidoku"].into_iter().map(move |p| (p.to_string(), i.rect))))
+        .chain(list.iter().filter(|i| i.path == "jine/clip").flat_map(|i| ["jine/balloon", "jine/tail", "jine/icon", "jine/text", "jine/separator", "jine/stampmsg", "jine/photo", "jine/kidoku"].into_iter().map(move |p| (p.to_string(), i.rect))))
         .collect()
 }
 
@@ -3282,7 +3282,18 @@ enum JineMsg<'a> {
     Day(i32),
     Part(i32),
     Separator(String),
-    Text { ame: bool, text: std::borrow::Cow<'a, str> },
+    Text { ame: bool, text: &'a str, photo: Option<&'a str> },
+}
+
+const JINE_PHOTO_WIDTH: f32 = 299.0;
+const JINE_PHOTO_HEIGHT: f32 = 177.0;
+const JINE_PHOTO_GAP: f32 = 10.0;
+
+pub fn jine_photo_file(image_id: &str) -> Option<&str> {
+    if image_id.is_empty() || image_id == "N/A" { return None; }
+    static FILES: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
+    let files = FILES.get_or_init(|| picture_list().into_iter().map(|(_, file)| file).collect());
+    files.contains(image_id).then_some(image_id)
 }
 
 fn parse_jine_msg(from_ame: bool, raw: &str) -> JineMsg<'_> {
@@ -3304,9 +3315,12 @@ fn parse_jine_msg(from_ame: bool, raw: &str) -> JineMsg<'_> {
     
     
     if let Some(v) = raw.strip_prefix("\u{1}line:") {
-        return JineMsg::Text { ame: from_ame, text: std::borrow::Cow::Owned(jine_line_text(v)) };
+        let row = jine_line_table().find(v);
+        let text = row.map(|r| crate::stream::body(r, crate::settings::current_lang())).unwrap_or_default();
+        let photo = row.filter(|_| from_ame).and_then(|r| jine_photo_file(r.str("ImageId")));
+        return JineMsg::Text { ame: from_ame, text, photo };
     }
-    JineMsg::Text { ame: from_ame, text: std::borrow::Cow::Borrowed(raw) }
+    JineMsg::Text { ame: from_ame, text: raw, photo: None }
 }
 
 
@@ -3366,7 +3380,7 @@ fn jine_cell<'a>(from_ame: bool, raw: &'a str, content_w: f32) -> JineCell<'a> {
             let h = (lines.len() as f32 * 16.0 * 1.3 + 8.0).max(20.0);
             JineCell { kind, lines, w, h, cell_h: 20.0f32.max(h), size: 16.0 }
         }
-        JineMsg::Text { ame, text } => {
+        JineMsg::Text { ame, text, photo } => {
             
             
             let max_w = 450.0f32.min(content_w.max(80.0));
@@ -3377,7 +3391,7 @@ fn jine_cell<'a>(from_ame: bool, raw: &'a str, content_w: f32) -> JineCell<'a> {
             let line_h = JINE_TEXT_SIZE * 1.35;
             
             let h = lines.len() as f32 * line_h + if *ame { 16.0 } else { 11.0 };
-            let cell_h = if *ame { h.max(50.0) } else { h };
+            let cell_h = if photo.is_some() { h + JINE_PHOTO_GAP + JINE_PHOTO_HEIGHT } else if *ame { h.max(50.0) } else { h };
             JineCell { kind, lines, w, h, cell_h, size: JINE_TEXT_SIZE }
         }
     }
@@ -3428,7 +3442,7 @@ pub fn jine_scroll_limit(msgs: &[(bool, String)], area_w: f32, area_h: f32) -> f
     (jine_content_height(msgs, area_w) - area_h).max(0.0)
 }
 
-fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>) {
+fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
     
     
     let view = intersect(area, bounds);
@@ -3486,9 +3500,18 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>) {
                     out.push(Item { path: "jine/separatortext".into(), rect: Rect { x: bx + 6.0, y: block_top - (i as f32 + 1.0) * line_h, w: cell.w - 12.0, h: line_h }, alpha: fade, kind: Kind::Text { text: l.clone(), size: cell.size, color: JINE_TEXT_COLOR, align: 1 } });
                 }
             }
-            JineMsg::Text { ame, .. } => {
+            JineMsg::Text { ame, photo, .. } => {
                 let bx = if *ame { content_x + 58.0 } else { content_right - cell.w };
                 let by = cell_top - cell.h;
+                if let Some(file) = photo {
+                    let rect = Rect { x: bx, y, w: JINE_PHOTO_WIDTH, h: JINE_PHOTO_HEIGHT };
+                    let visible = visible_overlap(rect, view);
+                    if visible.w > 0.0 && visible.h > 0.0 {
+                        let sprite = SpriteRef { png: format!("pics/{file}.png"), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
+                        out.push(Item { path: "jine/photo".into(), rect, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite), color: [1.0; 4], sliced: false } });
+                        hits.push(ActionHit { action: format!("jine:img:{file}"), rect: visible });
+                    }
+                }
                 let (sprite, color) = balloon(*ame).unwrap_or_else(|| {
                     let s = SpriteRef { png: "JINE_date.png".into(), rect: None, border: [7.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
                     (Some(s), if *ame { JINE_AME_BALLOON } else { JINE_PI_BALLOON })

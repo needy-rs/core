@@ -69,7 +69,7 @@ pub(super) fn completed_game() -> needy::game::Game {
 }
 
 pub(super) fn line_image(t: &needy::master::Table, id: &str) -> Option<String> {
-    t.find(id).map(|r| r.str("ImageId")).filter(|i| !i.is_empty() && *i != "N/A").map(str::to_string)
+    t.find(id).and_then(|r| needy::scene::jine_photo_file(r.str("ImageId"))).map(str::to_string)
 }
 
 

@@ -737,6 +737,8 @@ async fn main() {
 
     let mut pic_open: Option<usize> = std::env::var("NEEDY_PICS_OPEN").ok().and_then(|v| v.parse().ok());
     let mut viewer: Option<PictureViewer> = None;
+    let mut photos = PhotoWindows::default();
+    let mut boot_photos = PhotoWindows::default();
     let mut kyouso_picture_since: Option<u64> = None;
     let mut jine_finale = JineFinale::default();
     let mut cp: Option<Cp> = None;
@@ -1200,11 +1202,12 @@ async fn main() {
             text_scroll.remove("EgosaResult");
         }
         motion.sync(&g.windows, clock);
+        photos.sync(&g.windows);
         let wl: Vec<_> = g.windows.list().iter()
             .filter(|w| motion.visible(w.id) && !(webcam_hidden && w.app == "Webcam"))
             .map(|w| {
                 let rect = window_screen_rect(&titles, &w.app, w.x, w.y, w.w, w.h);
-                (w.app.clone(), motion.pose(w.id, rect), w.tag.clone(), w.kind, w.active)
+                (w.app.clone(), motion.pose(w.id, rect), w.tag.clone(), w.kind, w.active, w.id, w.input_key())
             }).collect();
 
         let mut win_hits: Vec<(SRect, Vec<scene::ActionHit>)> = vec![];
@@ -1460,7 +1463,7 @@ async fn main() {
         let topmost_hover = {
             let rects: Vec<(f32, f32, f32, f32)> = wl
                 .iter()
-                .map(|(_, pose, _, _, _)| {
+                .map(|(_, pose, ..)| {
                     let r = pose.rect;
                     (r.x, r.y, r.w, r.h)
                 })
@@ -1479,7 +1482,7 @@ async fn main() {
 
         let goout_view = scene::GoOutView { ginga: needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))) };
         let hinted_acts: Vec<String> = g.action_hints().into_iter().map(|h| h.0).collect();
-        for (wi, (app, pose, tag, win_kind, active)) in wl.iter().enumerate() {
+        for (wi, (app, pose, tag, win_kind, active, id, key)) in wl.iter().enumerate() {
 
 
             let rect = pose.layout;
@@ -1893,7 +1896,11 @@ async fn main() {
             }
 
 
-            for h in hits_w.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{app}", h.action); } }
+            if app == "ImageViewer" {
+                if let Some(png) = photos.png(*id) { ensure_tex(&mut tex, &png).await; }
+                photos.layout(*id, &prefabs, rect, &mut items, &tex, get_time());
+            }
+            for h in hits_w.iter_mut() { if h.action.starts_with("win:") { h.action = format!("{}:{key}", h.action); } }
             if app == "Webcam" && std::env::var("NEEDY_DEBUG_NADE").is_ok() {
                 for h in hits_w.iter().filter(|h| h.action == "ame:nade") { eprintln!("NADE zone {:?} window {:?} clip={}", h.rect, rect, ame.current); }
                 for it in items.iter().filter(|i| i.path.ends_with("/ame")) { eprintln!("NADE ame image {:?}", it.rect); }
@@ -1908,11 +1915,11 @@ async fn main() {
             pose.apply(&mut items, &mut hits_w);
             if pose.interactive {
                 let area = pcv.as_ref().and_then(|v| input::picture_area(&items, v, &mut pic_scroll));
-                pointer_input.window_area(app, pose.rect, &hits_w, (*win_kind == needy::windows::WinKind::Normal).then(|| titles.get(app).is_some_and(|a| a.is2d)), area);
+                pointer_input.window_area(key, pose.rect, &hits_w, (*win_kind == needy::windows::WinKind::Normal).then(|| titles.get(app).is_some_and(|a| a.is2d)), area);
                 if ldv.is_some() { hits_w.retain(|h| !h.action.starts_with("ld:scroll:")); }
             }
             if pose.interactive {
-                win_rects.push((app.clone(), pose.rect, *win_kind));
+                win_rects.push((key.clone(), pose.rect, *win_kind));
             }
             win_hits.push((pose.rect, hits_w));
             if app == "Broadcast" || dark_cast && app == "LiveDark" || std::env::var("NEEDY_DUMP_ALL").is_ok() {
@@ -2243,7 +2250,7 @@ async fn main() {
                 kyouso_picture_since = None;
                 finish_cast_dialog(&mut g, "Ending_Kyouso");
             }
-        } else if viewer.is_some() && click.is_some() { viewer = None; click = None; }
+        }
         if let Some(target) = forced_click.take() {
             if let Some(h) = hits.iter().find(|h| h.app == target) { click = Some((h.rect.x + h.rect.w / 2.0, h.rect.y + h.rect.h / 2.0)); }
         }
@@ -2616,13 +2623,13 @@ async fn main() {
                 if act.starts_with("pic:folder:") { want_se.push("SE_piporo".into()); }
                 if let Some(f) = pic_action(&act, &mut pic_open, &mut pic_scroll) {
                     ensure_tex(&mut tex, &format!("pics/{f}.png")).await;
-                    viewer = Some(PictureViewer::open(f));
+                    photos.open(&mut g.windows, f, false, get_time());
                 }
             } else if let Some(f) = image_viewer_file(&act) {
 
                 do_action = None;
                 ensure_tex(&mut tex, &format!("pics/{f}.png")).await;
-                viewer = Some(PictureViewer::open(f));
+                photos.open(&mut g.windows, f, true, get_time());
             } else if act == "poke:mv" {
 
                 do_action = None;
