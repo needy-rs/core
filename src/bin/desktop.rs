@@ -564,6 +564,7 @@ async fn main() {
 
 
     let mut day1_wait_stamp = false;
+    let mut intro_tip_pending = false;
     let sys_text = needy::master::system_text_cached();
     let titles = needy::windows::app_data();
     let mut hits = scene::shortcuts_ex(&roots, start_open);
@@ -1734,7 +1735,7 @@ async fn main() {
                     }
                 }
             }
-            let stamps_hidden = pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| a.event == "Event_DateHolic"
+            let stamps_hidden = g.status.get(StatusType::DayIndex) == 1 || pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| a.event == "Event_DateHolic"
                 || (a.event == "Event_Yutabon" && a.finished() && now_ms < event_hold_until));
             let jv = (app == "Jine").then(|| {
                 if jine_msgs.len() < jine_len { chat_history = ChatHistory::default(); }
@@ -2605,19 +2606,11 @@ async fn main() {
             } else if act == "login:go" {
 
                 do_action = None;
-                if g.windows.is_app_open("Login") && scene::login_password_ok(&login_text) {
+                if g.windows.is_app_open("Login") && scene::login_password_ok(&login_text)
+                    && !runner.current.as_ref().is_some_and(|a| a.event == "Scenario_loop1_day0_night_AfterLogin") {
                     tips.hide("login");
+                    intro_tip_pending = false;
                     enq(&mut runner, &mut ending_q, "Scenario_loop1_day0_night_AfterLogin");
-
-
-                    g.windows.new_window("Webcam", false);
-                    ame.play(&clips, "stream_ame_idle", now_s);
-                    g.windows.new_window("TaskManager", false);
-                    g.windows.close_app("Login");
-                    want_bgm = Some(("BGM_mainloop_normal".into(), true));
-                    scene::set_alpha(&mut roots, "LoginShortCut", 0.0);
-                    hits = scene::shortcuts_ex(&roots, start_open);
-                    list = scene::draw_list_ex(&roots, Some(&only), start_open);
                 }
 
             } else if act.starts_with("pic:") {
@@ -2662,69 +2655,13 @@ async fn main() {
             } else if let Some(r) = act.strip_prefix("ld:") {
                 do_action = None;
 
-                want_stop = true;
-                want_se.push("SE_command_execute".into());
-                let p: Vec<&str> = r.split(':').collect();
-                match p.as_slice() {
-                    ["load", n, d] => if let (Ok(n), Ok(d)) = (n.parse::<u32>(), d.parse::<u32>()) {
-                        match boot_slots.load_file(&needy::boot::Slots::file_name(n, d)) {
-                            Ok(loaded) => {
-                                include!("desktop/reset_slot.rs");
-                                g = loaded; boot_slot = n; runner = Runner::new(); horror_water = false;
-                                reset_wrist!(g);
-                                last_saved_day = g.status.get(StatusType::DayIndex);
-
-                                reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
-                                tekitou = needy::jine::Tekitouhenji::new();
-                                jine_shown = None; jine_since = now_ms; jine_len = 0;
-                                restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
-                                timeline.restore_localized(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, needy::settings::current_lang(), &mut roll);
-                                live_s = None; live_comments.clear();
-                                daypass = None; yearspass = None;
-                                shader_active.clear(); shader_tween = None; shader_w = 0.0; shader_fade_out = false;
-                                last_day = -1; last_part = -1;
-
-                                let c = load_scene_windows(&mut g, &mut roll);
-                                if g.wrist_event_pending() {
-                                    g.windows.new_window("Darkness", false);
-                                    g.windows.uncloseable("Darkness");
-                                }
-                                ame.set_base(&clips, c, now_s);
-                                basic_opened = true;
-                                load_entry = false;
-                                just_loaded = true;
-                                status_line = format!("загружено Data{n}_Day{d}");
-                            }
-                            Err(e) => {
-                                status_line = format!("ошибка загрузки Data{n}_Day{d}: {e}");
-                                eprintln!("{status_line}");
-                            }
-                        }
-                    },
-                    ["new", n] => if let Ok(n) = n.parse::<u32>() {
-                        include!("desktop/reset_slot.rs");
-                        g = Game::new(); boot_slot = n; runner = Runner::new(); horror_water = false;
-                        reset_wrist!(g);
-                        last_saved_day = -1;
-                        jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
-                        tekitou = needy::jine::Tekitouhenji::new();
-                        timeline = needy::poketter::Timeline::default(); live_s = None; live_comments.clear();
-                        fx_queue.clear(); daypass = None; yearspass = None;
-                                shader_active.clear(); shader_tween = None; shader_w = 0.0; shader_fade_out = false;
-                        last_day = -1; last_part = -1;
-
-                        basic_opened = false;
-                        load_entry = false;
-                        status_line = format!("новая игра в слоте {n}");
-                    },
-                    _ => {}
-                }
+                include!("desktop/load_data.rs");
             } else if let Some(i) = act.strip_prefix("jine:opt:").and_then(|i| i.parse::<usize>().ok()) {
                 do_action = None;
                 if let Some(t) = jine_opts.get(i).cloned() { let jine_day = g.status.get(StatusType::DayPart); push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, t); want_se.push("SE_jine_send_stamp".into()); forced_pick = Some(i); }
             } else if let Some(i) = act.strip_prefix("jine:stamp:").and_then(|i| i.parse::<usize>().ok()) {
                 do_action = None;
-                if pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea") {
+                if g.status.get(StatusType::DayIndex) != 1 && pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea") {
                     if let Some(f) = scene::stamp_file(i, needy::settings::current_lang()).filter(|_| tekitou.try_stamp(i, now_ms, get_time())) {
                         let jine_day = g.status.get(StatusType::DayPart);
                         push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, format!("\u{1}stamp:{f}"));
@@ -3908,6 +3845,9 @@ async fn main() {
             last_part = part;
         } else if !g.flags.now_ending && !runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day") {
             if day != last_day && day < 31 {
+                if day == 1 && boot_stage == 3 {
+                    save_before_intro(&boot_slots, &g, boot_slot, &mut last_saved_day);
+                }
 
                 if !just_loaded && std::env::var("NEEDY_NODAYPASS").is_err() && daypass.is_none() { daypass = Some((if last_day < 0 { day - 1 } else { last_day }, day, 0, get_time() as f32, false)); want_se.push(needy::daypass::SE_START.into()); }
                 last_day = day;
@@ -3989,9 +3929,7 @@ async fn main() {
                 }
 
 
-                if ev == "Scenario_loop1_day0_night" {
-                    tips.show_tutorial(scene::tutorial_by_id("tutorial_first"));
-                } else if ev == "Scenario_loop1_day1_night" {
+                if ev == "Scenario_loop1_day1_night" {
                     tips.show_tutorial(scene::tutorial_by_id("tutorial_night"));
                 }
 
@@ -4045,6 +3983,7 @@ async fn main() {
 
                     let hold = if a.dialogue.is_none() || ev == "Status_Stress1_Day" { needy::actionfx::event_duration_ms(&ev, &g.status, g.flags.is_horror) } else { 0 };
                     event_hold_until = now_ms + u64::from(hold);
+                    if ev == "Scenario_loop1_day0_night" { event_hold_until = now_ms + 2700; }
                     if matches!(ev.as_str(), "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeikeatonobi") {
                         event_hold_until = now_ms + u64::from(live::MIDDLE);
                     }
@@ -4077,7 +4016,9 @@ async fn main() {
 
                         g.executing_action = None;
                     }
-                    if let Some(b) = a.bgm.first() { want_bgm = Some((b.clone(), true)); }
+                    if ev != "Scenario_loop1_day0_night_AfterLogin" {
+                        if let Some(b) = a.bgm.first() { want_bgm = Some((b.clone(), true)); }
+                    }
                 }
             }
         }
@@ -4164,8 +4105,13 @@ async fn main() {
         let call_wait = runner.current.as_ref().is_some_and(|a| a.is_phone_call()
             && matches!(a.dialogue.as_ref().and_then(|d| d.current()), Some(needy::dialogue::Step::Say(line)) if !line.speaker.eq_ignore_ascii_case("separator")))
             && fx_timing::call_pending(&mut fx_queue, any_click || forced_adv, now_ms);
-        if rent_wait || call_wait { adv = false; }
-        let dialogue_ready = !rent_wait && !call_wait && !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait && !pc_wait;
+        let intro_wait = runner.current.as_ref().is_some_and(|a| match a.event.as_str() {
+            "Scenario_loop1_day0_night" => now_ms < event_hold_until,
+            "Scenario_loop1_day0_night_AfterLogin" => fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::Close(app) if app == "Login")),
+            _ => false,
+        });
+        if rent_wait || call_wait || intro_wait { adv = false; }
+        let dialogue_ready = !intro_wait && !rent_wait && !call_wait && !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait && !pc_wait;
         if dialogue_ready { runner.begin_pc_line(&mut g); }
         if let Some(act) = runner.current.as_ref().filter(|_| dialogue_ready) {
             if let Some(d) = act.dialogue.as_ref() {
@@ -4545,6 +4491,7 @@ async fn main() {
             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE finish {done} at={now_ms} stress={}", g.status.get(StatusType::Stress)); }
             status_line = format!("событие закончено: {done}");
             if done == "Scenario_loop1_day0_night" {
+                intro_tip_pending = true;
 
                 scene::set_alpha(&mut roots, "LoginShortCut", 1.0);
                 hits = scene::shortcuts_ex(&roots, start_open);
@@ -4678,7 +4625,7 @@ async fn main() {
             || live_s.is_some() || bank_t0.is_some() || pill_preroll_until.is_some()
             || g.flags.now_ending || !ending_q.is_empty() || playback.is_some()
             || poem_show.is_some() || video.is_some());
-        let autosave = desktop_autosave(boot_stage, day_now, last_saved_day);
+        let autosave = (day_now != 1 || boot_slot == 0) && desktop_autosave(boot_stage, day_now, last_saved_day);
         if autosave || quicksave && !busy {
             g.desktop_history.jine.clone_from(&jine_msgs);
             g.desktop_history.tweets.clone_from(&timeline.tweets);
@@ -4972,6 +4919,10 @@ async fn main() {
         if g.windows.events != win_events {
             if tutorial_at_start { tips.hide_tutorial("window opened"); }
             win_events = g.windows.events;
+        }
+        if intro_tip_pending && g.notifications.is_empty() {
+            intro_tip_pending = false;
+            tips.show_tutorial(scene::tutorial_by_id("tutorial_first"));
         }
         if let Some(p) = shot.as_deref() { if frame == shot_frame { get_screen_data().export_png(p); break; } }
         finish_frame(&mut tex, &audio, clips.len());

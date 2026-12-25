@@ -6,11 +6,11 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Per-system parity goals
 
-Latest Linux verification through `6fd0f15`: **1,302 tests passed, 0 failed, 3 ignored**, with **26 distinct fresh logical routes** (24 gallery outcomes, Megaten and NetShut). These simulations do not verify graphical playthroughs. Matched Unity captures and physical Android checks remain open.
+Latest Linux verification through `87a8752`: **1,305 tests passed, 0 failed, 3 ignored**, with **26 distinct fresh logical routes** (24 gallery outcomes, Megaten and NetShut). These simulations do not verify graphical playthroughs. Matched Unity captures and physical Android checks remain open.
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `6fd0f15`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `c7d910b`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
@@ -21,7 +21,7 @@ Current estimates are subjective planning ranges reviewed through `6fd0f15`. Rev
 | Streams and comments | 80% | 92–93% | 90 / 100% | Replay concurrent unread timing and compare audible superchat onset against Unity |
 | Poketter, forum and Dinder | 75–80% | 93–95% | 90 / 100% | Compare concurrent Result playback, Unity RNG coupling and Android swipes |
 | Desktop and apps | 80–85% | 94–95% | 90 / 100% | Verify overlapping windows and horizontal save history gestures on hardware |
-| Saves and loading | 80% | 91–93% | 90 / 100% | Load the affected day-18 save and compare restored timers and read receipts |
+| Saves and loading | 80% | 92–94% | 90 / 100% | Load the affected day-18 save and compare restored timers and read receipts |
 | Animation and visual effects | 65–75% | 93–94% | 90 / 100% | Compare panel blending and combined shaders on a GPU; investigate the Statue component |
 | Sound and music | 80–85% | 90–92% | 90 / 100% | Compare recorded distortion and flanger output and device resource release with Unity |
 | Android stability | 65–75% | 88–89% | 90 / 100% | Measure cold and warm window latency, command taps, IME and memory pressure on hardware |
@@ -30,6 +30,8 @@ Current estimates are subjective planning ranges reviewed through `6fd0f15`. Rev
 Initial data inventory: 354/376 direct NgoEvent subclasses appear in at least one of event_ops, scenarios, action_events, event_meta or event_branches. 69/69 Action classes have keys, 46 with nonempty operations. 83/83 LiveScenario classes have scripts. 126/130 command enum names and 84/92 app types have master entries. These counts include internal identifiers and exclude some hand-written handlers; they do not measure executed behavior.
 
 ## Progress and evidence
+
+Day-one restart (`87a8752`): scripted Linux release runs from LoadData showed JINE alone before login and both reply options after login. The five copied saves were byte-identical through this point. Normal autosave pruning resumes on day two.
 
 Linux release startup (`b0c87e5`): eager panel material loading exhausted Macroquad pipelines despite passing unit tests. Load only the current panel's profiles and release obsolete ones before allocating replacements. Run `python3 tools/python/check_desktop_start.py` alongside the parity suite on a graphical host. BIOS, Angel, Yachin and Vaporwave each captured frame 10 and exited successfully. A separate release run showed BIOS at frame 40. This does not verify long sessions or Android rendering.
 
@@ -199,6 +201,7 @@ Concurrent parity wave verification, 2026-12-23: `python3 tools/python/check_par
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `login_scenario_provides_all_initial_window_and_audio_cues_once` (`c7d910b`): a scripted Linux release run from LoadData through Login showed both reply options in foreground JINE at frame 430. BIOS and all three panel startup checks also passed. Manual taskbar navigation and the original focus loss remain unverified.
 - [x] `wheel_only_reaches_the_topmost_visible_list` (`6fd0f15`) covers overlapping lists and overlays.
 - [x] `load_history_reaches_all_thirty_days_in_each_resized_slot` and `load_row_swipes_and_mouse_drags_do_not_trigger_a_save` (`9de9591`, `e8cad1c`): separate offsets for three slots with clipped day targets, wheel input and horizontal drag handling.
 - [x] `boot_click_requires_loaded_assets_and_splash_waits_for_completion` (`2d8c9be`): BIOS and splash skip gates and completion deadlines. The three-second cold delay starts at prefab loading. Desktop loads synchronously, so delayed completion is tested in isolation.
@@ -234,6 +237,8 @@ Concurrent parity wave verification, 2026-12-23: `python3 tools/python/check_par
 - [x] `egosa_pairs_each_candidate_with_its_icon_before_the_next_draw`, `egosa_horror_gates_history_and_hint_and_only_rolls_icons_for_ordered_rows` and `egosa_history_requires_underscore_and_missing_group_keeps_only_icon` (`15558b7`) match TweetFetcher result/avatar RNG order and candidate rules. Desktop still separates the two RNG calls until rewired.
 
 **Saves and loading**
+- [x] `first_night_slot_replays_intro_once_without_erasing_later_history` (`46d6a64`): direct slot reads repair partial intro history in memory. A fresh run saves before the first dialogue.
+- [x] `day_one_restart_keeps_future_days_and_focuses_jine_after_notification`: selecting Day 1 from LoadData now starts the BIOS-style tutorial in the selected slot by request. It skips the initial write to preserve later saves on selection. Days 2–30 still use the resume path.
 - [x] `queued_engagement_and_next_rng_survive_repeated_reload`, `legacy_and_partial_queued_engagement_stay_unknown_without_rng_draws` and `queued_publication_after_reload_uses_queue_time_values_in_both_accounts` preserve counts, reply IDs, the next queue RNG state and action/day attribution through JSON reload and publication, without changing the gameplay RNG. Legacy two-element queue entries remain unchanged; absent or short engagement metadata stays unknown rather than rerolling on load. Prepared-state tests, not a desktop playthrough.
 - [x] `queued_tweet_actions_survive_reload_without_using_the_current_action` and `legacy_queued_tweet_actions_remain_unknown_and_keep_pair_format` (`3457d19`) preserve queue-time action attribution and legacy two-element saved tweet entries. Known idle and unknown legacy attribution stay distinct.
 - [x] `restore_refreshes_action_hints_and_freezes_followers_until_next_part` (`1ed0e64`) checks the 9,999 to 10,000 follower threshold before and after reload against EventManager.cs:1454.

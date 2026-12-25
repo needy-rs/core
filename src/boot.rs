@@ -69,7 +69,9 @@ impl Slots {
     }
 
     pub fn load_file(&self, name: &str) -> Result<Game, String> {
-        save::load_from(&self.dir.join(name))
+        let mut game = save::load_from(&self.dir.join(name))?;
+        repair_intro_snapshot(&mut game);
+        Ok(game)
     }
 
     
@@ -78,6 +80,44 @@ impl Slots {
         v.push(1);
         v
     }
+}
+
+fn repair_intro_snapshot(game: &mut Game) {
+    use crate::status::StatusType::{DayIndex, DayPart};
+    if game.status.get(DayIndex) != 1 || game.status.get(DayPart) != 2
+        || game.flags.now_ending || game.flags.is_horror || !game.day_action_history.is_empty()
+        || game.events_history != ["Scenario_loop1_day0_night"]
+        || !game.notifications.list().iter().all(|n| n.app == "Jine") {
+        return;
+    }
+    let intro = ["\u{1}day:1", "\u{1}part:2", "\u{1}line:Day0_JINE001", "\u{1}line:Event_Password_JINE001"];
+    let rows = &game.desktop_history.jine;
+    if rows.len() <= intro.len() && rows.iter().zip(intro).all(|((ame, text), token)| *ame && text == token) {
+        game.desktop_history.jine.clear();
+        game.events_history.clear();
+        game.notifications.clean();
+    }
+}
+
+#[test]
+fn first_night_slot_replays_intro_once_without_erasing_later_history() {
+    use crate::status::StatusType::{DayIndex, DayPart};
+    let mut game = Game::new();
+    assert_eq!((game.status.get(DayIndex), game.status.get(DayPart)), (1, 2));
+    game.events_history.push("Scenario_loop1_day0_night".into());
+    game.desktop_history.jine = ["\u{1}day:1", "\u{1}part:2", "\u{1}line:Day0_JINE001"].map(|s| (true, s.into())).to_vec();
+    let mut notes = std::mem::take(&mut game.notifications);
+    notes.on_jine_message(&mut game, false, "intro");
+    game.notifications = notes;
+    let mut loaded = save::SaveData::capture(&game).restore().unwrap();
+    repair_intro_snapshot(&mut loaded);
+    assert!(loaded.desktop_history.jine.is_empty() && loaded.notifications.is_empty());
+    assert!(loaded.events_history.is_empty());
+    assert_eq!(loaded.enter_night_with_history(0, &mut |_| 0), ["Scenario_loop1_day0_night"]);
+    game.desktop_history.jine.push((false, "reply".into()));
+    repair_intro_snapshot(&mut game);
+    assert_eq!(game.desktop_history.jine.len(), 4);
+    assert_eq!(game.notifications.len(), 1);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

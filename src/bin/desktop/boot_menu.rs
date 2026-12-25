@@ -158,6 +158,70 @@ pub(super) fn desktop_autosave(stage: u8, day: i32, saved: i32) -> bool {
     stage == 3 && autosave_needed(day, saved)
 }
 
+pub(super) fn save_before_intro(slots: &needy::boot::Slots, game: &Game, slot: u32, saved: &mut i32) {
+    if *saved == 1 || slot == 0 { return; }
+    match slots.save_day(game, slot, 1) {
+        Ok(()) => *saved = 1,
+        Err(e) => eprintln!("Day 1 autosave: {e}"),
+    }
+}
+
+#[test]
+fn login_scenario_provides_all_initial_window_and_audio_cues_once() {
+    use needy::actionfx::{event_effects, Fx};
+    let game = Game::new();
+    let cues = event_effects("Scenario_loop1_day0_night_AfterLogin", &game.status, false);
+    assert_eq!(cues, [
+        (0, Fx::Window("Webcam".into())),
+        (0, Fx::AnimBase("stream_ame_idle".into())),
+        (0, Fx::Window("TaskManager".into())),
+        (0, Fx::Close("Login".into())),
+        (0, Fx::Bgm("BGM_mainloop_normal".into())),
+    ]);
+}
+
+pub(super) fn taskbar_intro(action: &[&str]) -> Option<(u32, i32)> {
+    let (slot, saved) = match action {
+        ["load", slot, "1"] => (slot, 1),
+        ["new", slot] => (slot, -1),
+        _ => return None,
+    };
+    let slot = slot.parse().ok()?;
+    (1..=3).contains(&slot).then_some((slot, saved))
+}
+
+#[test]
+fn day_one_restart_keeps_future_days_and_focuses_jine_after_notification() {
+    let dir = std::env::temp_dir().join(format!("needy-intro-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let slots = needy::boot::Slots::new(&dir);
+    let mut saved = -1;
+    let mut game = Game::new();
+    save_before_intro(&slots, &game, 1, &mut saved);
+    assert_eq!(saved, 1);
+    game.status.set(needy::status::StatusType::DayIndex, 2);
+    slots.save_day(&game, 1, 2).unwrap();
+    for slot in ["1", "2", "3"] {
+        let n = slot.parse::<u32>().unwrap();
+        assert_eq!(taskbar_intro(&["new", slot]), Some((n, -1)));
+        assert_eq!(taskbar_intro(&["load", slot, "1"]), Some((n, 1)));
+        assert_eq!(taskbar_intro(&["load", slot, "2"]), None);
+    }
+    let (slot, mut saved) = taskbar_intro(&["load", "1", "1"]).unwrap();
+    let mut resumed = Game::new();
+    assert!(resumed.events_history.is_empty() && resumed.desktop_history.jine.is_empty());
+    assert!(resumed.windows.list().is_empty());
+    let mut notes = std::mem::take(&mut resumed.notifications);
+    notes.on_jine_message(&mut resumed, false, "intro");
+    let id = notes.list()[0].id;
+    notes.click(id, &mut resumed).unwrap();
+    notes.on_jine_message(&mut resumed, false, "password");
+    assert!(resumed.windows.is_app_active("Jine") && notes.is_empty());
+    save_before_intro(&slots, &resumed, slot, &mut saved);
+    assert!(slots.exists(1, 2));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn bios_return_does_not_overwrite_the_first_day() {
     for stage in 0..3 {
