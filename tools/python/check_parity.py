@@ -44,20 +44,19 @@ def check_routes(passed, rows):
         route = re.sub(r"(?<!^)([A-Z])", r"_\1", ending[len("Ending_"):]).lower()
         routes[f"fresh_{route}_to_gallery"] = ending
     expected = Counter(routes.keys())
+    expected["fresh_completed_to_gallery"] = 1
     expected["fresh_megaten_to_achievement"] = 1
     fresh = Counter()
     for name in passed:
         match = re.fullmatch(r"health_routes::(?:\w+::)*(fresh_\w+)", name)
         if match:
             fresh[match[1]] += 1
-    completed = fresh.pop("fresh_completed_to_gallery", 0)
-    if completed > 1:
-        raise SystemExit("Duplicate fresh_completed_to_gallery test")
     require_exact("Fresh logical route tests", fresh, expected)
     checks = Counter(name for name in passed if name in PREPARED)
     require_exact("Prepared route tests", checks, Counter(PREPARED.keys()))
     covered = {routes[name] for name in fresh if name in routes}
     netshut = fresh["fresh_happy_then_netshut_through_reload"]
+    completed = fresh["fresh_completed_to_gallery"]
     print(f"Fresh logical routes to ordinary gallery: {len(covered)}/{len(gallery)}")
     print(f"Fresh logical non-gallery endings: NetShut {netshut}/1, Completed {completed}/1")
     print(f"Fresh logical ending.json entries: {len(covered) + netshut + completed}/{len(endings)}")
