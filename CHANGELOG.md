@@ -1,3 +1,25 @@
+Needy.rs - Unreleased
+
+- Fixed a startup crash when loading screen effects and restored animated side panel effects.
+- Scroll each save slot’s history separately. Selecting Day 1 from the taskbar restarts the tutorial and leaves later saves intact until you advance to Day 2.
+- Quickloading an idle turn no longer repeats morning events or adds a second day marker to JINE. Switching saves also stops the previous slot’s movie and audio.
+- Open several photos from MyPicture, JINE and Poketter at once. Each has its own window you can move, resize and close independently, even on the login screen.
+- JINE restores photos in older messages and keeps each message’s read timer when you reopen the chat. You can drag through older messages and Poketter posts with the mouse.
+- Poketter remembers the action and follower count associated with each queued post. Loading a save preserves the remaining wait for each retry.
+- Fixed missed taps during rapid Dinder swipes and a forum reply that could interrupt the thread you were reading. Pressing Escape no longer quits the game.
+- Outings: skip the wait before departure and the train ride separately. Fixed the timing of the beach trip and music video recording.
+- Streams: finishing the reward sequence no longer skips the next notification’s delay. Fixed stream titles across languages and animation restarts on repeated subtitle cues.
+- Manual streams: the editor keeps your scroll position and wraps mixed Japanese and Russian text consistently.
+- Settings: language labels now align to physical pixels to keep the top edges of letters consistent across launches.
+- Ideon: restored missing photos, fixed article scrolling and made all five Russian headlines fit. The ending dialog now waits until after the broadcast.
+- Kyouso: screen effects now clear before the photo appears. The ending dialog opens over the locked photo.
+- Fixed automatic broadcasts on days 25–27 of the horror route. Day 27 no longer skips the evening broadcast after loading an older save. Restored the scripted windows and corrected the timing of the day 28 broadcast intro.
+- Quickloading older saves restores the required dialog or shortcuts on horror days 27 and 28. Locked windows can no longer be minimized or maximized from the title bar.
+- Android: fixed a crash when Android recreated the game window and a black strip beside the camera cutout. Quicksaves now use the app’s private storage.
+- Android now requests Internet access for the connection check on repeat Happy runs.
+- Automated logic tests cover all 26 endings from fresh saves: 24 gallery entries plus NetShut and Completed. Megaten is a separate achievement. These tests simulate parts of the interface.
+- Desktop playthroughs from new slots confirmed that Healthy, Jikka and Sukisuki stay unlocked in the gallery after restarting.
+
 Needy.rs - beta 5 (20.12.2026 commit from 7dd52fb3dee90d9536d2fdb892b2027de8a28268)
 
 
