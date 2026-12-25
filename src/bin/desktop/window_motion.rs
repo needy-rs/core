@@ -23,7 +23,7 @@ struct Track {
 #[derive(Clone, Copy)]
 enum Tween {
     Idle,
-    Slide { scale: f32, offset: f32 },
+    Slide { scale: f32, y: f32, delta: f32 },
     Maximize(Rect),
 }
 
@@ -43,9 +43,9 @@ impl Track {
         let t = self.progress(now);
         let end_scale = if self.minimized { 0.1 } else { 1.0 };
         match self.tween {
-            Tween::Slide { scale, offset } => (
+            Tween::Slide { scale, y, delta } => (
                 scale + (end_scale - scale) * t,
-                (offset + (self.end_offset - offset) * t).round_ties_even(),
+                (y + delta * t).round_ties_even() - self.target.y,
             ),
             _ => (end_scale, self.end_offset),
         }
@@ -104,18 +104,22 @@ impl WindowMotion {
                     track.tween = Tween::Maximize(track.target);
                     track.started = now;
                 } else if minimized != track.minimized {
-                    let (scale, offset) = if w.kind == WinKind::NoInteractive {
+                    let continue_slide = w.kind == WinKind::NoInteractive && !track.finished(now);
+                    let (scale, offset) = if continue_slide {
                         track.transform(now)
-                    } else if minimized {
-                        (1.0, 0.0)
                     } else {
-                        (0.1, -1500.0)
+                        (if minimized { 1.0 } else { 0.1 }, track.end_offset)
                     };
-                    track.end_offset = offset + if minimized { -1500.0 } else { 1500.0 };
-                    track.tween = Tween::Slide { scale, offset };
+                    let y = target.y + offset;
+                    let delta = if minimized { -1500.0 } else { 1500.0 };
+                    track.end_offset = (y + delta).round_ties_even() - target.y;
+                    track.tween = Tween::Slide { scale, y, delta };
                     track.started = now;
                 } else if !maximized && track.maximized || track.finished(now) {
                     track.tween = Tween::Idle;
+                    if target.y != track.target.y && !minimized {
+                        track.end_offset = 0.0;
+                    }
                 }
                 track.target = target;
                 track.minimized = minimized;
@@ -349,6 +353,53 @@ mod tests {
         assert!(motion.visible(id));
         motion.sync(&windows, 1.2);
         assert!(!motion.visible(id));
+    }
+
+    #[test]
+    fn ordinary_open_is_immediate_and_minimize_completes_an_interrupted_pop() {
+        let mut windows = Windows::new();
+        let id = windows.new_window("Asobu", false).unwrap().id;
+        let mut motion = WindowMotion::default();
+        motion.sync(&windows, 0.0);
+        assert_eq!(motion.pose(id, BASE).rect, BASE);
+        windows.minimize("Asobu");
+        motion.sync(&windows, 0.0);
+        windows.touched("Asobu");
+        motion.sync(&windows, 0.2);
+        motion.sync(&windows, 0.3);
+        assert_eq!(motion.pose(id, BASE).rect.w, 155.0);
+        windows.minimize("Asobu");
+        motion.sync(&windows, 0.3);
+        assert_eq!(motion.pose(id, BASE).rect, BASE);
+        motion.sync(&windows, 0.499999);
+        assert!(motion.visible(id));
+        motion.sync(&windows, 0.5);
+        assert!(!motion.visible(id));
+    }
+
+    #[test]
+    fn slides_snap_local_y_and_restore_to_the_snapped_origin() {
+        let mut windows = Windows::new();
+        let id = windows.new_window("Asobu", false).unwrap().id;
+        windows.place_window("Asobu", 20.0, 130.75);
+        let mut motion = WindowMotion::default();
+        let rect = Rect { y: 30.75, ..BASE };
+        motion.sync(&windows, 0.0);
+        windows.minimize("Asobu");
+        motion.sync(&windows, 0.0);
+        motion.sync(&windows, 0.05);
+        let mid = motion.pose(id, rect).rect;
+        assert_eq!(mid.y + mid.h, -526.0);
+        windows.touched("Asobu");
+        motion.sync(&windows, 0.05);
+        motion.sync(&windows, 0.15);
+        let mid = motion.pose(id, rect).rect;
+        assert_eq!(mid.y + mid.h, -244.0);
+        motion.sync(&windows, 0.25);
+        assert_eq!(motion.pose(id, rect).rect.y, 31.0);
+        windows.place_window("Asobu", 20.0, 130.0);
+        motion.sync(&windows, 0.26);
+        assert_eq!(motion.pose(id, BASE).rect, BASE);
     }
 
     #[test]

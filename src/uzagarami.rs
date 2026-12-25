@@ -213,6 +213,91 @@ mod tests {
     }
 
     #[test]
+    fn action_windows_expire_after_one_three_and_twelve_entries() {
+        use StatusType::*;
+        let mut st = StatusManager::new();
+        st.set(Follower, 10_001);
+        st.set(Stress, 61);
+        let mut acts = vec!["InternetPoketterF0Y3".to_string(), "Zatudan_1".to_string()];
+        let has = |acts: &[String], target: &str| {
+            let mut count = 0;
+            let head = pick(&st, acts, &[], &mut |n| {
+                count = n;
+                0
+            });
+            head == target || (1..count).any(|i| pick(&st, acts, &[], &mut |_| i) == target)
+        };
+        assert!(has(&[], "Event_HaishinSiyou"));
+        for elapsed in 0..=12 {
+            assert_eq!(has(&acts, "Event_Kasoworry"), elapsed == 0);
+            assert_eq!(has(&acts, "Event_Egosastop"), elapsed <= 1);
+            assert_eq!(has(&acts, "Event_HaishinSiyou"), elapsed == 12);
+            acts.push("OdekakeShibuya".into());
+        }
+    }
+
+    #[test]
+    fn five_remaining_topics_exclude_general_pool_and_four_append_unseen_only() {
+        use StatusType::*;
+        let mut st = StatusManager::new();
+        st.set(Follower, 10_000);
+        st.set(Yami, 40);
+        st.set(Love, 20);
+        st.set(Stress, 60);
+        let mut done = vec![HEIJOU[0].to_string()];
+        assert_eq!(pick(&st, &[], &done, &mut |n| {
+            assert_eq!(n, 5);
+            n - 1
+        }), FOLLOWER_LOW[4]);
+        done.extend([FOLLOWER_LOW[0], FOLLOWER_LOW[0]].map(String::from));
+        let expected = FOLLOWER_LOW[1..].iter().chain(&HEIJOU[1..]);
+        for (i, topic) in expected.enumerate() {
+            assert_eq!(pick(&st, &[], &done, &mut |n| {
+                assert_eq!(n as usize, 4 + HEIJOU.len() - 1);
+                i as u32
+            }), *topic);
+        }
+    }
+
+    #[test]
+    fn raised_stress_cap_unlocks_strict_follower_tiers_without_high_stress() {
+        use StatusType::*;
+        let mut st = StatusManager::new();
+        st.set(Stress, 30);
+        st.set(Yami, 61);
+        st.set(Love, 40);
+        st.set(Follower, 1_000_001);
+        assert_eq!(first(&st, &[], &[]), "YamiHi_FollowHi_3");
+        st.set_max(Stress, 120);
+        for (i, threshold) in [100_000, 250_000, 500_000, 1_000_000].into_iter().enumerate() {
+            let topic = format!("StressHi_FollowHi_{}", i + 1);
+            st.set(Follower, threshold);
+            assert_ne!(pick(&st, &[], &[], &mut |_| i as u32), topic);
+            st.set(Follower, threshold + 1);
+            assert_eq!(pick(&st, &[], &[], &mut |_| i as u32), topic);
+        }
+    }
+
+    #[test]
+    fn missing_topic_consumes_one_draw_before_exhaustion() {
+        let mut game = crate::game::Game::new();
+        game.status.set(StatusType::Stress, 30);
+        game.events_history = all_candidate_ids().into_iter()
+            .filter(|id| is_playable(id) && *id != "Event_tekiTalk")
+            .map(String::from)
+            .collect();
+        let mut draws = vec![];
+        assert_eq!(game.morning_dialog(&mut |n| {
+            draws.push(n);
+            0
+        }), None);
+        assert_eq!(draws, [1]);
+        assert_eq!(game.events_history.last().unwrap(), "Event_MuchaGag");
+        let next = game.morning_dialog(&mut |_| panic!("empty pool drew a topic"));
+        assert_eq!(next.as_deref(), Some("Event_tekiTalk"));
+    }
+
+    #[test]
     fn every_candidate_exists_in_original_code() {
         let root = env!("CARGO_MANIFEST_DIR");
         for id in all_candidate_ids() {

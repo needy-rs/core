@@ -490,9 +490,17 @@ pub(super) fn read_text(text: &mut String) {
     while let Some(c) = get_char_pressed() { edit(text, c); }
 }
 
+fn manual_edit(mh: &mut Manual, c: char) {
+    if c == '\u{8}' {
+        if mh.text_mut().pop().is_none() { mh.delete_item(); }
+    } else {
+        edit(mh.text_mut(), c);
+    }
+}
+
 pub(super) fn manual_keys(mh: &mut Manual, tick: u64) {
-    read_text(mh.text_mut());
-    if is_key_pressed(KeyCode::Backspace) && mh.text_mut().pop().is_none() { mh.delete_item(); }
+    while let Some(c) = get_char_pressed() { manual_edit(mh, c); }
+    if is_key_pressed(KeyCode::Backspace) { manual_edit(mh, '\u{8}'); }
     if is_key_pressed(KeyCode::Delete) { mh.delete_item(); }
     if is_key_pressed(KeyCode::Up) { mh.act("mh:up", tick); }
     if is_key_pressed(KeyCode::Down) { mh.act("mh:down", tick); }
@@ -602,6 +610,36 @@ mod tests {
         let mut text = String::from("Я");
         for c in "🌸\u{8}あ🚀\u{8}\u{8}界".chars() { edit(&mut text, c); }
         assert_eq!(text, "Я界");
+    }
+
+    #[test]
+    fn manual_ime_backspace_removes_empty_row_like_keyboard() {
+        let mut mh = Manual::default();
+        mh.text_mut().push_str("first");
+        mh.enter();
+        mh.text_mut().push('🌸');
+        manual_edit(&mut mh, '\u{8}');
+        assert_eq!(mh.fields.len(), 2);
+        assert_eq!(mh.selected, 1);
+        assert!(mh.field().text.is_empty());
+        manual_edit(&mut mh, '\u{8}');
+        assert_eq!(mh.fields.len(), 1);
+        assert_eq!(mh.selected, 0);
+        assert_eq!(mh.field().text, "first");
+    }
+
+    #[test]
+    fn manual_ime_batch_continues_in_previous_row_after_delete() {
+        let mut mh = Manual::default();
+        mh.text_mut().push_str("Я");
+        mh.enter();
+        for c in "🌸\u{8}\u{8}界".chars() { manual_edit(&mut mh, c); }
+        assert_eq!(mh.fields.len(), 1);
+        assert_eq!(mh.field().text, "Я界");
+        for c in "\u{8}\u{8}\u{8}!\n".chars() { manual_edit(&mut mh, c); }
+        assert_eq!(mh.fields.len(), 1);
+        assert_eq!(mh.selected, 0);
+        assert_eq!(mh.field().text, "!");
     }
 
     impl PointerInput {

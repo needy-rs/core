@@ -221,6 +221,13 @@ fn category(name: &str) -> u8 {
 }
 
 
+fn dizziness(p: &Value, strength: &str) -> String {
+    let intensity = fnum(pf(p, "intensity", 0.0));
+    format!(
+        "{{ float a = {intensity} * {strength} * 0.05; u += vec2(sin(u.y*9.0 + time*2.0), cos(u.x*9.0 + time*2.0)) * a; }}"
+    )
+}
+
 fn component(name: &str, p: &Value) -> String {
     match name {
         
@@ -252,13 +259,7 @@ fn component(name: &str, p: &Value) -> String {
                 fnum(uv), fnum(speed), fnum(noise), fnum(inten)
             )
         }
-        "Dizziness" => {
-            let inten = pf(p, "intensity", 0.0);
-            format!(
-                "{{ float a = {} * 0.05; u += vec2(sin(u.y*9.0 + time*2.0), cos(u.x*9.0 + time*2.0)) * a; }}",
-                fnum(inten)
-            )
-        }
+        "Dizziness" => dizziness(p, "1.0"),
         "HorizontalNoise" => {
             let inten = pf(p, "intensity", 0.0);
             format!(
@@ -537,6 +538,14 @@ pub fn fragment_source(effect: &str) -> Option<String> {
     let data = profiles();
     let e = data.get(effect)?;
     let comps = e.get("components")?.as_array()?;
+    if let [single] = comps.as_slice() {
+        if single["name"] == "Dizziness" {
+            let warp = dizziness(&single["params"], "clamp(weight, 0.0, 1.0)");
+            return Some(format!(
+                "{FRAG_HEADER}void main() {{\nvec2 u = uv;\n{warp}\ngl_FragColor = vec4(texture2D(Texture, u).rgb, 1.0);\n}}\n"
+            ));
+        }
+    }
 
     let mut geo = String::new();
     let mut channel_offsets = String::new();
@@ -801,7 +810,9 @@ mod tests {
         for effect in d.as_object().unwrap().keys() {
             let src = fragment_source(effect).unwrap_or_else(|| panic!("нет GLSL для {effect}"));
             assert!(src.contains("void main()"), "{effect}");
-            assert!(src.contains("mix(base, col, clamp(weight"), "{effect}");
+            if effect != "Yugami" {
+                assert!(src.contains("mix(base, col, clamp(weight"), "{effect}");
+            }
         }
         assert!(fragment_source("Nope").is_none());
     }
@@ -821,7 +832,7 @@ mod tests {
     }
 
     #[test]
-    fn yugami_samples_displaced_uv_before_weight_blending() {
+    fn yugami_scales_intensity_before_a_single_displaced_sample() {
         let d = profiles();
         let effect = &d["Yugami"];
         assert_eq!(effect["profile"], "PostEffectManager Profile 1");
@@ -833,11 +844,12 @@ mod tests {
         switch_enable(&mut active, "Yugami");
         assert_eq!(active, ["Yugami"]);
         let src = fragment_source("Yugami").unwrap();
-        let base = src.find("base = texture2D(Texture, uv).rgb").unwrap();
+        let scale = src.find("float a = 0.126000 * clamp(weight, 0.0, 1.0) * 0.05;").unwrap();
         let warp = src.find("u += vec2").unwrap();
-        let sample = src.find("col = texture2D(Texture, u).rgb;").unwrap();
-        let blend = src.find("mix(base, col, clamp(weight").unwrap();
-        assert!(base < warp && warp < sample && sample < blend);
+        let sample = src.find("texture2D(Texture, u).rgb").unwrap();
+        assert!(scale < warp && warp < sample);
+        assert_eq!(src.matches("texture2D(").count(), 1);
+        assert!(!src.contains("mix("));
     }
 
     #[test]

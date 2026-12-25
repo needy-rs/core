@@ -97,6 +97,8 @@ pub struct Game {
     pub tweet_queue: Vec<(String, bool, i32)>,
     pub(crate) tweet_actions: Vec<Option<String>>,
     pub(crate) tweet_followers: Vec<Option<i32>>,
+    pub(crate) tweet_engagement: Vec<Option<crate::poketter::QueuedEngagement>>,
+    pub(crate) tweet_rng: Option<u64>,
     pub desktop_history: crate::save::DesktopHistory,
     
     
@@ -223,6 +225,8 @@ impl Game {
             tweet_queue: vec![],
             tweet_actions: vec![],
             tweet_followers: vec![],
+            tweet_engagement: vec![],
+            tweet_rng: None,
             desktop_history: Default::default(),
             shortcuts_enabled: true,
             commands_enabled: true,
@@ -532,13 +536,22 @@ impl Game {
 
     
     pub fn add_tweet(&mut self, tweets: &crate::master::Table, id: &str) {
+        let followers = self.status.get(StatusType::Follower);
+        let mut rng = self.tweet_rng.unwrap_or(self.rng);
+        let engagement = crate::poketter::QueuedEngagement::capture(tweets, id, followers, &mut |n| {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((rng >> 33) as u32) % n.max(1)
+        });
+        if engagement.is_some() { self.tweet_rng = Some(rng); }
         for omote in crate::tweetfetch::valid_variants(tweets, id) {
             let day = crate::poketter::publication_day(id, self.status.get(StatusType::DayIndex));
             self.tweet_actions.resize(self.tweet_queue.len(), None);
             self.tweet_followers.resize(self.tweet_queue.len(), None);
+            self.tweet_engagement.resize(self.tweet_queue.len(), None);
             self.tweet_queue.push((id.to_string(), omote, day));
             self.tweet_actions.push(Some(self.executing_action.clone().unwrap_or_else(|| "None".into())));
             self.tweet_followers.push(Some(self.status.get(StatusType::Follower)));
+            self.tweet_engagement.push(engagement.as_ref().map(|e| if omote { e.clone() } else { Default::default() }));
             let len = self.tweet_queue.len();
             let mut notes = std::mem::take(&mut self.notifications);
             let lang = notes.lang.unwrap_or(crate::stream::Lang::Jp);
@@ -562,6 +575,11 @@ impl Game {
         self.tweet_followers.get(index).copied().flatten()
     }
 
+    pub fn queued_tweet_engagement(&self, index: usize) -> Option<&crate::poketter::QueuedEngagement> {
+        self.tweet_queue.get(index)?;
+        self.tweet_engagement.get(index).and_then(Option::as_ref)
+    }
+
     pub fn remove_queued_tweet(&mut self, index: usize) -> (String, bool, i32) {
         let tweet = self.tweet_queue.remove(index);
         if index < self.tweet_actions.len() {
@@ -569,6 +587,9 @@ impl Game {
         }
         if index < self.tweet_followers.len() {
             self.tweet_followers.remove(index);
+        }
+        if index < self.tweet_engagement.len() {
+            self.tweet_engagement.remove(index);
         }
         tweet
     }
@@ -580,9 +601,16 @@ impl Game {
     }
 
     pub fn shoot_all_tweets_with_metadata(&mut self) -> Vec<(String, bool, i32, Option<String>, Option<i32>)> {
+        self.shoot_all_tweets_with_engagement().into_iter().map(|(id, public, day, action, followers, _)| {
+            (id, public, day, action, followers)
+        }).collect()
+    }
+
+    pub fn shoot_all_tweets_with_engagement(&mut self) -> Vec<crate::poketter::QueuedPublication> {
         let q = std::mem::take(&mut self.tweet_queue);
         let actions = std::mem::take(&mut self.tweet_actions);
         let followers = std::mem::take(&mut self.tweet_followers);
+        let engagement = std::mem::take(&mut self.tweet_engagement);
         for (id, _, _) in &q {
             if !self.tweet_history.contains(id) {
                 self.tweet_history.push(id.clone());
@@ -590,7 +618,7 @@ impl Game {
         }
         self.notifications.on_tweet_queue_removed();
         q.into_iter().enumerate().map(|(index, (id, public, day))| {
-            (id, public, day, actions.get(index).cloned().flatten(), followers.get(index).copied().flatten())
+            (id, public, day, actions.get(index).cloned().flatten(), followers.get(index).copied().flatten(), engagement.get(index).cloned().flatten())
         }).collect()
     }
 

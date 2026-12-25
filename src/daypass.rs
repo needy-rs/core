@@ -3,13 +3,18 @@
 
 
 
-pub const RELEASE_AT: f32 = 2.5;
+const SETUP: f32 = 0.0001;
+const SCROLL_AT: f32 = SETUP + 0.4;
+pub const NOTIFY_AT: f32 = SCROLL_AT + 0.4;
+const RETURN_AT: f32 = NOTIFY_AT + 0.9;
+const FADE_AT: f32 = RETURN_AT + 0.4;
+pub const RELEASE_AT: f32 = FADE_AT + 0.4;
+pub const TOTAL: f32 = RELEASE_AT + 0.2;
 
 pub fn blocks_input(now: f32, day_start: Option<f32>, years_start: Option<f32>) -> bool {
     day_start.is_some_and(|start| now < start + RELEASE_AT)
         || years_start.is_some_and(|start| now < start + YEARS_CALLBACK)
 }
-pub const TOTAL: f32 = 2.7;
 
 
 
@@ -34,7 +39,6 @@ pub const SE_START: &str = "SE_piyo";
 
 pub const SE_NOTIFICATION: &str = "SE_Notification";
 
-pub const NOTIFY_AT: f32 = 0.8;
 
 pub const SE_YEARS: &str = "SE_renewal";
 
@@ -57,7 +61,7 @@ pub struct Frame {
 
 
 pub fn scroll_for(day: i32, part: i32) -> f32 {
-    -188.0 * day as f32 - 48.0 * part as f32 - 75.2
+    -188.0 * day as f32 - 48.0 * part as f32 - 75.200005
 }
 
 
@@ -119,32 +123,32 @@ pub fn frame(_last_day: i32, day: i32, part: i32, t: f32) -> Frame {
     let from = scroll_for(prev_day, 0).round_ties_even();
     let to = scroll_for(day, part);
     let mut f = Frame { alpha: 1.0, scroll: from, arrow_dy: 0.0, label_day: prev_day, noise: 0.02, done: false };
-    if t < 0.4 {
-        f.arrow_dy = -28.0 * out_quad(t / 0.4);
+    if t < SCROLL_AT {
+        f.arrow_dy = -28.0 * out_quad((t - SETUP) / 0.4);
     } else if t < NOTIFY_AT {
         f.arrow_dy = -28.0;
-        f.scroll = from + (to - from) * in_out_sine((t - 0.4) / 0.4);
+        f.scroll = from + (to - from) * in_out_sine((t - SCROLL_AT) / 0.4);
     } else {
         f.arrow_dy = -28.0;
         f.scroll = to;
         f.label_day = day;
-        if t >= 1.7 {
-            f.arrow_dy = -28.0 + 28.0 * in_out_cubic((t - 1.7) / 0.4);
+        if t >= RETURN_AT {
+            f.arrow_dy = -28.0 + 28.0 * in_out_cubic((t - RETURN_AT) / 0.4);
         }
-        if t >= 1.7 && t < 1.9 {
-            f.noise = noise_to_one((t - 1.7) / 0.2);
-        } else if t >= 1.9 {
+        if t >= RETURN_AT && t < RETURN_AT + 0.2 {
+            f.noise = noise_to_one((t - RETURN_AT) / 0.2);
+        } else if t >= RETURN_AT + 0.2 {
             f.noise = 1.0;
         }
         if t >= RELEASE_AT {
             f.alpha = 0.0;
             f.noise = 1.0 - out_expo((t - RELEASE_AT) / 0.2);
-        } else if t >= 2.1 {
-            f.alpha = 1.0 - in_sine((t - 2.1) / 0.4);
+        } else if t >= FADE_AT {
+            f.alpha = 1.0 - in_sine((t - FADE_AT) / 0.4);
         }
     }
     f.scroll = f.scroll.round_ties_even();
-    let origin = if t < 0.4 { ARROW_Y } else { ARROW_Y.round_ties_even() };
+    let origin = if t < SCROLL_AT { ARROW_Y } else { ARROW_Y.round_ties_even() };
     f.arrow_dy = (origin + f.arrow_dy).round_ties_even() - ARROW_Y.round_ties_even();
     f.done = t >= TOTAL;
     if f.done {
@@ -206,7 +210,7 @@ pub fn years_label(base: &str, progress: f32, tick: u64) -> String {
     if progress <= 0.0 {
         return base.to_string();
     }
-    let reveal = (progress.clamp(0.0, 1.0) * 4.0) as usize;
+    let reveal = (out_quad(progress) * 4.0).round_ties_even() as usize;
     let mut out = String::with_capacity(4);
     for i in 0..4 {
         if i < reveal {
@@ -247,7 +251,11 @@ mod tests {
     #[test]
     fn calendar_releases_input_while_noise_fades() {
         assert!(blocks_input(2.499, Some(0.0), None));
-        assert!(!blocks_input(2.5, Some(0.0), None));
+        assert!(blocks_input(2.5, Some(0.0), None));
+        assert!(!blocks_input(RELEASE_AT, Some(0.0), None));
+        assert!((RELEASE_AT - 2.5001).abs() < 1e-6);
+        assert!(!frame(4, 5, 0, 2.7).done);
+        assert!((TOTAL - 2.7001).abs() < 1e-6);
         assert!(frame(4, 5, 0, 2.6).noise > 0.0);
         assert!(blocks_input(4.409, None, Some(0.0)));
         assert!(!blocks_input(4.41, None, Some(0.0)));
@@ -349,7 +357,9 @@ mod tests {
         
         assert_eq!(SE_START, "SE_piyo");
         assert_eq!(SE_NOTIFICATION, "SE_Notification");
-        assert_eq!(NOTIFY_AT, 0.8);
+        assert!((NOTIFY_AT - 0.8001).abs() < 1e-6);
+        assert_eq!(frame(24, 25, 0, 0.8).label_day, 24);
+        assert_eq!(frame(24, 25, 0, NOTIFY_AT).label_day, 25);
         
         assert_eq!(SE_YEARS, "SE_renewal");
     }
@@ -384,14 +394,15 @@ mod tests {
         assert!((u.arrow_dy + 14.0).abs() < 1e-4, "{}", u.arrow_dy);
         assert_eq!(frame(4, 5, 0, 2.1).arrow_dy, 0.0);
         
-        assert!((frame(4, 5, 0, 2.3).alpha - 0.707_107).abs() < 1e-4);
+        assert!((frame(4, 5, 0, 2.3001).alpha - 0.707_107).abs() < 1e-4);
     }
 
     #[test]
     fn noise_ramps_like_in_and_out_expo() {
         assert!((frame(4, 5, 0, 1.7).noise - 0.02).abs() < 1e-6);
         assert!(frame(4, 5, 0, 1.75).noise < 0.03, "InExpo медленно стартует");
-        assert!((frame(4, 5, 0, 1.9).noise - 1.0).abs() < 1e-5);
+        assert!(frame(4, 5, 0, 1.9).noise < 1.0);
+        assert_eq!(frame(4, 5, 0, RETURN_AT + 0.2).noise, 1.0);
         assert_eq!(frame(4, 5, 0, 2.3).noise, 1.0);
         assert!(frame(4, 5, 0, 2.6).noise < 0.06, "OutExpo быстро гаснет");
     }
@@ -462,8 +473,9 @@ mod tests {
         assert_eq!(years_label("DAY 29", 1.0, 7), "????");
         let half = years_label("DAY 29", 0.5, 7);
         assert_eq!(half.len(), 4);
-        assert!(half.starts_with("??"), "{half}");
-        assert!(half[2..].chars().all(|c| c.is_ascii_digit()), "{half}");
+        assert!(half.starts_with("???"), "{half}");
+        assert!(half[3..].chars().all(|c| c.is_ascii_digit()), "{half}");
+        assert_eq!(years_label("DAY 29", 0.65, 7), "????");
         
         assert_ne!(years_label("DAY 29", 0.1, 1), years_label("DAY 29", 0.1, 2));
     }

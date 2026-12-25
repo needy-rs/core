@@ -398,11 +398,39 @@ mod tests {
     }
 
     #[test]
+    fn trauma_and_recording_preempt_stress_and_follower_events() {
+        use StatusType::*;
+        let mut f = EventFlags { is_hear_trauma: true, ..Default::default() };
+        let mut s = at(16);
+        let neta = Neta::default();
+        s.set(Stress, 80);
+        s.set(Follower, 500_000);
+        assert_eq!(fetch_day_event(&mut f, &s, &neta), ev("YamiHi_SukiHi_3"));
+        assert!(!f.before_wrist_cut);
+        s.set(DayIndex, 27);
+        s.set(Follower, 499_999);
+        assert_eq!(fetch_day_event(&mut f, &s, &neta), ev("Scenario_Angel1"));
+        assert!(f.before_wrist_cut && !f.is_shurokued);
+        s.set(Follower, 500_000);
+        assert_eq!(fetch_day_event(&mut f, &s, &neta), ev("Event_MV_shuroku"));
+        assert!(f.is_shurokued && !f.is_wrist_cut);
+        s.set(DayIndex, 29);
+        s.set(Follower, 0);
+        assert_eq!(fetch_day_event(&mut f, &s, &neta), ev("Event_MV_koukai"));
+        assert!(f.before_wrist_cut && !f.is_wrist_cut);
+    }
+
+    #[test]
     fn uzagarami_and_dialog() {
         let mut s = at(3);
         let mut f = EventFlags::default();
         assert_eq!(fetch_uzagarami(&f, &s), Some("Event_Uzagarami_Dokuhaku"));
         assert_eq!(fetch_dialog(&s), "Event_Uzagarami_Kaiwa");
+        for stress in [60, 79] {
+            s.set(StatusType::Stress, stress);
+            assert_eq!(fetch_uzagarami(&f, &s), Some("Event_Uzagarami_Dokuhaku"));
+            assert_eq!(fetch_dialog(&s), "Event_Uzagarami_Kaiwa");
+        }
         s.set(StatusType::Stress, 80);
         assert_eq!(fetch_uzagarami(&f, &s), Some("Event_CheckBGM"));
         assert_eq!(fetch_dialog(&s), "Event_CheckBGM");

@@ -2,6 +2,32 @@ use super::{apply, apply_panel, channels, layout};
 use crate::scene;
 
 #[test]
+fn panel_sprites_switch_on_the_original_samples_across_loops() {
+    for (id, phase, path, period, sample, previous, next) in [
+        ("Chainsaw", "win", "LeftGroup/Chainsaw", 61, 5, "chainsaw_win_000.png", "chainsaw_win_001.png"),
+        ("Chainsaw", "win", "LeftGroup/Chainsaw", 61, 61, "chainsaw_win_011.png", "chainsaw_win_000.png"),
+        ("Chainsaw", "idle", "LeftGroup/Chainsaw", 62, 10, "chainsaw_idle_000.png", "chainsaw_idle_001.png"),
+        ("Body", "win", "LeftGroup/LightGroup/Light1", 116, 20, "body_light_000.png", "body_light_004.png"),
+        ("Porori", "win", "LeftGroup/Heart1", 292, 241, "firework_heart_004.png", "firework_heart_005.png"),
+    ] {
+        let mut roots = scene::main_scene();
+        for cycle in [0, 1, 2, 10] {
+            let boundary = (cycle * period + sample) as f32 / 60.0;
+            let before = f32::from_bits(boundary.to_bits() - 1);
+            for (time, expected) in [(before, previous), (boundary, next)] {
+                assert!(apply_panel(&mut roots, id, phase, time));
+                let mut node = layout(&mut roots, &format!("ChanceEffect_{id}Layout")).unwrap();
+                for part in path.split('/') {
+                    node = node.children.iter_mut().find(|child| child.name == part).unwrap();
+                }
+                let file = &node.image.as_ref().unwrap().sprite.as_ref().unwrap().png;
+                assert!(file.ends_with(expected), "{id} {phase} cycle {cycle} at {time}: {file}, expected {expected}");
+            }
+        }
+    }
+}
+
+#[test]
 fn kenjo_win_restores_image_alpha_missing_from_the_clip() {
     let controller = std::fs::read_to_string(
         "assets_export/ExportedProject/Assets/AnimatorController/ChanceEffect_Kenjo.controller",

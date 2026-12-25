@@ -122,6 +122,7 @@ pub struct Boot {
     pub screen: Screen,
     slots: Slots,
     chosen_day: u32,
+    day_index: usize,
 }
 
 
@@ -181,7 +182,7 @@ pub fn start(settings: &Settings, slots_dir: &Path) -> (Boot, StartInfo) {
     }
     info.hint = settings.has_seen("Ending_Grand") && settings.has_seen("Ending_Happy");
     info.data0_visible = settings.all_endings_seen();
-    (Boot { screen: Screen::Caution, slots: Slots::new(slots_dir), chosen_day: 1 }, info)
+    (Boot { screen: Screen::Caution, slots: Slots::new(slots_dir), chosen_day: 1, day_index: 0 }, info)
 }
 
 impl Boot {
@@ -211,14 +212,17 @@ impl Boot {
         }
         self.screen = Screen::ChooseDay { slot };
         let days = self.slots.days(slot);
-        self.chosen_day = days[0]; 
-        Some(self.menu(slot))
+        if self.day_index >= days.len() {
+            self.day_index = 0;
+        }
+        Some(self.menu(slot, days))
     }
 
-    fn menu(&self, slot: u32) -> DayMenu {
+    fn menu(&mut self, slot: u32, days: Vec<u32>) -> DayMenu {
+        self.chosen_day = days[self.day_index];
         let has_game = self.slots.exists(slot, 1);
         DayMenu {
-            days: self.slots.days(slot),
+            days,
             chosen: self.chosen_day,
             icon: if has_game { Icon::Ten } else { Icon::Ame },
             new_account_button: has_game,
@@ -228,11 +232,9 @@ impl Boot {
 
     pub fn choose_day(&mut self, day: u32) -> Option<DayMenu> {
         let Screen::ChooseDay { slot } = self.screen else { return None };
-        if !self.slots.days(slot).contains(&day) {
-            return None;
-        }
-        self.chosen_day = day;
-        Some(self.menu(slot))
+        let days = self.slots.days(slot);
+        self.day_index = days.iter().position(|&d| d == day)?;
+        Some(self.menu(slot, days))
     }
 
     pub fn back(&mut self) -> bool {
@@ -466,6 +468,25 @@ mod tests {
         b3.choose_slot(3);
         assert_eq!(b3.press_new_account(), Some(Action::NewGame { slot: 3 }));
         std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn back_preserves_dropdown_row_across_slots_when_available() {
+        let dir = tmp("dropdown_row");
+        for (slot, day) in [(1, 30), (1, 7), (2, 12), (2, 4)] {
+            std::fs::write(dir.join(Slots::file_name(slot, day)), []).unwrap();
+        }
+        let (mut boot, _) = start(&Settings::default(), &dir);
+        assert!(boot.accept());
+        assert_eq!(boot.choose_slot(1).unwrap().chosen, 30);
+        assert_eq!(boot.choose_day(7).unwrap().chosen, 7);
+        assert!(boot.choose_day(8).is_none());
+        for (slot, expected) in [(1, 7), (2, 4), (3, 1), (2, 12)] {
+            assert!(boot.back());
+            assert_eq!(boot.choose_slot(slot).unwrap().chosen, expected);
+        }
+        assert_eq!(boot.press_start(), Some(Action::Resume { slot: 2, file: Slots::file_name(2, 12) }));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

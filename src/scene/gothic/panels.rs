@@ -37,7 +37,29 @@ fn sample(keys: &[Key], time: f32) -> f32 {
 pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> bool {
     static PANELS: OnceLock<HashMap<String, Panel>> = OnceLock::new();
     let panels = PANELS.get_or_init(|| {
-        serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/chance_panels.json"))).unwrap()
+        let mut panels: HashMap<String, Panel> = serde_json::from_str(
+            include_str!(concat!(env!("OUT_DIR"), "/data/chance_panels.json")),
+        ).unwrap();
+        for panel in panels.values_mut() {
+            for state in panel.states.values_mut() {
+                let clip = &mut state.clip;
+                if clip.looped {
+                    let stop = (clip.stop * 60.0).round() / 60.0;
+                    if (clip.stop - stop).abs() <= f32::EPSILON * clip.stop {
+                        clip.stop = stop;
+                    }
+                }
+                for track in &mut clip.tracks {
+                    for (time, _) in &mut track.frames {
+                        let sample = (*time * 60.0).round() / 60.0;
+                        if (*time - sample).abs() <= 0.00005 {
+                            *time = sample;
+                        }
+                    }
+                }
+            }
+        }
+        panels
     });
     let Some(panel) = panels.get(id) else {
         return false;
@@ -56,11 +78,6 @@ pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> b
     if phase == "out" && time >= clip.stop {
         return false;
     }
-    let time = if clip.looped && clip.stop > 0.0 {
-        time % clip.stop
-    } else {
-        time
-    };
     let blend = if transition && phase == "in" {
         idle_time / panel.blend
     } else {
@@ -75,6 +92,11 @@ pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> b
     if !scene::chance_effect(roots, id, Some(frames)) {
         return false;
     }
+    let time = if clip.looped && clip.stop > 0.0 {
+        time % clip.stop
+    } else {
+        time
+    };
     let Some(root) = layout(roots, &format!("ChanceEffect_{id}Layout")) else {
         return false;
     };
@@ -335,5 +357,30 @@ fn controller_specific_out_durations() {
     ] {
         assert!(apply_panel(&mut roots, id, "out", stop - 0.001), "{id}");
         assert!(!apply_panel(&mut roots, id, "out", stop + 0.001), "{id}");
+    }
+}
+
+#[test]
+fn non_gothic_entry_timing_matches_each_original_controller() {
+    let panels: HashMap<String, Panel> = serde_json::from_str(
+        include_str!(concat!(env!("OUT_DIR"), "/data/chance_panels.json")),
+    ).unwrap();
+    assert_eq!(panels.len(), 9);
+    for (id, panel) in panels {
+        let controller_id = if id == "Trouble" { "Danger" } else { &id };
+        let controller = std::fs::read_to_string(format!(
+            "assets_export/ExportedProject/Assets/AnimatorController/ChanceEffect_{controller_id}.controller",
+        )).unwrap();
+        assert_eq!(controller.matches("AnimatorStateTransition:").count(), 1, "{id}");
+        let field = |name| -> f32 {
+            controller.lines().find_map(|line| line.trim().strip_prefix(name))
+                .unwrap().parse().unwrap()
+        };
+        assert_eq!(field("m_HasExitTime: "), 1.0, "{id}");
+        assert_eq!(field("m_HasFixedDuration: "), 1.0, "{id}");
+        assert_eq!(field("m_TransitionOffset: "), 0.0, "{id}");
+        assert_eq!(panel.blend, field("m_TransitionDuration: "), "{id}");
+        let expected = panel.states["in"].clip.stop * field("m_ExitTime: ");
+        assert!((panel.idle_start - expected).abs() <= f32::EPSILON, "{id}");
     }
 }

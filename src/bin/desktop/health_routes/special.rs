@@ -497,6 +497,8 @@ impl Dispatch {
             assert_eq!(cast_tail_ms(&name), 4400);
             assert!(kyouso_picture_done(26400, false));
             finish_cast_dialog(g, "Ending_Kyouso");
+        } else if name == "Ending_DarkAngel_haishin" {
+            assert!(matches!(finish_broadcast(g, Some(&name)), CastExit::Finished));
         } else if name == "Ending_Sucide_haishin" {
             assert!(matches!(finish_broadcast(g, Some(&name)), CastExit::Finished));
             assert_eq!(cast_tail_ms(&name), 2200);

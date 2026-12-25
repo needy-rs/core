@@ -6,6 +6,8 @@ mod lifecycle;
 mod needy_timing;
 #[path = "desktop/poketter_paging.rs"]
 mod poketter_paging;
+#[path = "desktop/poketter_publication.rs"]
+mod poketter_publication;
 #[cfg(target_os = "android")]
 use lifecycle::get_time;
 use needy::scene::{self, Kind, Rect as SRect, CANVAS_H, CANVAS_W};
@@ -105,6 +107,8 @@ mod movie_clock;
 use calendar::*;
 #[path = "desktop/fx_timing.rs"]
 mod fx_timing;
+#[path = "desktop/outing.rs"]
+mod outing;
 
 #[cfg(test)]
 #[path = "desktop/tests.rs"]
@@ -345,7 +349,7 @@ async fn main() {
     let mut live_comments: Vec<scene::StreamComment> = vec![];
     let mut live_deletions: HashMap<u32, f32> = HashMap::new();
 
-    let mut live_superchats: Vec<(Option<f32>, &'static str, f32, f32)> = vec![];
+    let mut live_superchats: Vec<(f32, &'static str, f32, f32)> = vec![];
     let mut tutorial_stream = false;
 
     let mut tutorial_after_bank = false;
@@ -531,7 +535,7 @@ async fn main() {
 
     let mut pending_timepass: Option<String> = None;
 
-    struct GoOutPost { id: String, due: u64, train: &'static str }
+    use outing::GoOutPost;
     enum RestStage {
         Body(needy::game::PendingRest, String),
         Rewards(needy::game::RestRewards, String),
@@ -1136,8 +1140,7 @@ async fn main() {
 
                     result_view.insert(0, (q.0.clone(), q.1));
                     let followers = g.queued_tweet_followers(index).unwrap_or(g.status.get(StatusType::Follower));
-                    let reps = kpools.for_tweet(&q.0, followers, q.1, &mut roll);
-                    result_posts.post_on((q.2, g.queued_tweet_action(index), Some(followers)), &tweets_t, &krep_t, &q.0, &reps, q.1, shell_lang, followers, &mut roll);
+                    poketter_publication::post_queued(&mut result_posts, &tweets_t, &krep_t, &kpools, &q.0, q.1, q.2, g.queued_tweet_action(index), followers, g.queued_tweet_engagement(index), shell_lang, &mut roll);
                 }
             }
         }
@@ -1604,8 +1607,7 @@ async fn main() {
             if egosa_ms.is_some_and(|ms| ms >= needy::egosa::SEARCH_MS) && !egosa_ready {
                 let last = g.day_action_history.iter().rev().find(|s| s.contains('_')).map(String::as_str);
                 let ectx = needy::egosa::EgosaCtx { followers: g.status.get(StatusType::Follower), day: g.status.get(StatusType::DayIndex), day_part: g.status.get(StatusType::DayPart), horror: g.flags.is_horror, last_haishin_cmd: last, hint_pr5: std::mem::take(&mut egosa_pr5) };
-                egosa_page = needy::egosa::page(&egosa_t, needy::settings::current_lang(), &ectx, &mut roll);
-                egosa_icons = scene::egosa_icons(egosa_page.len(), &mut roll);
+                (egosa_page, egosa_icons) = needy::egosa::page_with_icons(&egosa_t, needy::settings::current_lang(), &ectx, &mut roll);
                 egosa_ready = true;
                 want_se.push("SE_tweet_kusorep".into());
             }
@@ -1930,16 +1932,15 @@ async fn main() {
 
             if app == "Broadcast" && !live_superchats.is_empty() {
                 let tnow = now_s;
-                live_superchats.retain(|(t0, ..)| t0.is_none_or(|start| tnow - start < live::SUPERCHAT_MOVE_S));
+                live_superchats.retain(|(start, ..)| tnow - *start < live::SUPERCHAT_MOVE_S);
                 let area = if g.flags.now_ending_name.as_deref() == Some("Happy") {
                     Some(pose.rect)
                 } else {
                     items.iter().find(|i| i.path.ends_with("/eizo/tenArea") || i.path.ends_with("/eizo/nochair")).map(|i| i.rect)
                 };
                 if let Some(area) = area {
-                    for (t0, icon, ox, oy) in &mut live_superchats {
-                        if t0.is_none() { want_se.push("SE_haisin_superchat".into()); }
-                        let t = (tnow - *t0.get_or_insert(tnow)).max(0.0);
+                    for (t0, icon, ox, oy) in &live_superchats {
+                        let t = (tnow - *t0).max(0.0);
                         let (dy, scale, rot) = live::superchat_move(t, area.h);
                         let cx = area.x + area.w * (0.5 + *ox);
                         let cy = area.y + area.h * (0.5 + *oy) + dy;
@@ -2152,7 +2153,7 @@ async fn main() {
         }
 
         let mut click = if mv_shown || dark_cast && !g.windows.is_app_open("EndingDialog") { None } else { pointer_press };
-        if let Some(p) = pending_goout.as_mut() {
+        if let Some(p) = pending_goout.as_mut().filter(|p| !p.returned()) {
             if click.is_some() && viewer.is_none() && g.windows.is_app_open(p.train) {
                 click = None;
                 if fx_timing::skip_train(&mut fx_queue, p.train, &mut p.due, now_ms) && std::env::var("NEEDY_CUE_LOG").is_ok() {
@@ -3228,7 +3229,8 @@ async fn main() {
 
                                 if c.color.is_some() {
                                     let icon = live::SUPERCHAT_ICONS[roll(live::SUPERCHAT_ICONS.len() as u32) as usize];
-                                    live_superchats.push((None, icon, roll(1000) as f32 / 1000.0 - 0.5, roll(1000) as f32 / 1000.0 - 0.5));
+                                    want_se.push("SE_haisin_superchat".into());
+                                    live_superchats.push((now, icon, roll(1000) as f32 / 1000.0 - 0.5, roll(1000) as f32 / 1000.0 - 0.5));
                                 }
 
                                 let slot_h = FONT.with(|f| {
@@ -3459,11 +3461,7 @@ async fn main() {
                         if id.starts_with("Odekake") {
 
 
-                            pending_goout = Some(GoOutPost {
-                                id: id.clone(),
-                                due: now_ms + 15_000,
-                                train: needy::goout::train_app(&id, g.status.get(StatusType::DayPart)),
-                            });
+                            pending_goout = Some(GoOutPost::new(&id, now_ms, g.status.get(StatusType::DayPart)));
                             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT travel {id} train={} due={}", needy::goout::train_app(&id, g.status.get(StatusType::DayPart)), now_ms + 15_000); }
                         } else {
 
@@ -3540,13 +3538,12 @@ async fn main() {
                     if !runner.poll_drain(g.notifications.list().is_empty(), g.tweet_queue.is_empty()) { fx_drain_gate = Some(at); }
                 }
                 needy::actionfx::Fx::ShootTweets => {
-                    for (tid, omote, posted, action, captured) in g.shoot_all_tweets_with_metadata() {
+                    for (tid, omote, posted, action, captured, engagement) in g.shoot_all_tweets_with_engagement() {
                         if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
                             timeline.publish(post.clone());
                         } else {
                             let followers = captured.unwrap_or(g.status.get(StatusType::Follower));
-                            let reps = kpools.for_tweet(&tid, followers, omote, &mut roll);
-                            timeline.post_on((posted, action.as_deref(), captured), &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), followers, &mut roll);
+                            poketter_publication::post_queued(&mut timeline, &tweets_t, &krep_t, &kpools, &tid, omote, posted, action.as_deref(), followers, engagement.as_ref(), needy::settings::current_lang(), &mut roll);
                         }
                     }
                 }
@@ -3684,8 +3681,7 @@ async fn main() {
         }
 
 
-        if pending_goout.as_ref().is_some_and(|p| now_ms >= p.due) {
-            let p = pending_goout.take().expect("pending_goout");
+        if let Some(p) = outing::arrive(&mut pending_goout, now_ms, any_click || forced_adv) {
             let tweet_of = |g: &Game, id: &str| g.cmds.iter().find(|c| c.id == id).map(|c| c.tweet_id.clone()).unwrap_or_default();
             if p.id != "OdekakeGinga" {
                 let mut tid = String::new();
@@ -3828,13 +3824,12 @@ async fn main() {
 
                     if c.stop_bgm { want_stop = true; }
                     if c.shoot_tweets {
-                        for (tid, omote, posted, action, captured) in g.shoot_all_tweets_with_metadata() {
+                        for (tid, omote, posted, action, captured, engagement) in g.shoot_all_tweets_with_engagement() {
                             if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
                                 timeline.publish(post.clone());
                             } else {
                                 let followers = captured.unwrap_or(g.status.get(StatusType::Follower));
-                                let reps = kpools.for_tweet(&tid, followers, omote, &mut roll);
-                                timeline.post_on((posted, action.as_deref(), captured), &tweets_t, &krep_t, &tid, &reps, omote, needy::settings::current_lang(), followers, &mut roll);
+                                poketter_publication::post_queued(&mut timeline, &tweets_t, &krep_t, &kpools, &tid, omote, posted, action.as_deref(), followers, engagement.as_ref(), needy::settings::current_lang(), &mut roll);
                             }
 
 
@@ -3937,11 +3932,7 @@ async fn main() {
                         if let Some(body) = g.begin_rest("OdekakeZikka", true, true) {
                             pending_rest = Some(RestStage::Body(body, "OdekakeZikka".into()));
                             for (ms, fx) in needy::actionfx::effects("OdekakeZikka", &g.status, g.flags.is_horror, &mut roll) { fx_queue.push((now_ms + u64::from(ms), fx)); }
-                            pending_goout = Some(GoOutPost {
-                                id: "OdekakeZikka".into(),
-                                due: now_ms + 15_000,
-                                train: needy::goout::train_app("OdekakeZikka", g.status.get(StatusType::DayPart)),
-                            });
+                            pending_goout = Some(GoOutPost::new("OdekakeZikka", now_ms, g.status.get(StatusType::DayPart)));
                             status_line = "день 24: поездка домой (OdekakeZikka)".into();
                         }
                     }

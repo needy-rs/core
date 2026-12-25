@@ -1,6 +1,9 @@
 use super::*;
 use needy::game::Ending;
 
+#[path = "dark_angel.rs"]
+mod dark_angel;
+
 #[test]
 fn fresh_ginga_to_gallery() {
     for choice in 0..2 {

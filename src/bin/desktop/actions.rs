@@ -160,6 +160,13 @@ fn stream_unread_delay_skip_and_cleanup() {
             assert_eq!(stats(&g), (stress + 4, love - 5));
         }
         exit.tick(&mut g, 6000, false, &mut sounds);
+        if !clean {
+            assert_eq!(sounds[4..], ["SE_stress_up_lv3"]);
+            exit.tick(&mut g, 6799, true, &mut sounds);
+            assert!(exit.busy() && g.moved);
+            assert!(!g.awaiting_notification());
+            exit.tick(&mut g, 6800, false, &mut sounds);
+        }
         assert!(!exit.busy());
         assert!(!g.moved);
         assert_eq!(g.status.get(Stress), stress + if clean { 4 } else { 24 });

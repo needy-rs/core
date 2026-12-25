@@ -219,6 +219,7 @@ enum TipPhase {
 pub(super) struct Tips {
     homing: Option<scene::HoverTip>,
     hover: Option<scene::HoverTip>,
+    hover_dismissed: bool,
     pending: Option<(scene::HoverTip, TipPhase)>,
 
     pub(super) tutorial: Option<scene::HoverTip>,
@@ -273,6 +274,73 @@ fn hover_cancels_pending_sound_and_does_not_repeat() {
 }
 
 #[test]
+fn dismissed_hover_waits_for_a_new_pointer_enter() {
+    for visible in [false, true] {
+        let mut tips = Tips::default();
+        let mut sounds = vec![];
+        let tip = scene::tooltip_by_id("System_Clickme").unwrap();
+        assert!(tips.frame(0.0, Some(&tip), None, &mut sounds).is_none());
+        if visible {
+            assert!(tips.frame(0.1, Some(&tip), None, &mut sounds).is_some());
+        }
+        tips.hide("action");
+        sounds.clear();
+        for now in [0.2, 0.4] {
+            assert!(tips.frame(now, Some(&tip), None, &mut sounds).is_none());
+        }
+        assert!(sounds.is_empty());
+        assert!(tips.frame(0.5, None, None, &mut sounds).is_none());
+        assert!(tips.frame(0.6, Some(&tip), None, &mut sounds).is_none());
+        assert!(tips.frame(0.71, Some(&tip), None, &mut sounds).is_some());
+        assert_eq!(sounds, ["SE_pop_tooltip"]);
+    }
+}
+
+#[test]
+fn ending_a_tutorial_does_not_replay_the_replaced_hover() {
+    for live in [false, true] {
+        let mut tips = Tips::default();
+        let mut sounds = vec![];
+        let tip = scene::tooltip_by_id("System_Clickme").unwrap();
+        let tutorial = scene::tutorial_by_id("tutorial_first").unwrap();
+        assert!(tips.frame(0.0, Some(&tip), None, &mut sounds).is_none());
+        if !live {
+            tips.show_tutorial(Some(tutorial.clone()));
+        }
+        let overlay = live.then_some(&tutorial);
+        for now in [0.1, 0.3] {
+            assert!(tips.frame(now, Some(&tip), overlay, &mut sounds).is_none());
+        }
+        assert!(tips.frame(0.41, Some(&tip), overlay, &mut sounds).unwrap().tutorial);
+        tips.hide_tutorial("click on window");
+        for now in [0.5, 0.7] {
+            assert!(tips.frame(now, Some(&tip), None, &mut sounds).is_none());
+        }
+        assert_eq!(sounds, ["SE_pop_tutorial"]);
+    }
+}
+
+#[test]
+fn pointer_exit_cancels_a_replacement_and_direct_switch_rearms_hover() {
+    let mut tips = Tips::default();
+    let mut sounds = vec![];
+    let tip = scene::tooltip_by_id("System_Clickme").unwrap();
+    assert!(tips.frame(0.0, Some(&tip), None, &mut sounds).is_none());
+    tips.show_tutorial(scene::tutorial_by_id("tutorial_first"));
+    assert!(tips.frame(0.1, Some(&tip), None, &mut sounds).is_none());
+    assert!(tips.frame(0.3, None, None, &mut sounds).is_none());
+    assert!(tips.tutorial.is_none());
+    assert!(tips.frame(0.5, None, None, &mut sounds).is_none());
+    assert!(tips.frame(0.6, Some(&tip), None, &mut sounds).is_none());
+    tips.hide("action");
+    let mut next = tip.clone();
+    next.rect.x += 50.0;
+    assert!(tips.frame(0.7, Some(&next), None, &mut sounds).is_none());
+    assert!(tips.frame(0.81, Some(&next), None, &mut sounds).is_some());
+    assert_eq!(sounds, ["SE_pop_tooltip"]);
+}
+
+#[test]
 fn tutorial_waits_for_setup_frame_before_pop() {
     let mut tips = Tips::default();
     let mut tip = scene::tooltip_by_id("System_Clickme").unwrap();
@@ -323,17 +391,19 @@ impl Tips {
             nade.tick(now);
         }
         match (self.hover.as_ref(), hover) {
+            (None, None) => {}
             (Some(old), Some(new)) if Self::same_target(old, new) => {}
-            (_, Some(new)) => {
+            _ => {
                 if live.is_none() {
                     self.pending = None;
                 }
                 self.hover_shown();
-                self.hover = Some(new.clone());
+                self.hover = hover.cloned();
+                self.hover_dismissed = false;
             }
-            (_, None) => self.hover = None,
         }
-        let candidate = live.or_else(|| self.active(hover));
+        self.hover_dismissed |= live.is_some() && hover.is_some();
+        let candidate = live.or_else(|| self.active(hover.filter(|_| !self.hover_dismissed)));
         let Some(tip) = candidate else {
             self.pending = None;
             return None;
@@ -370,6 +440,7 @@ impl Tips {
     }
 
     pub(super) fn show_tutorial(&mut self, tip: Option<scene::HoverTip>) {
+        self.hover_dismissed = self.hover.is_some();
         self.homing = None;
         self.pending = None;
         if std::env::var("NEEDY_TIP_LOG").is_ok() {
@@ -404,6 +475,7 @@ impl Tips {
 
 
     pub(super) fn hide(&mut self, why: &str) {
+        self.hover_dismissed = self.hover.is_some();
         self.homing = None;
         self.pending = None;
         let had = self.tutorial.is_some() || self.nade.as_ref().is_some_and(|n| n.visible);

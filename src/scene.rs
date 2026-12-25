@@ -2988,13 +2988,14 @@ fn intersect(a: Rect, b: Rect) -> Rect {
 pub fn clip_views(list: &[Item]) -> Vec<(String, Rect)> {
     list.iter().filter(|i| i.path.ends_with("/winclip")).map(|i| (format!("{}/content/", i.path.trim_end_matches("/winclip")), i.rect))
         .chain(list.iter().filter(|i| i.path.ends_with("/winclip")).flat_map(|i| {
-            ["jine/stamp", "jine/input", "jine/inputtext", "jine/inputcount", "jine/send", "jine/opt", "jine/latest"]
+            ["jine/stamp", "jine/input", "jine/inputtext", "jine/inputcount", "jine/send", "jine/opt", "jine/latest", "pic/"]
                 .into_iter().map(move |p| (p.to_string(), i.rect))
         }))
         .chain(list.iter().filter(|i| i.path.ends_with("/Scroll View") || i.path.ends_with("/2DScroll View")).map(|i| (format!("{}/Viewport/", i.path), i.rect)))
         .chain(list.iter().filter(|i| i.path.ends_with("/Text Area")).map(|i| (format!("{}/", i.path), i.rect)))
         .chain(list.iter().filter(|i| i.path == "poke").map(|i| ("poke/".to_string(), i.rect)))
         .chain(list.iter().filter(|i| i.path == "list").map(|i| ("list/".to_string(), i.rect)))
+        .chain(list.iter().filter(|i| i.path == "pic/clip").map(|i| ("pic/".to_string(), i.rect)))
         .chain(list.iter().filter(|i| i.path == "jine/clip").flat_map(|i| ["jine/balloon", "jine/tail", "jine/icon", "jine/text", "jine/separator", "jine/stampmsg", "jine/kidoku"].into_iter().map(move |p| (p.to_string(), i.rect))))
         .collect()
 }
@@ -4910,6 +4911,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
         }
     }
     if let Some(v) = stream { stream_read_items(&mut out, v); }
+    if app == "MyPicture" { clip_window_hits(&out, &mut hits); }
     (out, hits)
 }
 

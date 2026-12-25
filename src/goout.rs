@@ -7,7 +7,7 @@
 
 
 pub fn returns_home(id: &str) -> bool {
-    id.starts_with("Odekake") && id != "OdekakeGinga"
+    crate::neta::shortcut_actions("Odekake", 0).contains(&id)
 }
 
 pub fn ginga_visible(is_today_gangimari: bool, used_kaidan5: bool) -> bool {
@@ -202,8 +202,10 @@ fn curve(keys: &[(f32, f32)], t: f32) -> f32 {
     sample(keys, t, |_, _| false)
 }
 
-fn ground(keys: &[(f32, f32)], t: f32) -> f32 {
-    sample(keys, t, |a, b| b.1 < a.1)
+fn ground(keys: &[(f32, f32)], t: f32, galaxy: bool) -> f32 {
+    sample(keys, t, |a, b| {
+        b.1 < a.1 && !(galaxy && (b.0 == 8.0 || b.0 == 10.0))
+    })
 }
 
 fn scenery(keys: &[(f32, f32)], t: f32, galaxy: bool) -> f32 {
@@ -303,8 +305,8 @@ pub fn odekake_pose(app: &str, t: f32) -> Option<OdekakePose> {
     let sprite = frames[train_frame_index(galaxy, t)];
     Some(if galaxy {
         OdekakePose {
-            ground_x: ground(GALAXY_GROUND_X, t),
-            ground1_x: ground(GALAXY_GROUND1_X, t),
+            ground_x: ground(GALAXY_GROUND_X, t, galaxy),
+            ground1_x: ground(GALAXY_GROUND1_X, t, galaxy),
             town_x: scenery(TOWN_X, t, galaxy),
             mountain_x: scenery(MOUNTAIN_X, t, galaxy),
             train_x: curve(GALAXY_TRAIN_X, t),
@@ -325,8 +327,8 @@ pub fn odekake_pose(app: &str, t: f32) -> Option<OdekakePose> {
         }
     } else {
         OdekakePose {
-            ground_x: ground(GROUND_X, t),
-            ground1_x: ground(GROUND1_X, t),
+            ground_x: ground(GROUND_X, t, galaxy),
+            ground1_x: ground(GROUND1_X, t, galaxy),
             town_x: scenery(TOWN_X, t, galaxy),
             mountain_x: scenery(MOUNTAIN_X, t, galaxy),
             train_x: curve(TRAIN_X, t),
@@ -390,6 +392,22 @@ mod tests {
     }
 
     #[test]
+    fn only_source_outings_reopening_webcam_return_home() {
+        let mut count = 0;
+        for cmd in crate::cmd::all().iter().filter(|cmd| cmd.id.starts_with("Odekake")) {
+            let id = &cmd.id;
+            let source = std::fs::read_to_string(format!("decomp/ngov3/Action_{id}.cs")).unwrap();
+            let (_, arrival) = source.split_once("await GoOut();").unwrap();
+            assert_eq!(returns_home(id), arrival.contains("NewWindow(AppType.Webcam)"), "{id}");
+            count += 1;
+        }
+        assert_eq!(count, 19);
+        for id in ["Odekake", "OdekakeUnknown", "OdekakeHospital2"] {
+            assert!(!returns_home(id));
+        }
+    }
+
+    #[test]
     fn ordinary_trip_only_opens_webcam_after_the_train_closes() {
         use crate::actionfx::{effects, Fx};
         use crate::status::{StatusManager, StatusType};
@@ -397,7 +415,7 @@ mod tests {
         let mut st = StatusManager::new();
         for (part, train) in [(0, "Train"), (1, "Train_twilight"), (2, "Train_night")] {
             st.set(StatusType::DayPart, part);
-            for cmd in ["OdekakeAkihabara", "OdekakeShibuya", "OdekakeHospital"] {
+            for &cmd in crate::neta::shortcut_actions("Odekake", 0) {
                 let windows: Vec<_> = effects(cmd, &st, false, &mut |_| 0).into_iter()
                     .filter(|(_, fx)| matches!(fx, Fx::Window(_) | Fx::Close(_)))
                     .collect();
@@ -452,8 +470,13 @@ mod tests {
             assert_eq!(pose(1.5).mountain_x, 239.07266);
             assert_eq!(pose(2.99).mountain_x, 239.07266);
             for reset in [2., 4., 6., 8., 10., 12.] {
-                let before = pose(reset - 0.008);
-                assert_eq!((before.ground_x, before.ground1_x), (555., 1095.));
+                let before = pose(reset - 1.0 / 120.0);
+                if app == "Train_Ginga" && (reset == 8. || reset == 10.) {
+                    assert!(before.ground_x.abs() < 0.04);
+                    assert!((before.ground1_x - 540.).abs() < 0.04);
+                } else {
+                    assert_eq!((before.ground_x, before.ground1_x), (555., 1095.));
+                }
                 let after = pose(reset);
                 assert_eq!((after.ground_x, after.ground1_x), (-555., -15.));
             }

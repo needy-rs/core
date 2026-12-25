@@ -142,7 +142,21 @@ impl Anmaku {
 }
 
 fn pass_weight(name: &str, shared: f32, anmaku: Option<f32>) -> f32 {
-    if name == "Anmaku" { anmaku.unwrap_or(shared) } else { shared }
+    match name {
+        "Anmaku" => anmaku.unwrap_or(shared),
+        "Powapowa" => 1.0,
+        _ => shared,
+    }
+}
+
+#[test]
+fn yugami_tracks_shared_weight_while_powapowa_keeps_scene_weight() {
+    let scene_weight = needy::postfx::default_weight("Powapowa");
+    assert_eq!(scene_weight, 1.0);
+    for shared in [0.0, 0.001, 0.5, 1.0] {
+        assert_eq!(pass_weight("Yugami", shared, Some(0.2)), shared);
+        assert_eq!(pass_weight("Powapowa", shared, Some(0.2)), scene_weight);
+    }
 }
 
 #[test]
@@ -180,7 +194,7 @@ pub(super) fn composite(
     let now = get_time();
     for k in shader_active {
         let weight = fades.weight(k, pass_weight(k, shader_w, anmaku), now);
-        if weight > 0.003 {
+        if weight > 0.0 {
             if let Some(fx) = post_fx.get(*k) { fx_list.push((fx, weight)); }
         }
     }

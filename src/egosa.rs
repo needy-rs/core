@@ -65,50 +65,65 @@ pub struct EgosaCtx<'a> {
 
 
 pub fn page(t: &Table, lang: Lang, c: &EgosaCtx, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
-    let mut rows = create_rows(t, lang, c, roll);
-    rows.reverse();
-    for row in &mut rows {
-        if row == "N/A" {
-            row.clear();
-        }
-    }
-    rows
+    create_rows(t, lang, c, roll, None)
 }
 
-fn create_rows(t: &Table, lang: Lang, c: &EgosaCtx, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
+pub fn page_with_icons(t: &Table, lang: Lang, c: &EgosaCtx, roll: &mut dyn FnMut(u32) -> u32) -> (Vec<String>, Vec<String>) {
+    let mut icons = Vec::new();
+    let rows = create_rows(t, lang, c, roll, Some(&mut icons));
+    icons.reverse();
+    (rows, icons)
+}
+
+fn create_rows(
+    t: &Table,
+    lang: Lang,
+    c: &EgosaCtx,
+    roll: &mut dyn FnMut(u32) -> u32,
+    mut icons: Option<&mut Vec<String>>,
+) -> Vec<String> {
+    use crate::scene::SUTEAKA_ICONS;
+
     let mut out = vec![];
+    let mut add = |ty: &str, condition: &str, order: Option<usize>| {
+        let mut line = match order {
+            Some(i) => ordered_line(t, lang, i, ty, condition),
+            None => random_line(t, lang, ty, condition, roll),
+        };
+        if line == "N/A" {
+            line.clear();
+        }
+        out.push(line);
+        if let Some(icons) = &mut icons {
+            let icon = SUTEAKA_ICONS[roll(SUTEAKA_ICONS.len() as u32) as usize];
+            icons.push(format!("{icon}.png"));
+        }
+    };
+    if !c.horror || c.day == 25 {
+        if let Some(cmd) = c.last_haishin_cmd.filter(|cmd| cmd.contains('_')) {
+            add("haisin", cmd, None);
+        }
+    }
     if c.horror {
-        let hd = c.day - 24;
-        if hd == 2 && c.day_part == 0 {
-            for i in 0..10 {
-                out.push(ordered_line(t, lang, i, "horror", "horrorday2Before"));
-            }
+        let (group, count) = match c.day {
+            25 => ("horrorday1", 2),
+            26 if c.day_part == 0 => ("horrorday2Before", 10),
+            26 => ("horrorday2Afterr", 8),
+            _ => return out,
+        };
+        for i in 0..count {
+            add("horror", group, Some(i));
         }
-        if hd == 2 && c.day_part != 0 {
-            for i in 0..8 {
-                out.push(ordered_line(t, lang, i, "horror", "horrorday2Afterr"));
-            }
+    } else {
+        add("follower", follower_rank(c.followers), None);
+        for _ in 0..content_count(c.followers) {
+            add("random", "random", None);
         }
-        if hd == 1 {
-            if let Some(cmd) = c.last_haishin_cmd {
-                out.push(random_line(t, lang, "haisin", cmd, roll));
-            }
-            for i in 0..2 {
-                out.push(ordered_line(t, lang, i, "horror", "horrorday1"));
-            }
+        if c.hint_pr5 {
+            add("NetaGet_PR5", "NetaGet_PR5", None);
         }
-        return out;
     }
-    if let Some(cmd) = c.last_haishin_cmd {
-        out.push(random_line(t, lang, "haisin", cmd, roll));
-    }
-    out.push(random_line(t, lang, "follower", follower_rank(c.followers), roll));
-    for _ in 0..content_count(c.followers) {
-        out.push(random_line(t, lang, "random", "random", roll));
-    }
-    if c.hint_pr5 {
-        out.push(random_line(t, lang, "NetaGet_PR5", "NetaGet_PR5", roll));
-    }
+    out.reverse();
     out
 }
 
@@ -152,6 +167,77 @@ mod tests {
         assert_eq!(follower_rank(9_999), "small");
         assert_eq!(follower_rank(10_000), "middle");
         assert_eq!(follower_rank(100_000), "large");
+    }
+
+    #[test]
+    fn egosa_pairs_each_candidate_with_its_icon_before_the_next_draw() {
+        let t = master::egosa();
+        let mut c = ctx(1_000_000);
+        c.last_haishin_cmd = Some("Hnahaisin_5");
+        c.hint_pr5 = true;
+        let mut draws = [(1, 0), (32, 4), (4, 3), (32, 5), (23, 22), (32, 6),
+            (23, 0), (32, 7), (1, 0), (32, 8)].into_iter();
+        let (rows, icons) = page_with_icons(&t, Lang::En, &c, &mut |n| {
+            let (bound, value) = draws.next().unwrap();
+            assert_eq!(n, bound);
+            value
+        });
+        assert_eq!(draws.next(), None);
+        assert_eq!(rows, [
+            ordered_line(&t, Lang::En, 0, "NetaGet_PR5", "NetaGet_PR5"),
+            ordered_line(&t, Lang::En, 0, "random", "random"),
+            ordered_line(&t, Lang::En, 22, "random", "random"),
+            ordered_line(&t, Lang::En, 3, "follower", "large"),
+            String::new(),
+        ]);
+        let mut index = 4..9;
+        assert_eq!(icons, crate::scene::egosa_icons(5, &mut |_| index.next().unwrap()));
+    }
+
+    #[test]
+    fn egosa_horror_gates_history_and_hint_and_only_rolls_icons_for_ordered_rows() {
+        let t = master::egosa();
+        let mut c = ctx(1_000_000);
+        c.horror = true;
+        c.hint_pr5 = true;
+        c.last_haishin_cmd = Some("Zatudan_1");
+        for (day, part, count) in [(25, 0, 3), (26, 0, 10), (26, 2, 8), (27, 0, 0)] {
+            c.day = day;
+            c.day_part = part;
+            let mut bounds = vec![];
+            let (rows, icons) = page_with_icons(&t, Lang::Ru, &c, &mut |n| {
+                bounds.push(n);
+                0
+            });
+            assert_eq!((rows.len(), icons.len()), (count, count));
+            if day == 25 {
+                assert_eq!(bounds.remove(0), 1);
+                assert_eq!(rows[2], ordered_line(&t, Lang::Ru, 0, "haisin", "Zatudan_1"));
+            }
+            assert_eq!(bounds, vec![32; count]);
+        }
+    }
+
+    #[test]
+    fn egosa_history_requires_underscore_and_missing_group_keeps_only_icon() {
+        let t = master::egosa();
+        let mut c = ctx(500);
+        for horror in [false, true] {
+            c.horror = horror;
+            c.day = 25;
+            c.last_haishin_cmd = Some("Sleep");
+            let (rows, icons) = page_with_icons(&t, Lang::En, &c, &mut |_| 0);
+            assert_eq!((rows.len(), icons.len()), (2, 2));
+            c.last_haishin_cmd = Some("Missing_1");
+            let mut first = None;
+            let (rows, icons) = page_with_icons(&t, Lang::En, &c, &mut |n| {
+                first.get_or_insert(n);
+                0
+            });
+            assert_eq!(first, Some(32));
+            assert_eq!((rows.len(), icons.len()), (3, 3));
+            assert!(rows[2].is_empty());
+        }
     }
 
     #[test]

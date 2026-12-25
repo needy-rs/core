@@ -76,6 +76,7 @@ pub struct Frame {
     pub canvas: f32,
     
     pub chars: usize,
+    pub visible_chars: usize,
     
     pub noise: f32,
     
@@ -115,7 +116,7 @@ fn out_expo(x: f32) -> f32 {
 pub fn frame(poem: &str, t: f32) -> Frame {
     let total = units(poem);
     let typing_s = total as f32 * CHAR_SECS;
-    let mut f = Frame { canvas: 0.0, chars: 0, noise: NOISE_START, typing: false, done: false };
+    let mut f = Frame { canvas: 0.0, chars: 0, visible_chars: 0, noise: NOISE_START, typing: false, done: false };
     if t < 0.0 {
         return f;
     }
@@ -127,6 +128,8 @@ pub fn frame(poem: &str, t: f32) -> Frame {
     let typing_end = FADE_IN + typing_s;
     if t < typing_end {
         f.typing = true;
+        let progress = (t - FADE_IN) / typing_s;
+        f.visible_chars = (total as f32 * progress).round_ties_even() as usize;
         let nearest = ((t - FADE_IN) / CHAR_SECS).round() as usize;
         f.chars = if t < FADE_IN + nearest as f32 * CHAR_SECS {
             nearest.saturating_sub(1)
@@ -136,6 +139,7 @@ pub fn frame(poem: &str, t: f32) -> Frame {
         return f;
     }
     f.chars = total;
+    f.visible_chars = total;
     let nt = t - typing_end;
     if nt < NOISE_RAMP {
         f.noise = NOISE_START + (1.0 - NOISE_START) * in_expo(nt / NOISE_RAMP);
@@ -165,14 +169,7 @@ pub fn clean_frame(t: f32) -> CleanFrame {
 
 
 pub fn text(t: &Table, id: &str, lang: Lang) -> String {
-    let Some(r) = t.find(id) else { return String::new() };
-    for l in [lang, Lang::En, Lang::Jp] {
-        let s = crate::stream::body(r, l);
-        if !s.is_empty() && s != "N/A" {
-            return s.to_string();
-        }
-    }
-    String::new()
+    crate::stream::talk(t, id, lang).unwrap_or_default().to_owned()
 }
 
 #[cfg(test)]
@@ -190,6 +187,33 @@ mod tests {
         assert!(p1.contains('\n'));
         let p2 = text(&t, "Ending_KowaiInternet_Day4_Poem2", Lang::Ru);
         assert_eq!(p2, "ПОМОГИТЕ");
+    }
+
+    #[test]
+    fn localized_body_keeps_placeholders_and_empty_values() {
+        let mut table = master::system_text();
+        let id = "Ending_Megaten_System001";
+        let row = table.0.iter_mut().find(|r| r.id() == id).unwrap();
+        row.0.insert("BodyRu".into(), "N/A".into());
+        row.0.insert("BodyFr".into(), "".into());
+        assert_eq!(text(&table, id, Lang::Ru), "N/A");
+        assert_eq!(text(&table, id, Lang::Fr), "");
+        assert!(!text(&table, id, Lang::En).is_empty());
+    }
+
+    #[test]
+    fn visible_text_rounds_linear_progress_across_blank_lines() {
+        let poem = "a\n\nb";
+        for n in 0..units(poem) {
+            let midpoint = FADE_IN + (n as f32 + 0.5) * CHAR_SECS;
+            assert_eq!(frame(poem, midpoint - 0.0001).visible_chars, n);
+            let f = frame(poem, midpoint + 0.0001);
+            assert_eq!(f.visible_chars, n + 1);
+            assert_eq!(typing_sound(poem, f.visible_chars), n == 0 || n == 3);
+            assert!(f.typing);
+        }
+        assert_eq!(frame(poem, 0.5).visible_chars, 1);
+        assert_eq!(frame("", FADE_IN).visible_chars, 0);
     }
 
     #[test]

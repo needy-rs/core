@@ -39,14 +39,82 @@ fn jine_view_relocalizes_stamps_without_rewriting_history() {
     assert_eq!(jine_view_messages(&saved, Jp), saved);
 }
 
+const JINE_PAGE: usize = 25;
+
+fn receipt_delay(raw: &str) -> f64 {
+    let seconds = match raw.strip_prefix("\u{1}line:Ending_Futaride_JINE005_Option") {
+        Some("004" | "005" | "006") => 3.0,
+        Some("007" | "008" | "009") => 300.0,
+        _ => 1.0,
+    };
+    needy::scene::JINE_MSG_FADE_SEC + seconds
+}
+
+#[derive(PartialEq)]
+enum Reactions {
+    Hidden,
+    Stamps,
+    Freeform,
+    Options(Vec<String>),
+}
+
 #[derive(Default)]
 pub(super) struct ChatHistory {
     pub(super) show_latest: bool,
     first: Option<usize>,
+    opened_len: usize,
+    reactions: Option<Reactions>,
     bottom: Option<(u64, f32)>,
 }
 
 impl ChatHistory {
+    pub(super) fn read_receipts(
+        &self,
+        messages: &[(bool, String)],
+        births: &[f64],
+        now: f64,
+    ) -> Vec<bool> {
+        let first = self.first.unwrap_or(0);
+        let newest = self.opened_len.saturating_sub(JINE_PAGE);
+        messages.iter().enumerate().skip(first).map(|(idx, (ame, raw))| {
+            !ame && idx >= newest && (idx < self.opened_len
+                || births.get(idx).is_some_and(|born| now >= born + receipt_delay(raw)))
+        }).collect()
+    }
+
+    pub(super) fn sync_reactions(
+        &mut self,
+        options: &[String],
+        input: bool,
+        stamps_hidden: bool,
+        len: usize,
+        completed: bool,
+        now: u64,
+        scroll: f32,
+        limit: f32,
+    ) {
+        let next = if input {
+            Reactions::Freeform
+        } else if !options.is_empty() {
+            if matches!(&self.reactions, Some(Reactions::Options(prev)) if prev == options) {
+                return;
+            }
+            Reactions::Options(options.to_vec())
+        } else if stamps_hidden {
+            Reactions::Hidden
+        } else {
+            Reactions::Stamps
+        };
+        if self.reactions.is_some() && self.reactions.as_ref() != Some(&next) {
+            if Self::follow_latest(len, completed, scroll, limit) {
+                self.to_latest(now, scroll);
+            } else {
+                self.show_latest = true;
+            }
+        }
+        self.reactions = Some(next);
+    }
+
     pub(super) fn receive(
         &mut self,
         messages: &[(bool, String)],
@@ -64,17 +132,21 @@ impl ChatHistory {
             self.show_latest = false;
             return 0.0;
         }
-        if (previous_len + 1..=messages.len()).any(|end| {
+        let follow = (previous_len + 1..=messages.len()).any(|end| {
             Self::follow_new_message(&messages[..end], completed, scroll, old_limit)
-        }) {
-            self.to_latest(now, scroll);
-            return scroll;
-        }
-        if messages[previous_len..].iter().any(|(_, raw)| !Self::long_line(raw)) {
-            self.show_latest = true;
+        });
+        if follow && old_limit == 0.0 {
+            self.to_latest(now, 0.0);
+            return 0.0;
         }
         let previous_height = needy::scene::jine_content_height(&messages[first..previous_len], width);
-        scroll + (content_height - previous_height).max(0.0)
+        let anchored = scroll + (content_height - previous_height).max(0.0);
+        if follow {
+            self.to_latest(now, anchored);
+        } else if messages[previous_len..].iter().any(|(_, raw)| !Self::long_line(raw)) {
+            self.show_latest = true;
+        }
+        anchored
     }
 
     fn long_line(raw: &str) -> bool {
@@ -91,13 +163,19 @@ impl ChatHistory {
         if Self::long_line(raw) {
             return false;
         }
-        completed || !ame || messages.len() <= 20 || scroll <= limit * 0.15
+        !ame || Self::follow_latest(messages.len(), completed, scroll, limit)
+    }
+
+    fn follow_latest(len: usize, completed: bool, scroll: f32, limit: f32) -> bool {
+        completed || len <= 20 || scroll <= limit * 0.15
     }
 
     pub(super) fn visible_start(&mut self, len: usize, older: bool) -> usize {
-        let first = self.first.get_or_insert_with(|| len.saturating_sub(25));
-        *first = (*first).min(len.saturating_sub(25));
-        if older { *first = first.saturating_sub(25); }
+        if self.first.is_none() { self.opened_len = len; }
+        let newest = len.saturating_sub(JINE_PAGE);
+        let first = self.first.get_or_insert(newest);
+        *first = (*first).min(newest);
+        if older { *first = first.saturating_sub(JINE_PAGE); }
         *first
     }
 
@@ -123,6 +201,76 @@ impl ChatHistory {
 }
 
 #[test]
+fn jine_live_receipts_wait_for_each_fade_and_message_delay() {
+    let mut chat = ChatHistory::default();
+    chat.visible_start(0, false);
+    let mut messages = vec![
+        (false, "hello".into()),
+        (false, "\u{1}stamp:ok.png".into()),
+        (false, "Ending_Futaride_JINE005_Option009".into()),
+        (false, "\u{1}line:Ending_Futaride_JINE005_Option003".into()),
+    ];
+    for i in 4..=9 {
+        messages.push((false, format!("\u{1}line:Ending_Futaride_JINE005_Option{i:03}")));
+    }
+    messages.push((true, "incoming".into()));
+    let births: Vec<_> = (0..messages.len()).map(|i| i as f64).collect();
+    chat.visible_start(messages.len(), false);
+    for (idx, delay) in [1.4, 1.4, 1.4, 1.4, 3.4, 3.4, 3.4, 300.4, 300.4, 300.4].into_iter().enumerate() {
+        let deadline = births[idx] + delay;
+        assert!(!chat.read_receipts(&messages, &births, deadline - 0.001)[idx]);
+        assert!(chat.read_receipts(&messages, &births, deadline)[idx]);
+    }
+    assert!(!chat.read_receipts(&messages, &births, 500.0)[10]);
+}
+
+#[test]
+fn jine_restored_receipts_distinguish_newest_paged_and_live_rows() {
+    let mut chat = ChatHistory::default();
+    let row = (false, "\u{1}line:Ending_Futaride_JINE005_Option009".to_owned());
+    let mut messages = vec![row.clone(); 30];
+    let mut births = vec![-10.0; 30];
+    assert_eq!(chat.visible_start(30, false), 5);
+    assert_eq!(chat.read_receipts(&messages, &births, 0.0), vec![true; 25]);
+    messages.push(row);
+    births.push(1.0);
+    assert_eq!(chat.visible_start(31, true), 0);
+    let read = chat.read_receipts(&messages, &births, 1.0);
+    assert_eq!(&read[..5], &[false; 5]);
+    assert_eq!(&read[5..30], &[true; 25]);
+    assert!(!read[30]);
+    let later = chat.read_receipts(&messages, &births, 500.0);
+    assert_eq!(&later[..5], &[false; 5]);
+    assert!(later[30]);
+    let mut reopened = ChatHistory::default();
+    reopened.visible_start(31, false);
+    assert_eq!(reopened.read_receipts(&messages, &births, 1.0), vec![true; 25]);
+}
+
+#[test]
+fn jine_reaction_changes_follow_once_without_forcing_distant_history() {
+    let mut chat = ChatHistory::default();
+    chat.sync_reactions(&[], false, false, 21, false, 0, 60.0, 100.0);
+    assert!(!chat.show_latest);
+    let options = ["option".to_string()];
+    chat.sync_reactions(&options, false, false, 21, false, 100, 16.0, 100.0);
+    assert!(chat.show_latest);
+    chat.to_latest(120, 0.0);
+    chat.sync_reactions(&options, false, false, 21, false, 130, 60.0, 100.0);
+    assert!(!chat.show_latest);
+    chat.sync_reactions(&["next".into()], false, false, 21, false, 150, 15.0, 100.0);
+    assert_eq!(chat.update(225, 15.0, 0.0), 11.25);
+    chat.sync_reactions(&[], true, false, 21, true, 300, 60.0, 100.0);
+    chat.sync_reactions(&[], true, false, 21, true, 375, 45.0, 100.0);
+    assert_eq!(chat.update(450, 45.0, 0.0), 0.0);
+    chat.sync_reactions(&[], false, true, 21, false, 500, 60.0, 100.0);
+    assert!(chat.show_latest);
+    chat.sync_reactions(&[], false, false, 20, false, 600, 60.0, 100.0);
+    assert!(!chat.show_latest);
+    assert_eq!(chat.update(750, 60.0, 0.0), 0.0);
+}
+
+#[test]
 fn latest_button_requires_delivery_while_reading_older_messages() {
     let mut chat = ChatHistory::default();
     let mut messages = vec![(true, "old".to_owned()); 25];
@@ -145,6 +293,31 @@ fn chat_history_opens_at_latest_even_for_longline() {
     let mut chat = ChatHistory::default();
     assert_eq!(chat.visible_start(messages.len(), false), 45);
     assert_eq!(chat.receive(&messages, 0, false, 10, 0.0, 0.0, 400.0, 2000.0), 0.0);
+}
+
+#[test]
+fn chat_history_follow_animates_from_the_previous_viewport() {
+    let mut chat = ChatHistory::default();
+    let mut messages = vec![(true, "old".into()); 25];
+    chat.visible_start(25, false);
+    let height = |rows: &[(bool, String)]| needy::scene::jine_content_height(rows, 400.0);
+    let old = height(&messages);
+    messages.push((true, "\u{1}part:1".into()));
+    messages.push((true, "new".into()));
+    let total = height(&messages);
+    let start = chat.receive(&messages, 25, false, 100, 0.0, old - 300.0, 400.0, total);
+    assert_eq!(start, total - old);
+    assert!(start > 0.0);
+    assert_eq!(chat.update(175, start, 0.0), start * 0.75);
+    assert_eq!(chat.update(250, start, 0.0), 0.0);
+    assert!(!chat.show_latest);
+
+    messages.push((false, "reply".into()));
+    let next = height(&messages);
+    let start = chat.receive(&messages, 27, false, 300, 500.0, total - 300.0, 400.0, next);
+    assert_eq!(start, 500.0 + (next - total));
+    assert_eq!(chat.update(300, start, 20.0), start + 20.0);
+    assert_eq!(chat.update(450, start + 20.0, 0.0), start + 20.0);
 }
 
 #[test]
@@ -209,12 +382,40 @@ pub(super) fn restore_history(
     *messages = history.jine;
     births.clear();
     births.resize(messages.len(), get_time() - 10.0);
-    *part = messages.iter().rev().find_map(|(_, text)| {
+    *part = restored_part(messages);
+    *timeline = needy::poketter::Timeline { tweets: history.tweets, ..Default::default() };
+}
+
+fn restored_part(messages: &[(bool, String)]) -> Option<i32> {
+    messages.iter().rev().find_map(|(_, text)| {
         text.strip_prefix('\u{1}')?.split_once(':').and_then(|(kind, value)| {
             matches!(kind, "part" | "day").then_some((kind, value))
         })
-    }).and_then(|(kind, value)| if kind == "part" { value.parse().ok() } else { None });
-    *timeline = needy::poketter::Timeline { tweets: history.tweets, ..Default::default() };
+    }).and_then(|(kind, value)| if kind == "part" { value.parse().ok() } else { None })
+}
+
+#[test]
+fn restored_part_survives_event_separators_but_stops_at_a_new_day() {
+    let mut game = Game::new();
+    let mut messages = vec![(true, "\u{1}day:4".into())];
+    let mut births = vec![0.0];
+    for (part, now) in [(0, 1.0), (0, 2.0), (2, 3.0), (2, 4.0)] {
+        let mut tag = restored_part(&messages);
+        push_jine_msg_at(&mut game, &mut messages, &mut births, &mut tag, part, false, "reply".into(), now);
+        if now == 1.0 {
+            messages.push((true, "\u{1}sepline:event".into()));
+            births.push(1.5);
+        }
+        if now == 3.0 {
+            messages.push((true, "\u{1}day:5".into()));
+            births.push(3.5);
+        }
+    }
+    let markers: Vec<_> = messages.iter().zip(&births).filter_map(|((_, raw), &at)| {
+        raw.strip_prefix("\u{1}part:").map(|part| (part, at))
+    }).collect();
+    assert_eq!(markers, [("0", 1.0), ("2", 3.0), ("2", 4.0)]);
+    assert_eq!(births.len(), messages.len());
 }
 
 pub(super) fn jine_notify_text(raw: &str) -> Option<String> {

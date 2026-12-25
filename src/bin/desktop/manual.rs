@@ -91,6 +91,74 @@ fn manual_end_card_survives_appended_lines_until_replay() {
     assert_eq!(m.full, "first");
 }
 
+#[test]
+fn manual_picker_tracks_original_row_across_navigation_and_edits() {
+    let mut m = Manual::default();
+    m.act("mh:t=first", 0);
+    m.enter();
+    m.act("mh:t=second", 0);
+    m.act("mh:cat:1", 0);
+    for action in ["mh:next", "mh:reset", "mh:speed", "mh:gb", "mh:replay"] {
+        assert!(!m.apply_input(action, 5));
+    }
+    assert_eq!((m.now, m.speed, m.gb, m.anim_t0), (-1, 0, false, 0.0));
+    m.act("mh:up", 0);
+    m.act("mh:enter", 0);
+    m.act("mh:catid:0", 0);
+    let key = m.keys[0].clone();
+    m.act("mh:key:0", 0);
+    assert_eq!(m.selected, 2);
+    assert_eq!(m.field().anim, key);
+    assert!(m.fields[1].anim.is_empty());
+    m.act("mh:cat:2", 0);
+    m.act("mh:up", 0);
+    m.act("mh:del", 0);
+    m.act("mh:ret", 0);
+    assert_eq!(m.fields.len(), 2);
+    assert!(m.fields[1].anim.is_empty());
+    m.act("mh:cat:0", 0);
+    m.create_child();
+    m.act("mh:cat:1", 0);
+    m.delete_item();
+    assert_eq!(m.pane, scene::ManualPane::Choten);
+}
+
+#[test]
+fn manual_repeated_loop_keeps_phase_and_one_shot_restarts() {
+    for (name, looped, expected) in [("loop", true, "later"), ("once", false, "start"), ("stream_cho_akaruku", true, "start")] {
+        let clip = needy::anim::Clip {
+            stop: 1.0,
+            looped,
+            tracks: vec![needy::anim::Track {
+                path: String::new(),
+                frames: vec![(0.0, "start".into()), (0.5, "later".into())],
+            }],
+        };
+        let clips = HashMap::from([(name.to_owned(), clip)]);
+        let mut m = Manual::default();
+        if name == "stream_cho_akaruku" {
+            assert_eq!(m.view(100, &clips).anim_frame.as_deref(), Some("start"));
+        }
+        for tick in [120, 150] {
+            *m.anim_mut() = name.to_owned();
+            m.enter();
+            m.readline(tick);
+            let frame = m.view(tick, &clips).anim_frame.unwrap();
+            assert_eq!(frame, if tick == 120 { "start" } else { expected });
+        }
+    }
+}
+
+#[test]
+fn manual_row_text_strips_newlines_without_truncating_or_consuming_break_markup() {
+    let mut m = Manual::default();
+    let long = "😀".repeat(512);
+    m.act(&format!("mh:t=a\r\nb\rc\n{long}_d<br>e"), 0);
+    assert_eq!(m.field().text, format!("abc{long}_d<br>e"));
+    m.readline(0);
+    assert_eq!(m.full, format!("abc{long}\nd\ne"));
+}
+
 #[derive(Default, Clone)]
 pub(super) struct MhField {
     pub(super) text: String,
@@ -112,13 +180,15 @@ pub(super) struct Manual {
     pub(super) ended: bool,
 
     pub(super) pane: scene::ManualPane,
+    picker_row: Option<usize>,
 
     pub(super) keys: Vec<String>,
 
     pub(super) history: Vec<String>,
 
     pub(super) playing_anim: String,
-    pub(super) anim_t0: f32,
+    pub(super) anim_t0: f64,
+    loop_start: Option<f64>,
 }
 
 impl Default for Manual {
@@ -136,10 +206,12 @@ impl Default for Manual {
             gb: false,
             ended: false,
             pane: scene::ManualPane::Choten,
+            picker_row: None,
             keys: vec![],
             history: vec![],
             playing_anim: String::new(),
             anim_t0: 0.0,
+            loop_start: None,
         }
     }
 }
@@ -196,6 +268,9 @@ impl Manual {
     pub(super) fn create_child(&mut self) {
         self.clamp_selected();
         let at = self.selected + 1;
+        if let Some(row) = &mut self.picker_row {
+            if *row >= at { *row += 1; }
+        }
         self.fields.insert(at, MhField::default());
         self.selected = at;
     }
@@ -211,6 +286,11 @@ impl Manual {
     pub(super) fn delete_item(&mut self) {
         self.clamp_selected();
         if self.fields.len() <= 1 || self.selected == 0 || !self.field().text.is_empty() { return; }
+        match self.picker_row {
+            Some(row) if row == self.selected => self.close_picker(),
+            Some(row) if row > self.selected => self.picker_row = Some(row - 1),
+            _ => {}
+        }
         self.fields.remove(self.selected);
         self.selected -= 1;
     }
@@ -232,8 +312,11 @@ impl Manual {
                 self.line_speed = Some(self.speed);
                 self.shown_bytes = 0;
                 if !f.anim.is_empty() {
-                    self.playing_anim = f.anim.clone();
-                    self.anim_t0 = frame as f32 / 60.0;
+                    self.anim_t0 = frame as f64 / 60.0;
+                    if self.playing_anim != f.anim || f.anim == "stream_cho_akaruku" {
+                        self.loop_start = Some(self.anim_t0);
+                    }
+                    self.playing_anim.clone_from(&f.anim);
                 }
             }
             None => {
@@ -250,7 +333,8 @@ impl Manual {
         self.shown_bytes = 0;
         self.ended = false;
         self.playing_anim.clear();
-        self.anim_t0 = frame as f32 / 60.0;
+        self.anim_t0 = frame as f64 / 60.0;
+        self.loop_start = Some(self.anim_t0);
     }
 
 
@@ -271,6 +355,7 @@ impl Manual {
     }
 
     pub(super) fn show_categories(&mut self) {
+        self.picker_row = Some(self.selected);
         self.pane = scene::ManualPane::Categories;
         self.keys.clear();
     }
@@ -293,15 +378,20 @@ impl Manual {
     pub(super) fn choose_key(&mut self, i: usize) {
         if let Some(id) = self.keys.get(i).cloned() {
             self.add_history(&id);
+            if let Some(row) = self.picker_row { self.select(row); }
             *self.anim_mut() = id;
-            self.pane = scene::ManualPane::Choten;
-            self.keys.clear();
+            self.close_picker();
         }
     }
 
 
     pub(super) fn return_to_choten(&mut self) {
-        self.anim_mut().clear();
+        self.fields[self.picker_row.unwrap_or(self.selected)].anim.clear();
+        self.close_picker();
+    }
+
+    fn close_picker(&mut self) {
+        self.picker_row = None;
         self.pane = scene::ManualPane::Choten;
         self.keys.clear();
     }
@@ -309,15 +399,27 @@ impl Manual {
 
 
     pub(super) fn apply_input(&mut self, action: &str, frame: u64) -> bool {
+        if self.pane != scene::ManualPane::Choten && matches!(action, "mh:next" | "mh:reset" | "mh:replay" | "mh:speed" | "mh:gb") {
+            return false;
+        }
         self.act(action, frame);
         action == "mh:next" && self.now as usize >= self.readable().len()
     }
 
     pub(super) fn act(&mut self, a: &str, frame: u64) {
         let a = a.strip_prefix("mh:").unwrap_or(a);
-        if let Some(x) = a.strip_prefix("t=") { self.text_mut().push_str(x); return; }
+        if let Some(x) = a.strip_prefix("t=") {
+            self.text_mut().extend(x.chars().filter(|c| !matches!(c, '\r' | '\n')));
+            return;
+        }
         if let Some(n) = a.strip_prefix("sel:").and_then(|s| s.parse().ok()) { self.select(n); return; }
-        if let Some(n) = a.strip_prefix("cat:").and_then(|s| s.parse().ok()) { self.select(n); self.show_categories(); return; }
+        if let Some(n) = a.strip_prefix("cat:").and_then(|s| s.parse().ok()) {
+            if n < self.fields.len() {
+                self.select(n);
+                self.show_categories();
+            }
+            return;
+        }
         if let Some(n) = a.strip_prefix("catid:").and_then(|s| s.parse().ok()) { self.show_category(n); return; }
         if let Some(n) = a.strip_prefix("key:").and_then(|s| s.parse().ok()) { self.choose_key(n); return; }
         match a {
@@ -333,7 +435,7 @@ impl Manual {
             "cat" => self.show_categories(),
             "hist" => self.show_history(),
             "ret" => self.return_to_choten(),
-            "close" => { self.pane = scene::ManualPane::Choten; self.keys.clear(); }
+            "close" => self.close_picker(),
             _ => {}
         }
     }
@@ -351,9 +453,15 @@ impl Manual {
         }).collect()
     }
 
-    pub(super) fn view(&self, frame: u64, clips: &HashMap<String, needy::anim::Clip>) -> scene::ManualView {
+    pub(super) fn view(&mut self, frame: u64, clips: &HashMap<String, needy::anim::Clip>) -> scene::ManualView {
+        let now = frame as f64 / 60.0;
+        if self.loop_start.is_none() { self.anim_t0 = now; }
+        let loop_start = *self.loop_start.get_or_insert(now);
         let clip = if self.playing_anim.is_empty() { "stream_cho_akaruku" } else { self.playing_anim.as_str() };
-        let anim_frame = clips.get(clip).map(|c| c.frame_at(frame as f32 / 60.0 - self.anim_t0).to_string());
+        let anim_frame = clips.get(clip).map(|c| {
+            let start = if c.looped { loop_start } else { self.anim_t0 };
+            c.frame_at((now - start) as f32).to_string()
+        });
         scene::ManualView {
             fields: self.fields.iter().map(|f| (f.text.clone(), f.anim.clone())).collect(),
             selected: self.selected,

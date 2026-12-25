@@ -28,6 +28,7 @@ impl UnreadSounds {
 pub(super) struct Reveal<T = RestRewards> {
     pub rewards: T,
     next: usize,
+    sounding: Option<usize>,
     due: u64,
 }
 
@@ -49,19 +50,25 @@ impl<T> Reveal<T> {
     pub fn start(g: &mut Game, rewards: T, now: u64, sounds: &mut Vec<String>) -> Self {
         sounds.push("SE_renewal".into());
         g.windows.new_window("TaskManager", true);
-        Self { rewards, next: 0, due: now + 1250 }
+        Self { rewards, next: 0, sounding: None, due: now + 1250 }
     }
 
     pub fn tick(&mut self, g: &mut Game, now: u64, sounds: &mut Vec<String>) -> bool {
         while now >= self.due {
+            if let Some(index) = self.sounding.take() {
+                g.status.statuses[index].todays_delta = 0;
+            }
             let Some(stat) = g.status.statuses.get_mut(self.next) else { return true };
             self.next += 1;
-            let delta = std::mem::take(&mut stat.todays_delta);
+            let delta = stat.todays_delta;
             if delta == 0 { continue; }
             stat.current = (stat.current + delta).clamp(stat.min, stat.max);
             if let Some(id) = cue(stat.ty, delta) {
                 sounds.push(id.into());
-                self.due += 800;
+                self.sounding = Some(self.next - 1);
+                self.due = now + 800;
+            } else {
+                stat.todays_delta = 0;
             }
         }
         false
@@ -72,6 +79,82 @@ impl<T> Reveal<T> {
 mod tests {
     use super::*;
     use StatusType::*;
+
+    #[test]
+    fn stream_skip_does_not_shorten_renewal_or_status_sound() {
+        let mut g = Game::new();
+        g.status.set(DayIndex, 4);
+        g.status.set(DayPart, 0);
+        g.start_haishin("Zatudan", 1).unwrap();
+        g.stream_started();
+        let mut exit = crate::actions::StreamExit::default();
+        let mut sounds = vec![];
+        exit.finish(&mut g, &needy::master::tweet(), 0, &mut sounds).unwrap();
+        exit.tick(&mut g, 1249, true, &mut sounds);
+        assert_eq!(sounds, ["SE_renewal"]);
+        exit.tick(&mut g, 1250, true, &mut sounds);
+        exit.tick(&mut g, 2049, true, &mut sounds);
+        assert_eq!(sounds, ["SE_renewal", "SE_stress_up_lv3"]);
+        assert!(exit.busy());
+        exit.tick(&mut g, 2050, true, &mut sounds);
+        assert!(!exit.busy());
+    }
+
+    #[test]
+    fn audible_deltas_clear_after_their_wait_and_silent_changes_do_not_wait() {
+        let mut g = Game::new();
+        g.status.set(Stress, 99);
+        for (ty, delta) in [(Follower, 2), (Wadaisei, 3), (Stress, 19), (Love, -2), (Yami, 11), (GameCountBonus, 1)] {
+            g.status.statuses.iter_mut().find(|s| s.ty == ty).unwrap().todays_delta = delta;
+        }
+        let mut sounds = vec![];
+        let mut reveal = Reveal::start(&mut g, (), 0, &mut sounds);
+        assert_eq!(sounds, ["SE_renewal"]);
+        for (at, ty, delta, value, sound) in [
+            (1250, Follower, 2, 3, "SE_status_up"),
+            (2050, Stress, 19, 100, "SE_stress_up_lv3"),
+            (2850, Love, -2, 38, "SE_status_down"),
+            (3650, Yami, 11, 26, "SE_stress_up_lv2"),
+        ] {
+            sounds.clear();
+            assert!(!reveal.tick(&mut g, at, &mut sounds));
+            assert!(!reveal.tick(&mut g, at + 799, &mut sounds));
+            assert_eq!(sounds, [sound]);
+            assert_eq!(g.status.get(ty), value);
+            assert_eq!(g.status.todays_delta(ty), delta);
+            assert_eq!(g.status.get(Wadaisei), if ty == Follower { 100 } else { 103 });
+            assert_eq!(g.status.get(GameCountBonus), 0);
+            if ty == Stress { assert_eq!(g.status.todays_delta(Follower), 0); }
+        }
+        assert!(reveal.tick(&mut g, 4450, &mut sounds));
+        assert_eq!(g.status.get(GameCountBonus), 1);
+        assert!(g.status.statuses.iter().all(|s| s.todays_delta == 0));
+    }
+
+    #[test]
+    fn long_frames_start_a_full_wait_for_each_audible_delta() {
+        let mut g = Game::new();
+        for ty in [Follower, Stress, Love] {
+            g.status.statuses.iter_mut().find(|s| s.ty == ty).unwrap().todays_delta = 1;
+        }
+        let mut sounds = vec![];
+        let mut reveal = Reveal::start(&mut g, (), 0, &mut sounds);
+        let love = g.status.get(Love);
+        for (at, ty, sound) in [
+            (5000, Follower, "SE_status_up"),
+            (9000, Stress, "SE_stress_up_lv1"),
+            (9800, Love, "SE_status_up"),
+        ] {
+            sounds.clear();
+            assert!(!reveal.tick(&mut g, at, &mut sounds));
+            assert!(!reveal.tick(&mut g, at + 799, &mut sounds));
+            assert_eq!(sounds, [sound]);
+            assert_eq!(g.status.todays_delta(ty), 1);
+            assert_eq!(g.status.get(Love), love + i32::from(ty == Love));
+        }
+        assert!(reveal.tick(&mut g, 10600, &mut sounds));
+        assert!(g.status.statuses.iter().all(|s| s.todays_delta == 0));
+    }
 
     #[test]
     fn unread_sound_samples_actual_change_after_delay_once() {
@@ -140,7 +223,9 @@ mod tests {
         let rewards = g.finish_rest_body(body).unwrap();
         let mut sounds = vec![];
         let mut reveal = Reveal::start(&mut g, rewards, 0, &mut sounds);
-        assert!(reveal.tick(&mut g, 9000, &mut sounds));
+        assert!(!reveal.tick(&mut g, 1250, &mut sounds));
+        assert!(!reveal.tick(&mut g, 2050, &mut sounds));
+        assert!(reveal.tick(&mut g, 2850, &mut sounds));
         assert!(g.apply_staged_rewards(reveal.rewards));
         verify(&g, "0", "100");
         assert!(g.finish_unread_penalty());

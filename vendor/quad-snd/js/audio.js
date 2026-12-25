@@ -92,6 +92,7 @@ function recycle_playback() {
             source: audio_context.createBufferSource(),
             gain_node: audio_context.createGain(),
             ended: null,
+            started: false,
         };
 
         playbacks.push(playback);
@@ -103,6 +104,11 @@ function recycle_playback() {
 function stop(playback) {
     try {
         playback.source.removeEventListener('ended', playback.ended);
+
+        if (playback.started) {
+            playback.source.stop();
+            playback.started = false;
+        }
 
         playback.source.disconnect();
         playback.gain_node.disconnect();
@@ -136,8 +142,10 @@ function audio_play_buffer(sound_key, volume, repeat) {
     try {
         pb.source.buffer = sounds.get(sound_key);
         pb.source.start(0);
+        pb.started = true;
     } catch (e) {
         console.error("Error starting sound", e);
+        stop(pb);
     }
 
     return playback_key;

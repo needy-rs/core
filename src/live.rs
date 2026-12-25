@@ -739,6 +739,7 @@ impl Session {
                 let reply = join_texts(&henji, ten, lang);
                 let hen = reply_lines(&reply);
                 let anims = henji_anim.iter().flat_map(|a| a.split("___")).map(str::to_owned).collect();
+                self.update_detail(roll);
                 
                 
                 
@@ -764,8 +765,6 @@ impl Session {
                 if self.ending.as_deref() != Some("Meta") {
                     self.progress = (1.0 - (self.queue.len() + 1) as f32 / self.scenario_len as f32).max(0.0);
                 }
-                self.update_detail(roll);
-                
                 let mut speed = (self.start_speed / 14) * t.encode_utf16().count() as i32;
                 if self.lang == Lang::En {
                     match self.ending.as_deref() {

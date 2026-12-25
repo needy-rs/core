@@ -1,5 +1,8 @@
 use super::*;
 
+#[cfg(test)]
+mod picture_clip_tests;
+
 #[test]
 fn mail_titles_follow_app_data_for_letters_and_popups() {
     use crate::stream::Lang;
@@ -384,6 +387,9 @@ pub fn picture_scroll_limit(v: &PicView, area: Rect) -> f32 {
 }
 
 pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
+    let first_item = out.len();
+    let first_hit = hits.len();
+    out.push(Item { path: "pic/clip".into(), rect: area, alpha: 0.0, kind: Kind::Image { sprite: None, color: [0.0; 4], sliced: false } });
     let PictureGrid { cols, cell: [cw, ch], stride: [dx, dy], pad, limit } = picture_grid(v, area);
     let scroll = v.scroll.clamp(0.0, limit);
     let icon = |name: &str| SpriteRef { png: name.into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
@@ -392,7 +398,6 @@ pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut
         Rect { x: area.x + pad + col as f32 * dx, y: area.y + area.h - pad - ch - row as f32 * dy + scroll, w: cw, h: ch }
     };
 
-    let visible = |r: &Rect| r.y >= area.y && r.y + r.h <= area.y + area.h;
     let purple = [0.302, 0.137, 0.812, 1.0];
     let folder_label = |r: Rect, name: &str, out: &mut Vec<Item>| out.push(Item {
         path: "pic/title".into(), alpha: 1.0,
@@ -405,7 +410,6 @@ pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut
         None => {
             for (i, (name, locked)) in v.folders.iter().enumerate() {
                 let r = place(i);
-                if !visible(&r) { continue; }
                 let sprite = icon(if *locked { "icon_desktop_folder_zip_0.png" } else { "icon_desktop_folder_open1_0.png" });
                 out.push(Item {
                     path: "pic/icon".into(), rect: r, alpha: 1.0,
@@ -417,27 +421,34 @@ pub(super) fn pic_items(v: &PicView, area: Rect, out: &mut Vec<Item>, hits: &mut
         }
         Some((name, cells)) => {
             let r = Rect { x: area.x + 130.0, y: area.y + area.h - 172.0 + scroll, w: 64.0, h: 64.0 };
-            if visible(&r) {
-                out.push(Item {
-                    path: "pic/icon".into(), rect: r, alpha: 1.0,
-                    kind: Kind::Image { sprite: Some(icon("icon_desktop_folder_open2_0.png")), color: [1.0; 4], sliced: false },
-                });
-                folder_label(r, name, out);
-                hits.push(ActionHit { action: "pic:back".into(), rect: r });
-            }
+            out.push(Item {
+                path: "pic/icon".into(), rect: r, alpha: 1.0,
+                kind: Kind::Image { sprite: Some(icon("icon_desktop_folder_open2_0.png")), color: [1.0; 4], sliced: false },
+            });
+            folder_label(r, name, out);
+            hits.push(ActionHit { action: "pic:back".into(), rect: r });
             for (i, (id, file, seen)) in cells.iter().enumerate() {
                 let rect = place(i + 1);
-                if !visible(&rect) { continue; }
 
                 let (img, title) = picture_cell(rect);
+                pic_label(title, id, out);
                 let file = if *seen { file.as_str() } else { MISSING_PICTURE };
                 if !seen {
                     out.push(Item { path: "pic/fallback".into(), rect: img, alpha: 1.0, kind: Kind::Image { sprite: Some(icon("__solid")), color: [0.78, 0.74, 0.9, 1.0], sliced: false } });
                 }
                 out.push(Item { path: format!("pic/{i}"), rect: img, alpha: 1.0, kind: Kind::ImageFit { sprite: Some(icon(&format!("pics/{file}.png"))), color: [1.0; 4] } });
-                pic_label(title, id, out);
                 hits.push(ActionHit { action: format!("pic:file:{file}"), rect: img });
             }
+        }
+    }
+    retain_in_clip(out, first_item);
+    let mut index = first_hit;
+    while index < hits.len() {
+        hits[index].rect = visible_overlap(hits[index].rect, area);
+        if hits[index].rect.w > 0.0 && hits[index].rect.h > 0.0 {
+            index += 1;
+        } else {
+            hits.remove(index);
         }
     }
 }
@@ -460,6 +471,31 @@ fn picture_grid_wraps_at_prefab_width_and_reaches_last_row() {
             assert!(hits.iter().any(|h| h.action == "pic:file:a" && (h.rect.x, h.rect.y) == (x, y)));
         }
     }
+}
+
+#[test]
+fn picture_thumbnail_visibility_does_not_depend_on_empty_cell_padding() {
+    let area = Rect { x: 10.0, y: 20.0, w: 948.0, h: 480.0 };
+    let cells = (0..8).map(|i| (format!("Title{i}"), format!("file{i}"), i != 3)).collect();
+    let mut view = PicView { open: Some(("Folder".into(), cells)), ..Default::default() };
+    let (mut items, mut hits) = (vec![], vec![]);
+    pic_items(&view, area, &mut items, &mut hits);
+    for i in 2..=4 {
+        let image = items.iter().find(|item| item.path == format!("pic/{i}")).unwrap();
+        assert_eq!(image.rect.x, 28.0 + (i - 2) as f32 * 324.0);
+        assert_eq!(image.rect.y, 25.5);
+        assert_eq!(image.rect.w, 280.0);
+        assert_eq!(image.rect.h, 155.0);
+        let file = if i == 3 { MISSING_PICTURE.to_string() } else { format!("file{i}") };
+        assert!(hits.iter().any(|hit| hit.action == format!("pic:file:{file}") && hit.rect.x == image.rect.x && hit.rect.y == image.rect.y));
+        assert!(!items.iter().any(|item| matches!(&item.kind, Kind::Text { text, .. } if text == &format!("Title{i}"))));
+    }
+    assert!(items.iter().any(|item| item.path == "pic/fallback" && item.rect.y == 25.5));
+    view.scroll = 70.0;
+    items.clear();
+    hits.clear();
+    pic_items(&view, area, &mut items, &mut hits);
+    assert!(items.iter().any(|item| matches!(&item.kind, Kind::Text { text, .. } if text == "Title0")));
 }
 
 #[test]

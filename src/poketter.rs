@@ -2,6 +2,8 @@ use crate::master::Table;
 use crate::stream::Lang;
 use serde::Deserialize;
 
+mod queue;
+
 const KUSOREPS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/kusoreps.json"));
 
 pub const KUSOREP_PROBABILITY: u32 = 50;
@@ -164,31 +166,47 @@ pub struct Publication<'a> {
     day: i32,
     action: Option<&'a str>,
     followers: Option<i32>,
+    engagement: Option<&'a QueuedEngagement>,
 }
 
 impl From<i32> for Publication<'_> {
     fn from(day: i32) -> Self {
-        Self { day, action: None, followers: None }
+        Self { day, action: None, followers: None, engagement: None }
     }
 }
 
 impl<'a> From<(i32, &'a str)> for Publication<'a> {
     fn from((day, action): (i32, &'a str)) -> Self {
-        Self { day, action: Some(action), followers: None }
+        Self { day, action: Some(action), followers: None, engagement: None }
     }
 }
 
 impl<'a> From<(i32, Option<&'a str>)> for Publication<'a> {
     fn from((day, action): (i32, Option<&'a str>)) -> Self {
-        Self { day, action, followers: None }
+        Self { day, action, followers: None, engagement: None }
     }
 }
 
 impl<'a> From<(i32, Option<&'a str>, Option<i32>)> for Publication<'a> {
     fn from((day, action, followers): (i32, Option<&'a str>, Option<i32>)) -> Self {
-        Self { day, action, followers }
+        Self { day, action, followers, engagement: None }
     }
 }
+
+impl<'a> From<(i32, Option<&'a str>, Option<i32>, Option<&'a QueuedEngagement>)> for Publication<'a> {
+    fn from((day, action, followers, engagement): (i32, Option<&'a str>, Option<i32>, Option<&'a QueuedEngagement>)) -> Self {
+        Self { day, action, followers, engagement }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, Deserialize)]
+pub struct QueuedEngagement {
+    pub rt: i32,
+    pub fav: i32,
+    pub replies: Vec<String>,
+}
+
+pub type QueuedPublication = (String, bool, i32, Option<String>, Option<i32>, Option<QueuedEngagement>);
 
 pub fn publication_day(id: &str, day: i32) -> i32 {
     if id == "Day0_Poketter_001" { 1 } else { day }
@@ -244,10 +262,11 @@ impl Timeline {
 
     #[allow(clippy::too_many_arguments)]
     pub fn post_on<'a>(&mut self, publication: impl Into<Publication<'a>>, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, roll: &mut dyn FnMut(u32) -> u32) -> bool {
-        let Publication { day, action, followers: queued_followers } = publication.into();
+        let Publication { day, action, followers: queued_followers, engagement } = publication.into();
         let followers = queued_followers.unwrap_or(followers);
-        if !self.post(tweets, krep, tweet_id, replies, omote, lang, followers, roll)
-            && !self.post(tweets, krep, tweet_id, replies, omote, Lang::En, followers, roll) { return false; }
+        let replies = engagement.map_or(replies, |e| e.replies.as_slice());
+        if !self.post_with_engagement(tweets, krep, tweet_id, replies, omote, lang, followers, engagement, roll)
+            && !self.post_with_engagement(tweets, krep, tweet_id, replies, omote, Lang::En, followers, engagement, roll) { return false; }
         self.tweets[0].day = Some(publication_day(tweet_id, day));
         if let Some(action) = action {
             self.tweets[0].cmd = if action == "None" { String::new() } else { action.to_owned() };
@@ -257,6 +276,11 @@ impl Timeline {
     
     #[allow(clippy::too_many_arguments)]
     pub fn post(&mut self, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, roll: &mut dyn FnMut(u32) -> u32) -> bool {
+        self.post_with_engagement(tweets, krep, tweet_id, replies, omote, lang, followers, None, roll)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn post_with_engagement(&mut self, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, engagement: Option<&QueuedEngagement>, roll: &mut dyn FnMut(u32) -> u32) -> bool {
         if tweet_id == "None" { return false; }
         let Some(r) = tweets.find(tweet_id) else { return false };
         let img = r.str(if omote { "OmoteImageId" } else { "UraImageId" });
@@ -268,7 +292,7 @@ impl Timeline {
             text => text.to_string(),
         };
         let (rt, fav) = if omote {
-            buzz_numbers(followers, r.int("BuzzPowerFav") as i32, r.int("BuzzPowerRT") as i32, roll)
+            engagement.map_or_else(|| buzz_numbers(followers, r.int("BuzzPowerFav") as i32, r.int("BuzzPowerRT") as i32, roll), |e| (e.rt, e.fav))
         } else {
             (0, 0)
         };

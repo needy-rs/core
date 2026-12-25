@@ -111,6 +111,10 @@ pub struct SaveData {
     #[serde(default)]
     tweet_followers: Vec<Option<i32>>,
     #[serde(default)]
+    tweet_engagement: Vec<Option<crate::poketter::QueuedEngagement>>,
+    #[serde(default)]
+    tweet_rng: Option<u64>,
+    #[serde(default)]
     desktop_history: DesktopHistory,
 }
 
@@ -191,6 +195,8 @@ impl SaveData {
             tweet_days: g.tweet_queue.iter().map(|q| q.2).collect(),
             tweet_actions: (0..g.tweet_queue.len()).map(|index| g.queued_tweet_action(index).map(str::to_owned)).collect(),
             tweet_followers: (0..g.tweet_queue.len()).map(|index| g.queued_tweet_followers(index)).collect(),
+            tweet_engagement: (0..g.tweet_queue.len()).map(|index| g.queued_tweet_engagement(index).cloned()).collect(),
+            tweet_rng: g.tweet_rng,
             desktop_history: g.desktop_history.clone(),
         }
     }
@@ -268,6 +274,8 @@ impl SaveData {
         }).collect();
         g.tweet_actions = (0..g.tweet_queue.len()).map(|index| self.tweet_actions.get(index).cloned().flatten()).collect();
         g.tweet_followers = (0..g.tweet_queue.len()).map(|index| self.tweet_followers.get(index).copied().flatten()).collect();
+        g.tweet_engagement = (0..g.tweet_queue.len()).map(|index| self.tweet_engagement.get(index).cloned().flatten()).collect();
+        g.tweet_rng = self.tweet_rng;
         if self.notifications.is_none() && !g.tweet_queue.is_empty() {
             let count = g.tweet_queue.len();
             let mut notes = std::mem::take(&mut g.notifications);
@@ -547,6 +555,46 @@ mod tests {
             [Some(9_999), Some(9_999), Some(100_000)]);
         assert_eq!(resumed.shoot_all_tweets_with_metadata(), game.shoot_all_tweets_with_metadata());
         assert!(reload(&resumed).shoot_all_tweets_with_metadata().is_empty());
+    }
+
+    #[test]
+    fn queued_engagement_and_next_rng_survive_repeated_reload() {
+        let mut game = Game::new();
+        game.rng = 12345;
+        game.status.set(StatusType::Follower, 100_000);
+        game.add_tweet(&crate::master::tweet(), "AfterTweet_Zatudan2_2");
+        let mut resumed = reload(&reload(&game));
+        assert_eq!(resumed.tweet_rng, game.tweet_rng);
+        assert_eq!(resumed.roll(10000), game.roll(10000));
+        assert_eq!(resumed.shoot_all_tweets_with_engagement(), game.shoot_all_tweets_with_engagement());
+        assert!(resumed.tweet_engagement.is_empty());
+        assert!(reload(&resumed).shoot_all_tweets_with_engagement().is_empty());
+        for next in ["Tweet009", "AfterTweet_Angel1"] {
+            resumed.add_tweet(&crate::master::tweet(), next);
+            game.add_tweet(&crate::master::tweet(), next);
+        }
+        assert_eq!(resumed.tweet_rng, game.tweet_rng);
+        assert_eq!(resumed.shoot_all_tweets_with_engagement(), game.shoot_all_tweets_with_engagement());
+    }
+
+    #[test]
+    fn legacy_and_partial_queued_engagement_stay_unknown_without_rng_draws() {
+        let mut game = Game::new();
+        game.add_tweet(&crate::master::tweet(), "AfterTweet_Zatudan2_2");
+        let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
+        let public = json["tweet_engagement"][0].clone();
+        assert!(json["tweet_queue"].as_array().unwrap().iter().all(|q| q.as_array().unwrap().len() == 2));
+        for partial in [None, Some(serde_json::json!([public]))] {
+            json.as_object_mut().unwrap().remove("tweet_engagement");
+            json.as_object_mut().unwrap().remove("tweet_rng");
+            if let Some(value) = &partial { json["tweet_engagement"] = value.clone(); }
+            let data: SaveData = serde_json::from_value(json.clone()).unwrap();
+            let restored = reload(&data.restore().unwrap());
+            assert_eq!(restored.rng, game.rng);
+            assert_eq!(restored.tweet_rng, None);
+            assert_eq!(restored.queued_tweet_engagement(0).is_some(), partial.is_some());
+            assert!(restored.queued_tweet_engagement(1).is_none());
+        }
     }
 
     #[test]

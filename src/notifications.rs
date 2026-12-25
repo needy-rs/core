@@ -336,18 +336,19 @@ impl Notifications {
             return false;
         }
         if !g.windows.is_app_open("Poketter") || !g.windows.is_app_open("Result") {
+            self.sync_windows(&g.windows);
             let text = tweet_label(sys, lang, queue_len);
             
             if let Some(n) = self.list.iter_mut().find(|n| n.kind == Kind::Poketter) {
                 n.text = preview_text(text);
             } else {
-                self.sounds.push("SE_result_start");
                 self.push(Kind::Poketter, "Poketter", text);
                 self.list.last_mut().unwrap().window_epoch = g.windows.events;
             }
             false
         } else {
             g.windows.touched("Poketter");
+            self.sync_windows(&g.windows);
             true
         }
     }
@@ -392,11 +393,11 @@ impl Notifications {
                 c.events.push("DayPassing".into());
                 self.clean();
             }
-            Kind::App(app) => {
-                g.windows.new_window(&app, true);
+            Kind::App(_) | Kind::Poketter => {
+                g.windows.new_window(&n.app, true);
                 self.sync_windows(&g.windows);
+                c.shoot_tweets = n.kind == Kind::Poketter;
             }
-            Kind::Poketter => c.shoot_tweets = true,
             Kind::Uraura => {
                 g.windows.new_window("Uratter", true);
                 g.windows.maximize("Uratter");
@@ -684,6 +685,66 @@ mod tests {
         n.sync_windows(&g.windows);
         assert!(g.windows.is_app_active("Jine"));
         assert!(n.is_empty());
+    }
+
+    #[test]
+    fn poketter_click_opens_before_publication_and_consumes_the_notice_once() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 3);
+        let mut n = Notifications::new();
+        let sys = master::system_text_cached();
+        n.on_tweet_queued(&mut g, 1, sys, true);
+        n.on_tweet_queued(&mut g, 2, sys, true);
+        assert!(n.take_sounds().is_empty());
+        let id = n.list()[0].id;
+        assert!(n.click(id, &mut g).unwrap().shoot_tweets);
+        assert!(g.windows.is_app_active("Poketter"));
+        assert!(n.click(id, &mut g).is_none());
+    }
+
+    #[test]
+    fn poketter_refocus_between_queue_additions_starts_a_fresh_notice() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 3);
+        let mut n = Notifications::new();
+        let sys = master::system_text_cached();
+        n.on_tweet_queued(&mut g, 1, sys, true);
+        let first = n.list()[0].id;
+        n.add_maturo(true);
+        g.windows.new_window("Poketter", false);
+        assert!(!n.on_tweet_queued(&mut g, 2, sys, true));
+        n.sync_windows(&g.windows);
+        assert_eq!(n.len(), 2);
+        assert_eq!(n.list()[0].kind, Kind::Maturo);
+        assert_ne!(n.list()[1].id, first);
+        assert_eq!(n.list()[1].text, "2 New Twits");
+        g.windows.new_window("Result", false);
+        assert!(n.on_tweet_queued(&mut g, 3, sys, true));
+        assert_eq!(n.len(), 1);
+        assert_eq!(n.list()[0].kind, Kind::Maturo);
+    }
+
+    #[test]
+    fn duplicate_jine_previews_stack_until_one_window_add_dismisses_both() {
+        let mut g = Game::new();
+        let mut n = Notifications::new();
+        n.on_jine_message(&mut g, false, "same");
+        n.add_maturo(true);
+        n.on_jine_message(&mut g, false, "same");
+        assert_eq!(n.len(), 3);
+        let first = n.list()[0].id;
+        let last = n.list()[2].id;
+        assert_ne!(first, last);
+        n.click(last, &mut g).unwrap();
+        assert!(n.click(first, &mut g).is_none());
+        assert_eq!(n.len(), 1);
+        assert_eq!(n.list()[0].kind, Kind::Maturo);
+        g.windows.minimize("Jine");
+        n.on_jine_message(&mut g, false, "restored");
+        assert!(g.windows.is_app_active("Jine"));
+        assert_eq!(n.len(), 2);
+        n.sync_windows(&g.windows);
+        assert_eq!(n.len(), 1);
     }
 
     #[test]

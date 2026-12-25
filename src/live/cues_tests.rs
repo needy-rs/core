@@ -2,6 +2,101 @@ use super::*;
 use crate::master;
 
 #[test]
+fn watcher_roll_precedes_reply_superchat_color() {
+    let ten = master::ten_comment();
+    let kuso = master::kuso_comment();
+    let mobs = master::mob_comment();
+    let mut session = Session::new(
+        "Netatip_Zatudan_Level1",
+        &scenarios(),
+        &ten,
+        "Zatudan",
+        1,
+        true,
+    )
+    .unwrap();
+    session.queue = VecDeque::from([Pending {
+        item: Item::Comment {
+            text: vec![],
+            literal: vec!["reply comment".into()],
+            bad: false,
+            stat: None,
+            delta: 0,
+            add: 0,
+            henji: vec!["StartRead_001".into()],
+            henji_anim: vec![],
+            color: None,
+        },
+    }]);
+    session.watcher = 192;
+    let mut draws = VecDeque::from([(3, 2), (8, 1)]);
+    let step = session
+        .play_one(1000, &ten, &kuso, &mobs, &mut |bound| {
+            let (expected, value) = draws.pop_front().unwrap();
+            assert_eq!(bound, expected);
+            value
+        })
+        .unwrap();
+    assert!(draws.is_empty());
+    assert_eq!(session.watcher, 193);
+    assert!(matches!(step.outs.as_slice(), [Out::Comment(c)]
+        if c.kind() == CommentKind::Pickable && c.color.as_deref() == Some("Blue")));
+}
+
+#[test]
+fn watcher_roll_precedes_celebration_superchat_chance() {
+    let ten = master::ten_comment();
+    let kuso = master::kuso_comment();
+    let mobs = master::mob_comment();
+    for colored in [false, true] {
+        let mut session = Session::new(
+            "Netatip_Angel_Level1",
+            &scenarios(),
+            &ten,
+            "Angel",
+            1,
+            true,
+        )
+        .unwrap();
+        session.queue = VecDeque::from([Pending {
+            item: Item::Comment {
+                text: vec![],
+                literal: vec!["celebration comment".into()],
+                bad: false,
+                stat: None,
+                delta: 0,
+                add: 0,
+                henji: vec![],
+                henji_anim: vec![],
+                color: None,
+            },
+        }]);
+        session.watcher = 192;
+        let mut draws = VecDeque::from([(3, 0), (3, if colored { 1 } else { 2 })]);
+        if colored {
+            draws.push_back((8, 6));
+        }
+        let step = session
+            .play_one(1000, &ten, &kuso, &mobs, &mut |bound| {
+                let (expected, value) = draws.pop_front().unwrap();
+                assert_eq!(bound, expected);
+                value
+            })
+            .unwrap();
+        assert!(draws.is_empty());
+        assert_eq!(session.watcher, 191);
+        let [Out::Comment(c)] = step.outs.as_slice() else {
+            panic!()
+        };
+        assert_eq!(
+            c.kind(),
+            if colored { CommentKind::Pickable } else { CommentKind::Deletable }
+        );
+        assert_eq!(c.color.as_deref(), colored.then_some("Magenta"));
+    }
+}
+
+#[test]
 fn localized_reply_skips_empty_parts_without_trimming_spaces() {
     assert_eq!(reply_lines("___один______ два ___"), ["один", " два "]);
     assert!(reply_lines("___").is_empty());

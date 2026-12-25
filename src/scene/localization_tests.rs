@@ -63,7 +63,9 @@ fn picture_folders_match_prefab_grid_and_label_anchor() {
             assert_eq!(icons.last().unwrap().rect.y, 84.0);
             continue;
         }
-        assert_eq!(icons.len(), 4);
+        assert_eq!(icons.len(), 5);
+        let partial = hits.iter().find(|h| h.action == "pic:folder:4").unwrap().rect;
+        assert_eq!((partial.y, partial.h), (20.0, 8.0));
         let r = hits[0].rect;
         assert_eq!((r.x, r.y, r.w, r.h), (74.0, 212.0, 64.0, 64.0));
         assert_eq!((icons[1].rect.x, icons[2].rect.y), (266.0, 88.0));
