@@ -783,6 +783,7 @@ async fn main() {
                 question_interrupted = question_until.is_some();
                 generation = epoch;
                 SOFT_KB.store(false, std::sync::atomic::Ordering::Relaxed);
+                keyboard_bottom = 0;
                 pointer_input.discard_pending(pointer_subscriber);
                 drag = None;
                 resize = None;
