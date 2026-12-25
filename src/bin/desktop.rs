@@ -197,6 +197,19 @@ fn scenario_starts_with_stop_all(name: &str) -> bool {
     name == "Ending_Sucide_haishin"
 }
 
+fn restart_live_clip(current: &str, next: &str, looped: bool) -> bool {
+    next == needy::webcam::STREAM_DEFAULT_CLIP || next != current || !looped
+}
+
+#[test]
+fn repeated_default_live_clip_restarts_even_when_looped() {
+    let default = needy::webcam::STREAM_DEFAULT_CLIP;
+    assert!(restart_live_clip(default, default, true));
+    assert!(restart_live_clip(default, "other", true));
+    assert!(!restart_live_clip("other", "other", true));
+    assert!(restart_live_clip("other", "other", false));
+}
+
 
 
 fn parse_canvas_point(s: &str) -> Option<(f32, f32)> {
@@ -3103,7 +3116,7 @@ async fn main() {
                                 let typing_ms = step.typing.map_or(0, |typing| typing.duration_ms());
                                 live_anti_at = Some((now + (typing_ms + live::FAST / 8) as f32 / 1000.0, anti));
 
-                                if !anim.is_empty() && clips.get(&anim).is_some_and(|clip| anim != ten_clip || !clip.looped) {
+                                if !anim.is_empty() && clips.get(&anim).is_some_and(|clip| restart_live_clip(&ten_clip, &anim, clip.looped)) {
                                     ten_clip = anim;
                                     ten_t0 = now;
                                     if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("TEN CLIP → {ten_clip}"); }
