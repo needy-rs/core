@@ -7,6 +7,7 @@ pub(super) struct Chat {
     prompt: Option<FreeformPrompt>,
     due: u64,
     after: u32,
+    suki_submitted: bool,
 }
 
 impl Chat {
@@ -14,10 +15,18 @@ impl Chat {
         if self.due > now { self.due = now; }
     }
 
+    fn sync_prompt(&mut self, prompt: Option<FreeformPrompt>, now: u64) {
+        if self.prompt != prompt {
+            self.prompt = prompt;
+            self.due = now + prompt.map_or(0, |p| u64::from(p.open_delay_ms()));
+            self.suki_submitted = false;
+        }
+    }
+
     pub(super) fn skip_suki(&mut self, runner: &mut Runner, input: &mut String) -> bool {
-        if self.prompt != Some(FreeformPrompt::Suki10) || runner.resolve_pc(6000, None).is_none() { return false; }
+        if self.prompt != Some(FreeformPrompt::Suki10) || runner.resolve_pc(FreeformPrompt::SUKI10_WINDOW_MS, None).is_none() { return false; }
         input.clear();
-        self.prompt = None;
+        *self = Self::default();
         true
     }
 
@@ -28,18 +37,19 @@ impl Chat {
             return false;
         };
         let prompt = active.dialogue.as_ref().and_then(|d| d.pc_prompt());
-        if self.prompt != prompt {
-            self.prompt = prompt;
-            self.due = now + prompt.map_or(0, |p| u64::from(p.open_delay_ms()));
-        }
+        self.sync_prompt(prompt, now);
         if now < self.due { return true; }
         let Some(prompt) = prompt else { return false };
-        let elapsed = now - self.due;
+        let elapsed = if self.suki_submitted { FreeformPrompt::SUKI10_WINDOW_MS } else { now - self.due };
         let timeout = prompt.poll(elapsed, None).is_some();
         let body = (send && !timeout).then_some(input.as_str());
         if prompt == FreeformPrompt::Suki10 && !timeout {
-            if send && !input.is_empty() { *sent = Some(std::mem::take(input)); }
-            return false;
+            if send && !input.is_empty() {
+                input.clear();
+                self.suki_submitted = true;
+                self.due += FreeformPrompt::SUKI10_WINDOW_MS;
+            }
+            return self.suki_submitted;
         }
         let Some(reply) = runner.resolve_pc(elapsed, body) else { return false };
         if let Some(text) = body {
@@ -52,14 +62,23 @@ impl Chat {
             *sent = Some(text.into());
         }
         input.clear();
-        self.prompt = None;
+        self.sync_prompt(None, now);
         self.due = now + u64::from(reply.delay_ms);
         self.after = reply.after_ms;
         true
     }
 
     pub(super) fn advanced(&mut self, runner: &Runner, now: u64, hold: &mut u64) {
-        if runner.current.as_ref().is_some_and(|a| a.finished()) && self.after != 0 {
+        let Some(active) = runner.current.as_ref().filter(|a| a.is_pc_chat()) else { return };
+        if let Some(dialogue) = active.dialogue.as_ref() {
+            self.sync_prompt(dialogue.pc_prompt(), now);
+            if let Some(needy::dialogue::Step::Say(line)) = dialogue.current() {
+                if matches!(line.id.as_str(), "StHi_FollowHi1_001" | "YamiHi_SukiHi4_001") {
+                    *hold = (*hold).max(now + 2200);
+                }
+            }
+        }
+        if active.finished() && self.after != 0 {
             *hold = (*hold).max(now + u64::from(std::mem::take(&mut self.after)));
         }
     }
@@ -94,23 +113,67 @@ mod tests {
 
     #[test]
     fn suki10_accepts_messages_until_timeout_or_skip_and_finishes_once() {
+        let (mut g, mut r, mut chat, mut t) = start("Event_Suki10");
+        let mut input = String::new();
+        assert!(!chat.frame(&mut r, &mut t, 100, true, &mut input, &mut None));
+        input.push_str("draft");
+        assert!(chat.skip_suki(&mut r, &mut input));
+        assert!(input.is_empty());
+        assert!(!chat.skip_suki(&mut r, &mut input));
+        assert_eq!(say(&mut r), ["Event_Suki10_JINE002"]);
+        r.finish(&mut g).unwrap();
+        assert_eq!(g.status.get(Stress), 49);
+    }
+
+    #[test]
+    fn suki10_closes_input_without_echo_until_timeout_or_skip() {
         for skip in [false, true] {
             let (mut g, mut r, mut chat, mut t) = start("Event_Suki10");
             let mut input = String::new();
             assert!(!chat.frame(&mut r, &mut t, 100, false, &mut input, &mut None));
             let mut sent = None;
             input.push_str("ok");
-            chat.frame(&mut r, &mut t, 6099, true, &mut input, &mut sent);
-            assert_eq!(sent.as_deref(), Some("ok"));
+            assert!(chat.frame(&mut r, &mut t, 200, true, &mut input, &mut sent));
+            assert!(input.is_empty());
+            assert!(sent.is_none());
+            assert!(chat.frame(&mut r, &mut t, 6099, false, &mut input, &mut sent));
             assert!(!r.current.as_ref().unwrap().finished());
             if skip {
-                assert!(chat.skip_suki(&mut r, &mut input));
+                chat.skip_delay(6099);
+                assert!(chat.frame(&mut r, &mut t, 6099, false, &mut input, &mut sent));
             } else {
                 assert!(chat.frame(&mut r, &mut t, 6100, true, &mut "late".into(), &mut None));
             }
             assert_eq!(say(&mut r), ["Event_Suki10_JINE002"]);
             r.finish(&mut g).unwrap();
             assert_eq!(g.status.get(Stress), 49);
+        }
+    }
+
+    #[test]
+    fn status_chat_waits_after_separator_and_times_input_from_line_completion() {
+        for (event, delay) in [("StressHi_FollowHi_1", 2200), ("YamiHi_SukiHi_4", 0), ("Event_Instead", 1600)] {
+            let mut g = Game::new();
+            let mut r = Runner::new();
+            r.enqueue(event);
+            r.start_next_pc(&mut g).unwrap();
+            let mut chat = Chat::default();
+            let mut hold = 0;
+            assert!(r.advance());
+            chat.advanced(&r, 100, &mut hold);
+            assert_eq!(hold, if event == "Event_Instead" { 0 } else { 2300 });
+            say(&mut r);
+            chat.advanced(&r, 3000, &mut hold);
+            let mut t = Timeline::default();
+            let mut input = "reply".to_string();
+            let mut sent = None;
+            if delay > 0 {
+                assert!(chat.frame(&mut r, &mut t, 2999 + delay, true, &mut input, &mut sent));
+                assert!(sent.is_none());
+            }
+            let now = if delay == 0 { 9000 } else { 3000 + delay };
+            assert!(chat.frame(&mut r, &mut t, now, true, &mut input, &mut sent));
+            assert_eq!(sent.is_some(), delay > 0);
         }
     }
 

@@ -166,6 +166,8 @@ pub(crate) struct SavedNotifications {
     list: Vec<SavedNotification>,
     next_id: u32,
     clear_event_queue: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    poketter_retry_ms: Option<u64>,
 }
 
 impl SavedNotifications {
@@ -183,6 +185,7 @@ impl SavedNotifications {
             }).collect(),
             next_id: self.next_id,
             clear_event_queue: self.clear_event_queue,
+            poketter_retry_ms: self.poketter_retry_ms,
             ..Notifications::default()
         }
     }
@@ -221,6 +224,7 @@ impl Notifications {
             }).collect(),
             next_id: self.next_id,
             clear_event_queue: self.clear_event_queue,
+            poketter_retry_ms: self.poketter_retry_ms,
         }
     }
 

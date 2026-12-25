@@ -30,8 +30,7 @@ fn sample(keys: &[Key], time: f32) -> f32 {
     let Some(outgoing) = out else { return a };
     let dt = end - t;
     let u = (time - t) / dt;
-    a + (b - a) * u * u * (3.0 - 2.0 * u)
-        + dt * u * (1.0 - u) * ((1.0 - u) * outgoing - u * incoming)
+    super::hermite(a, b, u, dt * outgoing, dt * incoming)
 }
 
 #[derive(Debug)]
@@ -124,12 +123,23 @@ pub fn apply_panel_with_effects(
         return None;
     }
     let time = if clip.looped && clip.stop > 0.0 {
-        time % clip.stop
+        super::loop_time(time, clip.stop)
     } else {
         time
     };
     let root = layout(roots, &format!("ChanceEffect_{id}Layout"))?;
     let defaults = super::channels::defaults(&format!("ChanceEffect_{id}Layout"));
+    for track in &panel.states["win"].clip.tracks {
+        if frames.0.tracks.iter().any(|t| t.path == track.path) {
+            continue;
+        }
+        let Some((node, original)) = super::channels::binding(root, defaults, &track.path) else {
+            continue;
+        };
+        if let (Some(image), Some(base)) = (&mut node.image, &original.image) {
+            image.sprite.clone_from(&base.sprite);
+        }
+    }
     let bindings: std::collections::BTreeSet<_> = panel.states.values()
         .flat_map(|state| state.curves.iter().map(|(path, attr, _)| (path, attr)))
         .collect();
@@ -416,6 +426,9 @@ fn non_gothic_entry_timing_matches_each_original_controller() {
     ).unwrap();
     assert_eq!(panels.len(), 9);
     for (id, panel) in panels {
+        for track in panel.states.values().flat_map(|state| &state.clip.tracks) {
+            assert!(panel.states["win"].clip.tracks.iter().any(|t| t.path == track.path), "{id}");
+        }
         let controller_id = if id == "Trouble" { "Danger" } else { &id };
         let controller = std::fs::read_to_string(format!(
             "assets_export/ExportedProject/Assets/AnimatorController/ChanceEffect_{controller_id}.controller",

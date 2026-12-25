@@ -2,6 +2,87 @@ use super::{apply, apply_panel, apply_panel_with_effects, channels, layout};
 use crate::scene;
 
 #[test]
+fn gothic_float_segments_follow_exported_tangents_and_steps() {
+    let motions: super::HashMap<String, super::Motion> = serde_json::from_str(
+        include_str!(concat!(env!("OUT_DIR"), "/data/gothic.json")),
+    ).unwrap();
+    for phase in ["in", "win", "out", "win_stop"] {
+        let export = std::fs::read_to_string(format!(
+            "assets_export/ExportedProject/Assets/AnimationClip/{phase}_2.anim",
+        )).unwrap();
+        let motion = &motions[phase];
+        assert!(export.contains("m_SampleRate: 60"));
+        assert_eq!(export.contains("m_LoopTime: 1"), phase == "win");
+        let curves = export.split_once("m_FloatCurves:").unwrap().1
+            .split_once("m_PPtrCurves:").unwrap().0;
+        let mut count = 0;
+        for curve in curves.split("\n  - serializedVersion: 2").skip(1) {
+            let field = |key| curve.lines().find_map(|line| line.trim().strip_prefix(key)).unwrap();
+            let path = field("path: ");
+            let attr = field("attribute: ");
+            let (_, _, keys) = motion.tracks.iter().find(|(p, a, _)| p == path && a == attr).unwrap();
+            let numbers = |key| curve.lines().filter_map(|line| line.trim().strip_prefix(key))
+                .map(|s| s.parse::<f32>().unwrap()).collect::<Vec<_>>();
+            let incoming = numbers("inSlope: ");
+            let outgoing = numbers("outSlope: ");
+            assert_eq!(keys.len(), incoming.len());
+            for (i, pair) in keys.windows(2).enumerate() {
+                let [(start, a), (end, b)] = [pair[0], pair[1]];
+                for fraction in [0.25, 0.5, 0.75] {
+                    let dt = end - start;
+                    let time = start + fraction * dt;
+                    let expected = if outgoing[i].is_finite() {
+                        super::hermite(a, b, (time - start) / dt, dt * outgoing[i], dt * incoming[i + 1])
+                    } else {
+                        a
+                    };
+                    let actual = super::sample(keys, path, attr, time);
+                    assert!((actual - expected).abs() < 0.01, "{phase} {path} {attr} {time}: {actual} vs {expected}");
+                }
+            }
+            count += 1;
+        }
+        assert_eq!(count, motion.tracks.iter().filter(|(_, a, _)| a.starts_with("m_")).count());
+    }
+}
+
+#[test]
+fn gothic_flowers_move_restart_and_restore_scene_defaults_on_win_stop() {
+    let mut roots = scene::main_scene();
+    for (phase, time, y, copy_y) in [
+        ("win", 10.0, 190.0, -862.5),
+        ("win", 1201.0 / 60.0, 0.0, -1080.0),
+        ("win_stop", 0.5, 0.0, -1079.5),
+    ] {
+        assert!(apply(&mut roots, phase, time));
+        let root = layout(&mut roots, "ChanceEffect_GothicLayout").unwrap();
+        for side in ["LeftGroup", "RightGroup"] {
+            let group = layout(&mut root.children, side).unwrap();
+            for (name, expected) in [("Flower1", y), ("Flower1 (1)", copy_y)] {
+                let flower = layout(&mut group.children, name).unwrap();
+                assert_eq!(flower.active, phase == "win");
+                assert_eq!(flower.xf.pos.unwrap()[1], expected);
+            }
+            assert!(layout(&mut group.children, "BarGroup").unwrap().active);
+        }
+    }
+}
+
+#[test]
+fn warning_alpha_switches_on_the_same_sample_after_looping() {
+    let mut roots = scene::main_scene();
+    for cycle in [1, 2, 10] {
+        let boundary = (cycle * 40 + 5) as f32 / 60.0;
+        for (time, expected) in [(f32::from_bits(boundary.to_bits() - 1), 0.0), (boundary, 0.15624999)] {
+            assert!(apply_panel(&mut roots, "Danger", "idle", time));
+            let root = layout(&mut roots, "ChanceEffect_DangerLayout").unwrap();
+            let group = layout(&mut root.children, "LeftGroup").unwrap();
+            assert_eq!(group.canvas_group.as_ref().unwrap().alpha, expected);
+        }
+    }
+}
+
+#[test]
 fn panel_volume_defaults_and_profiles_match_exported_components() {
     let assets = std::path::Path::new("assets_export/ExportedProject/Assets");
     let scene = std::fs::read_to_string(assets.join("Scenes/WindowUITestScene.unity")).unwrap();
@@ -92,6 +173,25 @@ fn panel_volume_weights_follow_entry_fever_exit_and_reentry() {
         let volume = &effects.volumes[0];
         assert_eq!((volume.weight, volume.active), (weight, active));
         assert_eq!(effects.tint_all_sprites, Some(("LeftGroup/Image/Text (TMP)", false)));
+    }
+}
+
+#[test]
+fn unkeyed_panel_states_restore_the_original_sprite_and_crop() {
+    let mut roots = scene::main_scene();
+    for (id, path, phase) in [
+        ("Body", "LeftGroup/LightGroup/Light1", "idle"),
+        ("Chainsaw", "RightGroup/Chainsaw", "in"),
+    ] {
+        let name = format!("ChanceEffect_{id}Layout");
+        assert!(apply_panel(&mut roots, id, "win", 0.1));
+        assert!(apply_panel(&mut roots, id, phase, 0.0));
+        let root = layout(&mut roots, &name).unwrap();
+        let (node, base) = channels::binding(root, channels::defaults(&name), path).unwrap();
+        let sprite = node.image.as_ref().unwrap().sprite.as_ref().unwrap();
+        let expected = base.image.as_ref().unwrap().sprite.as_ref().unwrap();
+        assert_eq!(sprite.png, expected.png);
+        assert_eq!(sprite.rect, expected.rect);
     }
 }
 

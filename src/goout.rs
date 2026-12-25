@@ -113,7 +113,8 @@ const MOUNTAIN_X: &[(f32, f32)] = &[
     (12.0, 253.0),
 ];
 
-const TRAIN_X: &[(f32, f32)] = &[(TRAIN_ENTER, 443.0), (3.15, 0.0), (9.5, 0.0), (11.5, -443.0)];
+const TRAIN_STOP: (f32, f32) = (3.15, 2.3751054e-6);
+const TRAIN_X: &[(f32, f32)] = &[(TRAIN_ENTER, 443.0), TRAIN_STOP, (9.5, 0.0), (11.5, -443.0)];
 
 
 const GALAXY_GROUND_X: &[(f32, f32)] = &[
@@ -161,7 +162,7 @@ const GALAXY_GROUND1_X: &[(f32, f32)] = &[
     (12.0, -15.0),
     (13.0, 540.0),
 ];
-const GALAXY_TRAIN_X: &[(f32, f32)] = &[(TRAIN_ENTER, 443.0), (3.15, 0.0), (7.0, 0.0), (9.0, -443.0)];
+const GALAXY_TRAIN_X: &[(f32, f32)] = &[(TRAIN_ENTER, 443.0), TRAIN_STOP, (7.0, 0.0), (9.0, -443.0)];
 const GALAXY_TRAIN_Y: &[(f32, f32)] = &[(0.0, -57.0), (7.0, -57.0), (7.016_667, -60.0), (10.5, -389.0)];
 const GALAXY_GROUND_Y: &[(f32, f32)] = &[(0.0, 0.0), (7.0, 0.0), (7.016_667, -3.0), (10.5, -332.0)];
 const GALAXY_GROUND1_Y: &[(f32, f32)] = &[(0.0, 0.0), (7.0, 0.0), (7.016_667, -3.0), (10.5, -332.0)];
@@ -200,6 +201,10 @@ pub struct OdekakePose {
 
 fn curve(keys: &[(f32, f32)], t: f32) -> f32 {
     sample(keys, t, |_, _| false)
+}
+
+fn train_x(keys: &[(f32, f32)], t: f32) -> f32 {
+    sample(keys, t, |a, _| a.0 == TRAIN_STOP.0)
 }
 
 fn ground(keys: &[(f32, f32)], t: f32, galaxy: bool) -> f32 {
@@ -309,7 +314,7 @@ pub fn odekake_pose(app: &str, t: f32) -> Option<OdekakePose> {
             ground1_x: ground(GALAXY_GROUND1_X, t, galaxy),
             town_x: scenery(TOWN_X, t, galaxy),
             mountain_x: scenery(MOUNTAIN_X, t, galaxy),
-            train_x: curve(GALAXY_TRAIN_X, t),
+            train_x: train_x(GALAXY_TRAIN_X, t),
             ground_y: descent(GALAXY_GROUND_Y, t),
             ground1_y: descent(GALAXY_GROUND1_Y, t),
             town_y: descent(GALAXY_TOWN_Y, t),
@@ -331,7 +336,7 @@ pub fn odekake_pose(app: &str, t: f32) -> Option<OdekakePose> {
             ground1_x: ground(GROUND1_X, t, galaxy),
             town_x: scenery(TOWN_X, t, galaxy),
             mountain_x: scenery(MOUNTAIN_X, t, galaxy),
-            train_x: curve(TRAIN_X, t),
+            train_x: train_x(TRAIN_X, t),
             ground_y: 0.0,
             ground1_y: 0.0,
             town_y: -92.0,
@@ -546,6 +551,22 @@ mod tests {
             near(pose(20.0).town_x, -196.0);
             near(pose(0.0).mountain_x, 237.0);
             near(pose(12.0).mountain_x, 253.0);
+        }
+    }
+
+    #[test]
+    fn train_holds_exported_stop_key_until_departure() {
+        for (app, departure) in [
+            ("Train", 9.5_f32),
+            ("Train_twilight", 9.5),
+            ("Train_night", 9.5),
+            ("Train_Ginga", 7.0),
+        ] {
+            let x = |t| odekake_pose(app, t).unwrap().train_x;
+            assert_eq!(x(3.15), 2.3751054e-6);
+            assert_eq!(x(f32::from_bits(departure.to_bits() - 1)), x(3.15));
+            assert_eq!(x(departure), 0.0);
+            assert_eq!(x(departure + 1.0), -221.5);
         }
     }
 

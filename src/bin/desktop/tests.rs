@@ -1081,16 +1081,17 @@ mod jine_notify_tests {
 
         g.windows.new_window("Jine", false);
         push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "второе".into(), 11.0);
-        assert_eq!(g.notifications.len(), 1, "открытое окно не плодит плашку");
+        assert!(g.notifications.is_empty(), "открытие JINE убирает предыдущую плашку");
+        assert!(g.windows.is_app_active("Jine"));
         assert_eq!(g.notifications.take_sounds(), vec!["SE_jine_recieve"], "звук прихода остаётся");
 
         push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, false, "ответ".into(), 12.0);
-        assert_eq!(g.notifications.len(), 1, "от игрока — без плашки");
+        assert!(g.notifications.is_empty(), "от игрока — без плашки");
         assert!(g.notifications.take_sounds().is_empty(), "и без звука прихода");
     }
 
     #[test]
-    fn minimized_jine_counts_as_closed_and_gets_notified() {
+    fn minimized_jine_restores_and_dismisses_its_preview_on_delivery() {
         let mut g = Game::new();
         g.windows.new_window("Jine", false);
         g.windows.minimize("Jine");
@@ -1098,8 +1099,14 @@ mod jine_notify_tests {
         let (mut msgs, mut births) = (vec![], vec![]);
         let mut part = None;
         push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "свернуто".into(), 1.0);
-        assert_eq!(g.notifications.len(), 1, "minimized → Closed в источнике");
-        assert!(g.windows.is_app_open("Jine"), "Touched() разворачивает окно, как в WindowManager");
+        assert_eq!(msgs.last(), Some(&(true, "свернуто".into())));
+        assert_eq!(g.notifications.take_sounds(), ["SE_jine_recieve"]);
+        assert!(g.windows.is_app_active("Jine"));
+        assert!(g.notifications.is_empty(), "повторное добавление окна снимает плашку");
+        g.windows.close_app("Jine");
+        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "закрыто".into(), 2.0);
+        assert_eq!(g.notifications.len(), 1);
+        assert_eq!(g.notifications.list()[0].text, "закрыто");
     }
 
     #[test]

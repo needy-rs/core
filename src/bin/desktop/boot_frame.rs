@@ -426,6 +426,12 @@ if boot_stage < 3 {
             match a {
                 Action::NewGame { slot } => {
                     include!("reset_slot.rs");
+                    g = Game::new();
+                    reset_wrist!(g);
+                    runner = Runner::new();
+                    last_day = -1;
+                    last_part = -1;
+                    just_loaded = false;
                     boot_slot = slot;
                     load_entry = false;
 
@@ -441,14 +447,8 @@ if boot_stage < 3 {
                             g = loaded;
                             reset_wrist!(g);
                             runner = Runner::new();
-                            reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
                             restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
                             timeline.restore_localized(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, needy::settings::current_lang(), &mut roll);
-                            poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
-                            tekitou = needy::jine::Tekitouhenji::new();
-                            jine_shown = None;
-                            jine_since = now_ms;
-                            jine_len = 0;
                             just_loaded = true;
                             last_saved_day = g.status.get(StatusType::DayIndex);
                             last_day = -1;

@@ -92,7 +92,7 @@ pub(super) struct Frame {
     pub drag: Option<Point>,
     pub touch: bool,
     pub extended_resize: bool,
-    comment: Option<u32>,
+    tap_action: Option<String>,
     drag_ended: bool,
     tap_after_drag: bool,
     scroll: Vec<(String, f32)>,
@@ -101,7 +101,7 @@ pub(super) struct Frame {
 
 impl Frame {
     pub(super) fn accepts_hit(&self, action: Option<&str>) -> bool {
-        !self.touch || self.comment == action.and_then(comment_id)
+        !self.touch || self.tap_action.as_deref() == action.filter(|a| window_button(a) || comment_id(a).is_some())
     }
 
     pub(super) fn slider_start(&self, capture: &mut Option<(String, SRect)>, action: &str, rect: SRect, x: f32) -> f32 {
@@ -130,13 +130,13 @@ impl Frame {
     fn finish_contact(&mut self, current: &mut Frame) {
         if self.press.is_none() && self.drag.is_none() {
             self.press = current.press;
-            self.comment = current.comment;
+            self.tap_action = current.tap_action.take();
             self.drag = current.drag;
             self.extended_resize = current.extended_resize;
             self.drag_ended = current.drag_ended;
         } else if self.drag_ended && self.press.is_none() && current.press.is_some() && current.drag.is_none() {
             self.press = current.press;
-            self.comment = current.comment;
+            self.tap_action = current.tap_action.take();
             self.tap_after_drag = true;
         }
         for (app, delta) in current.scroll.drain(..) {
@@ -171,6 +171,10 @@ pub(super) struct PointerInput {
 
 fn comment_id(action: &str) -> Option<u32> {
     action.strip_prefix("comment:")?.parse().ok()
+}
+
+fn window_button(action: &str) -> bool {
+    action.starts_with("win:") && !action.starts_with("win:grab:")
 }
 
 impl PointerInput {
@@ -330,7 +334,7 @@ impl PointerInput {
             }
         }
         for h in hits {
-            if h.action.starts_with("win:") && !h.action.starts_with("win:grab:") {
+            if window_button(&h.action) {
                 self.regions.push((h.rect, Target::WindowButton(h.action.clone())));
             }
         }
@@ -449,11 +453,12 @@ impl PointerInput {
                     if let Target::List(app, id) = &c.target {
                         if matches!(Self::target_at(&self.regions, c.start), Some(Target::List(name, _)) if name == app) {
                             frame.press = Some(c.start);
-                            frame.comment = *id;
+                            frame.tap_action = id.map(|id| format!("comment:{id}"));
                         }
                     } else if let Target::WindowButton(action) = &c.target {
                         if matches!(Self::target_at(&self.regions, c.start), Some(Target::WindowButton(current)) if current == action) {
                             frame.press = Some(c.start);
+                            frame.tap_action = Some(action.clone());
                         }
                     } else if let Target::Window(app) = &c.target {
                         if matches!(Self::target_at(&self.regions, c.start), Some(Target::Window(current)) if current == app) {
@@ -988,6 +993,27 @@ mod tests {
             }
             input.touch_event(TouchPhase::Ended, 1, 50., 50.);
             assert_eq!(input.take_press(), (current == Some("Broadcast")).then_some((50., 50.)));
+        }
+    }
+
+    #[test]
+    fn release_frame_rechecks_window_button_after_redraw() {
+        for on_button in [true, false] {
+            let mut input = PointerInput::default();
+            let close = scene::ActionHit { rect: AREA, action: "win:close:Jine".into() };
+            let hits = if on_button { std::slice::from_ref(&close) } else { &[] };
+            input.window("Jine", AREA, hits, None);
+            input.touch_event(TouchPhase::Started, 1, 50., 50.);
+            assert_eq!(input.take_press(), None);
+            input.window("Jine", AREA, hits, None);
+            input.prepare_regions(false);
+            input.touch_event(TouchPhase::Ended, 1, 50., 50.);
+            let frame = input.consume(|p| p);
+            assert_eq!(frame.press, Some((50., 50.)));
+            assert_eq!(frame.accepts_hit(Some(&close.action)), on_button);
+            assert!(!frame.accepts_hit(Some("win:min:Jine")));
+            assert!(!frame.accepts_hit(Some("win:close:Poketter")));
+            assert_eq!(frame.accepts_hit(None), !on_button);
         }
     }
 

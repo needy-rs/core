@@ -32,6 +32,18 @@ fn value(node: &Node, attr: &str) -> Option<f32> {
     }
 }
 
+pub(super) fn binding<'a, 'b>(
+    mut node: &'a mut Node,
+    mut default: &'b Node,
+    path: &str,
+) -> Option<(&'a mut Node, &'b Node)> {
+    for name in path.split('/').filter(|name| !name.is_empty()) {
+        node = node.children.iter_mut().find(|child| child.name == name)?;
+        default = default.children.iter().find(|child| child.name == name)?;
+    }
+    Some((node, default))
+}
+
 pub(super) fn apply(
     root: &mut Node,
     defaults: &Node,
@@ -41,14 +53,7 @@ pub(super) fn apply(
     target: Option<f32>,
     weight: f32,
 ) {
-    let mut node = root;
-    let mut default = defaults;
-    for name in path.split('/').filter(|name| !name.is_empty()) {
-        let Some(child) = node.children.iter_mut().find(|child| child.name == name) else { return };
-        let Some(original) = default.children.iter().find(|child| child.name == name) else { return };
-        node = child;
-        default = original;
-    }
+    let Some((node, default)) = binding(root, defaults, path) else { return };
     let Some(base) = value(default, attr) else { return };
     let source = source.unwrap_or(base);
     let target = target.unwrap_or(base);

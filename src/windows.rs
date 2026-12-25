@@ -441,7 +441,7 @@ impl Windows {
         let x = if d.is2d { d.x } else { d.x.clamp(0.0, (BORDER_W - d.w).max(0.0)) };
         let x = x + Self::anchor_offset(app, self.margin_extension);
         let y = if app == "Jine" { d.y + Self::jine_offset(self.margin_extension) } else { d.y };
-        self.list.push(Window { id: self.events, added_at: self.events, app: app.into(), state: State::Opened, order: MAX_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x, y, w: d.w, h: d.h, tag: None });
+        self.list.push(Window { id: self.events, added_at: self.events, app: app.into(), state: State::Opened, order: MIN_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, x, y, w: d.w, h: d.h, tag: None });
         if app == "ManualHaishin" {
             let w = self.list.last_mut().unwrap();
             w.movable = false;
@@ -473,7 +473,7 @@ impl Windows {
             added_at: self.events,
             app: app.into(),
             state: State::Opened,
-            order: MAX_ORDER,
+            order: MIN_ORDER,
             active: false,
             closeable,
             movable,
@@ -818,13 +818,12 @@ impl Windows {
             if !eligible(w) { continue; }
             match (hide, w.state) {
                 (true, State::Opened) => self.minimize_at(i),
-                (false, State::Minimized) => self.restore_at(i),
+                (false, State::Minimized) => self.list[i].state = State::Opened,
                 _ => {}
             }
         }
-        let top = self.list.iter().rposition(|w| w.state == State::Opened);
-        for (i, w) in self.list.iter_mut().enumerate() {
-            w.active = Some(i) == top;
+        if !hide {
+            self.activate_first();
         }
     }
 
@@ -1000,6 +999,38 @@ mod tests {
         assert_eq!(w.get("Webcam").unwrap().order, MAX_ORDER);
         w.close("Jine");
         assert_eq!(w.get("Webcam").unwrap().order, FOREGROUND_ORDER);
+    }
+
+    #[test]
+    fn opening_four_windows_lowers_every_background_layer() {
+        let mut w = Windows::new();
+        w.new_window("Webcam", false).unwrap();
+        w.new_window("Jine", false).unwrap();
+        w.new_window_compact("Asobu", false, false).unwrap();
+        w.new_window_nointeractive("Poketter").unwrap();
+        let layers = |w: &Windows| w.list().iter().map(|w| w.order).collect::<Vec<_>>();
+        assert_eq!(layers(&w), [28, 29, 30, 40]);
+        w.touched("Jine");
+        assert_eq!(layers(&w), [28, 29, 30, 40]);
+        assert!(w.is_app_active("Jine"));
+    }
+
+    #[test]
+    fn closing_above_a_minimized_task_keeps_it_as_the_cycle_origin() {
+        for (backwards, expected) in [(false, "TaskManager"), (true, "Webcam")] {
+            let mut w = Windows::new();
+            for app in ["Webcam", "Jine", "TaskManager"] { w.new_window(app, false).unwrap(); }
+            w.touched("Jine");
+            w.minimize("Jine");
+            w.new_window("Asobu", false).unwrap();
+            w.close("Asobu");
+            assert!(w.get("Jine").unwrap().active);
+            assert!(!w.is_app_active("Jine"));
+            assert_eq!(w.get("Jine").unwrap().order, FOREGROUND_ORDER);
+            w.cycle_task(backwards);
+            assert!(w.is_app_active(expected));
+            assert_eq!(w.get("Jine").unwrap().state, State::Minimized);
+        }
     }
 
     #[test]
@@ -1525,10 +1556,15 @@ mod tests {
         w.minimize("Jine");
         w.maximize("Poketter");
         let order: Vec<_> = w.list().iter().map(|w| w.id).collect();
+        w.take_sounds();
         w.toggle_desktop();
-        assert!(w.is_app_active("Webcam"));
+        assert!(w.is_app_open("Webcam"));
+        assert!(!w.is_app_active("Webcam"));
+        assert!(w.get("Poketter").unwrap().active);
+        assert_eq!(w.take_sounds(), ["SE_pirodown", "SE_pirodown"]);
         assert_eq!(w.list().iter().filter(|w| w.state == State::Minimized).count(), 3);
         w.toggle_desktop();
+        assert!(w.take_sounds().is_empty());
         assert!(w.list().iter().all(|w| w.state == State::Opened));
         assert!(w.list().last().unwrap().active);
         assert_eq!(order, w.list().iter().map(|w| w.id).collect::<Vec<_>>());

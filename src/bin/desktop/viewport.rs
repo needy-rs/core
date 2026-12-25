@@ -85,9 +85,10 @@ pub(super) fn viewport_for(sw: f32, sh: f32) -> Viewport {
     if sw < 1.0 || sh < 1.0 {
         return Viewport { k: 1.0, ox: 0.0, oy: 0.0 };
     }
-    let k = (sw / CANVAS_W).min(sh / CANVAS_H).max(1e-4);
-    let ox = (sw - CANVAS_W * k) * 0.5;
-    let oy = (sh - CANVAS_H * k) * 0.5;
+    let (kx, ky) = (sw / CANVAS_W, sh / CANVAS_H);
+    let k = kx.min(ky);
+    let ox = if kx > ky { (sw - CANVAS_W * k) * 0.5 } else { 0.0 };
+    let oy = if ky > kx { (sh - CANVAS_H * k) * 0.5 } else { 0.0 };
     Viewport { k, ox, oy }
 }
 
@@ -95,6 +96,48 @@ pub(super) fn viewport() -> Viewport {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| macroquad::window::gl_set_drawcall_buffer_capacity(1024, 1536));
     viewport_for(screen_width(), screen_height())
+}
+
+#[test]
+fn landscape_fit_keeps_flush_edges_touchable() {
+    for (sw, sh) in [(2000., 1500.), (1920., 1080.), (1920., 896.), (3200., 1400.)] {
+        let view = viewport_for(sw, sh);
+        assert_eq!(view.ox.min(view.oy), 0.0, "{sw}x{sh}: {view:?}");
+        let bounds = view.playable_bounds(true);
+        assert!(bounds.contains(view.to_canvas(0.0, sh * 0.5)), "{sw}x{sh}");
+        assert!(bounds.contains(view.to_canvas(sw - 1.0, sh * 0.5)));
+        if view.oy > 0.0 {
+            assert!(view.playable_bounds(false).contains(view.to_canvas(0.0, sh * 0.5)));
+            assert!(!bounds.contains(view.to_canvas(sw * 0.5, view.oy - 1.0)));
+        }
+    }
+}
+
+#[test]
+fn landscape_camera_matches_touches_on_both_sides_after_resize() {
+    for (sw, sh, left, top) in [
+        (2400., 1080., -240., 0.),
+        (1440., 1080., 0., 135.),
+        (1920., 1080., 0., 0.),
+        (3440., 1440., -330., 0.),
+        (2400., 1080., -240., 0.),
+    ] {
+        let view = viewport_for(sw, sh);
+        let cam = camera_for(sw, sh, view);
+        let scale = (sh - 2.0 * top) / CANVAS_H;
+        for (sx, sy, x, y) in [
+            (32.0 * scale, top + 64.0 * scale, left + 32.0, CANVAS_H - 64.0),
+            (sw - 32.0 * scale, sh - top - 64.0 * scale, CANVAS_W - left - 32.0, 64.0),
+        ] {
+            let touch = view.to_canvas(sx, sy);
+            assert!((touch.0 - x).abs() < 0.001 && (touch.1 - y).abs() < 0.001, "{sw}x{sh}: {touch:?}");
+            assert!(view.playable_bounds(true).contains(touch));
+            assert_eq!(view.playable_bounds(false).contains(touch), left == 0.0);
+            let px = (1.0 + (x * view.k - cam.target.x) * cam.zoom.x) * sw * 0.5;
+            let py = (1.0 + ((CANVAS_H - y) * view.k - cam.target.y) * cam.zoom.y) * sh * 0.5;
+            assert!((px - sx).abs() < 0.001 && (py - sy).abs() < 0.001, "{sw}x{sh}: {px},{py}");
+        }
+    }
 }
 
 pub(super) fn camera_for(sw: f32, sh: f32, v: Viewport) -> Camera2D {

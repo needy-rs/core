@@ -296,15 +296,11 @@ impl Game {
     
     
     pub fn action_status(&self, action: &str) -> ActionStatus {
-        if !self.commands_enabled {
-            return ActionStatus::Yada;
-        }
         let part = self.status.get(StatusType::DayPart);
-        
         if (action == "SleepToTwilight" && part > 0) || (action == "SleepToNight" && part > 1) {
             return ActionStatus::Invisible;
         }
-        if self.flags.now_ending || self.moved || self.awaiting_notification() {
+        if !self.commands_enabled || self.flags.now_ending || self.moved || self.awaiting_notification() {
             return ActionStatus::Yada;
         }
         ActionStatus::Executable
@@ -1492,6 +1488,21 @@ mod tests {
         assert_eq!(g.status.get(StatusType::DayPart), 0);
         assert!(g.status.get(StatusType::Stress) > 5); 
         assert!(!g.moved);
+    }
+
+    #[test]
+    fn command_lock_keeps_expired_sleep_actions_invisible() {
+        use ActionStatus::{Invisible, Yada};
+        let mut g = Game::new();
+        g.commands_enabled = false;
+        for (part, twilight, night) in [(0, Yada, Yada), (1, Invisible, Yada), (2, Invisible, Invisible)] {
+            g.status.set(StatusType::DayPart, part);
+            let hidden = g.hidden_actions();
+            for (action, expected) in [("SleepToTwilight", twilight), ("SleepToNight", night), ("SleepToTomorrow", Yada)] {
+                assert_eq!(g.action_status(action), expected, "{action} at part {part}");
+                assert_eq!(hidden.iter().any(|id| id == action), expected == Invisible);
+            }
+        }
     }
 
     #[test]

@@ -61,6 +61,7 @@ enum Reactions {
 
 #[derive(Default)]
 pub(super) struct ChatHistory {
+    pub(super) fade: needy::scene::JineReactionFade,
     pub(super) show_latest: bool,
     first: Option<usize>,
     older_requested: bool,

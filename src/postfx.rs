@@ -211,15 +211,28 @@ fn vec4(p: &Value, k: &str, d: [f32; 4]) -> (String, String) {
 
 
 
-fn category(name: &str) -> u8 {
+fn renderer_order(name: &str, p: &Value) -> u8 {
     match name {
-        "LensDistortion" | "Warp" | "HorizontalWarp" | "Dizziness" | "HorizontalNoise"
-        | "HorizontalBlockNoise" => 0,
-        "ChromaticAberration" | "RgbHorizontalShift" => 1,
-        "RgbBlockNoise" | "CrtBlur" | "Boxes"
-        | "PatternDodge" | "Photopsia" | "Rainbow" | "HappyParticle" | "MotionBlur"
-        | "EdgeDetect" | "HorizontalPixelSort" => 2,
-        _ => 3,
+        "HappyParticle" => 0,
+        "EdgeDetect" => 1,
+        "Inverse" => 2,
+        "Photopsia" => 3,
+        "Rainbow" => 4,
+        "SinPattern" => 5,
+        "PatternDodge" => 6,
+        "Boxes" => 7,
+        "CrtBlur" => 8,
+        "RgbBlockNoise" if p.get("shiftScale").is_none() => 9,
+        "HorizontalBlockNoise" => 10,
+        "HorizontalNoise" => 11,
+        "RgbBlockShift" | "RgbBlockNoise" => 12,
+        "HorizontalWarp" => 13,
+        "Dizziness" => 14,
+        "Warp" => 15,
+        "ColorBoost" => 16,
+        "RgbHorizontalShift" => 17,
+        "HorizontalPixelSort" => 18,
+        _ => 19,
     }
 }
 
@@ -279,10 +292,10 @@ fn component(name: &str, p: &Value) -> String {
             )
         }
         
-        "RgbBlockNoise" => {
+        "RgbBlockNoise" | "RgbBlockShift" => {
             let inten = pf(p, "intensity", 0.0);
             let block = pf(p, "blockSize", 32.0).max(1.0);
-            let shift = pf(p, "shiftScale", 0.0);
+            let shift = pf(p, "shiftScale", if name == "RgbBlockShift" { 0.1 } else { 0.0 });
             let sat = pf(p, "saturation", 1.0);
             let light = pf(p, "lightness", 1.0);
             format!(
@@ -324,7 +337,7 @@ fn component(name: &str, p: &Value) -> String {
         }
         "Boxes" => {
             let inten = pf(p, "intensity", 0.0);
-            let scale = vec2(p, "scale", [1.0, 1.0]);
+            let scale = vec2(p, "scale", [10.0, 10.0]);
             format!(
                 "{{ vec2 cell = floor(u * {scale}); float n = h2(cell + floor(time*8.0)); col = mix(col, col*(0.5+n), clamp({}*0.6, 0.0, 1.0)); }}",
                 fnum(inten)
@@ -340,7 +353,7 @@ fn component(name: &str, p: &Value) -> String {
         }
         "Photopsia" => {
             let inten = pf(p, "intensity", 0.0);
-            let grid = pf(p, "gridResolution", 32.0);
+            let grid = pf(p, "gridResolution", 16.0);
             format!(
                 "{{ vec2 cell = floor(u * {}); float n = h2(cell + floor(time*12.0)); float on = step(0.92, n); col += on * {} * vec3(0.9,0.9,1.0); }}",
                 fnum(grid), fnum(inten)
@@ -378,7 +391,7 @@ fn component(name: &str, p: &Value) -> String {
         }
         "HorizontalPixelSort" => {
             let inten = pf(p, "intensity", 0.0);
-            let width = pf(p, "width", 25.0);
+            let width = pf(p, "width", 128.0);
             format!(
                 "{{ float stepx = {} / 800.0; float row = floor(u.y*360.0); float n = h1(row + floor(time*8.0)); vec2 u2 = vec2(floor(u.x/stepx)*stepx + n*stepx, u.y); col = mix(col, texture2D(Texture,u2).rgb, clamp({},0.0,1.0)); }}",
                 fnum(width), fnum(inten)
@@ -474,7 +487,7 @@ fn component(name: &str, p: &Value) -> String {
         }
         "Bloom" => {
             let threshold = pf(p, "threshold", 0.9);
-            let inten = pf(p, "intensity", 1.0);
+            let inten = pf(p, "intensity", 0.0);
             let (tint, _) = vec4(p, "tint", [1.0, 1.0, 1.0, 1.0]);
             format!(
                 "{{ vec3 g = vec3(0.0); for (int i = 0; i < 8; i++) {{ float a = float(i) * 0.785398; vec2 o = vec2(cos(a), sin(a)) * 0.01; g += max(texture2D(Texture, u + o).rgb - vec3({}), 0.0); }} g = g / 8.0; col += g * {} * vec3({}); }}",
@@ -538,9 +551,9 @@ pub fn fragment_source(effect: &str) -> Option<String> {
     if effect == "NetShut" {
         return Some(format!("{FRAG_HEADER}{NETSHUT_FRAG}"));
     }
-    let data = profiles();
-    let e = data.get(effect)?;
-    let comps = e.get("components")?.as_array()?;
+    let mut data = profiles();
+    let e = data.get_mut(effect)?;
+    let comps = e.get_mut("components")?.as_array_mut()?;
     if PANEL_PROFILES.contains(&effect) {
         return panels::fragment(comps);
     }
@@ -553,26 +566,34 @@ pub fn fragment_source(effect: &str) -> Option<String> {
         }
     }
 
-    let mut geo = String::new();
+    let mut coordinates = Vec::new();
     let mut channel_offsets = String::new();
-    let mut sampling = String::new();
-    let mut grade = String::new();
+    let mut color = String::new();
+    comps.sort_by_key(|c| renderer_order(c["name"].as_str().unwrap_or(""), &c["params"]));
     for c in comps {
-        let name = c.get("name").and_then(Value::as_str).unwrap_or("");
-        let empty = Value::Null;
-        let p = c.get("params").unwrap_or(&empty);
+        match (effect, c["name"].as_str()?) {
+            ("Psyche", "HorizontalWarp") => c["params"].as_object_mut()?.remove("uvScale"),
+            ("GoCrazy", "SplitToning") => c["params"].as_object_mut()?.remove("highlights"),
+            _ => None,
+        };
+        let name = c["name"].as_str()?;
+        let p = &c["params"];
+        if matches!(name, "Rainbow" | "Photopsia") && pf(p, "intensity", 0.0) == 0.0 {
+            continue;
+        }
         let stmt = component(name, p);
         if stmt.is_empty() {
             continue;
         }
-        match category(name) {
-            0 => geo.push_str(&stmt),
-            1 => channel_offsets.push_str(&stmt),
-            2 => sampling.push_str(&stmt),
-            _ => grade.push_str(&stmt),
+        match name {
+            "LensDistortion" | "Warp" | "HorizontalWarp" | "Dizziness" | "HorizontalNoise"
+            | "HorizontalBlockNoise" => coordinates.push(stmt),
+            "ChromaticAberration" | "RgbHorizontalShift" => channel_offsets.push_str(&stmt),
+            _ => color.push_str(&stmt),
         }
     }
 
+    let mut geo: String = coordinates.into_iter().rev().collect();
     if !geo.is_empty() {
         geo.push_str("\ncol = texture2D(Texture, u).rgb;\n");
     }
@@ -604,7 +625,7 @@ float curveMaster(float x) {{\n\
     return curveSegment(x, c, d);\n\
 }}\n\
 void main() {{\n\
-vec3 base = texture2D(Texture, uv).rgb;\nvec2 u = uv;\nvec3 col = base;\n{geo}{sampling}{grade}\
+vec3 base = texture2D(Texture, uv).rgb;\nvec2 u = uv;\nvec3 col = base;\n{geo}{color}\
 col = clamp(col, 0.0, 8.0);\ngl_FragColor = vec4(mix(base, col, clamp(weight, 0.0, 1.0)), 1.0);\n}}\n"
     );
     Some(src)
@@ -613,6 +634,36 @@ col = clamp(col, 0.0, 8.0);\ngl_FragColor = vec4(mix(base, col, clamp(weight, 0.
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_overrides_use_renderer_defaults() {
+        let psyche = fragment_source("Psyche").unwrap();
+        assert!(psyche.contains("sin(u.y * 0.500000 * 6.2831 + time * 1.000000"));
+        let crazy = fragment_source("GoCrazy").unwrap();
+        assert!(crazy.contains("vec3(0.320755,0.000000,0.000000), vec3(0.500000,0.500000,0.500000)"));
+        assert!(!crazy.contains("vec3 rc ="));
+        assert!(!crazy.contains("float on ="));
+    }
+
+    #[test]
+    fn color_operations_follow_renderer_order_and_uvs_trace_back_to_source() {
+        fn ordered(effect: &str, steps: &[&str]) {
+            let src = fragment_source(effect).unwrap();
+            let mut rest = src.as_str();
+            for step in steps {
+                rest = rest.split_once(step).unwrap_or_else(|| panic!("{effect}: {step}")).1;
+            }
+        }
+        for (effect, block) in [("OD", "20.000000"), ("OD2", "5.000000")] {
+            ordered(effect, &["vec2 radius", "800.0 / 30.000000", &format!("800.0 / {block}"), "vec3 hsv =", "float px ="]);
+        }
+        ordered("Psyche", &[
+            "u = 0.5 + d", "u += vec2", "u.x += sin", "vec3 dx =", "vec3(1.0) - col",
+            "float on =", "float s = sin", "vec2 radius", "float dist =",
+        ]);
+        ordered("Weed", &["floor(u*48.0)", "vec3 rc =", "float dist ="]);
+        ordered("horror", &["vec3 hsv =", "col = vec3(dot(col"]);
+    }
 
     #[test]
     fn invert_master_uses_unweighted_key_tangents() {

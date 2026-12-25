@@ -22,9 +22,19 @@ pub fn pools() -> Pools {
 
 impl Pools {
     pub fn for_tweet(&self, id: &str, followers: i32, omote: bool, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
-        if id == "None" { return Vec::new(); }
-        if omote && id == "Ending_KowaiInternet_Day1_Tweet006" {
-            return (1..=4).map(|n| format!("Ending_KowaiInternet_Day1_KusoRep{n:03}")).collect();
+        if !omote || id == "None" { return Vec::new(); }
+        match id {
+            "Ending_KowaiInternet_Day1_Tweet006" => {
+                return (1..=4).map(|n| format!("Ending_KowaiInternet_Day1_KusoRep{n:03}")).collect();
+            }
+            "Ending_KowaiInternet_Day2_Tweet003" => {
+                return (1..=2).map(|n| format!("Ending_KowaiInternet_Day2_KusoRep{n:03}"))
+                    .chain((1..=6).map(|n| format!("KowaiInternet_Day2_Kusorep{n}"))).collect();
+            }
+            "Ending_ideon_kokuti4" => {
+                return (1..=12).map(|n| format!("Ending_Ideon_kuso{n:03}")).collect();
+            }
+            _ => {}
         }
         let angel = matches!(id.strip_prefix("AfterTweet_Angel"), Some("1" | "2" | "3" | "4" | "5"));
         pick_kusoreps(self, followers, angel, omote, roll)
@@ -265,8 +275,7 @@ impl Timeline {
         let Publication { day, action, followers: queued_followers, engagement } = publication.into();
         let followers = queued_followers.unwrap_or(followers);
         let replies = engagement.map_or(replies, |e| e.replies.as_slice());
-        if !self.post_with_engagement(tweets, krep, tweet_id, replies, omote, lang, followers, engagement, roll)
-            && !self.post_with_engagement(tweets, krep, tweet_id, replies, omote, Lang::En, followers, engagement, roll) { return false; }
+        if !self.post_with_engagement(tweets, krep, tweet_id, replies, omote, lang, followers, engagement, roll) { return false; }
         self.tweets[0].day = Some(publication_day(tweet_id, day));
         if let Some(action) = action {
             self.tweets[0].cmd = if action == "None" { String::new() } else { action.to_owned() };
@@ -286,11 +295,7 @@ impl Timeline {
         let img = r.str(if omote { "OmoteImageId" } else { "UraImageId" });
         let no_body = matches!(tweet_body(r, omote, Lang::Jp), "" | "N/A");
         if no_body && (!omote || matches!(img, "" | "N/A")) { return false; }
-        let text = match tweet_body(r, omote, lang) {
-            "" | "N/A" if no_body => String::new(),
-            "" | "N/A" => return false,
-            text => text.to_string(),
-        };
+        let text = tweet_body(r, omote, lang).to_string();
         let (rt, fav) = if omote {
             engagement.map_or_else(|| buzz_numbers(followers, r.int("BuzzPowerFav") as i32, r.int("BuzzPowerRT") as i32, roll), |e| (e.rt, e.fav))
         } else {
@@ -317,10 +322,7 @@ impl Timeline {
     pub fn relocalize(&mut self, tweets: &Table, krep: &Table, lang: Lang) {
         for t in &mut self.tweets {
             if let Some(r) = tweets.find(&t.id) {
-                let next = tweet_body(r, t.omote, lang).to_string();
-                if !next.is_empty() && next != "N/A" {
-                    t.text = next;
-                }
+                t.text = tweet_body(r, t.omote, lang).to_string();
             }
             for rep in &mut t.replies {
                 if let Some(r) = krep.find(&rep.id) {
@@ -351,6 +353,49 @@ fn lang_suffix(l: Lang) -> &'static str {
 mod tests {
     use super::*;
     use crate::master;
+
+    #[test]
+    fn legacy_scripted_replies_match_captured_order_without_pool_draws() {
+        let (tw, kr) = (master::tweet(), master::krep());
+        let p = pools();
+        for (id, count) in [
+            ("Ending_KowaiInternet_Day1_Tweet006", 4),
+            ("Ending_KowaiInternet_Day2_Tweet003", 8),
+            ("Ending_ideon_kokuti4", 12),
+        ] {
+            let captured = QueuedEngagement::capture(&tw, id, 100_000, &mut |_| 0).unwrap();
+            let mut no_draw = |_| panic!("unexpected pool draw for {id}");
+            assert!(p.for_tweet(id, 100_000, false, &mut no_draw).is_empty());
+            let ids = p.for_tweet(id, 100_000, true, &mut no_draw);
+            assert_eq!(ids, captured.replies);
+            let mut tl = Timeline::default();
+            assert!(tl.post_on(26, &tw, &kr, id, &ids, true, Lang::Ru, 100_000, &mut |_| 0));
+            let replies = &tl.tweets[0].replies;
+            assert_eq!(replies.len(), count);
+            assert!(replies.iter().map(|r| &r.id).eq(ids.iter()));
+        }
+    }
+
+    #[test]
+    fn missing_post_translation_preserves_account_and_reply_language_on_reload() {
+        let (mut tw, kr) = (master::tweet(), master::krep());
+        let row = tw.0.iter_mut().find(|r| r.id() == "Tweet009").unwrap();
+        row.0.insert("OmoteBodyRu".into(), "".into());
+        row.0.insert("UraBodyRu".into(), "N/A".into());
+        let mut tl = Timeline::default();
+        for public in [true, false] {
+            assert!(tl.post_on(7, &tw, &kr, "Tweet009", &["KusoRep001".into()], public, Lang::Ru, 100, &mut |_| 0));
+        }
+        assert_eq!(tl.tweets[0].text, "N/A");
+        assert!(tl.tweets[0].replies.is_empty());
+        assert!(tl.tweets[1].text.is_empty());
+        assert_eq!(tl.tweets[1].replies[0].text, kr.find("KusoRep001").unwrap().str("BodyRu"));
+        let expected = tl.tweets.clone();
+        tl.relocalize(&tw, &kr, Lang::En);
+        assert_ne!(tl.tweets, expected);
+        tl.restore_localized(8, &tw, &kr, Lang::Ru, &mut |_| panic!("avatar rerolled"));
+        assert_eq!(tl.tweets, expected);
+    }
 
     #[test]
     fn queued_publication_uses_captured_followers_and_legacy_fallback() {

@@ -77,20 +77,54 @@ impl StreamExit {
         if let Some(reveal) = &mut self.reveal {
             if !reveal.tick(g, now, sounds) { return; }
             self.reveal = None;
-            if g.flags.now_ending {
-                g.finish_haishin_rewards();
-                return;
-            }
-            if !g.notifications.is_empty() {
+            let count = g.notifications.len() as u64;
+            if count > 0 {
                 g.windows.new_window("Jine", false);
                 g.notifications.on_window_added("Jine");
             }
-            self.advance = Some(now + g.notifications.len() as u64 * u64::from(needy::live::MIDDLE));
+            self.advance = Some(now + count * u64::from(needy::live::MIDDLE));
         }
         if self.penalty.is_none() && self.advance.is_some_and(|due| skip || now >= due) {
             self.advance = None;
             g.finish_haishin_rewards();
         }
+    }
+}
+
+#[test]
+fn stream_notification_delay_counts_jine_previews_before_dismissal() {
+    use needy::status::StatusType::{DayIndex, DayPart};
+    let tweets = needy::master::tweet();
+    for (ignored, skip) in [(0, false), (0, true), (4, false)] {
+        let mut g = needy::game::Game::new();
+        g.status.set(DayIndex, 4);
+        g.status.set(DayPart, 0);
+        g.midokumushi = ignored;
+        let mut notes = std::mem::take(&mut g.notifications);
+        notes.on_jine_message(&mut g, false, "unread");
+        g.notifications = notes;
+        g.start_haishin("Zatudan", 1).unwrap();
+        g.stream_started();
+        let mut exit = StreamExit::default();
+        let mut sounds = vec![];
+        exit.finish(&mut g, &tweets, 0, &mut sounds).unwrap();
+        exit.tick(&mut g, 1100, false, &mut sounds);
+        exit.tick(&mut g, 1250, false, &mut sounds);
+        let mut notes = std::mem::take(&mut g.notifications);
+        notes.on_jine_message(&mut g, false, "first");
+        notes.on_jine_message(&mut g, false, "second");
+        g.notifications = notes;
+        assert_eq!(g.notifications.len(), 2);
+        exit.tick(&mut g, 2050, false, &mut sounds);
+        assert!(g.windows.is_app_open("Jine") && g.notifications.is_empty());
+        assert!(exit.busy() && g.moved);
+        if !skip {
+            exit.tick(&mut g, 6449, false, &mut sounds);
+            assert!(exit.busy() && g.moved && !g.awaiting_notification());
+        }
+        exit.tick(&mut g, if skip { 2051 } else { 6450 }, skip, &mut sounds);
+        assert!(!exit.busy() && !g.moved);
+        assert_eq!(g.awaiting_notification(), ignored != 4);
     }
 }
 

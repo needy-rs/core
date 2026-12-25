@@ -39,12 +39,20 @@ pub(super) fn arrive(pending: &mut Option<GoOutPost>, now: u64, skip: bool) -> O
 #[test]
 fn outing_message_wait_starts_at_arrival_and_never_reposts() {
     let mut ordinary = 0;
-    for &id in needy::neta::shortcut_actions("Odekake", 0).iter() {
+    let mut trips = 0;
+    for cmd in needy::cmd::all().iter().filter(|cmd| cmd.id.starts_with("Odekake")) {
+        let id = cmd.id.as_str();
+        let source = std::fs::read_to_string(format!("decomp/ngov3/Action_{id}.cs")).unwrap();
+        let (_, arrival) = source.split_once("await GoOut();").unwrap();
+        trips += 1;
         let mut pending = Some(GoOutPost::new(id, 0, 1));
         assert!(arrive(&mut pending, 14999, false).is_none());
+        let mut on_time = pending.clone();
+        assert_eq!(arrive(&mut on_time, 15000, false).unwrap().id, id);
+        assert_eq!(on_time.is_some(), arrival.contains("await BackFromOdekake();"), "{id}");
         assert_eq!(arrive(&mut pending, 16000, true).unwrap().id, id);
-        if matches!(id, "OdekakeHospital" | "OdekakeZikka") {
-            assert!(pending.is_none());
+        if !arrival.contains("await BackFromOdekake();") {
+            assert!(pending.is_none(), "{id}");
             continue;
         }
         ordinary += 1;
@@ -56,8 +64,6 @@ fn outing_message_wait_starts_at_arrival_and_never_reposts() {
         assert!(arrive(&mut pending, 18200, false).is_none());
         assert!(pending.is_none());
     }
+    assert_eq!(trips, 19);
     assert_eq!(ordinary, 16);
-    let mut pending = Some(GoOutPost::new("OdekakeGinga", 0, 0));
-    assert!(arrive(&mut pending, 15000, false).is_some());
-    assert!(pending.is_none());
 }

@@ -331,7 +331,6 @@ async fn main() {
     let mut live_speed_flash = None;
 
 
-    let mut live_paused = false;
 
     let mut live_hover: Option<u32> = None;
 
@@ -1603,7 +1602,7 @@ async fn main() {
                     },
                     speed: live_s.as_ref().map_or(settings.haishin_speed, |s| s.speed),
                     speed_locked: live_s.as_ref().is_some_and(|s| s.speed_locked),
-                    paused: live_paused,
+                    paused: live_hover.is_some(),
                     start_read: live_s.as_ref().is_some_and(|s| s.is_start_read),
                     uncontrollable: live_s.as_ref().is_some_and(|s| s.uncontrollable || s.is_oiwai),
                     progress: if g.flags.now_ending_name.as_deref() == Some("Meta") { 0.0 } else { live_s.as_ref().map_or(0.0, |s| s.progress()) },
@@ -1852,6 +1851,9 @@ async fn main() {
             let train_pose = train_t0.get(app).and_then(|t0| needy::goout::odekake_pose(app, (real_now - t0) as f32));
             let stat = |t: i32| StatusType::from_index(t).map(|ty| (g.status.get(ty), g.status.get_max(ty), sys_text.find(&format!("{ty:?}")).map_or(String::new(), |r| r.str("BodyJp").to_string())));
             let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { egosa_ms, thread_progress, scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), blocked_poketter: blocked_poketter && g.flags.now_ending, deleted_poketter: deleted_poketter && g.flags.now_ending, panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
+            if let Some(view) = &jv {
+                chat_history.fade.apply(view, &mut items);
+            }
             if let Some(v) = &mhv {
                 mh.editor.layout(v, &mut items, &mut hits_w, |area| scroll_delta(app, area), measure_scene_text);
             }
@@ -2793,36 +2795,13 @@ async fn main() {
                 do_action = None;
                 want_stop = true;
                 g.windows.clean_all();
-                shader_active.clear();
-                shader_tween = None;
-                shader_w = 0.0;
-                shader_fade_out = false;
+                include!("desktop/reset_slot.rs");
                 g = Game::new();
                 reset_wrist!(g);
                 runner = Runner::new();
-                ending_q.clear();
-                playback = None;
-                needy = None;
-                needy_prompt = None;
-                live_s = None;
-                timeline = needy::poketter::Timeline::default();
-                reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
-                jine_shown = None;
-                jine_since = now_ms;
-                jine_len = 0;
-                chat_history = ChatHistory::default();
-                tekitou = needy::jine::Tekitouhenji::new();
-                poke_state.clear();
-                poke_feeds.clear();
-                poke_fresh.clear();
-                fx_queue.clear();
-                daypass = None;
-                yearspass = None;
-                last_day = -1;
-                last_part = -1;
+                last_day = g.status.get(StatusType::DayIndex);
+                last_part = g.status.get(StatusType::DayPart);
                 last_saved_day = -1;
-                result_view.clear();
-                result_posts = Default::default();
                 start_open = false;
                 (boot_menu, boot_info) = needy::boot::start(&settings, &saves_dir);
                 boot_dm = None;
@@ -2847,35 +2826,15 @@ async fn main() {
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("LASTEND ok → новая игра"); }
                 want_stop = true;
                 g.windows.clean_all();
-                shader_active.clear();
-                shader_tween = None;
-                shader_w = 0.0;
-                shader_fade_out = false;
+                include!("desktop/reset_slot.rs");
                 g = completed_game();
+                reset_wrist!(g);
                 boot_slot = 0;
                 runner = Runner::new();
-                ending_q.clear();
                 ending_q.push("Ending_Completed".into());
-                playback = None;
-                meta = None;
-                needy = None;
-                needy_prompt = None;
-                live_s = None;
-                timeline = needy::poketter::Timeline::default();
-                jine_msgs.clear(); jine_births.clear();
-                jine_opts.clear();
-                tekitou = needy::jine::Tekitouhenji::new();
-                poke_state.clear();
-                poke_feeds.clear();
-                poke_fresh.clear();
-                fx_queue.clear();
-                daypass = None;
-                yearspass = None;
                 last_day = -1;
                 last_part = -1;
                 last_saved_day = -1;
-                result_view.clear();
-                result_posts = Default::default();
                 start_open = false;
                 boot_dm = None;
                 boot_dd_open = false;
@@ -3020,7 +2979,6 @@ async fn main() {
                 }
                 live_hover = None;
             }
-            live_paused = live_hover.is_some();
         }
         let now = now_s;
         live_deletions.retain(|_, at| now - *at < 0.4);
@@ -3121,7 +3079,7 @@ async fn main() {
                     LiveEnd::Tutorial => stream_finish = live_tutorial_tip.is_none(),
                     LiveEnd::Card { .. } => {}
                 }
-            } else if !bank_ad && sess.cue_ready(now_ms, live_paused, false) {
+            } else if !bank_ad && sess.cue_ready(now_ms, live_hover.is_some(), false) {
 
 
 
@@ -3226,29 +3184,15 @@ async fn main() {
             shader_active.clear();
             shader_tween = None;
             live::finish_dark_cast(&mut g);
-            live_s = None;
-            live_end = None;
+            include!("desktop/reset_broadcast.rs");
+            tutorial_stream = false;
         } else if stream_finish {
             effect = None;
 
 
             let scenario_followup = live_s.as_ref().and_then(|s| live::scenario_next(&s.name)).map(|e| e.to_string());
             let ended_scenario = live_s.as_ref().map(|s| s.name.clone());
-            live_s = None;
-            live_tutorial_tip = None;
-            live_speed_flash = None;
-            live_anti_at = None;
-            live_end = None;
-            live_end_card = false;
-            live_comment_rects.clear();
-            live_comments.clear();
-            live_superchats.clear();
-            live_scroll = 0.0;
-            live_scroll_rect = None;
-            live_jimaku.clear();
-            live_jimaku_shown = 0;
-            live_typing = None;
-            live_paused = false;
+            include!("desktop/reset_broadcast.rs");
 
             if ended_scenario.as_deref() == Some("haishin_horror_day3") {
                 let now = get_time();
@@ -4646,20 +4590,17 @@ async fn main() {
             status_line = match needy::save::load_quick(std::path::Path::new("save.json")) {
                 Ok((n, source)) => {
                     include!("desktop/reset_slot.rs");
+                    opts_now.clear();
+                    input_now = None;
                     if let Some(slot) = source { boot_slot = slot; }
-                    g = n; runner = Runner::new(); horror_water = false;
+                    g = n;
+                    runner = Runner::new();
                     basic_opened = false;
                     load_entry = true;
                     reset_wrist!(g);
                     last_saved_day = g.status.get(StatusType::DayIndex);
-                    jine_msgs.clear(); jine_births.clear(); jine_opts.clear(); jine_part = None; jine_scroll = 0.0;
-                    tekitou = needy::jine::Tekitouhenji::new();
                     restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
                     timeline.restore_localized(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, needy::settings::current_lang(), &mut roll);
-                    poke_state.clear(); poke_feeds.clear(); poke_fresh.clear();
-                    jine_shown = None; jine_since = now_ms; jine_len = 0;
-                    live_s = None; live_comments.clear();
-                    fx_queue.clear(); daypass = None; yearspass = None;
                     if g.awaiting_notification() || g.pending_day_notifier {
                         last_day = last_saved_day;
                         last_part = g.status.get(StatusType::DayPart);
@@ -4670,7 +4611,6 @@ async fn main() {
                         last_day = -1;
                         last_part = -1;
                     }
-                    shader_active.clear(); shader_tween = None; shader_w = 0.0; shader_fade_out = false;
                     just_loaded = true;
                     "загружено".into()
                 }
@@ -4715,28 +4655,20 @@ async fn main() {
                     let was_open = start_open;
                     start_open = app == "@start" && !start_open && !start_motion.visible(now_ms);
                     if app == "@newgame" {
-                        horror_water = false;
-                        horror_water_at = None;
-
                         audio.stop();
                         audio.se("SE_command_execute").await;
                         include!("desktop/reset_slot.rs");
+                        opts_now.clear();
+                        input_now = None;
                         g = Game::new();
                         runner = Runner::new();
                         reset_wrist!(g);
-                        live_s = None;
-                        timeline = needy::poketter::Timeline::default();
-                        jine_msgs.clear(); jine_births.clear();
-                        jine_opts.clear();
-                        tekitou = needy::jine::Tekitouhenji::new();
-                        daypass = None;
+                        basic_opened = false;
+                        load_entry = false;
+                        just_loaded = false;
                         last_day = -1;
                         last_part = -1;
                         last_saved_day = -1;
-                        shader_active.clear();
-                        shader_tween = None;
-                        shader_w = 0.0;
-                        shader_fade_out = false;
                         status_line = "новая игра".into();
                     } else if (app == "Pills" && !needy::yakujo::pills_available(&g.neta))
                         || (app == "NetaChoose" && !g.neta_choose_enabled()) {
@@ -4836,7 +4768,7 @@ async fn main() {
                 shader_fade_out = false;
             }
         }
-        let audio_fx = if live_paused {
+        let audio_fx = if live_hover.is_some() {
             needy::audio::comment_hover_fx()
         } else if wrist_red_since.is_some() && wrist_fade_since.is_none() {
             needy::audio::shader_fx(Some("WristCut"), 1.0)

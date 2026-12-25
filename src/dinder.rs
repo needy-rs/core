@@ -1,6 +1,41 @@
 use std::collections::VecDeque;
 
-const SWIPE_MS: u64 = 910;
+const DELAY_MS: u64 = 10;
+const RETURN_MS: u64 = DELAY_MS + 800;
+const SWIPE_MS: u64 = RETURN_MS + 100;
+
+fn ease(ms: u64, duration: f32) -> f32 {
+    1.0 - (1.0 - (ms as f32 / duration).min(1.0)).powi(2)
+}
+
+#[derive(Debug, Clone)]
+struct SwipeGroup {
+    first: u64,
+    taps: VecDeque<u64>,
+    slot: Option<usize>,
+}
+
+impl SwipeGroup {
+    fn locked(&self, now: u64) -> bool {
+        (DELAY_MS..SWIPE_MS).contains(&now.saturating_sub(self.first))
+    }
+
+    fn position(&self, now: u64) -> f32 {
+        let mut start = self.first;
+        let mut x = 0.0;
+        for &tap in &self.taps {
+            if now.saturating_sub(tap) < DELAY_MS { break; }
+            x += (-1920.0 - x) * ease(tap - start, 800.0);
+            start = tap;
+        }
+        let age = now - start;
+        if age >= RETURN_MS {
+            -1920.0 * (1.0 - ease(age - RETURN_MS, 100.0))
+        } else {
+            x + (-1920.0 - x) * ease(age - DELAY_MS, 800.0)
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct Deck {
@@ -11,9 +46,9 @@ pub struct Deck {
     
     pub front_is_first: bool,
     pub chosen: bool,
-    swipes: VecDeque<u64>,
-    returning: bool,
-    lift: Option<u64>,
+    swipes: VecDeque<SwipeGroup>,
+    front_slot: usize,
+    lift: Option<(u64, f32)>,
 }
 
 
@@ -32,63 +67,70 @@ impl Deck {
         }
         shuffle(&mut cards, roll);
         let shown = [cards[0].clone(), cards[1].clone()];
-        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false, swipes: VecDeque::new(), returning: false, lift: None })
+        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false, swipes: VecDeque::new(), front_slot: 0, lift: None })
     }
 
     pub fn reject_at(&mut self, now: u64) -> bool {
-        if self.chosen || self.swipes.back().is_some_and(|&start| now.saturating_sub(start) < SWIPE_MS) {
-            return false;
+        if self.chosen { return false; }
+        if let Some(group) = self.swipes.back_mut() {
+            if group.locked(now) { return false; }
+            if now.saturating_sub(group.first) < DELAY_MS {
+                group.taps.push_back(now);
+                return true;
+            }
         }
-        self.swipes.push_back(now);
+        self.swipes.push_back(SwipeGroup { first: now, taps: VecDeque::from([now]), slot: None });
         true
     }
 
     pub fn choose_at(&mut self, now: u64) {
-        if !self.chosen {
-            self.chosen = true;
-            self.lift = Some(now);
+        self.lift = Some((now, self.height(now)));
+        self.chosen = true;
+    }
+
+    fn height(&self, now: u64) -> f32 {
+        match self.lift {
+            Some((start, y)) => y + (1080.0 - y) * ease(now.saturating_sub(start), 500.0),
+            None if self.chosen => 1080.0,
+            None => 0.0,
         }
     }
 
     pub fn frame(&mut self, now: u64, roll: &mut dyn FnMut(u32) -> u32) -> crate::scene::DinderView {
-        while let Some(&start) = self.swipes.front() {
-            if now.saturating_sub(start) < SWIPE_MS { break; }
-            self.prepare_next(roll);
-            self.advance();
-            self.swipes.pop_front();
+        let mut front_x = 0.0;
+        let mut back_x = 0.0;
+        while let Some(mut group) = self.swipes.pop_front() {
+            let elapsed = now.saturating_sub(group.first);
+            if elapsed < DELAY_MS {
+                self.swipes.push_front(group);
+                break;
+            }
+            let slot = *group.slot.get_or_insert_with(|| {
+                self.prepare_next(roll);
+                usize::from(!self.front_is_first)
+            });
+            if elapsed >= RETURN_MS { self.front_slot = 1 - slot; }
+            while group.taps.front().is_some_and(|&tap| now.saturating_sub(tap) >= SWIPE_MS) {
+                self.prepare_next(roll);
+                self.advance(slot);
+                group.taps.pop_front();
+            }
+            if group.taps.is_empty() { continue; }
+            let x = group.position(now);
+            if slot == self.front_slot { front_x = x; } else { back_x = x; }
+            self.swipes.push_front(group);
+            break;
         }
-        let elapsed = self.swipes.front().map_or(0, |&start| now.saturating_sub(start));
-        if elapsed >= 10 {
-            self.prepare_next(roll);
+        crate::scene::DinderView {
+            front: self.front().into(), back: self.shown[1 - self.front_slot].clone(),
+            chosen: self.chosen, front_x, back_x, y: self.height(now),
+            busy: self.swipes.front().is_some_and(|group| group.locked(now))
+                || self.lift.is_some_and(|(start, _)| now.saturating_sub(start) < 500),
         }
-        self.returning = elapsed >= 810;
-        let ease = |ms: u64, duration: f32| 1.0 - (1.0 - (ms as f32 / duration).min(1.0)).powi(2);
-        let mut view = crate::scene::DinderView {
-            front: self.front().into(), back: self.shown[1 - self.front_slot()].clone(),
-            chosen: self.chosen, busy: elapsed >= 10, ..Default::default()
-        };
-        if let Some(start) = self.lift {
-            let lifted_ms = now.saturating_sub(start);
-            view.busy |= lifted_ms < 500;
-            view.y = 1080.0 * ease(lifted_ms, 500.0);
-        } else if self.chosen {
-            view.y = 1080.0;
-        }
-        if self.returning {
-            view.back_x = -1920.0 * (1.0 - ease(elapsed - 810, 100.0));
-        } else if elapsed >= 10 {
-            view.front_x = -1920.0 * ease(elapsed.saturating_sub(10), 800.0);
-        }
-        view
-    }
-
-    
-    fn front_slot(&self) -> usize {
-        usize::from(self.front_is_first == self.returning)
     }
 
     pub fn front(&self) -> &str {
-        &self.shown[self.front_slot()]
+        &self.shown[self.front_slot]
     }
 
     
@@ -97,7 +139,7 @@ impl Deck {
             return false;
         }
         self.prepare_next(roll);
-        self.advance();
+        self.advance(usize::from(!self.front_is_first));
         true
     }
 
@@ -108,8 +150,8 @@ impl Deck {
         }
     }
 
-    fn advance(&mut self) {
-        let slot = if self.front_is_first { 0 } else { 1 };
+    fn advance(&mut self, slot: usize) {
+        self.front_slot = 1 - slot;
         self.shown[slot] = self.cards[self.index + 2].clone();
         self.front_is_first = !self.front_is_first;
         self.index += 1;
@@ -274,7 +316,7 @@ mod tests {
         assert!(deck.frame(1009, &mut |_| panic!()).busy);
         assert!(!deck.reject_at(1009));
         assert!(deck.reject_at(1010));
-        assert!(!deck.reject_at(1011));
+        assert!(!deck.reject_at(1020));
         let view = deck.frame(1019, &mut |_| panic!());
         assert_eq!((view.front.as_str(), view.back.as_str()), ("c1", "c2"));
         assert!(!view.busy);
@@ -283,6 +325,58 @@ mod tests {
         let view = deck.frame(1920, &mut |_| panic!());
         assert_eq!((view.front.as_str(), view.back.as_str()), ("c2", "c1"));
         assert!(!view.busy);
+    }
+
+    #[test]
+    fn rapid_nope_taps_share_a_layer_and_unlock_on_first_completion() {
+        for offset in 0..2 {
+            let mut deck = Deck::new(cards(6), &mut |_| 0).unwrap();
+            if offset == 1 { assert!(deck.nope(&mut |_| 0)); }
+            assert!(deck.reject_at(0));
+            assert!(deck.reject_at(9));
+            assert!(!deck.reject_at(10));
+            assert!(deck.frame(10, &mut |_| panic!()).busy);
+            let before = deck.frame(18, &mut |_| panic!()).front_x;
+            assert!(deck.frame(19, &mut |_| panic!()).front_x < before);
+            assert_eq!(deck.frame(810, &mut |_| panic!()).front, deck.cards[offset + 1]);
+            assert!(!deck.reject_at(909));
+            assert!(deck.reject_at(910));
+            let first = deck.frame(910, &mut |_| panic!());
+            assert!(!first.busy && first.back_x < 0.0);
+            assert_eq!(first.back, deck.cards[offset + 2]);
+            let second = deck.frame(919, &mut |_| panic!());
+            assert!(!second.busy);
+            assert_eq!(second.front, deck.cards[offset + 1]);
+            assert_eq!(second.back, deck.cards[offset + 3]);
+            assert!(deck.frame(920, &mut |_| panic!()).busy);
+            assert_eq!(deck.frame(1820, &mut |_| panic!()).back, deck.cards[offset + 4]);
+        }
+    }
+
+    #[test]
+    fn simultaneous_taps_at_deck_end_reshuffle_safely() {
+        let mut deck = Deck::new(cards(3), &mut |_| 0).unwrap();
+        assert!(deck.reject_at(0));
+        assert!(deck.reject_at(0));
+        assert!(deck.frame(909, &mut |_| panic!()).busy);
+        let view = deck.frame(910, &mut |n| n - 1);
+        assert!(!view.busy);
+        assert_eq!(view.back, deck.cards[2]);
+        assert_eq!(deck.index, 1);
+    }
+
+    #[test]
+    fn repeated_choice_lifts_from_current_height() {
+        let mut deck = Deck::new(cards(4), &mut |_| 0).unwrap();
+        deck.choose_at(0);
+        deck.choose_at(250);
+        assert_eq!(deck.frame(250, &mut |_| panic!()).y, 810.0);
+        assert_eq!(deck.frame(500, &mut |_| panic!()).y, 1012.5);
+        assert!(deck.frame(749, &mut |_| panic!()).busy);
+        assert!(!deck.frame(750, &mut |_| panic!()).busy);
+        deck.choose_at(800);
+        assert_eq!(deck.frame(800, &mut |_| panic!()).y, 1080.0);
+        assert!(!deck.reject_at(800));
     }
 
     #[test]

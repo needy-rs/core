@@ -247,6 +247,16 @@ impl SaveData {
         g.commands_enabled = self.commands_enabled.unwrap_or(g.executing_action.is_none());
         if let Some(notifications) = &self.notifications {
             g.notifications = notifications.restore();
+        } else if self.day_part_delta > 0
+            && self.day_part_remaining_ms == 0
+            && !g.pending_day_notifier
+            && !g.wrist_event_pending()
+            && g.executing_action.as_deref()
+                .and_then(|id| crate::cmd::find(&g.cmds, id))
+                .is_some_and(|cmd| cmd.passing_time == self.day_part_delta)
+        {
+            g.time_pass();
+            g.notifications.take_sounds();
         }
         g.day_action_history = self.day_action_history.clone();
         g.events_history = self.events_history.clone();
@@ -499,6 +509,33 @@ mod tests {
     }
 
     #[test]
+    fn reload_preserves_first_poketter_retry_until_consumed() {
+        let mut game = Game::new();
+        game.status.set(StatusType::DayIndex, 3);
+        game.windows.new_window("Poketter", false);
+        game.windows.new_window("Result", false);
+        let tweets = crate::master::tweet();
+        game.add_tweet(&tweets, "Tweet_Midokumushi001");
+        game.tick_time_delta(800);
+        game.add_tweet(&tweets, "Tweet_Midokumushi002");
+        let mut restored = reload(&game);
+        assert_eq!(restored.tweet_queue, game.tweet_queue);
+        restored.tick_time_delta(399);
+        assert!(!restored.notifications.take_poketter_retry());
+        restored.tick_time_delta(1);
+        restored = reload(&restored);
+        assert!(restored.notifications.take_poketter_retry());
+        assert!(!reload(&restored).notifications.take_poketter_retry());
+
+        let mut legacy = serde_json::to_value(SaveData::capture(&game)).unwrap();
+        legacy["notifications"].as_object_mut().unwrap().remove("poketter_retry_ms");
+        let mut old = serde_json::from_value::<SaveData>(legacy).unwrap().restore().unwrap();
+        old.tick_time_delta(1200);
+        assert!(!old.notifications.take_poketter_retry());
+        assert_eq!(old.tweet_queue, game.tweet_queue);
+    }
+
+    #[test]
     fn legacy_queue_recovers_one_silent_notice_without_reviving_dismissed_notices() {
         let mut game = Game::new();
         game.status.set(StatusType::DayIndex, 4);
@@ -692,6 +729,55 @@ mod tests {
         assert_eq!(notes.click(id, g).unwrap().events, [event]);
         assert!(notes.click(id, g).is_none());
         g.notifications = notes;
+    }
+
+    #[test]
+    fn legacy_committed_action_recovers_one_silent_time_click_and_timer() {
+        let mut live = Game::new();
+        live.status.set(DayIndex, 18);
+        live.status.set(DayPart, 0);
+        live.try_action("EntameGame").unwrap();
+        let mut json = serde_json::to_value(SaveData::capture(&live)).unwrap();
+        for field in ["notifications", "commands_enabled", "shortcuts_enabled", "day_part_remaining_ms"] {
+            json.as_object_mut().unwrap().remove(field);
+        }
+        let mut loaded = serde_json::from_value::<SaveData>(json).unwrap().restore().unwrap();
+        assert!(loaded.notifications.take_sounds().is_empty());
+        assert!(loaded.moved && !loaded.commands_enabled && !loaded.shortcuts_enabled);
+        loaded = reload(&loaded);
+        assert_eq!(loaded.notifications.len(), 1);
+        for game in [&mut live, &mut loaded] {
+            let id = game.notifications.list()[0].id;
+            click_once(game, id, "TimePassing1");
+            assert!(game.run_time_passing_event(1).is_empty());
+            game.tick_time_delta(1799);
+        }
+        loaded = reload(&loaded);
+        assert_eq!(loaded.status.day_part_delta, 1);
+        assert_eq!(loaded.status.get(DayPart), 1);
+        assert!(loaded.commands_enabled && loaded.shortcuts_enabled);
+        assert_eq!(SaveData::capture(&loaded).statuses, SaveData::capture(&live).statuses);
+        assert_eq!(loaded.rng, live.rng);
+        loaded.tick_time_delta(1);
+        assert_eq!(loaded.status.day_part_delta, 0);
+        assert!(loaded.notifications.is_empty());
+    }
+
+    #[test]
+    fn missing_notices_do_not_advance_uncommitted_or_ending_actions() {
+        let mut game = Game::new();
+        game.status.set(DayIndex, 18);
+        let pending = game.begin_staged_action("EntameGame", true, false).unwrap();
+        let mut legacy = SaveData::capture(&game);
+        legacy.notifications = None;
+        assert!(!legacy.restore().unwrap().awaiting_notification());
+        let rewards = game.finish_rest_body(pending).unwrap();
+        assert!(game.finish_rest_rewards(rewards));
+        assert!(!reload(&game).awaiting_notification());
+        game.flags.now_ending = true;
+        let mut legacy = SaveData::capture(&game);
+        legacy.notifications = None;
+        assert!(!legacy.restore().unwrap().awaiting_notification());
     }
 
     #[test]

@@ -1,6 +1,66 @@
 use super::*;
 
 #[test]
+fn only_registered_sleep_and_outing_commands_select_departure() {
+    let mut count = 0;
+    for cmd in crate::cmd::all() {
+        if !cmd.id.starts_with("SleepTo") && !cmd.id.starts_with("Odekake") {
+            continue;
+        }
+        let source = std::fs::read_to_string(format!("decomp/ngov3/Action_{}.cs", cmd.id)).unwrap();
+        assert!(source.contains("GoOut();"), "{}", cmd.id);
+        for name in [&cmd.id, &cmd.parent_act] {
+            assert_eq!(action_for_command(name), Some(Action::GoOut), "{name}");
+        }
+        count += 1;
+    }
+    assert_eq!(count, 25);
+    for name in ["Odekake", "OdekakeHospital2", "SleepToNight3", "SleepTo"] {
+        assert_eq!(action_for_command(name), None, "{name}");
+    }
+}
+
+#[test]
+fn reactions_follow_manager_order_and_exported_loop_flags_during_interruptions() {
+    let source = std::fs::read_to_string("decomp/ngov3/WebCamManager.cs").unwrap();
+    let clips = crate::anim::load();
+    let intro = "stream_ame_handspinner1";
+    for (method, action) in [
+        ("happy", Action::Happy),
+        ("WatchSp", Action::WatchSp),
+        ("Movie", Action::Movie),
+        ("Gaming", Action::Gaming),
+        ("GoOut", Action::GoOut),
+    ] {
+        let signature = format!("public void {method}()");
+        let body = source.split_once(&signature).unwrap().1.split("\n\t}").next().unwrap();
+        let mut names = body.lines().filter_map(|line| {
+            line.split_once("_currentAnim.OnNext(\"")?.1.split('"').next()
+        });
+        if action == Action::WatchSp {
+            assert_eq!(names.next().unwrap(), action_clip(action, 80, 80, true));
+        }
+        for (yami, love) in [(80, 80), (79, 80), (60, 60), (80, 79), (60, 59), (59, 59)] {
+            let name = names.next().unwrap();
+            assert_eq!(action_clip(action, yami, love, false), name);
+            let looped = matches!(action, Action::Happy | Action::Gaming) || name == "stream_ame_movie";
+            assert_eq!(clips[name].looped, looped, "{name}");
+            let mut p = Playback::new(intro.into(), 0.0);
+            p.play(&clips, name, 0.25);
+            p.play(&clips, name, 0.5);
+            assert_eq!(p.started, if looped { 0.25 } else { 0.5 }, "{name}");
+            let end = clips[intro].stop + clips[name].stop + 1.0;
+            p.tick(&clips, end);
+            assert_eq!(p.current, name);
+            p.reset(&clips, end);
+            assert_eq!(p.current, intro);
+            assert_eq!(p.started, end);
+        }
+        assert_eq!(names.next(), None);
+    }
+}
+
+#[test]
 fn every_idle_roll_matches_the_order_in_webcam_manager() {
     let source = std::fs::read_to_string("decomp/ngov3/WebCamManager.cs").unwrap();
     let clips = crate::anim::load();

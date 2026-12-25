@@ -181,7 +181,10 @@ pub fn first_existing<'a>(cands: &[&'a str], exists: impl Fn(&str) -> bool) -> O
 
 pub fn action_for_command(parent_act: &str) -> Option<Action> {
     match parent_act {
-        a if a.starts_with("SleepTo") || a.starts_with("Odekake") => Some(Action::GoOut),
+        a if a.starts_with("SleepTo") || a.starts_with("Odekake") => crate::cmd::all()
+            .iter()
+            .any(|cmd| cmd.id == a || cmd.parent_act == a)
+            .then_some(Action::GoOut),
         "EntameGame" => Some(Action::Gaming),
         "InternetYoutube" => Some(Action::Movie),
         _ => None,

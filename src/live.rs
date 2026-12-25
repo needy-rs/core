@@ -857,19 +857,26 @@ impl Session {
         !self.is_start_read && !self.uncontrollable && !self.is_oiwai
     }
 
-    
-    
-    pub fn delete_comment(&mut self, id: u32, st: &mut StatusManager) -> bool {
-        if !self.active_reaction() || self.delete_blocked {
-            return false;
+    fn comment_for_action(&mut self, id: u32, kind: CommentKind) -> Option<&mut Comment> {
+        if !self.active_reaction() {
+            self.clear_hover();
+            return None;
         }
-        let Some(c) = self.comments.iter_mut().find(|c| c.id == id) else { return false };
-        if c.deleted || c.kind() != CommentKind::Deletable {
-            return false;
+        if kind == CommentKind::Deletable && self.delete_blocked {
+            return None;
         }
-        c.deleted = true;
+        let c = self.comments.iter_mut().find(|c| c.id == id)?;
+        if c.deleted || c.picked || c.kind() != kind {
+            return None;
+        }
         self.clock.hovering = false;
         self.base_speed = self.start_speed;
+        Some(c)
+    }
+
+    pub fn delete_comment(&mut self, id: u32, st: &mut StatusManager) -> bool {
+        let Some(c) = self.comment_for_action(id, CommentKind::Deletable) else { return false };
+        c.deleted = true;
         if let Some((s, d)) = c.stat {
             if d != 0 && s != StatusType::Tension {
                 st.update(s, d);
@@ -880,23 +887,16 @@ impl Session {
 
     
     pub fn pick_comment(&mut self, id: u32) -> bool {
-        if !self.active_reaction() {
-            return false;
-        }
-        let Some(c) = self.comments.iter_mut().find(|c| c.id == id) else { return false };
-        if c.deleted || c.picked || c.kind() != CommentKind::Pickable {
-            return false;
-        }
+        let pending = !self.queue.is_empty();
+        let Some(c) = self.comment_for_action(id, CommentKind::Pickable) else { return false };
         c.picked = true;
-        self.clock.hovering = false;
-        self.base_speed = self.start_speed;
-        if self.queue.is_empty() {
+        if !pending {
             return false;
         }
+        let mut read = c.clone();
         if self.read_list.len() >= 2 {
             self.read_list.remove(0);
         }
-        let mut read = c.clone();
         read.color = None;
         self.read_list.push(read);
         true
@@ -1671,6 +1671,71 @@ mod tests {
         let ru = Session::new_lang("Netatip_Zatudan_Level1", &all, &ten, "Zatudan", 1, Lang::Ru).unwrap();
         assert_ne!(en.title, ru.title);
         assert_eq!(ru.title.as_str(), stream::talk(&ten, "Zatudan1_Chouten001", Lang::Ru).unwrap());
+    }
+
+    #[test]
+    fn blocked_comment_actions_release_hover_without_consuming_the_row() {
+        let (mut s, ten, kuso, mobs) = session();
+        for _ in 0..2 {
+            s.play_to_next_serihu(1000, &ten, &kuso, &mobs, &mut |_| 0);
+        }
+        let mut st = StatusManager::new();
+        st.set(StatusType::Stress, 20);
+        let bad = s.comments[0].id;
+        let pick = s.comments[2].id;
+        assert!(!s.cue_ready(0, true, false));
+        assert!(s.clock.hovering);
+        s.uncontrollable = true;
+        assert!(!s.delete_comment(bad, &mut st));
+        assert!(!s.clock.hovering);
+        assert_eq!(s.base_speed, s.start_speed);
+        assert_eq!(st.get(StatusType::Stress), 20);
+        s.uncontrollable = false;
+        assert!(!s.cue_ready(1, true, false));
+        assert!(s.clock.hovering);
+        s.is_oiwai = true;
+        assert!(!s.pick_comment(pick));
+        assert!(!s.clock.hovering);
+        assert_eq!(s.base_speed, s.start_speed);
+        assert!(s.read_list.is_empty());
+        s.is_oiwai = false;
+        assert!(s.delete_comment(bad, &mut st));
+        assert_eq!(st.get(StatusType::Stress), 19);
+        assert!(s.pick_comment(pick));
+    }
+
+    #[test]
+    fn zatudan_reads_two_picks_in_selection_order_with_replies_grouped() {
+        let (mut s, ten, kuso, mobs) = session();
+        let mut picks = Vec::new();
+        while picks.len() < 4 {
+            let step = s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+            if let [Out::Comment(c)] = step.outs.as_slice() {
+                if c.kind() == CommentKind::Pickable {
+                    picks.push(c.id);
+                }
+            }
+        }
+        for i in [0, 3, 2] {
+            assert!(s.pick_comment(picks[i]));
+        }
+        assert!(!s.pick_comment(picks[0]));
+        let mut lines = Vec::new();
+        while let Some(step) = s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0) {
+            if let [Out::Jimaku { text, .. }] = step.outs.as_slice() {
+                lines.push(text.clone());
+            }
+        }
+        let talk = |id| display_text(stream::talk(&ten, id, Lang::En).unwrap());
+        let quote = |id| display_text(&format!("“{}”", stream::talk(&kuso, id, Lang::En).unwrap()));
+        assert_eq!(lines, [
+            talk("StartRead_001"),
+            quote("Zatudan1_Kuso015"),
+            talk("Zatudan1_Chouten008"),
+            talk("Zatudan1_Chouten009"),
+            quote("Zatudan1_Kuso014"),
+            talk("Zatudan1_Chouten007"),
+        ]);
     }
 
     #[test]
