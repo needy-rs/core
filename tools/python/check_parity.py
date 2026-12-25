@@ -67,7 +67,12 @@ def check_routes(passed, rows):
 def check():
     root = Path(__file__).resolve().parents[2]
     roadmap = (root / "ROADMAP.md").read_text()
-    systems = [line.split("|")[1].strip() for line in roadmap.splitlines() if "90 / 100%" in line]
+    estimates = roadmap.partition("\n## System estimates\n")[2].split("\n#", 1)[0]
+    table = [[cell.strip() for cell in line.strip("|").split("|")]
+             for line in estimates.splitlines() if line.startswith("|")]
+    if not table or table[0] != ["System", "Initial estimate", "Current estimate"] or any(len(row) != 3 for row in table):
+        raise SystemExit("Expected a three-column system estimates table in ROADMAP.md")
+    systems = [row[0] for row in table[2:]]
     checklist = roadmap.split("### Reproducible behavior checklist", 1)[1].split("\n## ", 1)[0]
     sections = re.split(r"^\*\*(.+?)\*\*$", checklist, flags=re.M)
     if len(systems) != 12 or sections[1::2] != systems:

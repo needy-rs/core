@@ -13,28 +13,52 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 The short hashes below identify the original development checkpoints. For checkpoints grouped into a later commit, use `git log --oneline --fixed-strings --grep=<short-hash>` to locate the group. A group contains the final state of its changes, including subsequent fixes within that group.
 
-## Per-system parity goals
+## Measured coverage
 
-Linux integration through `1d18bfb`: **1,457 passed, 0 failed, 3 ignored**. All 385 checked rows resolved to passing tests. Nine checklist rows remain open. Fresh logical tests reach **26/26 named ending entries (100%)**: 24 gallery outcomes, NetShut and Completed. Megaten is a separate achievement. The tests simulate some UI handoffs. The Linux release has reached **3/24 ordinary gallery endings** from new slots with shared settings and restart checks.
+Linux integration through `1d18bfb`: **1,457 passed, 0 failed, 3 ignored**. All 385 checked rows resolved to passing tests. Nine checklist rows remain open.
 
-Target **100% in every row**, minimum **90% per system**. Initial estimates are historical. For measured parity, divide confirmed matches by all applicable behaviors, including untested cases. A progression blocker or save loss blocks acceptance.
+Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Graphical runs start in a new slot and verify the gallery after restarting the Linux release.
 
-Use **100%** for a fully implemented and verified system. The review gives the strongest weight to complete routes, then to source comparisons and focused tests. Reproduced failures lower the estimate. Ranges are wider where device, rendering or audio comparisons are missing.
+| Check | Verified / total | Coverage |
+|---|---:|---:|
+| Named endings reached in fresh logical runs | 26/26 | **100%** |
+| Ordinary gallery endings reached in fresh logical runs | 24/24 | **100%** |
+| Ordinary gallery endings reached in fresh graphical runs | 3/24 | **12.5%** |
+| Direct `NgoEvent` subclasses classified | 376/376 | **100%** |
+| Action classes classified | 69/69 | **100%** |
+| Action types checked for global availability | 43/43 | **100%** |
+| Command IDs matched to the source master table | 126/126 | **100%** |
+| JINE `StartOption` calls inventoried | 90/90 | **100%** |
+| Stream titles matched to source | 83/83 | **100%** |
+| Stream cues matched on the checked fields | 3,232/3,232 | **100%** |
+| Exceptional stream scripts matched to reviewed source baselines | 21/21 | **100%** |
+| Steam app IDs matched to the source master table | 84/84 | **100%** |
+| Audio catalog files present on disk | 140/140 | **100%** |
+| Settings language labels matched across Russian, Japanese and Korean captures | 11/11 | **100%** |
+| Android architectures passing the compile check (ARM64 and ARMv7) | 2/2 | **100%** |
 
-| System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
-|---|---:|---:|---:|---|
-| Core logic and stats | 85–90% | 90–95% | 90 / 100% | **100% classified: 376/376 direct NgoEvent classes.** Compare event selection, stacked modifiers and RNG order. |
-| Actions and day transitions | 85% | 90–95% | 90 / 100% | **100%: 69/69 Action classes classified, 43/43 ActionType availability checks, 126/126 command master entries loaded.** Compare travel and calendar timing on slow frames. |
-| Endings and conditions | 85–90% | 95–99% | 90 / 100% | **100% logical routes: 26/26 named, including 24/24 gallery.** Check the remaining 21 graphical gallery routes and exercise the live Happy probe. |
-| JINE, chats and stickers | 80% | 90–95% | 90 / 100% | **100% inventoried: 90/90 StartOption calls.** Compare receipts and topic exhaustion with Unity. |
-| Streams and comments | 80% | 90–95% | 90 / 100% | **100% of checked fields: 83/83 titles and 3,232/3,232 cues.** Verify exceptional exits, unread notifications and audible superchat onset. |
-| Poketter, forum and Dinder | 75–80% | 90–95% | 90 / 100% | Compare concurrent Result playback, RNG order and rapid Dinder swipes with Unity. |
-| Desktop and apps | 80–85% | 90–95% | 90 / 100% | **100% extracted: 84/84 Steam app master entries.** Compare editor rows, overlapping windows and save history gestures. |
-| Saves and loading | 80% | 90–95% | 90 / 100% | Repeat the synthetic day-18 recovery with the affected save and verify rewards once. |
-| Animation and visual effects | 65–75% | 80–90% | 90 / 100% | Resolve the missing Statue shader and compare six approximate panel profiles and combined passes on GPU. |
-| Sound and music | 80–85% | 85–95% | 90 / 100% | **100% present: 140/140 catalog files.** Compare recorded flanger, distortion and BANK-to-live levels with Unity. |
-| Android stability | 65–75% | 85–95% | 90 / 100% | Measure latency, memory under sustained load and audio after resume. Repeat full streams on another device. |
-| Small details and original presentation | 60–70% | 85–90% | 90 / 100% | Compare corrected Russian Nico headlines, tooltip positions and localized typography at matching sizes with Unity. |
+The 26 named endings include the 24 ordinary gallery entries, NetShut and Completed. Megaten is a separate achievement. Healthy, Jikka and Sukisuki passed the graphical restart check with shared settings.
+
+## System estimates
+
+These ranges cover whole systems, including behavior that still needs comparison with Unity. A system reaches 100% only when all applicable behaviors are verified. A progression blocker or save loss blocks acceptance.
+
+| System | Initial estimate | Current estimate |
+|---|---:|---:|
+| Core logic and stats | 85–90% | 90–95% |
+| Actions and day transitions | 85% | 90–95% |
+| Endings and conditions | 85–90% | 95–99% |
+| JINE, chats and stickers | 80% | 90–95% |
+| Streams and comments | 80% | 90–95% |
+| Poketter, forum and Dinder | 75–80% | 90–95% |
+| Desktop and apps | 80–85% | 90–95% |
+| Saves and loading | 80% | 90–95% |
+| Animation and visual effects | 65–75% | 80–90% |
+| Sound and music | 80–85% | 85–95% |
+| Android stability | 65–75% | 85–95% |
+| Small details and original presentation | 60–70% | 85–90% |
+
+### Source inventory
 
 Static inventory (`dde254b`, `f7b8b91`, `3cc3f84`, `f4134d4`): 355/376 direct NgoEvent subclasses have table keys; the remaining 21 include eight test classes and dedicated handlers such as DayPassing. All 69 Action classes have keys, 46 have nonempty effects and 54 have tweet mappings. Four of 130 command enum values and eight of 92 app types have no corresponding master entries. Queued Event_CheckBGM now reads current state at dispatch.
 
