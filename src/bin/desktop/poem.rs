@@ -2,6 +2,7 @@ use super::get_time;
 use super::{render::draw_items, textures::TexCache};
 use macroquad::prelude::*;
 use needy::scene::{self, Kind, Rect as SRect, CANVAS_H, CANVAS_W};
+use needy::stream::Lang;
 
 pub(super) struct PoemShow {
     pub(super) text: String,
@@ -26,6 +27,33 @@ impl PoemShow {
     }
 }
 
+pub(super) fn start_day_four_poems(
+    queue: &mut std::collections::VecDeque<String>,
+    lang: Lang,
+    now: f64,
+) -> PoemShow {
+    let [first, second] = needy::poem::DAY_FOUR;
+    queue.clear();
+    queue.push_back(second.into());
+    localized_poem(first, lang, now)
+}
+
+fn localized_poem(id: &str, lang: Lang, now: f64) -> PoemShow {
+    let text = needy::poem::text(needy::master::system_text_cached(), id, lang);
+    PoemShow::new(text, now, false)
+}
+
+pub(super) fn skip_poem_on_click(show: &mut Option<PoemShow>, now: f64, pb_wait: &mut f64) -> bool {
+    let Some(p) = show else { return false };
+    if !poem_finish(p, now) {
+        return false;
+    }
+    if p.blocking {
+        *pb_wait = 0.0;
+    }
+    true
+}
+
 pub(super) fn poem_finish(p: &mut PoemShow, now: f64) -> bool {
     let duration = needy::poem::duration(&p.text);
     if p.clean_t0.is_some() || (now - p.t0) as f32 >= duration {
@@ -44,6 +72,7 @@ fn advance_poem(
     want_se: &mut Vec<String>,
     now_ms: u64,
     now: f64,
+    current_lang: impl FnOnce() -> Lang,
 ) {
     if let Some(mut p) = poem_show.take() {
         if p.clean_t0.is_none() {
@@ -59,7 +88,7 @@ fn advance_poem(
             if f.done && !p.blocking {
                 p.clean_t0 = Some(now);
                 if let Some(next) = poem_queue.pop_front() {
-                    *poem_show = Some(PoemShow::new(next, now, false));
+                    *poem_show = Some(localized_poem(&next, current_lang(), now));
                 } else if *poem_morning_pending {
                     *poem_morning_pending = false;
                     for (delay, fx) in
@@ -106,6 +135,7 @@ pub(super) fn draw_poem(
         want_se,
         now_ms,
         now,
+        needy::settings::current_lang,
     );
     let mut poem_noise = 0.0f32;
     if let Some(p) = poem_show.as_ref() {
@@ -160,6 +190,70 @@ mod tests {
     use needy::actionfx::Fx;
 
     #[test]
+    fn day_four_selects_language_at_each_start_and_releases_cleanup_clicks() {
+        let mut queue = std::collections::VecDeque::from(["stale".into()]);
+        let mut show = Some(start_day_four_poems(&mut queue, Lang::En, 1.0));
+        let first = show.as_ref().unwrap();
+        let table = needy::master::system_text_cached();
+        assert_eq!(
+            first.text,
+            needy::poem::text(table, needy::poem::DAY_FOUR[0], Lang::En)
+        );
+        assert_eq!(queue, [needy::poem::DAY_FOUR[1]]);
+        let end = first.t0 + f64::from(needy::poem::duration(&first.text));
+        let mut pending = true;
+        let mut fx = Vec::new();
+        let mut hold = u64::MAX;
+        let mut sounds = Vec::new();
+        let mut wait = 99.0;
+        let mut tick = |show: &mut Option<PoemShow>, now: f64| {
+            advance_poem(
+                show,
+                &mut queue,
+                &mut pending,
+                &mut fx,
+                &mut hold,
+                &mut sounds,
+                (now * 1000.0) as u64,
+                now,
+                || {
+                    assert_eq!(now, end);
+                    Lang::Ru
+                },
+            );
+        };
+        tick(&mut show, end - 0.001);
+        assert!(!skip_poem_on_click(&mut show, end, &mut wait));
+        tick(&mut show, end);
+        let second = show.as_ref().unwrap();
+        assert_eq!(second.t0, end);
+        assert_eq!(second.text, "ПОМОГИТЕ");
+        assert!(skip_poem_on_click(&mut show, end + 0.1, &mut wait));
+        assert!(!skip_poem_on_click(&mut show, end + 0.1, &mut wait));
+        tick(&mut show, end + 0.1);
+        assert_eq!(show.as_ref().unwrap().clean_t0, Some(end + 0.1));
+        assert!(!skip_poem_on_click(&mut show, end + 0.2, &mut wait));
+        assert_eq!(wait, 99.0);
+        assert!(!pending);
+        assert_eq!(fx.len(), 2);
+    }
+
+    #[test]
+    fn poem_click_releases_only_the_active_blocking_wait() {
+        let mut wait = 7.0;
+        let mut show = None;
+        assert!(!skip_poem_on_click(&mut show, 1.0, &mut wait));
+        let mut p = PoemShow::new("a".into(), 1.0, true);
+        p.clean_t0 = Some(1.1);
+        show = Some(p);
+        assert!(!skip_poem_on_click(&mut show, 1.2, &mut wait));
+        assert_eq!(wait, 7.0);
+        show = Some(PoemShow::new("a".into(), 1.3, true));
+        assert!(skip_poem_on_click(&mut show, 1.4, &mut wait));
+        assert_eq!(wait, 0.0);
+    }
+
+    #[test]
     fn poem_skip_only_finishes_active_playback_once() {
         let mut p = PoemShow::new("a".into(), 10.0, true);
         assert!(poem_finish(&mut p, 10.1));
@@ -173,7 +267,7 @@ mod tests {
     #[test]
     fn poem_queue_resets_typing_and_clears_shader_before_morning_once() {
         let mut show = Some(PoemShow::new("a\nb".into(), 0.0, false));
-        let mut queue = std::collections::VecDeque::from(["c".into()]);
+        let mut queue = std::collections::VecDeque::from([needy::poem::DAY_FOUR[1].into()]);
         let mut pending = true;
         let mut fx = Vec::new();
         let mut hold = u64::MAX;
@@ -188,6 +282,7 @@ mod tests {
                 &mut sounds,
                 ms,
                 ms as f64 / 1000.0,
+                || Lang::Ru,
             );
         };
         tick(&mut show, 500);
@@ -197,19 +292,21 @@ mod tests {
         assert!(poem_finish(show.as_mut().unwrap(), 0.7));
         tick(&mut show, 700);
         let second = show.as_ref().unwrap();
-        assert_eq!(second.text, "c");
+        assert_eq!(second.text, "ПОМОГИТЕ");
         assert_eq!(second.last_chars, 0);
         assert_eq!(second.clean_t0, None);
         tick(&mut show, 1200);
-        tick(&mut show, 3300);
-        assert_eq!(show.as_ref().unwrap().clean_t0, Some(3.3));
-        tick(&mut show, 4800);
+        tick(&mut show, 4059);
+        assert_eq!(show.as_ref().unwrap().clean_t0, None);
+        tick(&mut show, 4061);
+        assert_eq!(show.as_ref().unwrap().clean_t0, Some(4.061));
+        tick(&mut show, 5560);
         assert!(show.is_none());
-        assert_eq!(sounds, ["SE_per", "SE_per"]);
+        assert_eq!(sounds, ["SE_per", "SE_per", "SE_per"]);
         assert!(!pending);
-        assert_eq!(hold, 3300);
+        assert_eq!(hold, 4061);
         assert!(
-            matches!(fx.as_slice(), [(3300, Fx::Shader { op, weight: 0.0, .. }), (3300, Fx::Morning)] if op == "weight")
+            matches!(fx.as_slice(), [(4061, Fx::Shader { op, weight: 0.0, .. }), (4061, Fx::Morning)] if op == "weight")
         );
     }
 }

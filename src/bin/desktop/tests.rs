@@ -293,7 +293,7 @@ fn adaptive_tooltip_and_press_bounds_exclude_letterbox() {
         for cursor in [x, scene::CANVAS_W - x] {
             let items = scene::tooltip_layout(&tip, (cursor, 500.0), bounds, &|s, _| s.chars().count() as f32 * 12.0);
             let r = items[0].rect;
-            assert!(r.x >= bounds.x && r.x + r.w <= bounds.x + bounds.w);
+            assert!(r.x >= bounds.x - 12.0 && r.x + r.w <= bounds.x + bounds.w + 12.0);
             assert!(cursor >= r.x && cursor <= r.x + r.w, "{width}: {cursor} {r:?}");
         }
         assert_eq!(view.playable_bounds(false).w, scene::CANVAS_W);

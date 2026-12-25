@@ -282,7 +282,7 @@ impl PointerInput {
         if list { self.list(area.unwrap_or(r), app); }
         if let Some(is2d) = resize { self.regions.push((r, Target::Edge(is2d, app.into()))); }
         for h in hits {
-            if h.action == "live:scroll" { self.list(h.rect, app); }
+            if matches!(h.action.as_str(), "live:scroll" | "mh:scroll") { self.list(h.rect, app); }
         }
         for h in hits {
             if !list && !h.action.contains(':') && needy::master::act_cached().find(&h.action).is_some() {
@@ -498,10 +498,20 @@ fn manual_edit(mh: &mut Manual, c: char) {
     }
 }
 
+fn manual_batch(mh: &mut Manual, tick: u64, chars: impl Iterator<Item = char>, backspace: bool) -> bool {
+    let mut received = false;
+    for c in chars {
+        received |= c == '\u{8}';
+        if mh.editor_ready(tick) { manual_edit(mh, c); }
+    }
+    if mh.editor_ready(tick) && backspace && !received { manual_edit(mh, '\u{8}'); }
+    mh.editor_ready(tick)
+}
+
 pub(super) fn manual_keys(mh: &mut Manual, tick: u64) {
-    while let Some(c) = get_char_pressed() { manual_edit(mh, c); }
-    if is_key_pressed(KeyCode::Backspace) { manual_edit(mh, '\u{8}'); }
+    if !manual_batch(mh, tick, std::iter::from_fn(get_char_pressed), is_key_pressed(KeyCode::Backspace)) { return; }
     if is_key_pressed(KeyCode::Delete) { mh.delete_item(); }
+    if !mh.editor_ready(tick) { return; }
     if is_key_pressed(KeyCode::Up) { mh.act("mh:up", tick); }
     if is_key_pressed(KeyCode::Down) { mh.act("mh:down", tick); }
     if is_key_pressed(KeyCode::Enter) { mh.act("mh:enter", tick); }
@@ -629,17 +639,40 @@ mod tests {
     }
 
     #[test]
-    fn manual_ime_batch_continues_in_previous_row_after_delete() {
+    fn manual_ime_batch_waits_for_previous_row_after_delete() {
         let mut mh = Manual::default();
         mh.text_mut().push_str("Я");
         mh.enter();
-        for c in "🌸\u{8}\u{8}界".chars() { manual_edit(&mut mh, c); }
+        assert!(!manual_batch(&mut mh, 12, "🌸\u{8}\u{8}界".chars(), false));
         assert_eq!(mh.fields.len(), 1);
+        assert_eq!(mh.field().text, "Я");
+        assert!(!manual_batch(&mut mh, 71, "x".chars(), true));
+        assert!(manual_batch(&mut mh, 72, "界".chars(), false));
         assert_eq!(mh.field().text, "Я界");
-        for c in "\u{8}\u{8}\u{8}!\n".chars() { manual_edit(&mut mh, c); }
+        assert!(manual_batch(&mut mh, 73, "\u{8}".chars(), true));
+        assert_eq!(mh.field().text, "Я");
+        manual_batch(&mut mh, 74, "\u{8}\u{8}!\n".chars(), false);
         assert_eq!(mh.fields.len(), 1);
         assert_eq!(mh.selected, 0);
         assert_eq!(mh.field().text, "!");
+    }
+
+    #[test]
+    fn manual_keyboard_deletion_waits_until_click_or_deadline() {
+        let mut mh = Manual::default();
+        mh.act("mh:t=first", 1);
+        mh.act("mh:enter", 2);
+        mh.act("mh:t=second", 3);
+        mh.act("mh:enter", 4);
+        assert!(!manual_batch(&mut mh, 10, "".chars(), true));
+        assert_eq!(mh.view(69, &Default::default()).selected, usize::MAX);
+        assert_eq!(mh.view(70, &Default::default()).selected, 1);
+        mh.act("mh:enter", 71);
+        mh.act("mh:del", 72);
+        mh.act("mh:sel:0", 73);
+        assert!(manual_batch(&mut mh, 74, "!".chars(), false));
+        assert_eq!(mh.view(132, &Default::default()).selected, 0);
+        assert_eq!(mh.field().text, "first!");
     }
 
     impl PointerInput {
@@ -653,6 +686,22 @@ mod tests {
             scene::ActionHit { action: "live:scroll".into(), rect: AREA },
             scene::ActionHit { action: format!("comment:{id}"), rect: SRect { h: 80., ..AREA } },
         ], None);
+    }
+
+    #[test]
+    fn manual_swipe_is_limited_to_input_scroll() {
+        for x in [50., 150.] {
+            let mut input = PointerInput::default();
+            let area = SRect { x: 0., y: 0., w: 100., h: 100. };
+            input.window("ManualHaishin", SRect { w: 200., ..area }, &[
+                scene::ActionHit { action: "mh:scroll".into(), rect: area },
+                scene::ActionHit { action: "mh:sel:1".into(), rect: area },
+            ], None);
+            input.touch_event(TouchPhase::Started, 1, x, 50.);
+            input.touch_event(TouchPhase::Ended, 1, x, 20.);
+            let frame = input.consume(|p| p);
+            assert_eq!(frame.delta("ManualHaishin"), if x == 50. { 30. } else { 0. });
+        }
     }
 
     #[test]

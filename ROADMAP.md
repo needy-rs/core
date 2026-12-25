@@ -6,23 +6,23 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Per-system parity goals
 
-Latest integrated verification through `864da55`: **1,256 tests passed, 0 failed, 3 ignored**, with **22 distinct fresh logical routes** (21 gallery outcomes and Megaten). The Linux parity suite passed; `fresh_dark_angel_to_gallery` also passed ten isolated runs. Android ARM64 cargo check last passed through `3941ce1`; `864da55` adds only desktop tests. Matched Unity captures and physical Android checks remain open.
+Latest integrated verification through `7f3ec73`: **1,277 tests passed, 0 failed, 3 ignored**, with **23 distinct fresh logical routes** (22 gallery outcomes and Megaten). Android ARM64 cargo check last passed through `3941ce1`. Matched Unity captures and physical Android checks remain open.
 
 Target **100% in every row**, with **90% as the minimum for each row**. A high score elsewhere cannot compensate for a missing system. The starting ranges below are historical estimates from the user-provided checklist. Verified percentages remain unknown until each row has a reviewed inventory of original behaviors and reproducible comparisons. Count matching checks divided by all applicable checks, including untested cases in the denominator. Record the platform, evidence and remaining failures. A reproducible progression blocker or save loss blocks acceptance regardless of score.
 
-Current estimates are subjective planning ranges reviewed through `246a518`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
+Current estimates are subjective planning ranges reviewed through `7f3ec73`. Review each affected row after a verified block and record evidence below. No row has met the acceptance criteria yet.
 
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 91–92% | 90 / 100% | Compare remaining modifiers, presentation RNG coupling and event selection |
 | Actions and day transitions | 85% | 93–94% | 90 / 100% | Compare days 25–26 skip timing and overnight handoffs on hardware |
-| Endings and conditions | 85–90% | 94–95% | 90 / 100% | Verify Jikka persistence and fresh-slot Grand, Happy/NetShut and Ideon routes |
-| JINE, chats and stickers | 80% | 93–94% | 90 / 100% | Fix remaining read-receipt timing and restored read state, then compare live sessions |
+| Endings and conditions | 85–90% | 95–96% | 90 / 100% | Verify Jikka persistence and fresh-slot Happy/NetShut and Ideon routes |
+| JINE, chats and stickers | 80% | 94–95% | 90 / 100% | Compare live receipt deadlines and reaction scrolling after reopening chat |
 | Streams and comments | 80% | 92–93% | 90 / 100% | Replay concurrent unread timing and compare audible superchat onset against Unity |
-| Poketter, forum and Dinder | 75–80% | 91–93% | 90 / 100% | Wire timed 1.2 s notification publication and compare Unity RNG coupling and Android swipes |
-| Desktop and apps | 80–85% | 92–93% | 90 / 100% | Verify original tooltip placement, Load history scrolling and manual dynamic row height; test overlapping input on hardware |
+| Poketter, forum and Dinder | 75–80% | 92–94% | 90 / 100% | Compare concurrent Result playback, Unity RNG coupling and Android swipes |
+| Desktop and apps | 80–85% | 93–94% | 90 / 100% | Verify Load history scrolling and overlapping input on hardware |
 | Saves and loading | 80% | 91–93% | 90 / 100% | Load the affected day-18 save and compare restored timers and read receipts |
-| Animation and visual effects | 65–75% | 91–93% | 90 / 100% | Handle remaining weight and tint channels and compare combined shaders on a GPU |
+| Animation and visual effects | 65–75% | 92–93% | 90 / 100% | Connect sampled volume profiles to desktop PostFX and compare combined shaders on a GPU |
 | Sound and music | 80–85% | 90–92% | 90 / 100% | Compare recorded distortion and flanger output and device resource release with Unity |
 | Android stability | 65–75% | 88–89% | 90 / 100% | Measure cold and warm window latency, command taps, IME and memory pressure on hardware |
 | Small details and original presentation | 60–70% | 90–92% | 90 / 100% | Compare tooltip placement, remaining localized UI captures, typography and spacing |
@@ -70,6 +70,7 @@ Concurrent parity wave verification, 2026-12-23: `python3 tools/python/check_par
 - [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
 
 **Endings and conditions**
+- [x] `fresh_grand_to_gallery` (`243327f`): both tutorial choices reach Angel 5 on day 26 and Grand on day 30, including gallery registration. Logical simulation only.
 - [x] `fresh_dark_angel_to_gallery` (`864da55`): both tutorial choices reach day 29 with 1,126,509 followers, the is_hakkyo flag, Angel 6 used and Angel 5 unused, then Ending_DarkAngel, Bank handoff, final cast, direct gallery registration and settings reload without stat overrides. Intermediate casts are simulated.
 - [x] `imbouron_six_keeps_the_unnamed_psyche_hint` and `fresh_kyouso_to_gallery` (`c5a74f2`, `ceb0682`): regenerate neta.json with tools/python/export_neta.py to retain the unnamed 65th entry. Both tutorial branches reach Gedatsu on day 26 and the gallery on day 30 with simulated streams.
 - [x] `fresh_ginga_to_gallery` (`55c6cf7`) rests on days 21–23 and reaches day 29 with 464,680 followers on both tutorial branches. Five simulated Kaidan streams unlock the station; the desktop handoff leads to the train, LiveDark and gallery. Both Ginga and Kyouso now avoid the mandatory day 25 horror branch through earlier actions.
@@ -93,10 +94,11 @@ Concurrent parity wave verification, 2026-12-23: `python3 tools/python/check_par
 - [x] Both tutorial branches through Bad, disk reload and one unique gallery tile after two runs — `fresh_bad_to_gallery` (`eee10b7`, simulated restart in one process).
 - [x] EventManager: resolve overlapping day-30 conditions — `day30_thresholds_and_priority`.
 - [x] Resolve competing night triggers — `night_thresholds_and_priority`.
-- [ ] Reach Grand, Happy/NetShut and Ideon from fresh slots; earlier Happy attempts reached 741,408 followers or entered Action_HaishinDark before day 29.
+- [ ] Reach Happy/NetShut and Ideon from fresh slots; earlier Happy attempts reached 741,408 followers or entered Action_HaishinDark before day 29.
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
 
 **JINE, chats and stickers**
+- [x] `jine_live_receipts_wait_for_each_fade_and_message_delay`, `jine_restored_receipts_distinguish_newest_paged_and_live_rows` and `jine_reaction_changes_follow_once_without_forcing_distant_history` (`b4106f6`, `2133abe`): per-row deadlines and restored history are wired into desktop rendering.
 - [x] `ending_start_options_match_source_order` (`a70d49a`) checks 12 ending calls in prepared states. Needy's Consumer alternative has no confirmed PC route.
 - [x] `freeform_events_match_pc_prompts_and_consumer_alternatives` (`9c7007e`) separates four PC prompts from eight Consumer calls across six events.
 - [x] `horror_day29_prompts_match_source_and_focus_once` (`38aa73e`) checks five reply IDs and one focus request per prompt. Together these tests and the ordinary inventory account for 90 source calls; reachability remains separate.
@@ -153,6 +155,7 @@ Concurrent parity wave verification, 2026-12-23: `python3 tools/python/check_par
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `notification_click_waits_for_fast_and_publishes_one_variant_per_spawn` and `both_windows_retry_respects_result_ownership_and_minimized_poketter` (`62fd851`, `7a7e3fd`): separate 1,100 ms spawn wait and 1,200 ms retry.
 - [x] `queued_engagement_draws_counts_before_reply_selection_in_every_tier`, `queued_engagement_keeps_plain_and_explicit_reply_draws_distinct` and `plain_tweet_policy_covers_local_direct_addtweet_calls` compare TweetData and PoketterManager queue construction: favorites before retweets, then probability/pool draws; Angel and three explicit scripted reply lists; 56 direct typed AddTweet calls with no random replies. Counts and reply IDs are captured before queue insertion, even when only the private variant is valid. Literal freeform posts are outside this block.
 - [x] `queued_engagement_consumes_source_order_draws_without_changing_gameplay_rng` and `queued_publication_reuses_counts_and_replies_but_draws_missing_avatar_at_display` cover the saved queue-only RNG and desktop helper shared by result previews and both bulk publication paths. Reply avatars remain display-time draws. The port deliberately isolates these presentation draws from event selection; it does not reproduce Unity's shared RNG algorithm or global interleaving. A first implementation using gameplay RNG broke fresh routes and was replaced without changing route tests. Subjective estimates remain unchanged; matched Unity playback is still required.
 - [x] `queued_publication_uses_captured_followers_and_legacy_fallback` (`65ae507`, desktop wiring `3afa1c9`) checks queue-time follower snapshots, including zero and unknown legacy values. Legacy queues without captured engagement retain the prior display-time fallback.
@@ -185,6 +188,8 @@ Concurrent parity wave verification, 2026-12-23: `python3 tools/python/check_par
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `manual_wrapped_height_tracks_text_without_counting_caret` and `manual_scroll_preserves_fraction_and_clips_tall_input` (`459ae70`, `7f3ec73`): boot and desktop use measured editor rows.
+- [x] `hover_slides_at_camera_borders_without_changing_flip` and `tutorial_base_and_pien_share_left_and_top_corrections` (`2cf844a`, `242e5ef`): original camera bounds and tutorial offsets.
 - [x] `poketter_header_preserves_original_inset_when_window_is_scaled` (`c8f32ec`) maps the original prefab title rectangle from native 820x600 content into scaled content. Verified at 92.6% and enlarged sizes; Linux capture `/tmp/opencode/poketter-header-fixed-game.png` shows the complete Russian subtitle. This is not a matched original GPU capture.
 - [x] `picture_back_hit_tracks_only_the_open_folder_icon` (`f51922a`) checks the MyPicture 64 px folder icon and scroll alignment.
 - [x] `picture_grid_wraps_at_prefab_width_and_reaches_last_row` (`35a13cb`) verifies App_MyPictureSplit's 40 px gaps, 16 px leading padding, wrapping at 948 px and final-row hits. Input and rendering share both grid limits. All 21 picture tests passed.
@@ -241,6 +246,8 @@ Concurrent parity wave verification, 2026-12-23: `python3 tools/python/check_par
 - [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 
 **Animation and visual effects**
+- [x] `panel_volume_weights_follow_entry_fever_exit_and_reentry` (`eb2d271`): volume sampling only; rendering remains open.
+- [x] `day_four_selects_language_at_each_start_and_releases_cleanup_clicks` (`0473675`, `46ce810`): day-four poem selection and skip handling.
 - [x] `kenjo_win_restores_image_alpha_missing_from_the_clip`, `kenjo_idle_resets_win_only_global_volume_activation`, `missing_transition_channels_blend_against_scene_defaults_in_both_directions` and `gothic_entry_restores_idle_only_color_channels_before_the_blend` (`555c78c`) check controller Write Defaults behavior using immutable scene defaults.
 - [x] `gothic_entry_blends_both_backgrounds_before_clip_end` (`a32666e`) checks the controller's 0.2435 s exit time and 0.25 s blend. Missing-channel blending and matched GPU captures remain open.
 - [x] `replacing_base_during_interrupt_discards_old_spinner_transition` and `repeated_talk_restarts_and_holds_until_explicit_reset` (`ca5abdc`) extend interruption coverage without changing runtime behavior.
@@ -285,6 +292,7 @@ Concurrent parity wave verification, 2026-12-23: `python3 tools/python/check_par
 - [ ] Compare rendered Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager, including combined pass order on a GPU.
 
 **Sound and music**
+- [x] `long_frames_start_a_full_wait_for_each_audible_delta` (`959fd77`): each status cue waits 800 ms after playback starts, even after a stalled frame.
 - [x] `repeated_music_updates_pending_loop_without_restarting_decode` checks repeated BGM requests during pending decode. Active sounds now also receive loop updates (`0a13cbd`).
 
 The separate quad-snd test `changing_loop_preserves_position_and_finishes_current_pass` (`0a13cbd`) checks both loop directions without resetting the sample cursor. All 11 mixer tests and 14 desktop audio tests passed. Windows, macOS and Web runtime remain unverified.
@@ -342,7 +350,7 @@ The separate quad-snd test `changing_loop_preserves_position_and_finishes_curren
 - [x] `4002f34` and desktop integration expand header and taskbar touch regions while keeping the sprites unchanged. `adaptive_taskbar_targets_fill_visible_height_without_overlapping` and `adaptive_header_targets_leave_drag_and_icons_separate` check separation. Rust 1.87 ARM64 check passed. The smallest tested header target is still only 24 screen units high at 960 x 540.
 - [x] `adaptive_tooltip_and_press_bounds_exclude_letterbox` checks six viewport sizes from 1024 x 768 to 3440 x 1440. Adaptive tooltips can follow the extended desktop and press origins exclude vertical black bars. The estimate reflects host geometry checks only.
 - [x] `ce09c2d` preserves IME delete order between Unicode commits — `ime_backspaces_apply_before_the_next_commit_in_one_frame`. SDK 35 Java compilation, a stub JNI sequence and ARM64 Rust 1.87 check passed, including the resume integration. This raises the lower estimate only. Real keyboard composition and multi-codepoint deletion remain unverified.
-- [x] `manual_ime_backspace_removes_empty_row_like_keyboard` and `manual_ime_batch_continues_in_previous_row_after_delete` (`58809fc`) verify manual editor IME backspace removes an empty row and batched commits continue in the previous row. Hardware IME composition remains unverified.
+- [x] `manual_ime_backspace_removes_empty_row_like_keyboard` and `manual_ime_batch_waits_for_previous_row_after_delete` (`459ae70`) verify empty-row deletion and delayed focus restoration. Hardware IME composition remains unverified.
 - [x] Host simulation: release a cancelled drag without transferring it to a second finger — `drag_ignores_second_finger_and_stops_on_cancel`.
 - [x] Host simulation: preserve calendar glyph advances at physical sizes — `calendar_masks_preserve_advances_at_physical_sizes`.
 - [ ] On hardware rotate both ways, resume during a drag, then complete two gaming streams and inspect the next day's text and touch alignment.

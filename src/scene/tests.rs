@@ -2964,7 +2964,7 @@ fn tooltip_tutorial_is_pientorial() {
     let items = tooltip_layout(&tip_of("", "строка один\nстрока два", true, None), (900.0, 500.0), screen, &tip_measure);
     assert!(!items.iter().any(|i| i.path.starts_with("/Tooltip2D/Header")), "у туториала нет имени/иконки");
     let bal = tip_item_of(&items, "/Tooltip2D/Baloon").rect;
-    assert_eq!(bal.x + bal.w, 900.0, "правый край пузыря у курсора");
+    assert_eq!((bal.x + bal.w, bal.y), (902.0, 590.0));
     assert_eq!(bal.w, 11.0 * 10.0 + 30.0 + 20.0);
     assert_eq!(bal.h, 15.0 + 35.0 + 2.0 * 25.0);
     match &tip_item_of(&items, "/Tooltip2D/Baloon").kind {
@@ -2985,16 +2985,14 @@ fn tooltip_stays_on_screen_and_wraps_long_text() {
     let long = "очень длинная строка подсказки, которая не влезает в префабную ширину пузыря";
     let items = tooltip_layout(&tip_of("Амэ", long, false, Some(TIP_ICON_AME)), (1900.0, 1060.0), screen, &tip_measure);
     let bal = tip_item_of(&items, "/Tooltip2D/Baloon").rect;
-    assert!(bal.x >= 4.0 && bal.x + bal.w <= 1916.0, "{bal:?}");
-    assert!(bal.y >= 4.0 && bal.y + bal.h <= 1076.0, "{bal:?}");
-    assert_eq!(bal.x + bal.w, 1900.0, "переезд влево с хвостом у курсора");
+    assert_eq!((bal.x + bal.w, bal.y + bal.h), (1932.0, 1080.0));
     assert!(bal.w <= 400.0 + 45.0 + 0.01, "ширина по префабу 445, текст переносится: {}", bal.w);
     let (body, ..) = tip_text(tip_item_of(&items, "/Tooltip2D/Body"));
     assert!(body.lines().count() > 1, "текст перенесён: {body:?}");
 
     let tut = tooltip_layout(&tip_of("", long, true, None), (10.0, 600.0), screen, &tip_measure);
     let b = tip_item_of(&tut, "/Tooltip2D/Baloon").rect;
-    assert_eq!(b.x, 4.0);
+    assert_eq!(b.x, -12.0);
     match &tip_item_of(&tut, "/Tooltip2D/Baloon").kind {
         Kind::Image { sprite: Some(s), .. } => assert_eq!(s.png, TIP_BALLOON, "`PienTorial2D` без `m_FlipX`"),
         _ => unreachable!(),

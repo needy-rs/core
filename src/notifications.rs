@@ -62,6 +62,7 @@ pub struct Click {
 pub struct Notifications {
     list: Vec<Notification>,
     next_id: u32,
+    poketter_retry_ms: Option<u64>,
     
     pub sounds: Vec<&'static str>,
     
@@ -349,8 +350,25 @@ impl Notifications {
         } else {
             g.windows.touched("Poketter");
             self.sync_windows(&g.windows);
+            self.poketter_retry_ms.get_or_insert(1200);
             true
         }
+    }
+
+    pub(crate) fn tick_poketter(&mut self, elapsed_ms: u64) {
+        if let Some(remaining) = &mut self.poketter_retry_ms {
+            *remaining = remaining.saturating_sub(elapsed_ms);
+        }
+    }
+
+    pub fn take_poketter_retry(&mut self) -> bool {
+        if self.poketter_retry_ms != Some(0) { return false; }
+        self.poketter_retry_ms = None;
+        true
+    }
+
+    pub(crate) fn cancel_poketter_retry(&mut self) {
+        self.poketter_retry_ms = None;
     }
 
     
@@ -396,7 +414,7 @@ impl Notifications {
             Kind::App(_) | Kind::Poketter => {
                 g.windows.new_window(&n.app, true);
                 self.sync_windows(&g.windows);
-                c.shoot_tweets = n.kind == Kind::Poketter;
+                c.shoot_tweets = n.kind == Kind::Poketter && g.windows.is_app_open("Poketter");
             }
             Kind::Uraura => {
                 g.windows.new_window("Uratter", true);

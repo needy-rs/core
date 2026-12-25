@@ -8,6 +8,11 @@
 use crate::master::Table;
 use crate::stream::Lang;
 
+pub const DAY_FOUR: [&str; 2] = [
+    "Ending_KowaiInternet_Day4_Poem1",
+    "Ending_KowaiInternet_Day4_Poem2",
+];
+
 
 pub const FADE_IN: f32 = 0.4;
 

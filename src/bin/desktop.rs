@@ -508,8 +508,6 @@ async fn main() {
 
     let mut jine_send = false;
 
-    let mut jine_last_ms = 0u64;
-    let mut jine_last_from_player = false;
 
     let mut text_scroll: HashMap<String, (f32, f32)> = HashMap::new();
 
@@ -517,7 +515,7 @@ async fn main() {
 
     let mut poke_feeds: HashMap<String, PokeFeed> = HashMap::new();
 
-    let mut poke_fresh: HashSet<(String, bool)> = HashSet::new();
+    let mut poke_fresh = poketter_publication::Publication::default();
     let mut jine_len = 0usize;
     let mut jine_shown: Option<String> = None;
     let mut jine_since = 0u64;
@@ -1118,9 +1116,18 @@ async fn main() {
         chip_next_rect = None;
 
         let result_open = g.windows.is_app_open("Result");
+        let result_running = result_open && poke_feeds.get("Result").is_some_and(|feed| feed.queue.loading());
+        if poke_fresh.advance(
+            &mut g, poke_feeds.entry("Poketter".into()).or_default(), result_running,
+            now_ms, pointer_press.is_some(), &mut timeline, &result_posts,
+            &tweets_t, &krep_t, &kpools, shell_lang, &mut roll,
+        ) {
+            want_se.push("SE_tweet_load".into());
+        }
         let stalled_rest = matches!(pending_rest, Some(RestStage::Rewards(..) | RestStage::Nade(_) | RestStage::Chips))
             && result_queue_stalled(&g, poke_feeds.get("Result"));
         if (stalled_rest || actions::orphaned_overnight_posts(&g, &runner))
+            && !poke_fresh.loading()
             && !fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::ShootTweets))
         {
             fx_queue.push((now_ms, needy::actionfx::Fx::ShootTweets));
@@ -1147,6 +1154,7 @@ async fn main() {
 
         if !g.windows.is_app_open("Jine") {
             chat_history = ChatHistory::default();
+            jine_len = 0;
             jine_scroll = 0.0;
             jine_content_h = 0.0;
         }
@@ -1646,7 +1654,7 @@ async fn main() {
 
                     if app == "Poketter" {
                         for (id, omote) in &entries {
-                            if !poke_fresh.contains(&(id.clone(), *omote)) {
+                            if !st.births.contains_key(&(id.clone(), *omote)) {
                                 st.static_ids.insert((id.clone(), *omote));
                             }
                         }
@@ -1666,7 +1674,6 @@ async fn main() {
                     if st.queue.tick(now, accel, show).is_some() {
                         st.births.insert((id.clone(), omote), now);
                         st.active = Some((id.clone(), omote));
-                        poke_fresh.remove(&(id.clone(), omote));
                         if app == "Result" { result_shot = Some((id.clone(), omote)); }
 
                         want_se.push("SE_tweet_load".into());
@@ -1706,7 +1713,7 @@ async fn main() {
                 let e = poke_state.entry(app.clone()).or_default();
                 let view = poke_clip.unwrap_or(rect);
                 let delta = scroll_delta(app, rect);
-                let queue_loading = st.queue.loading();
+                let queue_loading = st.queue.loading() || (app == "Poketter" && poke_fresh.loading());
                 let paging = e.update(now, delta, &tweets, view, Some(measure_scene_text), queue_loading);
                 let loading = if paging.is_some() || queue_loading {
                     clips.get("icon_ loading_poketter2D").map(|c| c.frame_at(now as f32).to_string())
@@ -1717,49 +1724,48 @@ async fn main() {
             });
             if let Some((tid, omote)) = result_shot {
                 if let Some(i) = g.tweet_queue.iter().position(|q| q.0 == tid && q.1 == omote) {
-                    g.remove_queued_tweet(i);
-                    if !g.tweet_history.contains(&tid) { g.tweet_history.push(tid.clone()); }
-                    g.notifications.on_tweet_queue_removed();
+                    g.publish_queued_tweet(i);
                     if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
                         timeline.publish(post.clone());
                     }
                 }
             }
             let mut first_message = 0;
+            let stamps_hidden = pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| a.event == "Event_DateHolic"
+                || (a.event == "Event_Yutabon" && a.finished() && now_ms < event_hold_until));
             if app == "Jine" {
-                if jine_len == 0 || jine_msgs.len() < jine_len { chat_history = ChatHistory::default(); }
+                if jine_msgs.len() < jine_len { chat_history = ChatHistory::default(); }
                 let area_w = (rect.w - 8.0).max(0.0);
                 let area_h = (rect.h - 248.0).max(0.0);
                 let delta = scroll_delta(app, rect);
                 let old_limit = (jine_content_h - area_h).max(0.0);
                 let older = delta > 0.0 && jine_scroll + delta >= old_limit * 0.99;
                 first_message = chat_history.visible_start(jine_msgs.len(), older);
+                chat_history.sync_reactions(&jine_opts, jine_input.is_some(), stamps_hidden,
+                    jine_msgs.len(), g.flags.ending_completed, now_ms, jine_scroll, old_limit);
                 let content_h = scene::jine_content_height(&jine_msgs[first_message..], area_w);
                 let limit = (content_h - area_h).max(0.0);
                 if jine_msgs.len() != jine_len {
 
 
-                    let from_player = jine_msgs.last().is_some_and(|(ame, _)| !*ame);
                     jine_scroll = chat_history.receive(
                         &jine_msgs, jine_len, g.flags.ending_completed, now_ms,
                         jine_scroll, old_limit, area_w, content_h,
                     );
                     jine_len = jine_msgs.len();
-                    jine_last_ms = now_ms;
-                    jine_last_from_player = from_player;
                 }
                 jine_content_h = content_h;
                 jine_scroll = chat_history.update(now_ms, jine_scroll, delta).clamp(0.0, limit);
             }
+            let jine_now = get_time();
             let jv = (app == "Jine").then(|| scene::JineView {
                 show_latest: chat_history.show_latest,
                 options_age: get_time() - jine_options_since,
-                stamps_hidden: pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| a.event == "Event_DateHolic"
-                    || (a.event == "Event_Yutabon" && a.finished() && now_ms < event_hold_until)),
+                stamps_hidden,
                 msgs: jine_view_messages(&jine_msgs[first_message..], needy::settings::current_lang()),
                 births: jine_births[first_message..].to_vec(),
-                now: get_time(), options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll,
-                read_last: !jine_last_from_player || now_ms.saturating_sub(jine_last_ms) >= 800,
+                now: jine_now, options: jine_opts.clone(), input: jine_input.clone(), scroll: jine_scroll,
+                read_receipts: chat_history.read_receipts(&jine_msgs, &jine_births, jine_now),
             });
             let nv = (app == "NetaChoose").then(|| neta::view(&g.neta, neta_page, neta_chosen));
             if app == "Dinder" && deck.is_none() { deck = needy::dinder::Deck::new(needy::dinder::card_files(), &mut roll); }
@@ -1845,6 +1851,9 @@ async fn main() {
             let train_pose = train_t0.get(app).and_then(|t0| needy::goout::odekake_pose(app, (real_now - t0) as f32));
             let stat = |t: i32| StatusType::from_index(t).map(|ty| (g.status.get(ty), g.status.get_max(ty), sys_text.find(&format!("{ty:?}")).map_or(String::new(), |r| r.str("BodyJp").to_string())));
             let (mut items, mut hits_w) = scene::window_layout_dyn(&prefabs, app, &title, rect, &stat, &scene::Dyn { egosa_ms, thread_progress, scroll: page_scroll, neta: nv.as_ref(), graph: Some(&graph_hist), stream: sv.as_ref(), jine: jv.as_ref(), poke: pv.as_ref(), poke_measure: Some(measure_scene_text), lines: el, dinder: dv.as_ref(), keijiban: kv.as_ref(), pill: pillv.as_ref(), webcam: wc_frame.as_deref(), blocked_poketter: blocked_poketter && g.flags.now_ending, deleted_poketter: deleted_poketter && g.flags.now_ending, panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), load: ldv.as_ref(), login: lgv.as_ref(), hinted: Some(hinted_acts.as_slice()), disabled: Some(disabled_acts.as_slice()), hidden: Some(hidden_acts.as_slice()), goout: Some(&goout_view), train: train_pose.as_ref(), bank_frame: bank_frame.as_deref(), wrist: wrist_view.as_ref(), pill_sheet: pill_sheet.as_ref(), ending: end_id.as_deref(), uraura: uraura_frame.as_ref(), win_kind: Some(*win_kind) });
+            if let Some(v) = &mhv {
+                mh.editor.layout(v, &mut items, &mut hits_w, |area| scroll_delta(app, area), measure_scene_text);
+            }
             localize_dialog(app, &mut items);
             lastend_buttons(app, &mut items, &mut hits_w);
             if app == "Keijiban" {
@@ -2318,12 +2327,7 @@ async fn main() {
         if calendar_locked { click = None; }
 
 
-        if poem_show.is_some() {
-            if click.is_some() {
-                if let Some(p) = poem_show.as_mut() {
-                    if poem_finish(p, get_time()) && p.blocking { pb_wait = 0.0; }
-                }
-            }
+        if click.is_some() && skip_poem_on_click(&mut poem_show, get_time(), &mut pb_wait) {
             click = None;
         }
 
@@ -2805,9 +2809,7 @@ async fn main() {
             } else if act == "poem:skip" {
 
                 do_action = None;
-                if let Some(p) = poem_show.as_mut() {
-                    if poem_finish(p, get_time()) && p.blocking { pb_wait = 0.0; }
-                }
+                skip_poem_on_click(&mut poem_show, get_time(), &mut pb_wait);
             } else if act == "die:submit" {
 
                 do_action = None;
@@ -2863,6 +2865,7 @@ async fn main() {
                 jine_shown = None;
                 jine_since = now_ms;
                 jine_len = 0;
+                chat_history = ChatHistory::default();
                 tekitou = needy::jine::Tekitouhenji::new();
                 poke_state.clear();
                 poke_feeds.clear();
@@ -3824,18 +3827,7 @@ async fn main() {
 
                     if c.stop_bgm { want_stop = true; }
                     if c.shoot_tweets {
-                        for (tid, omote, posted, action, captured, engagement) in g.shoot_all_tweets_with_engagement() {
-                            if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
-                                timeline.publish(post.clone());
-                            } else {
-                                let followers = captured.unwrap_or(g.status.get(StatusType::Follower));
-                                poketter_publication::post_queued(&mut timeline, &tweets_t, &krep_t, &kpools, &tid, omote, posted, action.as_deref(), followers, engagement.as_ref(), needy::settings::current_lang(), &mut roll);
-                            }
-
-
-                            poke_fresh.insert((tid.clone(), omote));
-                        }
-                        g.windows.new_window("Poketter", true);
+                        poke_fresh.start(&g, now_ms);
                     }
                 }
             }
@@ -4062,10 +4054,7 @@ async fn main() {
                     if ev == "Scenario_horror_day4_Afterhaisin" {
 
 
-                        poem_queue.clear();
-                        poem_queue.push_back(needy::poem::text(sys_text, "Ending_KowaiInternet_Day4_Poem1", needy::settings::current_lang()));
-                        poem_queue.push_back(needy::poem::text(sys_text, "Ending_KowaiInternet_Day4_Poem2", needy::settings::current_lang()));
-                        poem_show = poem_queue.pop_front().map(|t| PoemShow::new(t, get_time(), false));
+                        poem_show = Some(start_day_four_poems(&mut poem_queue, needy::settings::current_lang(), get_time()));
                         poem_morning_pending = true;
                         event_hold_until = u64::MAX;
                     } else {

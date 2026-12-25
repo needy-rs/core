@@ -3,6 +3,9 @@ use super::*;
 #[cfg(test)]
 mod picture_clip_tests;
 
+mod manual_editor;
+pub use manual_editor::ManualEditor;
+
 #[test]
 fn mail_titles_follow_app_data_for_letters_and_popups() {
     use crate::stream::Lang;
@@ -229,38 +232,10 @@ pub(super) fn manual_overrides(root: &Node, v: &ManualView, o: &mut Over) {
 
 
 pub(super) fn manual_lines(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
-    let highlight = [1.0, 0.8652584, 0.6556604, 1.0];
-    let h = 40.0;
-    let keep = ((area.h / h) as usize).max(1);
-    let first = v.selected.saturating_sub(keep.saturating_sub(1));
-    let placeholder = sys_text("live_gen_text_limt").unwrap_or_default();
-    for i in first..(first + keep).min(v.fields.len()) {
-        let (text, anim) = &v.fields[i];
-        let selected = i == v.selected;
-        let row = Rect { x: area.x + 4.0, y: area.y + area.h - (i - first + 1) as f32 * h, w: area.w - 32.0, h: h - 4.0 };
-        let bg = if selected { highlight } else { [1.0; 4] };
-        out.push(Item { path: format!("manual/field/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bg, sliced: false } });
-
-        let cx = row.x + 16.0;
-        let cy = row.y + row.h / 2.0;
-        let btn = Rect { x: cx - 12.5, y: cy - 12.5, w: 25.0, h: 25.0 };
-        let bc = if anim.is_empty() { [0.17254902, 0.39607844, 0.6862745, 1.0] } else { highlight };
-        out.push(Item { path: format!("manual/keybtn/{i}"), rect: btn, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bc, sliced: false } });
-        let (body, size, alpha) = if selected {
-            (format!("{text}_"), 20.0, 1.0)
-        } else if text.is_empty() {
-            (placeholder.clone(), 25.5, 0.5)
-        } else {
-            (text.clone(), 20.0, 1.0)
-        };
-        let color = [0.19607843, 0.19607843, 0.19607843, alpha];
-        let input = Rect { x: row.x + 35.0, w: row.w - 35.0, ..row };
-        out.push(Item { path: format!("manual/text/{i}"), rect: input, alpha: 1.0, kind: Kind::Text { text: body, size, color, align: 0 } });
-        hits.push(ActionHit { action: format!("mh:sel:{i}"), rect: row });
-        let left = (cx - 24.47).max(area.x);
-        let target = Rect { x: left, y: cy - 15.0, w: cx + 24.47 - left, h: 30.0 };
-        hits.push(ActionHit { action: format!("mh:cat:{i}"), rect: target });
-    }
+    hits.push(ActionHit { action: "mh:scroll".into(), rect: area });
+    let mut editor = ManualEditor::default();
+    editor.reveal(v.selected);
+    editor.draw(v, area, 0.0, crate::ui::text_width, out, hits);
 }
 
 

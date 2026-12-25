@@ -214,7 +214,7 @@ fn jine_stamp_accessories_follow_prefab_anchors_and_fader_lists() {
     assert!(!items.iter().any(|i| i.path == "jine/balloon"));
     v.msgs[0].0 = false;
     assert!(!layout(&v).iter().any(|i| matches!(i.path.as_str(), "jine/icon" | "jine/kidoku")));
-    v.read_last = true;
+    v.read_receipts = vec![true];
     for path in ["jine/stampmsg", "jine/balloon"] {
         let items = layout(&v);
         let body = items.iter().find(|i| i.path == path).unwrap();
@@ -228,10 +228,11 @@ fn jine_stamp_accessories_follow_prefab_anchors_and_fader_lists() {
 
 #[test]
 fn player_message_gets_kidoku_after_read() {
-    let v = JineView { msgs: vec![(false, "mine".into())], read_last: true, ..Default::default() };
+    let v = JineView { msgs: vec![(false, "mine".into())], read_receipts: vec![true], ..Default::default() };
     let items = layout(&v);
     assert!(items.iter().any(|i| i.path == "jine/kidoku"), "«既読» под ответом игрока");
-    let unread = JineView { msgs: vec![(false, "mine".into())], read_last: false, ..Default::default() };
+    let mut unread = JineView { msgs: vec![(false, "mine".into())], read_receipts: vec![false], ..Default::default() };
+    unread.msgs.push((true, "reply".into()));
     assert!(!layout(&unread).iter().any(|i| i.path == "jine/kidoku"), "сразу после отправки ещё не прочитано");
 }
 

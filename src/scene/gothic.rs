@@ -6,7 +6,7 @@ mod panels;
 mod channels;
 #[cfg(test)]
 mod tests;
-pub use panels::apply_panel;
+pub use panels::{apply_panel, apply_panel_with_effects, PanelEffects, PanelVolume};
 
 #[derive(serde::Deserialize)]
 struct Motion {

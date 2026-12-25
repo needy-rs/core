@@ -582,6 +582,7 @@ impl Game {
 
     pub fn remove_queued_tweet(&mut self, index: usize) -> (String, bool, i32) {
         let tweet = self.tweet_queue.remove(index);
+        if self.tweet_queue.is_empty() { self.notifications.cancel_poketter_retry(); }
         if index < self.tweet_actions.len() {
             self.tweet_actions.remove(index);
         }
@@ -592,6 +593,12 @@ impl Game {
             self.tweet_engagement.remove(index);
         }
         tweet
+    }
+
+    pub fn publish_queued_tweet(&mut self, index: usize) {
+        let (id, _, _) = self.remove_queued_tweet(index);
+        if !self.tweet_history.contains(&id) { self.tweet_history.push(id); }
+        self.notifications.on_tweet_queue_removed();
     }
 
     pub fn shoot_all_tweets_with_actions(&mut self) -> Vec<(String, bool, i32, Option<String>)> {
@@ -607,6 +614,7 @@ impl Game {
     }
 
     pub fn shoot_all_tweets_with_engagement(&mut self) -> Vec<crate::poketter::QueuedPublication> {
+        self.notifications.cancel_poketter_retry();
         let q = std::mem::take(&mut self.tweet_queue);
         let actions = std::mem::take(&mut self.tweet_actions);
         let followers = std::mem::take(&mut self.tweet_followers);
@@ -697,6 +705,7 @@ impl Game {
     }
 
     pub fn tick_time_delta(&mut self, elapsed_ms: u64) {
+        self.notifications.tick_poketter(elapsed_ms);
         if self.status.day_part_remaining_ms > 0 {
             self.status.day_part_remaining_ms = self.status.day_part_remaining_ms.saturating_sub(elapsed_ms);
             if self.status.day_part_remaining_ms == 0 {
@@ -2058,6 +2067,30 @@ mod tests {
         assert_eq!(g.tweet_queue.len(), 3);
         assert_eq!(g.tweet_queue[0].0, "AfterTweet_Zatudan1");
         assert!(!g.this_turn_midoku);
+    }
+
+    #[test]
+    fn poketter_retry_keeps_first_deadline_and_expires_with_queue() {
+        let tweets = crate::master::tweet();
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 3);
+        g.windows.new_window("Poketter", false);
+        g.windows.new_window("Result", false);
+        g.add_tweet(&tweets, "Tweet_Midokumushi001");
+        g.tick_time_delta(800);
+        g.add_tweet(&tweets, "Tweet_Midokumushi002");
+        g.tick_time_delta(399);
+        assert!(!g.notifications.take_poketter_retry());
+        g.tick_time_delta(1);
+        assert!(g.notifications.take_poketter_retry());
+        assert!(!g.notifications.take_poketter_retry());
+        g.shoot_all_tweets();
+        for single in [true, false] {
+            g.add_tweet(&tweets, "Tweet_Midokumushi001");
+            if single { g.publish_queued_tweet(0); } else { g.shoot_all_tweets(); }
+            g.tick_time_delta(1500);
+            assert!(!g.notifications.take_poketter_retry());
+        }
     }
 
     #[test]

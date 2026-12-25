@@ -34,7 +34,42 @@ fn sample(keys: &[Key], time: f32) -> f32 {
         + dt * u * (1.0 - u) * ((1.0 - u) * outgoing - u * incoming)
 }
 
+#[derive(Debug)]
+pub struct PanelVolume {
+    pub path: &'static str,
+    pub profile: Option<&'static str>,
+    pub active: bool,
+    pub weight: f32,
+}
+
+#[derive(Debug, Default)]
+pub struct PanelEffects {
+    pub volumes: Vec<PanelVolume>,
+    pub tint_all_sprites: Option<(&'static str, bool)>,
+}
+
+fn profile(id: &str, path: &str) -> Option<&'static str> {
+    match (id, path) {
+        ("Angel", "PostEffect") => Some("AngelHaisin"),
+        ("Angel", "PostEffectwin") => Some("AngelHaisin_win"),
+        ("Yachin", "HaishinPostEffect") => Some("grandend"),
+        ("Yachin", "HaishinPostEffectlv2") => Some("grandendlv2"),
+        ("Vaporwave", "HaishinPostEffect") => Some("grandendlv4"),
+        ("Vaporwave", "HaishinPostEffectlv2") => Some("grandendlv5"),
+        _ => None,
+    }
+}
+
 pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> bool {
+    apply_panel_with_effects(roots, id, phase, elapsed).is_some()
+}
+
+pub fn apply_panel_with_effects(
+    roots: &mut [Node],
+    id: &str,
+    phase: &str,
+    elapsed: f32,
+) -> Option<PanelEffects> {
     static PANELS: OnceLock<HashMap<String, Panel>> = OnceLock::new();
     let panels = PANELS.get_or_init(|| {
         let mut panels: HashMap<String, Panel> = serde_json::from_str(
@@ -61,9 +96,7 @@ pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> b
         }
         panels
     });
-    let Some(panel) = panels.get(id) else {
-        return false;
-    };
+    let panel = panels.get(id)?;
     let transition = phase == "in" && elapsed >= panel.idle_start;
     let idle_time = elapsed - panel.idle_start;
     let (phase, time) = if transition && idle_time >= panel.blend {
@@ -71,12 +104,10 @@ pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> b
     } else {
         (phase, elapsed)
     };
-    let Some(state) = panel.states.get(phase) else {
-        return false;
-    };
+    let state = panel.states.get(phase)?;
     let clip = &state.clip;
     if phase == "out" && time >= clip.stop {
-        return false;
+        return None;
     }
     let blend = if transition && phase == "in" {
         idle_time / panel.blend
@@ -90,16 +121,14 @@ pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> b
         (clip, time)
     };
     if !scene::chance_effect(roots, id, Some(frames)) {
-        return false;
+        return None;
     }
     let time = if clip.looped && clip.stop > 0.0 {
         time % clip.stop
     } else {
         time
     };
-    let Some(root) = layout(roots, &format!("ChanceEffect_{id}Layout")) else {
-        return false;
-    };
+    let root = layout(roots, &format!("ChanceEffect_{id}Layout"))?;
     let defaults = super::channels::defaults(&format!("ChanceEffect_{id}Layout"));
     let bindings: std::collections::BTreeSet<_> = panel.states.values()
         .flat_map(|state| state.curves.iter().map(|(path, attr, _)| (path, attr)))
@@ -108,9 +137,29 @@ pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> b
         state.curves.iter().find(|(p, a, _)| p == path && a == attr)
             .map(|(_, _, keys)| sample(keys, time))
     };
+    let mut effects = PanelEffects::default();
     for (path, attr) in bindings {
-        super::channels::apply(root, defaults, path, attr, value(state, path, attr, time),
-            value(idle, path, attr, idle_time), blend);
+        let source = value(state, path, attr, time);
+        let target = value(idle, path, attr, idle_time);
+        let blended = |base| {
+            let start = source.unwrap_or(base);
+            start + blend * (target.unwrap_or(base) - start)
+        };
+        match attr.as_str() {
+            "weight" => effects.volumes.push(PanelVolume {
+                path,
+                profile: profile(id, path),
+                active: false,
+                weight: blended(1.0),
+            }),
+            "m_tintAllSprites" => {
+                effects.tint_all_sprites = Some((path, blended(0.0) >= 0.5));
+            }
+            _ => super::channels::apply(root, defaults, path, attr, source, target, blend),
+        }
+    }
+    for volume in &mut effects.volumes {
+        volume.active = root.children.iter().any(|n| n.name == volume.path && n.active);
     }
     if matches!(id, "Trouble" | "Danger") {
         for group in &mut root.children {
@@ -133,7 +182,7 @@ pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> b
             }
         }
     }
-    true
+    Some(effects)
 }
 
 fn shutter_strip(mask: &mut Node) {

@@ -155,6 +155,9 @@ if boot_stage < 3 {
                 e.0
             } else { 0.0 };
             let (mut items, mut hits) = scene::window_layout_dyn(&prefabs, app, &title, rect, &|_| None, &scene::Dyn { scroll, panel: pnl.as_ref(), pics: pcv.as_ref(), manual: mhv.as_ref(), ..Default::default() });
+            if let Some(v) = &mhv {
+                mh.editor.layout(v, &mut items, &mut hits, |area| scroll_delta(app, area), measure_scene_text);
+            }
             if let Some(e) = text_scroll.get_mut(app).filter(|_| app == "HintTextAfterEnding") {
                 e.1 = scene::text_page_max_scroll(&items, scroll, &|t, w, sz| needy::ui::wrap_px(t, w, sz).len().max(1) as f32 * sz * 1.25);
             }

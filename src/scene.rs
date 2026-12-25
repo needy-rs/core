@@ -1578,136 +1578,8 @@ fn hover_walk(n: &Node, parent: Rect, own: Option<Rect>, defs: &std::collections
 
 
 
-pub const TIP_FONT: f32 = 20.0;
-
-pub const TIP_LINE: f32 = 1.25;
-
-
-const TIP_ICON_W: f32 = 28.0;
-const TIP_ICON_H: f32 = 29.0;
-const TIP_HEADER_PAD: f32 = 12.0;
-const TIP_HEADER_GAP: f32 = 18.0;
-
-
-
-const TIP_PAD: [f32; 4] = [15.0, 10.0, 30.0, 35.0];
-const TIP_PAD_TUT: [f32; 4] = [30.0, 15.0, 20.0, 35.0];
-const TIP_GAP: f32 = 4.0;
-
-const TIP_COLOR: [f32; 4] = [0.078_431_375, 0.011_764_706, 0.650_980_4, 1.0];
-
-
-pub const TIP_BALLOON: &str = "tooltip_balloon.png";
-
-
-pub const TIP_BALLOON_L: &str = "tooltip_balloon_l.png";
-
-const TIP_PIEN: &str = "pien_tutorial.png";
-
-
-const TIP_MIN_W: f32 = 51.0;
-const TIP_MIN_H: f32 = 36.0;
-
-fn tip_item(path: &str, rect: Rect, kind: Kind) -> Item {
-    Item { path: path.to_string(), rect, alpha: 1.0, kind }
-}
-
-fn tip_image(path: &str, rect: Rect, png: &str, border: [f32; 4], sliced: bool) -> Item {
-    tip_item(path, rect, Kind::Image { sprite: Some(SpriteRef { png: png.to_string(), rect: None, border, pivot: [0.5, 0.5], ppu: 1.0 }), color: [1.0; 4], sliced })
-}
-
-
-
-
-
-
-
-
-
-pub fn tooltip_layout(tip: &HoverTip, cursor: (f32, f32), screen: Rect, measure: &dyn Fn(&str, f32) -> f32) -> Vec<Item> {
-    let (padl, padt, padr, padb) = if tip.tutorial {
-        (TIP_PAD_TUT[0], TIP_PAD_TUT[1], TIP_PAD_TUT[2], TIP_PAD_TUT[3])
-    } else {
-        (TIP_PAD[0], TIP_PAD[1], TIP_PAD[2], TIP_PAD[3])
-    };
-    
-    
-    
-    let cap = if tip.tutorial { 500.0_f32 } else { 400.0_f32 };
-    let max_body = cap.min(screen.w - 8.0 - padl - padr);
-    
-    let body = tip.body.replace("\\n", "\n");
-    let mut lines: Vec<String> = body.lines().map(str::to_string).collect();
-    if lines.is_empty() {
-        lines.push(String::new());
-    }
-    let widest = lines.iter().map(|l| measure(l, TIP_FONT)).fold(0.0_f32, f32::max);
-    if widest > max_body {
-        let wrapped = wrap_measure(&body, max_body.max(160.0), TIP_FONT, measure);
-        if !wrapped.is_empty() {
-            lines = wrapped;
-        }
-    }
-    let body_w = lines.iter().map(|l| measure(l, TIP_FONT)).fold(0.0_f32, f32::max);
-    
-    let header_w = if tip.icon.is_some() { TIP_HEADER_PAD + TIP_ICON_W + TIP_HEADER_GAP + measure(&tip.speaker, TIP_FONT) } else { 0.0 };
-    let content_w = body_w.max(header_w).max(1.0);
-    let lh = TIP_FONT * TIP_LINE;
-    let header_h = if tip.icon.is_some() { TIP_ICON_H + TIP_GAP } else { 0.0 };
-    let bw = (content_w + padl + padr).max(TIP_MIN_W);
-    let bh = (padt + padb + header_h + lines.len() as f32 * lh).max(TIP_MIN_H);
-    let (right_edge, top_edge) = (screen.x + screen.w - 4.0, screen.y + screen.h - 4.0);
-    let (bx, dx) = if tip.tutorial {
-        
-        let base = cursor.0 - bw;
-        let x = base.max(screen.x + 4.0);
-        (x, x - base)
-    } else {
-        
-        let x = if cursor.0 + bw > right_edge { cursor.0 - bw } else { cursor.0 };
-        let x = x.max(screen.x + 4.0);
-        (x, x - cursor.0)
-    };
-    let by = cursor.1.min(top_edge - bh).max(screen.y + 4.0);
-    
-    let dy = by - cursor.1;
-    
-    
-    let flip = !tip.tutorial && cursor.0 <= bx + bw / 2.0;
-    let mut out = vec![if flip {
-        tip_image("/Tooltip2D/Baloon", Rect { x: bx, y: by, w: bw, h: bh }, TIP_BALLOON_L, [42.0, 28.0, 9.0, 8.0], true)
-    } else {
-        tip_image("/Tooltip2D/Baloon", Rect { x: bx, y: by, w: bw, h: bh }, TIP_BALLOON, [9.0, 28.0, 42.0, 8.0], true)
-    }];
-    let left = bx + padl;
-    let top = by + bh - padt;
-    if let Some(icon) = tip.icon {
-        out.push(tip_image("/Tooltip2D/Header/Icon", Rect { x: left + TIP_HEADER_PAD, y: top - TIP_ICON_H, w: TIP_ICON_W, h: TIP_ICON_H }, icon, [0.0; 4], false));
-        out.push(tip_item(
-            "/Tooltip2D/Header/Name",
-            Rect { x: left + TIP_HEADER_PAD + TIP_ICON_W + TIP_HEADER_GAP, y: top - TIP_ICON_H, w: content_w - TIP_HEADER_PAD - TIP_ICON_W - TIP_HEADER_GAP, h: TIP_ICON_H },
-            
-            Kind::Text { text: tip.speaker.clone(), size: TIP_FONT, color: TIP_COLOR, align: 3 | TEXT_NO_SHRINK },
-        ));
-    }
-    let body_h = lines.len() as f32 * lh;
-    out.push(tip_item(
-        "/Tooltip2D/Body",
-        Rect { x: left, y: top - header_h - body_h, w: content_w, h: body_h },
-        Kind::Text { text: lines.join("\n"), size: TIP_FONT, color: TIP_COLOR, align: TEXT_NO_SHRINK },
-    ));
-    if tip.tutorial {
-        
-        out.push(tip_image(
-            "/PienTorial2D/Pien",
-            Rect { x: cursor.0 + dx + 40.0 - 56.0, y: cursor.1 + dy + 50.0 - 55.0, w: 112.0, h: 110.0 },
-            TIP_PIEN,
-            [0.0; 4],
-            false,
-        ));
-    }
-    out
-}
+mod tooltip;
+pub use tooltip::{tooltip_layout, TIP_BALLOON, TIP_BALLOON_L, TIP_FONT, TIP_LINE};
 
 
 
@@ -2532,7 +2404,7 @@ pub struct JineData {
     pub options_age: f64,
     pub input: Option<String>,
     pub scroll: f32,
-    pub read_last: bool,
+    pub read_receipts: Vec<bool>,
     pub ame: Node,
     pub pi: Node,
 }
@@ -3645,7 +3517,7 @@ fn jine_items(j: &JineData, area: Rect, bounds: Rect, out: &mut Vec<Item>) {
                 if let Some((sprite, c)) = sprite_of(&j.ame, "Icon2D") {
                     out.push(Item { path: "jine/icon".into(), rect: Rect { x: content_x, y: cell_top - 50.0, w: 50.0, h: 50.0 }, alpha: fade, kind: Kind::Image { sprite, color: c, sliced: false } });
                 }
-            } else if idx + 1 < j.msgs.len() || j.read_last {
+            } else if j.read_receipts.get(idx).copied().unwrap_or(false) {
                 if let Some(t) = sys_text("JINE_Kidoku") {
                     out.push(Item { path: "jine/kidoku".into(), rect: Rect { x: content_right - cell.w, y: y - 20.0, w: 40.0, h: 16.0 }, alpha: 1.0, kind: Kind::Text { text: t, size: 16.0, color: [1.0; 4], align: 0 } });
                 }
@@ -3677,7 +3549,7 @@ pub struct JineView {
     
     pub scroll: f32,
     
-    pub read_last: bool,
+    pub read_receipts: Vec<bool>,
 }
 
 pub struct StreamView {
@@ -4853,7 +4725,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
                 over.on.insert(button.id.clone());
                 over.hit.insert(button.id.clone(), "jine:bottom".into());
             }
-            over.jine = Some(JineData { stamps_hidden: v.stamps_hidden, msgs: v.msgs.clone(), births: v.births.clone(), now: v.now, options: v.options.clone(), options_age: v.options_age, input: v.input.clone(), scroll: v.scroll, read_last: v.read_last, ame: a.clone(), pi: pi.clone() });
+            over.jine = Some(JineData { stamps_hidden: v.stamps_hidden, msgs: v.msgs.clone(), births: v.births.clone(), now: v.now, options: v.options.clone(), options_age: v.options_age, input: v.input.clone(), scroll: v.scroll, read_receipts: v.read_receipts.clone(), ame: a.clone(), pi: pi.clone() });
         }
 
         action_state_overrides(n, d.disabled.unwrap_or(&[]), d.hidden.unwrap_or(&[]), &mut over);

@@ -165,10 +165,37 @@ pub(super) struct MhField {
     pub(super) anim: String,
 }
 
+#[test]
+fn manual_scrolls_on_tick_after_append_only() {
+    let mut m = Manual::default();
+    m.fields.resize(20, MhField::default());
+    m.select(19);
+    m.act("mh:t=end", 5);
+    m.act("mh:enter", 5);
+    let top = |m: &mut Manual, tick, delta| {
+        let view = m.view(tick, &Default::default());
+        let area = scene::Rect { x: 0., y: 0., w: 399., h: 441.23 };
+        let mut hits = vec![scene::ActionHit { action: "mh:scroll".into(), rect: area }];
+        m.editor.layout(&view, &mut vec![], &mut hits, |_| delta, needy::ui::text_width);
+        hits.iter().any(|h| h.action == "mh:sel:0")
+    };
+    assert!(top(&mut m, 5, 0.));
+    assert!(!top(&mut m, 6, 0.));
+    assert!(top(&mut m, 7, 1000.));
+    m.act("mh:sel:1", 7);
+    m.act("mh:t=middle", 7);
+    m.act("mh:enter", 7);
+    assert!(top(&mut m, 8, 0.));
+}
+
 
 pub(super) struct Manual {
     pub(super) fields: Vec<MhField>,
     pub(super) selected: usize,
+    pub(super) editor: scene::ManualEditor,
+    editor_tick: u64,
+    focus_due: Option<u64>,
+    bottom_due: Option<u64>,
     pub(super) now: i32,
     pub(super) full: String,
     pub(super) t0: u64,
@@ -196,6 +223,10 @@ impl Default for Manual {
         Self {
             fields: vec![MhField::default()],
             selected: 0,
+            editor: scene::ManualEditor::default(),
+            editor_tick: 0,
+            focus_due: None,
+            bottom_due: None,
             now: -1,
             full: String::new(),
             t0: 0,
@@ -261,7 +292,23 @@ impl Manual {
 
     pub(super) fn select(&mut self, i: usize) {
         self.clamp_selected();
-        if i < self.fields.len() { self.selected = i; }
+        if i < self.fields.len() {
+            self.selected = i;
+            self.focus_due = None;
+        }
+    }
+
+    pub(super) fn editor_ready(&mut self, tick: u64) -> bool {
+        self.editor_tick = tick;
+        if self.bottom_due.is_some_and(|due| tick >= due) {
+            self.bottom_due = None;
+            self.editor.bottom();
+        }
+        if self.focus_due.is_some_and(|due| tick >= due) {
+            self.focus_due = None;
+            self.editor.reveal(self.selected);
+        }
+        self.focus_due.is_none()
     }
 
 
@@ -272,7 +319,10 @@ impl Manual {
             if *row >= at { *row += 1; }
         }
         self.fields.insert(at, MhField::default());
-        self.selected = at;
+        self.select(at);
+        if at + 1 == self.fields.len() {
+            self.bottom_due = Some(self.editor_tick + 1);
+        }
     }
 
 
@@ -293,6 +343,8 @@ impl Manual {
         }
         self.fields.remove(self.selected);
         self.selected -= 1;
+        self.bottom_due = None;
+        self.focus_due = Some(self.editor_tick + 60);
     }
 
 
@@ -407,6 +459,7 @@ impl Manual {
     }
 
     pub(super) fn act(&mut self, a: &str, frame: u64) {
+        self.editor_ready(frame);
         let a = a.strip_prefix("mh:").unwrap_or(a);
         if let Some(x) = a.strip_prefix("t=") {
             self.text_mut().extend(x.chars().filter(|c| !matches!(c, '\r' | '\n')));
@@ -430,8 +483,10 @@ impl Manual {
             "gb" => self.gb = !self.gb,
             "enter" => self.enter(),
             "del" => self.delete_item(),
-            "up" => self.selected = self.selected.saturating_sub(1),
-            "down" => { self.clamp_selected(); self.selected = (self.selected + 1).min(self.fields.len() - 1); }
+            "up" | "down" => {
+                self.select(if a == "up" { self.selected.saturating_sub(1) } else { self.selected + 1 });
+                self.editor.reveal(self.selected);
+            }
             "cat" => self.show_categories(),
             "hist" => self.show_history(),
             "ret" => self.return_to_choten(),
@@ -454,6 +509,7 @@ impl Manual {
     }
 
     pub(super) fn view(&mut self, frame: u64, clips: &HashMap<String, needy::anim::Clip>) -> scene::ManualView {
+        let focused = self.editor_ready(frame);
         let now = frame as f64 / 60.0;
         if self.loop_start.is_none() { self.anim_t0 = now; }
         let loop_start = *self.loop_start.get_or_insert(now);
@@ -464,7 +520,7 @@ impl Manual {
         });
         scene::ManualView {
             fields: self.fields.iter().map(|f| (f.text.clone(), f.anim.clone())).collect(),
-            selected: self.selected,
+            selected: if focused { self.selected } else { usize::MAX },
             subtitle: self.subtitle(frame),
             speed: self.speed,
             gb: self.gb,
