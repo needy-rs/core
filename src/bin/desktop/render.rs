@@ -155,7 +155,11 @@ fn draw_items_clipped(
                     let lx = if w <= 1.0 { x } else { match col { 0 => x, 1 => x + (w - lw) / 2.0, _ => x + w - lw } };
 
                     let base = if it.path.ends_with("/Title") { y + (h + sz * 0.7) / 2.0 } else { top + sz + i as f32 * lh - sz * 0.2 };
-                    text(l, lx, base, sz, c);
+                    let baseline = if label_key.is_some() && it.path.contains("/langRoot/") {
+                        let dpi = screen_dpi_scale();
+                        (base * dpi).round() / dpi
+                    } else { base };
+                    text(l, lx, baseline, sz, c);
                 }
             }
         }
