@@ -229,6 +229,47 @@ pub(super) fn manual_lines(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits
     editor.draw(v, area, 0.0, crate::ui::text_width, out, hits);
 }
 
+#[test]
+fn manual_measured_rows_reposition_hits_after_viewport_resize() {
+    let p = prefabs();
+    let scroll = find_by_name(&p.apps["ManualHaishin"].tree[0], "AnimationInputScroll").unwrap();
+    let [w, h] = scroll.xf.size.unwrap();
+    let mut view = ManualView { fields: vec![Default::default(); 2], ..Default::default() };
+    let mut editor = ManualEditor::default();
+    for (count, width, height, expected) in [
+        (18, w, h, 35.0),
+        (19, w, h, 55.0),
+        (19, 320.0, 65.0, 55.0),
+        (18, 320.0, 65.0, 35.0),
+        (18, 432.0, h, 35.0),
+    ] {
+        view.fields[0].0 = "界".repeat(count);
+        let area = Rect { x: 15.0, y: 25.0, w: width, h: height };
+        let mut items = Vec::new();
+        let mut hits = Vec::new();
+        manual_lines(&view, area, &mut items, &mut hits);
+        editor.layout(&view, &mut items, &mut hits, |_| 0.0, crate::ui::text_width);
+        let hit = |action: &str| hits.iter().find(|hit| hit.action == action).unwrap().rect;
+        let row = hit("mh:sel:0");
+        let next = hit("mh:sel:1");
+        let button = hit("mh:cat:0");
+        assert_eq!(row.h, expected);
+        assert_eq!(row.w, (width - 4.0).min(400.0));
+        let clip = clip_for(&clip_views(&items), "manual/text/0").unwrap();
+        assert_eq!((clip.x, clip.w), (row.x + 35.0, row.w - 35.0));
+        for r in items.iter().map(|i| i.rect).chain(hits.iter().map(|hit| hit.rect)) {
+            assert!(r.x >= area.x && r.x + r.w <= area.x + area.w);
+            assert!(r.y >= area.y && r.y + r.h <= area.y + area.h);
+        }
+        assert_eq!(next.y + next.h, row.y);
+        assert_eq!(next.h, (height - expected).min(30.0));
+        assert_eq!(button.y + button.h / 2.0, row.y + expected / 2.0);
+        let next_button = hit("mh:cat:1");
+        assert_eq!((next_button.y, next_button.h), (next.y, next.h));
+        assert_eq!(items.iter().any(|item| item.path == "manual/text/0/1"), expected == 55.0);
+    }
+}
+
 
 pub(super) fn manual_categories(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
     let mut rows: Vec<(String, Option<String>, String)> = v.categories.iter().map(|(label, icon)| (label.clone(), Some(icon.clone()), String::new())).collect();

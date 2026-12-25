@@ -756,6 +756,20 @@ fn needy_questions_to_gallery() {
 
 #[test]
 fn ideon_milestone_and_broadcast_to_gallery() {
+    if let Some(path) = std::env::var_os("NEEDY_TEST_IDEON_RELOAD") {
+        let restored = Settings::load(std::path::Path::new(&path)).unwrap();
+        assert_eq!(restored.mita_end, ["Ending_Ideon"]);
+        let gallery = needy::boot::ending_gallery(&restored, &needy::master::ending(), restored.lang());
+        let unlocked: Vec<_> = gallery.iter().filter(|e| e.achieved).map(|e| e.id.as_str()).collect();
+        assert_eq!(unlocked, ["Ending_Ideon"]);
+        let pictures = scene::picture_list();
+        assert_eq!(restored.image_history.len(), 6);
+        for image in ["wikipedia", "seinarukana", "news", "futaba2", "futaba", "insta"] {
+            assert!(restored.has_image(image));
+            assert!(pictures.iter().any(|(_, file)| *file == image));
+        }
+        return;
+    }
     let mut g = Game::new();
     g.status.set(DayIndex, 12);
     g.status.set(Follower, 9_999_999);
@@ -777,7 +791,8 @@ fn finish_ideon(mut g: Game, mut d: Dispatch) {
     assert!(!g.shortcuts_enabled);
     let mut settings = Settings::default();
     assert!(submit_ending(&mut g, &mut settings).is_none());
-    for image in ending_images("Ending_Ideon") { settings.add_image(image); }
+    reveal_ideon_images(&mut settings);
+    assert_eq!(settings.image_history.len(), 6);
     for app in ["Ideon_taiki", "KeijibanMini", "Ideon_hutaba", "Ideon_nico", "Ideon_news", "Ideon_Insta", "Ideon_wiki"] {
         assert!(g.windows.list().iter().any(|w| w.app == app && w.x < 1500.0));
     }
@@ -789,17 +804,37 @@ fn finish_ideon(mut g: Game, mut d: Dispatch) {
     assert!(g.windows.is_app_open("Broadcast"));
     assert!(!g.windows.is_app_open("Webcam"));
     d.cast(&mut g, "Ending_Ideon_haishin");
-    let outro = d.script(&mut g, "Ending_Ideon_afterHaishin");
-    assert!(outro.contains(&Cue::Osimai));
+    assert!(!g.windows.is_app_open("Broadcast"));
+    assert_eq!(d.queue, ["Ending_Ideon_afterHaishin"]);
+    let id = d.queue.remove(0);
+    d.runner.apply_meta_flags(&mut g, &id);
+    let mut pb = Playback::start(&id).unwrap();
+    for cue in [Cue::CloseAll, Cue::Shader("None".into()), Cue::Wait(4000)] {
+        assert_eq!(pb.next(&mut g, &mut |_| 0), Some(cue));
+        assert!(g.windows.list().is_empty());
+    }
+    for cue in [Cue::Window("Ideon_webcam".into()), Cue::Wait(4000), Cue::Wait(4000)] {
+        assert_eq!(pb.next(&mut g, &mut |_| 0), Some(cue));
+        assert!(g.windows.is_app_active("Ideon_webcam"));
+        assert!(!g.achievements.iter().any(|a| a == "Ending_Ideon"));
+        assert!(submit_ending(&mut g, &mut settings).is_none());
+    }
+    assert_eq!(pb.next(&mut g, &mut |_| 0), Some(Cue::Achievement("Ending_Ideon".into())));
+    assert!(submit_ending(&mut g, &mut settings).is_none());
+    assert_eq!(d.drain(&mut g, pb), [Cue::Osimai, Cue::End]);
     assert!(g.windows.is_app_active("EndingDialog"));
     assert!(g.windows.is_app_open("Ideon_webcam"));
+    assert!(settings.mita_end.is_empty());
     check_gallery(&mut g, &mut settings, "Ending_Ideon".into(), "Ending_Ideon");
     let path = std::env::temp_dir().join(format!("ideon-{}-{}.json", std::process::id(), g.status.get(DayIndex)));
     settings.save(&path).unwrap();
-    let restored = Settings::load(&path).unwrap();
+    let restart = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "health_routes::special::ideon_milestone_and_broadcast_to_gallery"])
+        .env("NEEDY_TEST_IDEON_RELOAD", &path)
+        .output().unwrap();
     std::fs::remove_file(path).unwrap();
-    assert_eq!(restored.mita_end, ["Ending_Ideon"]);
-    for image in ["wikipedia", "seinarukana", "news", "futaba2", "futaba", "insta"] { assert!(restored.has_image(image)); }
+    assert!(restart.status.success(), "{restart:?}");
+    assert!(String::from_utf8_lossy(&restart.stdout).contains("1 passed"), "{restart:?}");
 }
 
 #[test]

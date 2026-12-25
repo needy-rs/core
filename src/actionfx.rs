@@ -72,22 +72,29 @@ pub(crate) fn wait_ms(arg: &str) -> u32 {
 
 
 
-pub(crate) const SEA_TRIP_MS: u32 = 15_000;
+pub const DEPARTURE_MS: u32 = 2_000;
+pub const TRAIN_MS: u32 = 13_000;
+pub const SEA_TRIP_MS: u32 = DEPARTURE_MS + TRAIN_MS;
+
+fn departure_effects(train: &str, clip: String) -> [(u32, Fx); 6] {
+    [
+        (0, Fx::Se("SE_Odekake_zazaza".into())),
+        (0, Fx::Anim(clip)),
+        (DEPARTURE_MS, Fx::Close("Webcam".into())),
+        (DEPARTURE_MS, Fx::Close("GoOut".into())),
+        (DEPARTURE_MS, Fx::Window(train.into())),
+        (DEPARTURE_MS, Fx::Bgm("BGM_Train".into())),
+    ]
+}
 
 pub(crate) fn sea_trip(st: &StatusManager, horror: bool, ginga: bool) -> Vec<(u32, Fx)> {
     use crate::status::StatusType::*;
     let train = crate::goout::train_app(if ginga { "OdekakeGinga" } else { "" }, st.get(DayPart));
     let departure = webcam::action_clip(Action::GoOut, st.get(Yami), st.get(Love), horror);
     let bgm = (!ginga).then(|| crate::goout::mainloop_after_goout(st.get(DayIndex), st.get(Follower)));
-    vec![
-        (0, Fx::Se("SE_Odekake_zazaza".into())),
-        (0, Fx::Anim(departure)),
-        (2000, Fx::Close("Webcam".into())),
-        (2000, Fx::Close("GoOut".into())),
-        (2000, Fx::Window(train.into())),
-        (2000, Fx::Bgm("BGM_Train".into())),
-        (SEA_TRIP_MS, Fx::SeaReturn { train, bgm }),
-    ]
+    let mut out = Vec::from(departure_effects(train, departure));
+    out.push((SEA_TRIP_MS, Fx::SeaReturn { train, bgm }));
+    out
 }
 
 fn odekake_effects(cmd_id: &str, st: &StatusManager, horror: bool) -> Vec<(u32, Fx)> {
@@ -102,25 +109,17 @@ fn odekake_effects(cmd_id: &str, st: &StatusManager, horror: bool) -> Vec<(u32, 
     if cmd_id == "OdekakeZikka" {
         out.push((0, Fx::Bgm("BGM_event_emo".into())));
     }
-    out.extend([
-        (0, Fx::Se("SE_Odekake_zazaza".into())),
-        (0, Fx::Anim(webcam::action_clip(Action::GoOut, yami, love, horror))),
-        (2000, Fx::Close("Webcam".into())),
-        (2000, Fx::Close("GoOut".into())),
-        (2000, Fx::Window(train.into())),
-        (2000, Fx::Bgm("BGM_Train".into())),
-        
-        (15000, Fx::Stop("BGM_Train".into())),
-        (15000, Fx::Close(train.into())),
-    ]);
+    out.extend(departure_effects(train, webcam::action_clip(Action::GoOut, yami, love, horror)));
+    out.push((SEA_TRIP_MS, Fx::Stop("BGM_Train".into())));
+    out.push((SEA_TRIP_MS, Fx::Close(train.into())));
     if cmd_id == "OdekakeGinga" {
-        out.push((15000, Fx::Bgm("BGM_ending_ginga".into())));
-        out.push((15000, Fx::Window("LiveDark".into())));
+        out.push((SEA_TRIP_MS, Fx::Bgm("BGM_ending_ginga".into())));
+        out.push((SEA_TRIP_MS, Fx::Window("LiveDark".into())));
     } else {
         
         
-        out.push((15000, Fx::Bgm(crate::goout::mainloop_after_goout(st.get(StatusType::DayIndex), st.get(StatusType::Follower)).into())));
-        out.push((15000, Fx::Window("Webcam".into())));
+        out.push((SEA_TRIP_MS, Fx::Bgm(crate::goout::mainloop_after_goout(st.get(StatusType::DayIndex), st.get(StatusType::Follower)).into())));
+        out.push((SEA_TRIP_MS, Fx::Window("Webcam".into())));
     }
     out
 }
@@ -240,7 +239,7 @@ fn heart_beats(out: &mut Vec<(u32, Fx)>, t: u32) {
 pub fn duration_ms(class: &str, _st: &StatusManager, _horror: bool) -> u32 {
     if class == "Needy" { return 16000; }
     if class.starts_with("Odekake") {
-        return 15000;
+        return SEA_TRIP_MS;
     }
     let all: HashMap<String, Value> = serde_json::from_str(JSON).expect("data/action_events.json");
     let Some(ops) = all.get(&format!("Action_{class}")).and_then(Value::as_array) else { return 0 };

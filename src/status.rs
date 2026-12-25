@@ -460,6 +460,28 @@ mod tests {
     }
 
     #[test]
+    fn stacked_stream_penalty_keeps_single_precision_until_ceiling() {
+        use StatusType::*;
+        let c = Cmd {
+            parent_act: "Haishin".into(),
+            id: "AnimeTalk_1".into(),
+            follower_delta: 1,
+            ..Default::default()
+        };
+        for (penalty, gain) in [(0, 90), (89, 10), (90, 10), (91, 9), (99, 1), (100, 0)] {
+            let mut m = StatusManager::new();
+            m.set(Follower, 1000);
+            m.set(RenzokuHaishinCount, 1);
+            m.set(SnsZizenKokutiBonus, 1);
+            m.set(CinePhillCountBonus, 3);
+            m.set(DougaTvShabekuriCountBonus, 5);
+            m.set(Harumagedo, penalty);
+            m.apply_cmd(&c, false);
+            assert_eq!(m.todays_delta(Follower), gain, "penalty={penalty}");
+        }
+    }
+
+    #[test]
     fn haishin_multipliers_and_angel_immunity() {
         let mut m = StatusManager::new();
         m.set(StatusType::Follower, 1000);

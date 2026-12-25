@@ -106,7 +106,7 @@
                     g.windows.uncloseable(&w);
                 }
                 Some(needy::ending_script::Cue::Call(method)) if pb.class() == "Ending_Ideon" && method == "PopWindows" => {
-                    img_new.extend(ending_images(pb.class()).iter().map(|s| s.to_string()));
+                    reveal_ideon_images(&mut settings);
                 }
                 Some(needy::ending_script::Cue::Achievement(id)) if id == "Ending_NetShut" => {
                     img_new.extend(ending_images(&id).iter().map(|s| s.to_string()));

@@ -31,7 +31,12 @@ impl ManualEditor {
     }
 
     pub(super) fn draw(&mut self, v: &ManualView, area: Rect, delta: f32, measure: fn(&str, f32) -> f32, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
-        let width = (area.w - 32.0).clamp(35.0, 400.0);
+        let width = 400.0;
+        let x = area.x + 4.0;
+        let text_area = visible_overlap(Rect { x: x + 35.0, w: width - 35.0, ..area }, area);
+        if text_area.w > 0.0 && text_area.h > 0.0 {
+            out.push(Item { path: "manual/text/rectclip".into(), rect: text_area, alpha: 0.0, kind: Kind::Image { sprite: None, color: [0.0; 4], sliced: false } });
+        }
         let mut height = 0.0;
         let mut rows = Vec::new();
         for (text, _) in &v.fields {
@@ -50,7 +55,7 @@ impl ManualEditor {
         let highlight = [1.0, 0.8652584, 0.6556604, 1.0];
         let placeholder = sys_text("live_gen_text_limt").unwrap_or_default();
         for (i, (top, h, mut lines)) in rows.into_iter().enumerate() {
-            let row = Rect { x: area.x + 4.0, y: area.y + area.h - (top + h - offset), w: width, h };
+            let row = Rect { x, y: area.y + area.h - (top + h - offset), w: width, h };
             let visible = visible_overlap(row, area);
             if visible.h <= 0.0 || visible.w <= 0.0 { continue; }
             let (text, anim) = &v.fields[i];
@@ -61,12 +66,13 @@ impl ManualEditor {
             let cx = row.x + 16.0;
             let cy = row.y + h / 2.0;
             let btn = visible_overlap(Rect { x: cx - 12.5, y: cy - 12.5, w: 25.0, h: 25.0 }, area);
-            if btn.h > 0.0 {
+            if btn.w > 0.0 && btn.h > 0.0 {
                 let color = if anim.is_empty() { [0.17254902, 0.39607844, 0.6862745, 1.0] } else { highlight };
                 out.push(Item { path: format!("manual/keybtn/{i}"), rect: btn, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color, sliced: false } });
             }
             let target = visible_overlap(Rect { x: cx - 24.47, y: cy - 15.0, w: 48.94, h: 30.0 }, area);
-            if target.h > 0.0 { hits.push(ActionHit { action: format!("mh:cat:{i}"), rect: target }); }
+            if target.w > 0.0 && target.h > 0.0 { hits.push(ActionHit { action: format!("mh:cat:{i}"), rect: target }); }
+            if text_area.w <= 0.0 { continue; }
             let hint = !selected && text.is_empty();
             if hint { lines[0].clone_from(&placeholder); }
             if selected { lines.last_mut().unwrap().push('_'); }
@@ -76,7 +82,7 @@ impl ManualEditor {
             for (j, text) in lines.into_iter().enumerate() {
                 let y = first - j as f32 * 20.0 - size / 2.0;
                 if y < area.y || y + size > area.y + area.h { continue; }
-                let rect = Rect { x: row.x + 35.0, y, w: width - 35.0, h: size };
+                let rect = Rect { y, h: size, ..text_area };
                 let path = if j == 0 { format!("manual/text/{i}") } else { format!("manual/text/{i}/{j}") };
                 let align = if hint { 3 } else { TEXT_OVERFLOW };
                 out.push(Item { path, rect, alpha: 1.0, kind: Kind::Text { text, size, color, align } });

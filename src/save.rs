@@ -422,7 +422,7 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
-    fn reload(g: &Game) -> Game {
+    pub(super) fn reload(g: &Game) -> Game {
         let json = serde_json::to_string(&SaveData::capture(g)).unwrap();
         serde_json::from_str::<SaveData>(&json).unwrap().restore().unwrap()
     }
@@ -724,7 +724,7 @@ mod tests {
         assert_eq!(restored.tweets[0].text, before.text);
     }
 
-    fn click_once(g: &mut Game, id: u32, event: &str) {
+    pub(super) fn click_once(g: &mut Game, id: u32, event: &str) {
         let mut notes = std::mem::take(&mut g.notifications);
         assert_eq!(notes.click(id, g).unwrap().events, [event]);
         assert!(notes.click(id, g).is_none());

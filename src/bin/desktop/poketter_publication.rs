@@ -8,6 +8,7 @@ pub(super) struct Publication {
     next_ms: Option<u64>,
     reading_ms: u64,
     hold_ms: u64,
+    result_pending: usize,
 }
 
 impl Publication {
@@ -21,6 +22,11 @@ impl Publication {
 
     pub(super) fn start(&mut self, game: &Game, now_ms: u64) {
         if !game.windows.is_app_open("Poketter") { return; }
+        self.result_pending = 0;
+        self.schedule(game, now_ms);
+    }
+
+    fn schedule(&mut self, game: &Game, now_ms: u64) {
         if game.tweet_queue.is_empty() {
             self.next_ms = None;
         } else if !self.loading() {
@@ -45,14 +51,25 @@ impl Publication {
         roll: &mut dyn FnMut(u32) -> u32,
     ) -> bool {
         let retry = game.notifications.take_poketter_retry();
-        if !game.windows.is_app_open("Poketter") || result_running {
+        let open = game.windows.is_app_open("Poketter");
+        let minimized = game.windows.get("Poketter").is_some_and(|w| w.state == needy::windows::State::Minimized);
+        if !(open || minimized && (self.loading() || now_ms < self.hold_ms)) {
             self.clear();
+            return false;
+        }
+        if result_running {
+            self.clear();
+            self.result_pending = game.tweet_queue.len();
             return false;
         }
         if game.tweet_queue.is_empty() { self.next_ms = None; }
         let waiting = self.next_ms;
-        if !game.windows.is_app_open("Result") || retry {
+        if !open {
+            self.schedule(game, now_ms);
+        } else if !game.windows.is_app_open("Result") || retry || game.tweet_queue.len() > self.result_pending {
             self.start(game, now_ms);
+        } else {
+            self.result_pending = game.tweet_queue.len();
         }
         if now_ms < self.hold_ms {
             if clicked && now_ms >= self.reading_ms {
@@ -85,13 +102,13 @@ impl Publication {
         }
         game.publish_queued_tweet(0);
         if timeline.tweets.len() == before {
-            self.start(game, now_ms);
+            self.schedule(game, now_ms);
             return false;
         }
         let len = scene::poke_text_len(&timeline.tweets[0].text);
         self.reading_ms = now_ms + (scene::poke_cell_show_duration(0) * 1000.0).round() as u64;
         self.hold_ms = now_ms + (scene::poke_cell_show_duration(len) * 1000.0).round() as u64;
-        self.start(game, now_ms);
+        self.schedule(game, now_ms);
         let key = (id, public);
         feed.static_ids.remove(&key);
         feed.reading_skips.remove(&key);
@@ -180,15 +197,92 @@ mod tests {
                 &pools, Lang::Jp, &mut |_| 0);
             g.tick_time_delta(1199);
             assert!(!step(&mut state, &mut g, 1199, false));
-            assert!(!state.loading());
-            g.tick_time_delta(1);
-            assert!(!step(&mut state, &mut g, 1200, true));
             assert_eq!(state.loading(), mode == "idle");
-            assert!(!step(&mut state, &mut g, 2299, false));
-            assert_eq!(step(&mut state, &mut g, 2300, false), mode == "idle");
+            g.tick_time_delta(1);
+            assert!(!step(&mut state, &mut g, 1200, false));
+            assert_eq!(state.loading(), mode == "idle");
+            assert!(!step(&mut state, &mut g, 2298, false));
+            assert_eq!(step(&mut state, &mut g, 2299, false), mode == "idle");
             assert_eq!(g.tweet_queue.is_empty(), mode == "idle");
             assert_eq!(timeline.tweets.len(), usize::from(mode == "idle"));
         }
+    }
+
+    #[test]
+    fn result_releasing_queue_before_retry_waits_for_retry_then_fast() {
+        let tweets = needy::master::tweet();
+        let replies = needy::master::krep();
+        let pools = needy::poketter::pools();
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 3);
+        g.windows.new_window("Poketter", false);
+        g.windows.new_window("Result", false);
+        g.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        let mut state = Publication::default();
+        let mut feed = super::super::PokeFeed::default();
+        let mut timeline = Timeline::default();
+        let mut step = |g: &mut Game, ms, running, click| state.advance(g, &mut feed, running, ms, click,
+            &mut timeline, &Timeline::default(), &tweets, &replies, &pools, Lang::Jp, &mut |_| 0);
+        assert!(!step(&mut g, 0, true, false));
+        g.publish_queued_tweet(0);
+        g.tick_time_delta(1199);
+        assert!(!step(&mut g, 1199, false, false));
+        g.tick_time_delta(1);
+        assert!(!step(&mut g, 1200, false, true));
+        assert!(!step(&mut g, 2299, false, false));
+        assert!(step(&mut g, 2300, false, false));
+        assert!(g.tweet_queue.is_empty());
+        assert_eq!(timeline.tweets.len(), 1);
+        assert!(!timeline.tweets[0].omote);
+    }
+
+    #[test]
+    fn minimizing_during_fast_keeps_the_running_batch() {
+        let tweets = needy::master::tweet();
+        let replies = needy::master::krep();
+        let pools = needy::poketter::pools();
+        let mut g = Game::new();
+        g.windows.new_window("Poketter", false);
+        g.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        let mut state = Publication::default();
+        state.start(&g, 0);
+        g.windows.minimize("Poketter");
+        let mut feed = super::super::PokeFeed::default();
+        let mut timeline = Timeline::default();
+        let mut step = |ms| state.advance(&mut g, &mut feed, false, ms, false,
+            &mut timeline, &Timeline::default(), &tweets, &replies, &pools, Lang::Jp, &mut |_| 0);
+        assert!(!step(1099));
+        assert!(step(1100));
+        assert!(step(10000));
+        assert!(g.tweet_queue.is_empty());
+        assert_eq!(timeline.tweets.len(), 2);
+    }
+
+    #[test]
+    fn idle_result_allows_fast_spawn_before_retry_and_retry_does_not_skip_reading() {
+        let tweets = needy::master::tweet();
+        let replies = needy::master::krep();
+        let pools = needy::poketter::pools();
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 3);
+        g.windows.new_window("Poketter", false);
+        g.windows.new_window("Result", false);
+        g.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        let mut state = Publication::default();
+        let mut feed = super::super::PokeFeed::default();
+        let mut timeline = Timeline::default();
+        let mut step = |g: &mut Game, ms, click| state.advance(g, &mut feed, false, ms, click,
+            &mut timeline, &Timeline::default(), &tweets, &replies, &pools, Lang::Jp, &mut |_| 0);
+        assert!(!step(&mut g, 0, true));
+        assert!(!step(&mut g, 1099, false));
+        assert!(step(&mut g, 1100, false));
+        g.tick_time_delta(1200);
+        assert!(!step(&mut g, 1200, true));
+        assert!(!g.notifications.take_poketter_retry());
+        assert_eq!(g.tweet_queue.len(), 1);
+        assert!(step(&mut g, 10000, false));
+        assert!(g.tweet_queue.is_empty());
+        assert_eq!(timeline.tweets.len(), 2);
     }
 
     #[test]

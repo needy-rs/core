@@ -41,6 +41,7 @@ fn jine_view_relocalizes_stamps_without_rewriting_history() {
 
 const JINE_PAGE: usize = 25;
 const JINE_PAGE_DELAY: f64 = 0.020;
+const RESTORED_BIRTH: f64 = f64::NEG_INFINITY;
 
 fn receipt_delay(raw: &str) -> f64 {
     let seconds = match raw.strip_prefix("\u{1}line:Ending_Futaride_JINE005_Option") {
@@ -109,8 +110,9 @@ impl ChatHistory {
         let first = self.first.unwrap_or(0);
         let newest = self.opened_len.saturating_sub(JINE_PAGE);
         messages.iter().enumerate().skip(first).map(|(idx, (ame, raw))| {
-            !ame && idx >= newest && (idx < self.opened_len
-                || births.get(idx).is_some_and(|born| now >= born + receipt_delay(raw)))
+            !ame && idx >= newest && births.get(idx).map_or(idx < self.opened_len, |born| {
+                now >= born + receipt_delay(raw)
+            })
         }).collect()
     }
 
@@ -281,7 +283,7 @@ fn jine_restored_receipts_distinguish_newest_paged_and_live_rows() {
     let mut chat = ChatHistory::default();
     let row = (false, "\u{1}line:Ending_Futaride_JINE005_Option009".to_owned());
     let mut messages = vec![row.clone(); 30];
-    let mut births = vec![-10.0; 30];
+    let mut births = vec![RESTORED_BIRTH; 30];
     assert_eq!(chat.visible_start(30, false), 5);
     assert_eq!(chat.read_receipts(&messages, &births, 0.0), vec![true; 25]);
     messages.push(row);
@@ -298,7 +300,39 @@ fn jine_restored_receipts_distinguish_newest_paged_and_live_rows() {
     assert!(later[30]);
     let mut reopened = ChatHistory::default();
     reopened.visible_start(31, false);
-    assert_eq!(reopened.read_receipts(&messages, &births, 1.0), vec![true; 25]);
+    let page = reopened.page(&messages, &births, 1.0);
+    assert_eq!(&page.read_receipts[..24], &[true; 24]);
+    assert!(!page.read_receipts[24]);
+    assert!(reopened.page(&messages, &births, 301.4).read_receipts[24]);
+}
+
+#[test]
+fn jine_reopening_resets_scroll_but_keeps_live_read_deadlines() {
+    let mut messages = vec![(true, "old".to_owned()); 50];
+    let mut births = vec![RESTORED_BIRTH; 50];
+    let mut chat = ChatHistory::default();
+    chat.visible_start(50, true);
+    chat.page(&messages, &births, 0.0);
+    assert_eq!(chat.page(&messages, &births, 0.020).msgs.len(), 50);
+    for raw in ["reply", "\u{1}line:Ending_Futaride_JINE005_Option004", "\u{1}line:Ending_Futaride_JINE005_Option007"] {
+        messages.push((false, raw.into()));
+        births.push(10.0);
+    }
+    chat.visible_start(53, false);
+    assert_eq!(&chat.page(&messages, &births, 10.4).read_receipts[50..], &[false; 3]);
+    for (now, expected) in [
+        (11.399, [false, false, false]),
+        (11.4, [true, false, false]),
+        (13.4, [true, true, false]),
+        (310.4, [true, true, true]),
+    ] {
+        let mut reopened = ChatHistory::default();
+        assert_eq!(reopened.visible_start(53, false), 28);
+        let page = reopened.page(&messages, &births, now);
+        assert_eq!(&page.read_receipts[22..], &expected);
+        assert_eq!(reopened.receive(&messages, 0, false, 0, 800.0, 900.0, 400.0, 2000.0), 0.0);
+        assert!(!reopened.show_latest);
+    }
 }
 
 #[test]
@@ -466,7 +500,7 @@ fn jine_replacing_history_cancels_loading_and_repairs_birth_indices() {
     chat.page(&messages, &[], 0.0);
     messages.truncate(30);
     chat.visible_start(30, false);
-    let mut births = vec![0.0; 29];
+    let mut births = vec![RESTORED_BIRTH; 29];
     let page = chat.page(&messages, &births, 1.0);
     assert_eq!(page.msgs.len(), 25);
     assert_eq!(page.births.len(), 25);
@@ -496,7 +530,7 @@ pub(super) fn restore_history(
     game.notifications.localize_restored(needy::settings::current_lang(), game.tweet_queue.len());
     *messages = history.jine;
     births.clear();
-    births.resize(messages.len(), get_time() - 10.0);
+    births.resize(messages.len(), RESTORED_BIRTH);
     *part = restored_part(messages);
     *timeline = needy::poketter::Timeline { tweets: history.tweets, ..Default::default() };
 }
@@ -555,7 +589,7 @@ pub(super) fn push_jine_msg(g: &mut Game, msgs: &mut Vec<(bool, String)>, births
 }
 
 pub(super) fn push_jine_msg_at(g: &mut Game, msgs: &mut Vec<(bool, String)>, births: &mut Vec<f64>, part_tag: &mut Option<i32>, part: i32, from_ame: bool, text: String, now: f64) {
-    births.resize(msgs.len(), now - 10.0);
+    births.resize(msgs.len(), RESTORED_BIRTH);
     if *part_tag != Some(part) {
         msgs.push((true, format!("\u{1}part:{part}")));
         births.push(now);

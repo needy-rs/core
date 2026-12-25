@@ -549,6 +549,15 @@ impl Audio {
             self.release(&playing);
             if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop-type {id} stopped {playing}"); }
         }
+        let Some(target) = needy::audio::find(&self.catalog, id) else { return; };
+        if target.is_bgm() { return; }
+        let cached: Vec<_> = self.catalog.iter()
+            .filter(|sound| sound.category == target.category && self.se_last.contains_key(&sound.id))
+            .map(|sound| sound.id.clone())
+            .collect();
+        for cue in cached {
+            self.release(&cue);
+        }
     }
 
     pub(super) fn stop_all(&mut self) {

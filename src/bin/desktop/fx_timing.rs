@@ -1,5 +1,41 @@
 use needy::actionfx::Fx;
 
+fn travel_stage(active: &mut needy::runner::Active, queue: &mut Vec<(u64, Fx)>, now: u64) -> u64 {
+    let Some(&(start, _)) = active.branch_fx.first() else { return now };
+    let count = active.branch_fx.iter().take_while(|(at, _)| *at == start).count();
+    queue.extend(active.branch_fx.drain(..count).map(|(_, fx)| (now, fx)));
+    active.branch_fx.first().map_or(now, |(next, _)| now + u64::from(next - start))
+}
+
+pub(super) fn travel_choice(active: &mut needy::runner::Active, queue: &mut Vec<(u64, Fx)>, now: u64) -> Option<u64> {
+    match active.event.as_str() {
+        "Event_Sea" if !active.branch_fx.is_empty() => Some(travel_stage(active, queue, now)),
+        "Event_Sea" => Some(now + u64::from(needy::runner::SEA_DECLINE_WAIT_MS)),
+        "Event_MV_shuroku" => Some(now + u64::from(needy::live::FAST)),
+        _ => None,
+    }
+}
+
+pub(super) fn recording_departure(active: &mut needy::runner::Active, queue: &mut Vec<(u64, Fx)>, hold: &mut u64, now: u64) {
+    if active.event == "Event_MV_shuroku" && active.finished() && !active.branch_fx.is_empty() {
+        *hold = travel_stage(active, queue, now);
+    }
+}
+
+pub(super) fn travel_tick(active: &mut needy::runner::Active, queue: &mut Vec<(u64, Fx)>, hold: &mut u64, now: u64, skip: bool) -> bool {
+    let in_trip = match active.event.as_str() {
+        "Event_Sea" => !active.branch_fx.is_empty(),
+        "Event_MV_shuroku" => active.finished() && !active.branch_fx.is_empty(),
+        _ => return false,
+    };
+    if !in_trip && now >= *hold { return false; }
+    let fixed = matches!(active.branch_fx.first(), Some((_, Fx::SeaReturn { bgm: None, .. })));
+    if now >= *hold || skip && !fixed {
+        *hold = if in_trip { travel_stage(active, queue, now) } else { now };
+    }
+    skip
+}
+
 pub(super) fn skip_reply_wait(runner: &needy::runner::Runner, queue: &mut [(u64, Fx)], hold: &mut u64, now: u64) {
     if runner.current.as_ref().is_some_and(|a| a.event == "Scenario_jikka") {
         if let Some((at, _)) = queue.iter_mut().find(|(at, fx)| *at > now && *at <= *hold && matches!(fx, Fx::Anim(name) if name == "positive")) {
@@ -73,15 +109,41 @@ pub(super) fn call_pending(queue: &mut [(u64, Fx)], skip: bool, now: u64) -> boo
     true
 }
 
-pub(super) fn skip_train(queue: &mut [(u64, Fx)], train: &str, due: &mut u64, now: u64) -> bool {
-    if train == "Train_Ginga" || now >= *due { return false; }
-    let Some(start) = queue.windows(4).position(|group| {
-        group.iter().all(|(at, _)| *at == *due)
+fn return_group(queue: &[(u64, Fx)], train: &str, due: u64) -> Option<usize> {
+    let destination = if train == "Train_Ginga" { "LiveDark" } else { "Webcam" };
+    queue.windows(4).position(|group| {
+        group.iter().all(|(at, _)| *at == due)
             && matches!(&group[0].1, Fx::Stop(id) if id == "BGM_Train")
             && matches!(&group[1].1, Fx::Close(id) if id == train)
             && matches!(&group[2].1, Fx::Bgm(_))
-            && matches!(&group[3].1, Fx::Window(id) if id == "Webcam")
-    }) else { return false };
+            && matches!(&group[3].1, Fx::Window(id) if id == destination)
+    })
+}
+
+fn departure_group(queue: &[(u64, Fx)], train: &str, due: u64, now: u64) -> Option<usize> {
+    let depart = due.checked_sub(u64::from(needy::actionfx::TRAIN_MS))?;
+    if now >= depart || depart - now > u64::from(needy::actionfx::DEPARTURE_MS) { return None; }
+    queue.windows(4).position(|group| {
+        group.iter().all(|(at, _)| *at == depart)
+            && matches!(&group[0].1, Fx::Close(id) if id == "Webcam")
+            && matches!(&group[1].1, Fx::Close(id) if id == "GoOut")
+            && matches!(&group[2].1, Fx::Window(id) if id == train)
+            && matches!(&group[3].1, Fx::Bgm(id) if id == "BGM_Train")
+    })
+}
+
+pub(super) fn skip_departure(queue: &mut [(u64, Fx)], train: &str, due: &mut u64, now: u64) -> bool {
+    let Some(start) = departure_group(queue, train, *due, now) else { return false };
+    let Some(end) = return_group(queue, train, *due) else { return false };
+    *due = now + u64::from(needy::actionfx::TRAIN_MS);
+    for (at, _) in &mut queue[start..start + 4] { *at = now; }
+    for (at, _) in &mut queue[end..end + 4] { *at = *due; }
+    true
+}
+
+pub(super) fn skip_train(queue: &mut [(u64, Fx)], train: &str, due: &mut u64, now: u64) -> bool {
+    if train == "Train_Ginga" || now >= *due { return false; }
+    let Some(start) = return_group(queue, train, *due) else { return false };
     for (at, _) in &mut queue[start..start + 4] { *at = now; }
     *due = now;
     true
@@ -96,6 +158,100 @@ pub(super) fn resume<T>(queue: &mut [(u64, T)], hold: &mut u64, gate: u64, relea
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn travel_branch(event: &str, part: i32, ginga: bool, choice: usize) -> needy::runner::Runner {
+        let mut game = needy::game::Game::new();
+        game.status.set(needy::status::StatusType::DayPart, part);
+        let mut runner = needy::runner::Runner::new();
+        runner.enqueue(event);
+        runner.start_next_pc(&mut game).unwrap();
+        while matches!(runner.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(needy::dialogue::Step::Say(_))) {
+            assert!(runner.advance());
+        }
+        if ginga { game.flags.now_ending_name = Some("Ginga".into()); }
+        runner.choose(&mut game, choice).unwrap();
+        runner
+    }
+
+    #[test]
+    fn sea_clicks_separate_preparation_ride_and_reply_without_moving_other_effects() {
+        for part in 0..3 {
+            for ginga in [false, true] {
+                let mut runner = travel_branch("Event_Sea", part, ginga, 0);
+                let active = runner.current.as_mut().unwrap();
+                let train = needy::goout::train_app(if ginga { "OdekakeGinga" } else { "" }, part);
+                let mut queue = vec![(2100, Fx::Close("Webcam".into())), (15100, Fx::Window("Webcam".into()))];
+                let unrelated = queue.clone();
+                let mut hold = travel_choice(active, &mut queue, 100).unwrap();
+                assert_eq!(hold, 2100);
+                assert!(travel_tick(active, &mut queue, &mut hold, 200, true));
+                assert_eq!(hold, 13200);
+                assert!(queue.contains(&(200, Fx::Window(train.into()))));
+                assert!(travel_tick(active, &mut queue, &mut hold, 300, true));
+                if ginga {
+                    assert_eq!(hold, 13200);
+                    assert!(!queue.iter().any(|(_, fx)| matches!(fx, Fx::SeaReturn { .. })));
+                    travel_tick(active, &mut queue, &mut hold, 13200, false);
+                }
+                assert_eq!(hold, if ginga { 13200 } else { 300 });
+                assert!(matches!(queue.last(), Some((at, Fx::SeaReturn { train: id, .. })) if *at == hold && *id == train));
+                assert!(active.branch_fx.is_empty());
+                assert!(queue.starts_with(&unrelated));
+            }
+        }
+        let mut runner = travel_branch("Event_Sea", 0, false, 1);
+        let active = runner.current.as_mut().unwrap();
+        let mut queue = vec![];
+        let mut hold = travel_choice(active, &mut queue, 100).unwrap();
+        assert_eq!(hold, 1200);
+        assert!(travel_tick(active, &mut queue, &mut hold, 200, true));
+        assert_eq!(hold, 200);
+        assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn mv_waits_for_last_message_then_groups_arrival_before_final_webcam() {
+        for skip in [true, false] {
+            let mut runner = travel_branch("Event_MV_shuroku", 1, false, 0);
+            let active = runner.current.as_mut().unwrap();
+            let mut queue = vec![(20000, Fx::Window("Webcam".into()))];
+            let mut hold = travel_choice(active, &mut queue, 100).unwrap();
+            assert_eq!(hold, 1200);
+            assert_eq!(travel_tick(active, &mut queue, &mut hold, 200, skip), skip);
+            assert_eq!(hold, if skip { 200 } else { 1200 });
+            let start = if skip { 500 } else { 25000 };
+            for (i, id) in ["Event_Song_LINE005", "Event_Song_LINE006", "Event_Song_LINE007"].iter().enumerate() {
+                let now = start - 200 + i as u64 * 100;
+                let active = runner.current.as_mut().unwrap();
+                assert!(!travel_tick(active, &mut queue, &mut hold, now, true));
+                assert_eq!(queue.len(), 1);
+                assert!(matches!(active.dialogue.as_ref().unwrap().current(), Some(needy::dialogue::Step::Say(l)) if l.id == *id));
+                assert!(runner.advance());
+                recording_departure(runner.current.as_mut().unwrap(), &mut queue, &mut hold, now);
+            }
+            assert_eq!(queue[1], (start, Fx::Window("Webcam".into())));
+            assert_eq!(hold, start + 2000);
+            let active = runner.current.as_mut().unwrap();
+            let depart = start + if skip { 100 } else { 2000 };
+            travel_tick(active, &mut queue, &mut hold, depart, skip);
+            assert_eq!(hold, depart + 13000);
+            assert!(queue.contains(&(depart, Fx::Window("Train_twilight".into()))));
+            let arrival = depart + if skip { 100 } else { 13025 };
+            let before = queue.len();
+            travel_tick(active, &mut queue, &mut hold, arrival, skip);
+            assert_eq!(hold, arrival + 1100);
+            assert!(queue[before..].iter().all(|(at, _)| *at == arrival));
+            assert!(matches!(queue[before].1, Fx::SeaReturn { .. }));
+            assert_eq!(queue[before..].iter().filter(|(_, fx)| matches!(fx, Fx::Tweet(_))).count(), 2);
+            assert_eq!(queue.last(), Some(&(arrival, Fx::NotifyTime(2))));
+            let end = arrival + if skip { 100 } else { 1100 };
+            travel_tick(active, &mut queue, &mut hold, end, skip);
+            assert_eq!(hold, end);
+            assert_eq!(queue.last(), Some(&(end, Fx::Window("Webcam".into()))));
+            assert_eq!(queue[0], (20000, Fx::Window("Webcam".into())));
+            assert!(active.branch_fx.is_empty());
+        }
+    }
 
     #[test]
     fn day26_tweet_gate_follows_six_waits_and_aftercast_reaches_morning() {
@@ -231,6 +387,36 @@ mod tests {
                 assert_eq!(r.finish(&mut g).as_deref(), Some(event));
                 assert!(r.finish(&mut g).is_none());
                 assert_eq!(g.status.get(Stress), after);
+            }
+        }
+    }
+
+    #[test]
+    fn departure_skip_keeps_full_train_ride_and_separate_return_click() {
+        for part in 0..3 {
+            for id in ["OdekakeShibuya", "OdekakeHospital", "OdekakeZikka", "OdekakeGinga"] {
+                let mut st = needy::status::StatusManager::new();
+                st.set(needy::status::StatusType::DayPart, part);
+                let train = needy::goout::train_app(id, part);
+                let mut queue: Vec<_> = needy::actionfx::effects(id, &st, false, &mut |_| 0)
+                    .into_iter().map(|(at, fx)| (10000 + u64::from(at), fx)).collect();
+                queue.retain(|(at, _)| *at > 10000);
+                queue.push((12000, Fx::Se("other".into())));
+                queue.push((25000, Fx::Se("simultaneous".into())));
+                queue.sort_by_key(|e| e.0);
+                let mut due = 25000;
+                assert!(!skip_departure(&mut queue, train, &mut due, 9999));
+                assert!(!skip_departure(&mut queue, train, &mut due, 12000));
+                assert!(skip_departure(&mut queue, train, &mut due, 10100));
+                assert_eq!(due, 23100);
+                assert!(queue.contains(&(10100, Fx::Window(train.into()))));
+                assert_eq!(queue.iter().filter(|e| e.0 == 10100).count(), 4);
+                assert!(!skip_departure(&mut queue, train, &mut due, 10101));
+                assert_eq!(skip_train(&mut queue, train, &mut due, 10600), id != "OdekakeGinga");
+                assert_eq!(due, if id == "OdekakeGinga" { 23100 } else { 10600 });
+                assert!(queue.contains(&(due, Fx::Close(train.into()))));
+                assert!(queue.contains(&(12000, Fx::Se("other".into()))));
+                assert!(queue.contains(&(25000, Fx::Se("simultaneous".into()))));
             }
         }
     }

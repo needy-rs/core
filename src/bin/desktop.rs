@@ -2173,14 +2173,6 @@ async fn main() {
         }
 
         let mut click = if mv_shown || dark_cast && !g.windows.is_app_open("EndingDialog") { None } else { pointer_press };
-        if let Some(p) = pending_goout.as_mut().filter(|p| !p.returned()) {
-            if click.is_some() && viewer.is_none() && g.windows.is_app_open(p.train) {
-                click = None;
-                if fx_timing::skip_train(&mut fx_queue, p.train, &mut p.due, now_ms) && std::env::var("NEEDY_CUE_LOG").is_ok() {
-                    eprintln!("GOOUT skip train {}", p.id);
-                }
-            }
-        }
         click = click.filter(|&point| {
             let action = win_hits.iter().rev().find(|(rect, _)| rect.contains(point))
                 .and_then(|(_, targets)| targets.iter().rfind(|h| h.rect.contains(point)))
@@ -2258,6 +2250,17 @@ async fn main() {
         }
 
         if let Some(p) = forced_point.take() { click = Some(p); }
+        if let Some(p) = pending_goout.as_mut().filter(|p| !p.returned() && viewer.is_none() && click.is_some()) {
+            if g.windows.is_app_open(p.train) {
+                click = None;
+                if fx_timing::skip_train(&mut fx_queue, p.train, &mut p.due, now_ms) && std::env::var("NEEDY_CUE_LOG").is_ok() {
+                    eprintln!("GOOUT skip train {}", p.id);
+                }
+            } else if fx_timing::skip_departure(&mut fx_queue, p.train, &mut p.due, now_ms) {
+                click = None;
+                if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT skip departure {} due={}", p.id, p.due); }
+            }
+        }
 
         if g.flags.now_ending_name.as_deref() == Some("Sucide") && playback.is_none()
             && click.is_some_and(|p| !win_rects.iter().any(|(_, r, _)| r.contains(p)) && start_sucide_cast(&mut runner, &hits, p)) {
@@ -2268,33 +2271,16 @@ async fn main() {
         }
 
 
+        let click_se = click.is_some();
+        if let Some(a) = runner.current.as_mut() {
+            if fx_timing::travel_tick(a, &mut fx_queue, &mut event_hold_until, now_ms, click_se || forced_adv) {
+                click = None;
+                forced_adv = false;
+            }
+        }
         let any_click = click.is_some();
         stream_exit.tick(&mut g, now_ms, any_click, &mut want_se);
         stream_exit.unread_sounds.tick(&g, now_ms, &mut want_se);
-        if any_click {
-            if let Some(index) = fx_queue.iter().position(|(_, fx)| {
-                matches!(fx, needy::actionfx::Fx::SeaReturn { train, bgm: Some(_) } if g.windows.is_app_open(train))
-            }) {
-                if runner.current.as_ref().is_some_and(|a| a.event == "Event_MV_shuroku") {
-                    let skipped = fx_queue[index].0.saturating_sub(now_ms);
-                    for (at, fx) in &mut fx_queue[index..] {
-                        *at = at.saturating_sub(skipped);
-                        if matches!(fx, needy::actionfx::Fx::Window(app) if app == "Webcam") { break; }
-                    }
-                    event_hold_until = event_hold_until.saturating_sub(skipped);
-                } else {
-                    fx_queue[index].0 = now_ms;
-                }
-                click = None;
-            } else if now_ms < event_hold_until
-                && runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea")
-            {
-                event_hold_until = now_ms;
-                click = None;
-            }
-        }
-
-        let click_se = any_click;
 
         if let Some(m) = meta.as_mut() {
             if forced_adv {
@@ -3353,8 +3339,9 @@ async fn main() {
                         if id.starts_with("Odekake") {
 
 
-                            pending_goout = Some(GoOutPost::new(&id, now_ms, g.status.get(StatusType::DayPart)));
-                            if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT travel {id} train={} due={}", needy::goout::train_app(&id, g.status.get(StatusType::DayPart)), now_ms + 15_000); }
+                            let trip = GoOutPost::new(&id, now_ms, g.status.get(StatusType::DayPart));
+                            if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("GOOUT travel {id} train={} due={}", trip.train, trip.due); }
+                            pending_goout = Some(trip);
                         } else {
 
 
@@ -4020,8 +4007,8 @@ async fn main() {
         let mut webcam_reset = false;
 
         let was_finished = runner.current.as_ref().is_some_and(|a| a.finished());
-        let sea_waiting_for_reply = runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea")
-            && (now_ms < event_hold_until || fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::SeaReturn { .. })));
+        let travel_wait = runner.current.as_ref().is_some_and(|a| matches!(a.event.as_str(), "Event_Sea" | "Event_MV_shuroku"))
+            && now_ms < event_hold_until;
         let day28 = runner.current.as_ref().is_some_and(|a| matches!(a.event.as_str(), "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed"));
         let horror_wait = (horror_dialogue || day28) && now_ms < horror_wait_until || runner.current.as_ref().is_some_and(|a|
             a.event == "Scenario_horror_day1_day" && (now_ms < event_hold_until || fx_drain_gate.is_some()));
@@ -4054,7 +4041,7 @@ async fn main() {
             _ => false,
         });
         if rent_wait || call_wait || intro_wait { adv = false; }
-        let dialogue_ready = !intro_wait && !rent_wait && !call_wait && !sea_waiting_for_reply && !horror_wait && !tutorial_reply_wait && !pc_wait;
+        let dialogue_ready = !intro_wait && !rent_wait && !call_wait && !travel_wait && !horror_wait && !tutorial_reply_wait && !pc_wait;
         if dialogue_ready { runner.begin_pc_line(&mut g); }
         if let Some(act) = runner.current.as_ref().filter(|_| dialogue_ready) {
             if let Some(d) = act.dialogue.as_ref() {
@@ -4339,16 +4326,16 @@ async fn main() {
             let was_day1_tutorial = runner.current.as_ref().is_some_and(|a| a.event == "Scenario_loop1_day1_day");
             let picked = runner.choose(&mut g, i);
             if day28 && picked.is_some() { horror_wait_until = now_ms + u64::from(live::FAST); }
-            if picked.is_some() {
-                if let Some(a) = runner.current.as_ref() {
+            if let Some(a) = runner.current.as_mut().filter(|_| picked.is_some()) {
+                if let Some(deadline) = fx_timing::travel_choice(a, &mut fx_queue, now_ms) {
+                    event_hold_until = deadline;
+                } else {
                     event_hold_until = event_hold_until.max(now_ms + u64::from(a.branch_duration_ms()));
+                    for (ms, f) in runner.take_branch_fx() { fx_queue.push((now_ms + u64::from(ms), f)); }
                 }
             }
             if picked.as_ref().is_some_and(|l| l.id == "Event_Yutabon004_Option001") {
                 event_hold_until = now_ms + 1500;
-            }
-            if picked.as_ref().is_some_and(|l| l.id == "Event_Sea_JINE002_Option002") {
-                event_hold_until = now_ms + u64::from(needy::runner::SEA_DECLINE_WAIT_MS);
             }
 
             if picked.is_some() { tips.hide("choice"); }
@@ -4366,8 +4353,7 @@ async fn main() {
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE day1 option → Moved=false, shortcuts on"); }
             }
 
-            for (ms, f) in runner.take_branch_fx() { fx_queue.push((now_ms + u64::from(ms), f)); }
-        } else if adv && !sea_waiting_for_reply && !horror_wait {
+        } else if adv && !travel_wait && !horror_wait {
 
             if runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).and_then(|d| d.current())
                 .is_some_and(|step| matches!(step, needy::dialogue::Step::Say(l) if l.id == "Event_Sea_JINE003"))
@@ -4407,6 +4393,9 @@ async fn main() {
                 event_hold_until = fx_timing::horror_day25(&line.id, now_ms, &mut fx_queue);
             }
             let pause = runner.advance_with_reply(&mut g);
+            if let Some(a) = runner.current.as_mut() {
+                fx_timing::recording_departure(a, &mut fx_queue, &mut event_hold_until, now_ms);
+            }
             if pause > 0 { event_hold_until = now_ms + u64::from(pause); }
             pc_chat.advanced(&runner, now_ms, &mut event_hold_until);
         }

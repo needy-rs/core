@@ -99,6 +99,26 @@ fn drag_release_stops_the_whole_regular_source_before_the_next_cue() {
 }
 
 #[test]
+fn group_stop_releases_cached_cues_after_the_estimated_finish() {
+    for keep in [false, true] {
+        let mut a = audio();
+        a.keep_audio = keep;
+        for id in ["SE_gamePlay", "SE_pill_guiiin", "CLICK_Click"] {
+            a.channels.play_se(id);
+            a.se_last.insert(id.into(), 0.0);
+        }
+        let now = SE_TTL - 1.0;
+        a.evict_se(now);
+        assert!(a.channels.se.is_empty());
+        assert_eq!(a.se_last.len(), 3);
+        a.stop_by_type("SE_gamePlay");
+        assert_eq!(a.se_last, HashMap::from([("CLICK_Click".into(), 0.0)]));
+        a.stop_by_type("CLICK_Click");
+        assert!(a.se_last.is_empty());
+    }
+}
+
+#[test]
 fn ttl_releases_the_channel_together_with_the_cached_sound() {
     let mut a = audio();
     for (id, t) in [("unknown_a", 0.0), ("unknown_b", 0.5)] {

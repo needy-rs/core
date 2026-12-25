@@ -298,9 +298,18 @@ fn component(name: &str, p: &Value) -> String {
             let shift = pf(p, "shiftScale", if name == "RgbBlockShift" { 0.1 } else { 0.0 });
             let sat = pf(p, "saturation", 1.0);
             let light = pf(p, "lightness", 1.0);
+            let sample = if shift == 0.0 {
+                "vec3 s = col;".to_string()
+            } else {
+                let shift = fnum(shift);
+                format!(
+                    "float cells = 800.0 / {}; vec2 cell = floor(u * cells); float n = h2(cell + floor(time*20.0)); vec2 off = vec2((n-0.5)*{shift}, 0.0); vec3 s; s.r = texture2D(Texture, u + off + vec2({shift},0.0)).r; s.g = texture2D(Texture, u + off).g; s.b = texture2D(Texture, u + off - vec2({shift},0.0)).b;",
+                    fnum(block)
+                )
+            };
             format!(
-                "{{ float cells = 800.0 / {}; vec2 cell = floor(u * cells); float n = h2(cell + floor(time*20.0)); vec2 off = vec2((n-0.5)*{}, 0.0); vec3 s; s.r = texture2D(Texture, u + off + vec2({},0.0)).r; s.g = texture2D(Texture, u + off).g; s.b = texture2D(Texture, u + off - vec2({},0.0)).b; float l = dot(s, vec3(0.299,0.587,0.114)); s = mix(vec3(l), s, {}) * {}; col = mix(col, s, clamp({},0.0,1.0)); }}",
-                fnum(block), fnum(shift), fnum(shift), fnum(shift), fnum(sat), fnum(light), fnum(inten)
+                "{{ {sample} float l = dot(s, vec3(0.299,0.587,0.114)); s = mix(vec3(l), s, {}) * {}; col = mix(col, s, clamp({},0.0,1.0)); }}",
+                fnum(sat), fnum(light), fnum(inten)
             )
         }
         "ChromaticAberration" => {
@@ -655,7 +664,7 @@ mod tests {
             }
         }
         for (effect, block) in [("OD", "20.000000"), ("OD2", "5.000000")] {
-            ordered(effect, &["vec2 radius", "800.0 / 30.000000", &format!("800.0 / {block}"), "vec3 hsv =", "float px ="]);
+            ordered(effect, &["vec2 radius", "vec3 s = col;", &format!("800.0 / {block}"), "vec3 hsv =", "float px ="]);
         }
         ordered("Psyche", &[
             "u = 0.5 + d", "u += vec2", "u.x += sin", "vec3 dx =", "vec3(1.0) - col",
@@ -918,6 +927,20 @@ mod tests {
         assert!(src.rfind("u.x +=").unwrap() < fetch);
         assert!(fetch < src.find("vec3 b = col;").unwrap());
         assert!(!fragment_source("Invert").unwrap().contains(sample));
+    }
+
+    #[test]
+    fn unshifted_rgb_noise_preserves_previous_pass_color() {
+        for effect in ["OD", "OD2", "Noisy", "GoCrazy"] {
+            let src = fragment_source(effect).unwrap();
+            let (before, after) = src.split_once("vec3 s = col;").unwrap();
+            assert!(!before.contains("texture2D(Texture, u + off"), "{effect}");
+            if effect != "GoCrazy" {
+                assert!(before.contains("col = mix(col, b/5.0"), "{effect}");
+            }
+            let shifted = matches!(effect, "OD" | "OD2");
+            assert_eq!(after.matches("texture2D(Texture, u + off").count(), if shifted { 3 } else { 0 }, "{effect}");
+        }
     }
 
     #[test]

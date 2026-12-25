@@ -291,6 +291,72 @@ mod tests {
     }
 
     #[test]
+    fn localized_hints_and_day_two_tutorial_fit_at_top_corners() {
+        use crate::stream::{body, Lang};
+        use crate::ui::text_width;
+
+        let compact = |s: &str| s.split_whitespace().collect::<String>();
+        for lang in [
+            Lang::Jp,
+            Lang::En,
+            Lang::Cn,
+            Lang::Ko,
+            Lang::Tw,
+            Lang::Vn,
+            Lang::Fr,
+            Lang::It,
+            Lang::Ge,
+            Lang::Sp,
+            Lang::Ru,
+        ] {
+            for (id, tutorial, x, cap) in [
+                ("ToolTip_Update", false, 1920.0, 400.0),
+                ("tooltip_day2", true, 0.0, 500.0),
+            ] {
+                let row = super::super::tooltip_table().find(id).unwrap();
+                let tip = HoverTip {
+                    rect: SCREEN,
+                    speaker: super::super::sys_text_lang("Tooltip_Os", lang).unwrap(),
+                    body: body(row, lang).into(),
+                    icon: (!tutorial).then_some(super::super::TIP_ICON_OS),
+                    tutorial,
+                };
+                let items = tooltip_layout(&tip, (x, 1080.0), SCREEN, &text_width);
+                let balloon = items[0].rect;
+                let edge = if tutorial { -12.0 } else { 1932.0 - balloon.w };
+                assert_eq!(balloon.x, edge, "{lang:?} {id}");
+                assert_eq!(balloon.y + balloon.h, 1080.0, "{lang:?} {id}");
+                assert!(balloon.y >= 0.0, "{lang:?} {id}");
+                let item = items.iter().find(|i| i.path == "/Tooltip2D/Body").unwrap();
+                let Kind::Text { text, size, .. } = &item.kind else {
+                    panic!("expected tooltip text");
+                };
+                assert!(!text.is_empty(), "{lang:?} {id}");
+                assert_eq!(
+                    compact(text),
+                    compact(&tip.body.replace("\\n", "\n")),
+                    "{lang:?} {id}"
+                );
+                assert!(item.rect.w <= cap + 0.01, "{lang:?} {id}");
+                assert!(
+                    item.rect.x >= 0.0 && item.rect.x + item.rect.w <= SCREEN.w,
+                    "{lang:?} {id}"
+                );
+                assert!(
+                    item.rect.y >= balloon.y && item.rect.y + item.rect.h <= SCREEN.h,
+                    "{lang:?} {id}"
+                );
+                for line in text.lines() {
+                    assert!(
+                        text_width(line, *size) <= item.rect.w + 0.01,
+                        "{lang:?} {id}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn adaptive_camera_extends_both_horizontal_borders() {
         let screen = Rect {
             x: -300.0,

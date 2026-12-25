@@ -354,6 +354,45 @@ mod tests {
     }
 
     #[test]
+    fn consecutive_rapid_rejections_use_the_layer_after_all_pending_returns() {
+        for taps in [1, 2, 3] {
+            for render_returns in [false, true] {
+                let mut deck = Deck::new(cards(8), &mut |_| 0).unwrap();
+                let frame = |deck: &mut Deck, now| deck.frame(now, &mut |_| panic!());
+                for &now in &[0, 5, 9][..taps] {
+                    assert!(deck.reject_at(now));
+                }
+                assert!(frame(&mut deck, 909).busy);
+                assert!(!deck.reject_at(909));
+                for now in [910, 919] {
+                    if render_returns {
+                        assert!(!frame(&mut deck, now).busy);
+                    }
+                    assert!(deck.reject_at(now));
+                }
+                assert!(!deck.reject_at(920));
+                let moving = frame(&mut deck, 1330);
+                assert!(moving.busy);
+                assert_eq!(moving.front, "c1");
+                assert_eq!(moving.back, deck.cards[taps + 1]);
+                let next = if taps % 2 == 1 {
+                    assert!(moving.front_x < 0.0 && moving.back_x == 0.0);
+                    &moving.back
+                } else {
+                    assert!(moving.back_x < 0.0 && moving.front_x == 0.0);
+                    &moving.front
+                };
+                for (now, index) in [(1820, taps + 2), (1829, taps + 3)] {
+                    let view = frame(&mut deck, now);
+                    assert!(!view.busy);
+                    assert_eq!(&view.front, next);
+                    assert_eq!(view.back, deck.cards[index]);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn simultaneous_taps_at_deck_end_reshuffle_safely() {
         let mut deck = Deck::new(cards(3), &mut |_| 0).unwrap();
         assert!(deck.reject_at(0));

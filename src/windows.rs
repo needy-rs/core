@@ -1596,6 +1596,37 @@ mod tests {
     }
 
     #[test]
+    fn background_task_minimize_preserves_focus_until_restore() {
+        let mut windows = Windows::new();
+        let camera = windows.new_window("Webcam", false).unwrap().id;
+        let chat = windows.new_window("Jine", false).unwrap().id;
+        let manager = windows.new_window("TaskManager", false).unwrap().id;
+        let stack = |windows: &Windows| {
+            windows.list().iter().map(|w| (w.id, w.order, w.active)).collect::<Vec<_>>()
+        };
+        let slots = |windows: &Windows| {
+            let mut tasks: Vec<_> = windows.list().iter().map(|w| (w.task_order, w.id)).collect();
+            tasks.sort_unstable();
+            tasks
+        };
+        let original_slots = slots(&windows);
+        for _ in 0..2 {
+            windows.toggle_task_button(camera);
+            assert_eq!(windows.get("Webcam").unwrap().state, State::Minimized);
+            assert_eq!(stack(&windows), [(camera, 29, false), (chat, 30, false), (manager, 40, true)]);
+            windows.toggle_task_button(camera);
+            assert!(windows.is_app_active("Webcam"));
+            assert_eq!(stack(&windows), [(chat, 29, false), (manager, 30, false), (camera, 40, true)]);
+            assert_eq!(slots(&windows), original_slots);
+            windows.touched("Jine");
+            windows.touched("TaskManager");
+            assert_eq!(windows.take_sounds(), ["SE_pirodown", "SE_kari"]);
+        }
+        windows.close("TaskManager");
+        assert_eq!(stack(&windows), [(camera, 29, false), (chat, 40, true)]);
+    }
+
+    #[test]
     fn task_button_toggles_the_exact_window_and_restores_focus() {
         let mut windows = Windows::new();
         let first = windows.new_window("CrashNakami", false).unwrap().id;

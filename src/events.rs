@@ -349,6 +349,31 @@ mod tests {
     }
 
     #[test]
+    fn stress_warning_resets_below_80_and_checks_the_cap_only_when_arming() {
+        use StatusType::*;
+        let mut s = at(7);
+        let mut f = EventFlags::default();
+        let n = Neta::default();
+        for (day, stress, cap, pending) in [
+            (7, 80, 100, true),
+            (8, 79, 100, false),
+            (9, 80, 120, false),
+            (10, 80, 100, true),
+        ] {
+            s.set(DayIndex, day);
+            s.set_max(Stress, cap);
+            s.set(Stress, stress);
+            assert_eq!(fetch_day_event(&mut f, &s, &n), DayEvent::Dialog, "day {day}");
+            assert_eq!(f.before_wrist_cut, pending, "day {day}");
+            assert!(!f.is_wrist_cut);
+        }
+        s.set(DayIndex, 11);
+        s.set_max(Stress, 120);
+        assert_eq!(fetch_day_event(&mut f, &s, &n), ev("Status_Stress1_Day"));
+        assert!(f.is_wrist_cut && f.before_wrist_cut);
+    }
+
+    #[test]
     fn wrist_cut_chain_and_horror() {
         let n = Neta::default();
         let mut f = EventFlags::default();

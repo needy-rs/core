@@ -256,10 +256,13 @@ impl PointerInput {
     fn project(&mut self, view: Viewport, dpi: f32) -> Frame {
         let transform = [view.k, view.ox, view.oy, dpi];
         if self.transform.replace(transform).is_some_and(|old| old != transform) {
-            self.mouse_list = None;
-            self.shortcut_tap = None;
-            self.contact = None;
-            self.regions.clear();
+            *self = Self {
+                transform: Some(transform),
+                overlay_active: self.overlay_active,
+                gallery_scroll: self.gallery_scroll,
+                suppress_mouse: true,
+                ..Self::default()
+            };
         }
         self.consume(|(x, y)| view.to_canvas(x / dpi, y / dpi))
     }
@@ -1191,6 +1194,34 @@ mod tests {
         input.hold_shortcut(point, 6.0);
         input.reset_slot();
         assert_eq!(input.shortcut_point(6.1, true), None);
+    }
+
+    #[test]
+    fn transform_change_discards_queued_presses_and_held_mouse_drag() {
+        let old = super::super::viewport_for(2400., 1080.);
+        let new = super::super::viewport_for(1080., 2400.);
+        for (touch, held) in [(true, false), (false, false), (false, true)] {
+            let mut input = PointerInput { gallery_scroll: 120., ..PointerInput::default() };
+            input.project(old, 1.);
+            input.mouse_button_down_event(MouseButton::Left, 800., 1000.);
+            if held {
+                assert!(input.project(old, 1.).press.is_some());
+                input.mouse_motion_event(810., 1010.);
+            }
+            if touch {
+                input.touch_event(TouchPhase::Started, 0, 800., 1000.);
+                input.touch_event(TouchPhase::Ended, 0, 800., 1000.);
+            }
+            let frame = input.project(new, 1.);
+            assert_eq!(frame.press, None);
+            assert!(frame.touch && input.project(new, 1.).touch);
+            assert_eq!(input.gallery_scroll, 120.);
+            input.mouse_button_up_event(MouseButton::Left, 810., 1010.);
+            input.mouse_button_down_event(MouseButton::Left, 500., 1200.);
+            let frame = input.project(new, 1.);
+            assert!(!frame.touch);
+            assert_eq!(frame.press, Some(new.to_canvas(500., 1200.)));
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@ impl GoOutPost {
     pub fn new(id: &str, now: u64, part: i32) -> Self {
         Self {
             id: id.into(),
-            due: now + 15_000,
+            due: now + u64::from(needy::actionfx::SEA_TRIP_MS),
             train: needy::goout::train_app(id, part),
             returned: false,
         }

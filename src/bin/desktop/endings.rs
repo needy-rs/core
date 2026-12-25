@@ -82,6 +82,12 @@ pub(super) fn ending_images(id: &str) -> &'static [&'static str] {
     }
 }
 
+pub(super) fn reveal_ideon_images(settings: &mut needy::settings::Settings) {
+    for image in ending_images("Ending_Ideon") {
+        settings.add_image(image);
+    }
+}
+
 
 pub(super) fn start_sucide_cast(runner: &mut needy::runner::Runner, hits: &[scene::Hit], point: (f32, f32)) -> bool {
     if !hits.iter().any(|h| h.name == "liveend" && h.rect.contains(point)) { return false; }
