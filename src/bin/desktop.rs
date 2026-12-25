@@ -619,6 +619,7 @@ async fn main() {
     let app_dir = data_dir();
     let _ = std::fs::create_dir_all(&app_dir);
     let settings_path = app_dir.join("settings.json");
+    let quick_path = app_dir.join("save.json");
     let saves_dir = app_dir.join("saves");
     let mut settings = needy::settings::Settings::load(&settings_path).unwrap_or_default();
     unlock_credits(&mut settings);
@@ -4576,10 +4577,10 @@ async fn main() {
             status_line = "Сохранение недоступно до завершения действия".into();
             want_se.push("SE_Error".into());
         } else if quicksave {
-            status_line = match needy::save::save_quick(&g, boot_slot, std::path::Path::new("save.json")) { Ok(_) => "сохранено (save.json)".into(), Err(e) => format!("ошибка: {e}") };
+            status_line = match needy::save::save_quick(&g, boot_slot, &quick_path) { Ok(_) => "сохранено (save.json)".into(), Err(e) => format!("ошибка: {e}") };
         }
         if quickload {
-            status_line = match needy::save::load_quick(std::path::Path::new("save.json")) {
+            status_line = match needy::save::load_quick(&quick_path) {
                 Ok((n, source)) => {
                     include!("desktop/reset_slot.rs");
                     click = None;

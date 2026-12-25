@@ -27,6 +27,11 @@ def patch(source, path='src/native/android.rs'):
     }''')
         create = '        super.onCreate(savedInstanceState);'
         replace(create, create + '\n        owner = token;')
+        content = '        view = new QuadSurface(this);'
+        replace(content, '        setFullScreen(true);\n' + content)
+        replace('getWindow().getAttributes().layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;', '''LayoutParams params = getWindow().getAttributes();
+                            params.layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                            getWindow().setAttributes(params);''')
         for method in ['onPause', 'onResume']:
             callback = f'        super.{method}();'
             replace(callback, callback + '\n        if (!ownsRenderer()) return;')

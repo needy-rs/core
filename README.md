@@ -160,7 +160,12 @@ through Android MediaCodec. The 32 Psyche clips use indexed MJPEG. The build
 reuses unchanged files from `target/android-video-cache/` (about 362 MiB).
 The package is
 `com.needy.desktop` and stores settings and saves in
-`/data/data/com.needy.desktop/files`.
+`/data/data/com.needy.desktop/files`, including `save.json` for F5/F9.
+
+The Android build requests Internet access for the same connectivity check as
+desktop. When revisiting the Happy ending, the game attempts an HTTPS GET to
+`https://weibo.com/` with a four-second timeout. The request does not include
+save data. Set `NEEDY_NO_INTERNET=1` on desktop to take the offline path.
 
 Swipe vertically to scroll lists. If you dismiss the keyboard, tap the Login
 field, a ManualHaishin text row or a JINE text prompt to reopen it.

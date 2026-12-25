@@ -760,6 +760,67 @@ mod tests {
     }
 
     #[test]
+    fn adapted_load_history_routes_each_drag_and_scrolled_day_one_click() {
+        let prefabs = scene::prefabs();
+        let app = &needy::windows::app_data()["LoadData"];
+        let rect = SRect { x: 300., y: 180., w: app.w * 1.2, h: app.h * 1.2 };
+        let load = scene::LoadView { slots: std::array::from_fn(|_| ((1..=7).rev().collect(), true)) };
+        let view = super::super::viewport_for(1600., 720.);
+        let mut input = PointerInput::default();
+        let mut offsets = [0.; 3];
+        let layout = |input: &mut PointerInput, offsets: &mut [f32; 3], frame: &Frame| {
+            let (mut items, mut hits) = scene::window_layout_dyn(&prefabs, "LoadData", "", rect, &|_| None,
+                &scene::Dyn { load: Some(&load), ..Default::default() });
+            load_history(&load, offsets, &mut items, &mut hits, |name, _| frame.delta(name));
+            scene::clip_window_hits(&items, &mut hits);
+            super::super::adapt_header(rect, &mut items, &mut hits);
+            for h in hits.iter_mut().filter(|h| h.action.starts_with("win:")) {
+                h.action.push_str(":LoadData");
+            }
+            input.window("LoadData", rect, &hits, Some(app.is2d));
+            hits.retain(|h| !h.action.starts_with("ld:scroll:"));
+            (items, hits)
+        };
+        let (mut items, mut hits) = layout(&mut input, &mut offsets, &Frame::default());
+        for slot in [1, 0, 2] {
+            let action = format!("ld:load:{}:1", slot + 1);
+            let target = format!("ld:scroll:{slot}");
+            let scroll = items.iter().filter(|i| i.path.ends_with("/Scroll View")).nth(slot).unwrap();
+            let icon_path = format!("{}/Viewport/load/day1", scroll.path);
+            let row = scroll.rect;
+            assert!(!hits.iter().any(|h| h.action == action));
+            for _ in 0..4 {
+                let start = (row.x + row.w * 0.85, row.y + row.h * 0.5);
+                assert_eq!(input.wheel_target(start).as_ref(), Some(&target));
+                let (x, y) = view.to_screen(start.0, start.1);
+                let (end, _) = view.to_screen(row.x + row.w * 0.15, start.1);
+                input.mouse_button_down_event(MouseButton::Left, x, y);
+                input.mouse_button_up_event(MouseButton::Left, end, y);
+                let frame = input.project(view, 1.);
+                assert_eq!(frame.press, None);
+                let before = offsets;
+                (items, hits) = layout(&mut input, &mut offsets, &frame);
+                assert!(offsets[slot] > before[slot]);
+                for other in (0..3).filter(|&i| i != slot) {
+                    assert_eq!(offsets[other], before[other]);
+                }
+                if hits.iter().any(|h| h.action == action) { break; }
+            }
+            let icon = items.iter().find(|i| i.path == icon_path).unwrap().rect;
+            let (x, y) = view.to_screen(icon.x + icon.w / 2., icon.y + icon.h / 2.);
+            input.mouse_button_down_event(MouseButton::Left, x, y);
+            input.mouse_button_up_event(MouseButton::Left, x, y);
+            let click = input.project(view, 1.);
+            (items, hits) = layout(&mut input, &mut offsets, &click);
+            let point = click.press.unwrap();
+            assert!(rect.contains(point));
+            let hit = hits.iter().rfind(|h| h.rect.contains(point)).unwrap();
+            assert_eq!(hit.action, action);
+            assert!(click.accepts_hit(Some(&hit.action)));
+        }
+    }
+
+    #[test]
     fn load_row_swipes_and_mouse_drags_do_not_trigger_a_save() {
         let name = "ld:scroll:1";
         for touch in [false, true] {

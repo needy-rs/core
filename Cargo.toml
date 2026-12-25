@@ -40,6 +40,9 @@ fullscreen = true
 opengles_version_major = 3
 opengles_version_minor = 0
 
+[[package.metadata.android.permission]]
+name = "android.permission.INTERNET"
+
 [package.metadata.android.application_attributes]
 "android:debuggable" = "true"
 

@@ -55,6 +55,7 @@ def check(vendor):
 
         reject(files[0], b'send_message(Message::Rebind(next));', lambda: android_lifecycle.apply(work))
         reject(files[2], b'isFinishing() && !isChangingConfigurations()', lambda: android_lifecycle.apply(work))
+        reject(files[2], b'getWindow().setAttributes(params);', lambda: android_lifecycle.apply(work))
         reject(files[3], b'void activityOnDestroy(boolean finishing);', lambda: android_lifecycle.apply(work))
         reject(files[0], b'libc::malloc(len.max(1))', lambda: android_assets_fix.patch(root))
         reject(files[1], b'libc::free(data.content.cast())', lambda: android_assets_fix.patch(root))
