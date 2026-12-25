@@ -61,8 +61,8 @@ impl StreamExit {
         if g.begin_haishin_end(tweets)? {
             self.penalty = Some(now + u64::from(needy::live::FAST));
         }
-        g.windows.new_window("Webcam", false);
-        if !g.tweet_queue.is_empty() { g.windows.new_window("Result", false); }
+        g.windows.new_window("Webcam", true);
+        if !g.tweet_queue.is_empty() { g.windows.new_window("Result", true); }
         g.windows.touched("TaskManager");
         self.reveal = Some(super::status_reveal::Reveal::start(g, (), now, sounds));
         Ok(())
@@ -79,8 +79,8 @@ impl StreamExit {
             self.reveal = None;
             let count = g.notifications.len() as u64;
             if count > 0 {
-                g.windows.new_window("Jine", false);
-                g.notifications.on_window_added("Jine");
+                g.windows.new_window("Jine", true);
+                g.notifications.sync_windows(&g.windows);
             }
             self.advance = Some(now + count * u64::from(needy::live::MIDDLE));
             if count > 0 { return; }
@@ -90,6 +90,43 @@ impl StreamExit {
             g.finish_haishin_rewards();
         }
     }
+}
+
+#[test]
+fn stream_exit_keeps_previews_when_ending_dialog_blocks_jine_restore() {
+    use needy::status::StatusType::{DayIndex, DayPart};
+    let mut g = needy::game::Game::new();
+    g.status.set(DayIndex, 4);
+    g.status.set(DayPart, 0);
+    g.start_haishin("Zatudan", 1).unwrap();
+    g.stream_started();
+    g.windows.new_window("TaskManager", false);
+    g.windows.close_app("Webcam");
+    g.windows.close_app("Result");
+    g.windows.take_sounds();
+    let mut exit = StreamExit::default();
+    let mut sounds = vec![];
+    exit.finish(&mut g, &needy::master::tweet(), 0, &mut sounds).unwrap();
+    assert!(g.windows.is_app_open("Webcam") && g.windows.is_app_open("Result"));
+    assert_eq!(g.windows.take_sounds().iter().filter(|&&s| s == "SE_kari").count(), 2);
+    exit.tick(&mut g, 1250, false, &mut sounds);
+    g.windows.new_window("Jine", false);
+    g.windows.minimize("Jine");
+    g.windows.new_window("EndingDialog", false);
+    let mut notes = std::mem::take(&mut g.notifications);
+    notes.on_jine_message(&mut g, false, "blocked");
+    g.notifications = notes;
+    let id = g.notifications.list()[0].id;
+    g.windows.take_sounds();
+    exit.tick(&mut g, 2050, false, &mut sounds);
+    assert_eq!(exit.advance, Some(4250));
+    assert!(!g.windows.is_app_open("Jine"));
+    assert_eq!(g.notifications.list().first().map(|n| n.id), Some(id));
+    assert!(g.windows.take_sounds().is_empty());
+    g.windows.close("EndingDialog");
+    g.windows.touched("Jine");
+    g.notifications.sync_windows(&g.windows);
+    assert!(g.notifications.is_empty());
 }
 
 #[test]
@@ -116,8 +153,10 @@ fn stream_notification_delay_counts_jine_previews_before_dismissal() {
         notes.on_jine_message(&mut g, false, "second");
         g.notifications = notes;
         assert_eq!(g.notifications.len(), 2);
+        g.windows.take_sounds();
         exit.tick(&mut g, 2050, skip, &mut sounds);
         assert!(g.windows.is_app_open("Jine") && g.notifications.is_empty());
+        assert_eq!(g.windows.take_sounds(), ["SE_kari"]);
         assert!(exit.busy() && g.moved);
         if !skip {
             exit.tick(&mut g, 6449, false, &mut sounds);

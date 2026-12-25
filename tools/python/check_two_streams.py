@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -22,6 +23,12 @@ def route():
 
 
 def check_trace(log):
+    trips = re.findall(r'^GOOUT back OdekakeAkihabara tweet "([^"]+)" queue (\d+)$', log, re.M)
+    if len(trips) != 1:
+        raise SystemExit(f"Expected one Akihabara return: {trips}")
+    tweet, count = trips[0]
+    if tweet not in {"Tweet080", "Tweet081", "Tweet082", "Tweet083", "Tweet084"} or int(count) != (1 if tweet == "Tweet083" else 2):
+        raise SystemExit(f"Unexpected Akihabara tweet or queue size: {trips}")
     offset = 0
     for marker in (
         'day=17 part=2 ',
@@ -31,7 +38,7 @@ def check_trace(log):
         'GOOUT travel OdekakeAkihabara train=Train ',
         'TRACE fx window Train ',
         'TRACE fx close Train ',
-        'GOOUT back OdekakeAkihabara tweet "Tweet083" queue 1',
+        f'GOOUT back OdekakeAkihabara tweet "{tweet}" queue {count}',
         'CUE finish ChipGet_Gamejikkyou_2 ',
         'CUE finish TimePassing2 ',
         'day=18 part=2 ',
@@ -47,6 +54,7 @@ def check_trace(log):
     for marker in ("LIVE Netatip_", "CUE finish DayPassing "):
         if log.count(marker) != 2:
             raise SystemExit(f"Expected twice: {marker}\n{log}")
+    return tweet
 
 
 def check_save(work, day, actions, tweets):
@@ -88,9 +96,9 @@ def check():
         run = subprocess.run([binary], cwd=work, env=env, timeout=180, stderr=subprocess.PIPE, text=True)
         if run.returncode or not shot.is_file() or not shot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
             raise SystemExit(f"Capture failed, exit {run.returncode}\n{run.stderr}")
-        check_trace(run.stderr)
+        trip_tweet = check_trace(run.stderr)
         actions = ["Gamejikkyou_1", "OdekakeAkihabara", "Gamejikkyou_2"]
-        tweets = ["AfterTweet_Gamejikkyou1", "Tweet083", "AfterTweet_Gamejikkyou2"]
+        tweets = ["AfterTweet_Gamejikkyou1", trip_tweet, "AfterTweet_Gamejikkyou2"]
         check_save(work, 18, actions[:1], tweets[:1])
         check_save(work, 19, actions, tweets)
         print("Prepared day 17 night: Gamejikkyou 1, Akihabara, Gamejikkyou 2; day 18 and 19 autosave histories passed")
