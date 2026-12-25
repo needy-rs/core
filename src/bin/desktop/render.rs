@@ -119,13 +119,13 @@ fn draw_items_clipped(
                     continue;
                 }
 
-                let label_key = label_font_key(&it.path);
+                let label_key = super::fonts::text_font_key(label_font_key(&it.path), t);
                 let saved = label_key.and_then(|k| FONTS.with(|m| m.borrow().get(k).cloned())).map(|f| FONT.with(|c| c.replace(Some(f))));
                 let saved_key = if saved.is_some() { label_key.map(|k| FONT_KEY.replace(k)) } else { None };
 
 
                 let jimaku = it.path.contains("/jimaku/");
-                let wrap = align & 16 != 0 && label_key.is_none() && !jimaku;
+                let wrap = align & 16 != 0 && matches!(label_key, None | Some(super::fonts::NICO_FONT)) && !jimaku;
                 let (row, col) = ((align & 15) / 3, (align & 15) % 3);
                 let mut sz = (*size * k).max(6.0);
                 let measure = |t: &str, sz: f32| FONT.with(|f| measure_advance(t, f.borrow().as_ref(), sz));

@@ -52,6 +52,9 @@ pub fn canonical(kind: &str) -> Option<&'static str> {
 
 
 pub fn default_weight(effect: &str) -> f32 {
+    if PANEL_PROFILES.contains(&effect) {
+        return 1.0;
+    }
     let d = profiles();
     d.get(effect).and_then(|e| e.get("weight")).and_then(Value::as_f64).unwrap_or(1.0) as f32
 }

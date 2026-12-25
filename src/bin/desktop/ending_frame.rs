@@ -23,43 +23,14 @@ if let Some(scr) = ending_screen.as_mut() {
             status_line = "концовка-обманка: день продолжается".into();
         }
     } else if let Some(bios) = scr.exit_to_bios(get_time(), &settings.unlocked_zip) {
-            if !bios {
-
-                ending_screen = None;
-                omake = Some(OmakeState::new(None));
-                status_line = "галерея: ChooseZip".into();
-            } else {
-            g = Game::new();
-            reset_wrist!(g);
-            runner = Runner::new();
-            ending_q.clear();
-            playback = None;
-            ending_screen = None;
-            needy = None;
-            needy_prompt = None;
-            live_s = None;
-            timeline = needy::poketter::Timeline::default();
-            jine_msgs.clear(); jine_births.clear();
-            jine_opts.clear();
-            tekitou = needy::jine::Tekitouhenji::new();
-            poke_state.clear();
-            poke_feeds.clear();
-            poke_fresh.clear();
-            fx_queue.clear();
-            daypass = None;
-            last_day = -1;
-            last_part = -1;
-            result_view.clear();
-            result_posts = Default::default();
-            start_open = false;
-            (boot_menu, boot_info) = needy::boot::start(&settings, &saves_dir);
-            boot_dm = None;
-            boot_dd_open = false;
-            boot_stage = 0;
-            boot_frames = 0;
-            boot_sound_stage = u8::MAX;
+        if bios {
+            include!("reset_bios.rs");
             status_line = "концовка: BiosToLoad".into();
-            }
+        } else {
+            ending_screen = None;
+            omake = Some(OmakeState::new(None));
+            status_line = "галерея: ChooseZip".into();
+        }
     }
     set_default_camera();
     reset_scissor();

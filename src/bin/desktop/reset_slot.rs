@@ -1,4 +1,18 @@
 {
+    return_to_bios = false;
+    ending_screen.take();
+    video.take();
+    movie_music.take();
+    video_inside = false;
+    mv_clock = movie_clock::Clock::default();
+    start_open = false;
+    start_motion = start_motion::StartMotion::default();
+    start_shifted = true;
+    want_bgm.take();
+    want_se.clear();
+    want_se_looped.clear();
+    want_stop_type.clear();
+    bgm_cycle.clear();
     motion = window_motion::WindowMotion::default();
     prev_win_hits.clear();
     toast.take();
@@ -90,6 +104,7 @@
     pill_preroll_until = None;
     missing_wig = None;
     event_hold_until = 0;
+    interview = fx_timing::InterviewWait::default();
     fx_drain_gate = None;
     fx_queue.clear();
     ending_q.clear();

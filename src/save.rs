@@ -179,7 +179,7 @@ impl SaveData {
             executing_action: g.executing_action.clone(),
             shortcuts_enabled: Some(g.shortcuts_enabled),
             commands_enabled: Some(g.commands_enabled),
-            notifications: Some(g.notifications.capture()),
+            notifications: Some(g.notifications.capture(&g.windows)),
             day_action_history: g.day_action_history.clone(),
             events_history: g.events_history.clone(),
             tweet_history: Some(g.tweet_history.clone()),
@@ -506,6 +506,28 @@ mod tests {
         restored.tick_time_delta(1);
         assert_eq!(restored.status.day_part_delta, 0);
         assert_eq!(restored.status.get(StatusType::DayPart), 1);
+    }
+
+    #[test]
+    fn closed_before_sync_capture_excludes_expired_notices() {
+        let mut game = Game::new();
+        game.status.set(StatusType::DayIndex, 3);
+        let mut notes = std::mem::take(&mut game.notifications);
+        notes.on_jine_message(&mut game, false, "old");
+        notes.add_uraura("keep");
+        notes.on_tweet_queued(&mut game, 1, crate::master::system_text_cached(), true);
+        game.notifications = notes;
+        for app in ["Jine", "Poketter"] {
+            game.windows.new_window(app, false).unwrap();
+            let epoch = game.windows.events;
+            assert!(game.windows.store_window_in_storage(app));
+            assert_eq!(game.windows.events, epoch);
+        }
+        let mut restored = reload(&game);
+        assert_eq!(restored.notifications.len(), 1);
+        assert_eq!(restored.notifications.list()[0].id, game.notifications.list()[1].id);
+        restored.notifications.add_uraura("next");
+        assert!(restored.notifications.list()[1].id > game.notifications.list()[2].id);
     }
 
     #[test]

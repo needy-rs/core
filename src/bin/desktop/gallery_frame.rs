@@ -61,36 +61,8 @@ if let Some(om) = omake.as_mut() {
             } else if let Some(f) = act.strip_prefix("omake:pic:") {
                 viewer = Some(PictureViewer::instant(f));
             } else if act == "omake:continue" {
-                pointer_input.reset_gallery();
-
-                g = Game::new();
-                reset_wrist!(g);
-                runner = Runner::new();
-                ending_q.clear();
-                playback = None;
                 omake = None;
-                needy = None;
-                needy_prompt = None;
-                live_s = None;
-                timeline = needy::poketter::Timeline::default();
-                jine_msgs.clear(); jine_births.clear();
-                jine_opts.clear();
-                tekitou = needy::jine::Tekitouhenji::new();
-                poke_state.clear();
-                poke_feeds.clear();
-                poke_fresh.clear();
-                daypass = None;
-                last_day = -1;
-                last_part = -1;
-                result_view.clear();
-                result_posts = Default::default();
-                start_open = false;
-                (boot_menu, boot_info) = needy::boot::start(&settings, &saves_dir);
-                boot_dm = None;
-                boot_dd_open = false;
-                boot_stage = 0;
-                boot_frames = 0;
-                boot_sound_stage = u8::MAX;
+                include!("reset_bios.rs");
                 status_line = "галерея: BiosToLoad".into();
             }
         }

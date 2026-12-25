@@ -148,7 +148,17 @@ pub(super) fn font_key(l: needy::stream::Lang) -> &'static str {
 }
 
 
+pub(super) const NICO_FONT: &str = "dinkie9";
+
 pub(super) fn label_font_key(path: &str) -> Option<&'static str> {
+    label_font_for_language(path, needy::settings::current_lang())
+}
+
+fn label_font_for_language(path: &str, lang: needy::stream::Lang) -> Option<&'static str> {
+    if lang == needy::stream::Lang::Ru && path.ends_with("/Text (TMP)")
+        && path.contains("/App_ideonNico/Scroll View/Viewport/Content/rank") {
+        return Some(NICO_FONT);
+    }
     let name = path.split("/langRoot/").nth(1)?.split('/').next()?;
     Some(match name {
         "Korean" => "ko",
@@ -157,6 +167,10 @@ pub(super) fn label_font_key(path: &str) -> Option<&'static str> {
         "Viet" => "latin",
         _ => "jp",
     })
+}
+
+pub(super) fn text_font_key(key: Option<&'static str>, text: &str) -> Option<&'static str> {
+    key.filter(|&k| k != NICO_FONT || !text.bytes().all(|b| b.is_ascii_digit()))
 }
 
 pub(super) async fn apply_font(l: needy::stream::Lang) {
@@ -383,6 +397,7 @@ pub(super) fn font_path(key: &str) -> &'static str {
     match key {
         "jp" => "assets/font/PixelMplus10-Regular.ttf",
         "zh" => "assets/font/zpix.ttf",
+        NICO_FONT => "assets/font/DinkieBitmap-9px_0.ttf",
         "ko" => "assets/font/NotoSansKR-Medium.otf",
         _ => "assets/font/LiberationSans.ttf",
     }
@@ -502,6 +517,116 @@ pub(super) fn retain_current_font() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nico_russian_headlines_fit_their_visible_width() {
+        use needy::{scene, stream::Lang, windows};
+
+        let prefabs = scene::prefabs();
+        let app = &windows::app_data()["Ideon_nico"];
+        let bounds = scene::Rect { x: 0., y: 0., w: app.w, h: app.h };
+        let items = scene::window_layout_dyn(&prefabs, "Ideon_nico", "", bounds, &|_| None,
+            &scene::Dyn { win_kind: Some(windows::WinKind::Compact), ..Default::default() }).0;
+        let views = scene::clip_views(&items);
+        let expected = [270.0, 892.8, 442.8, 572.4, 403.2];
+        let mut count = 0;
+        for item in &items {
+            let scene::Kind::Text { text, size, align, .. } = &item.kind else { continue };
+            let key = |lang, t: &str| text_font_key(label_font_for_language(&item.path, lang), t);
+            if *size != 36.0 {
+                assert_eq!(key(Lang::Ru, text), None);
+                continue;
+            }
+            let id = format!("Ideon_nico_res{}", count + 1);
+            let ru = scene::sys_text_lang(&id, Lang::Ru).unwrap();
+            for lang in [Lang::Jp, Lang::Ko, Lang::Cn, Lang::En] {
+                assert_eq!(key(lang, &ru), None);
+            }
+            assert_eq!(key(Lang::Ru, &ru), Some(NICO_FONT));
+            assert_ne!(align & 16, 0);
+            assert!(ru.chars().all(|ch| coverage_has(NICO_FONT, ch)));
+            let clip = scene::clip_for(&views, &item.path).unwrap();
+            assert!(item.rect.x >= clip.x);
+            let visible = item.rect.w.min(clip.x + clip.w - item.rect.x);
+            for px in [18, 36] {
+                let width = COVERAGE.with(|m| m.borrow()[NICO_FONT].width(&ru, px, 1.0));
+                let scale = px as f32 / size;
+                assert!((width - expected[count] * scale).abs() < 0.01, "{id}: {width}");
+                assert!(width <= visible * scale, "{id}: {width}");
+            }
+            count += 1;
+        }
+        assert_eq!(count, expected.len());
+    }
+
+    #[test]
+    fn successive_gaming_streams_reuse_glyph_metrics_across_scale_changes() {
+        use needy::stream::{body, Lang};
+
+        let comments = needy::master::kuso_comment();
+        let captions = needy::master::ten_comment();
+        let primary = font_key(Lang::Fr);
+        FONT_KEY.set(primary);
+        panel_fonts_used();
+        assert!(coverage_has(primary, 'A'));
+        assert!(coverage_has("latin", '—'));
+        assert!(coverage_has("zh", 'A'));
+        let storage = || COVERAGE.with(|m| {
+            let fonts = m.borrow();
+            [primary, "latin"].map(|key| {
+                let font = &fonts[key];
+                (font.advances.as_ptr(), font.advances.capacity(), font.calendar.capacity())
+            })
+        });
+        let initial = storage();
+        for (prefix, count) in [("Gamejikkyou3_", 35), ("Gamejikkyou4_", 47)] {
+            let lines: Vec<_> = comments.0.iter().chain(&captions.0)
+                .filter(|row| row.id().starts_with(prefix))
+                .map(|row| needy::scene::strip_rich(body(row, Lang::Fr)))
+                .collect();
+            assert_eq!(lines.len(), count);
+            let measure = |size, dpi| {
+                let mut widths = Vec::new();
+                let mut used_latin = false;
+                for line in &lines {
+                    let normalized = needy::scene::normalize_spaces(line);
+                    let runs = text_runs(&normalized, primary);
+                    let mut width = 0.0;
+                    for (key, run) in runs {
+                        used_latin |= key == "latin";
+                        COVERAGE.with(|m| {
+                            let fonts = m.borrow();
+                            let font = &fonts[key];
+                            for ch in run.chars().filter(|ch| ch.is_alphabetic()) {
+                                assert!(font.has(ch), "{key}: {ch}");
+                            }
+                            width += font.width(run, size, dpi);
+                        });
+                    }
+                    assert!(width > 0.0);
+                    widths.push(width);
+                }
+                assert_eq!(used_latin, prefix == "Gamejikkyou4_");
+                widths
+            };
+            let original = measure(24, 1.0);
+            for frame in 0..=PANEL_GRACE_FRAMES {
+                retain_current_font();
+                if frame % 20 == 0 {
+                    assert_eq!(storage(), initial);
+                    let size = 12 + frame / 20;
+                    let dpi = 1.25;
+                    let scaled = measure(size, dpi);
+                    let ratio = (size as f32 * dpi).ceil() / dpi / 24.0;
+                    for (width, base) in scaled.iter().zip(&original) {
+                        assert!((width / base - ratio).abs() < 0.0001);
+                    }
+                }
+            }
+            assert_eq!(COVERAGE.with(|m| m.borrow().len()), 2);
+            assert_eq!(measure(24, 1.0), original);
+        }
+    }
 
     #[test]
     fn gaming_comments_keep_primary_and_fallback_after_panel_expiry() {

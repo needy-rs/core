@@ -1,9 +1,10 @@
 {
-    want_stop = true;
-    want_se.push("SE_command_execute".into());
     let p: Vec<&str> = r.split(':').collect();
     if let Some((slot, saved)) = taskbar_intro(&p) {
         include!("reset_slot.rs");
+        want_stop_all = true;
+        want_stop = true;
+        want_se.push("SE_command_execute".into());
         g = Game::new();
         boot_slot = slot;
         runner = Runner::new();
@@ -20,6 +21,9 @@
             match boot_slots.load_file(&needy::boot::Slots::file_name(n, d)) {
                 Ok(loaded) => {
                     include!("reset_slot.rs");
+                    want_stop_all = true;
+                    want_stop = true;
+                    want_se.push("SE_command_execute".into());
                     g = loaded;
                     boot_slot = n;
                     runner = Runner::new();

@@ -186,7 +186,6 @@ pub enum WinKind {
 #[derive(Debug, Clone)]
 pub struct Window {
     pub id: u64,
-    pub(crate) added_at: u64,
     pub app: String,
     pub state: State,
     pub order: i32,
@@ -280,6 +279,7 @@ impl CachedWindowStore {
 pub struct Windows {
     margin_extension: f32,
     list: Vec<Window>,
+    latest_add: HashMap<String, u64>,
     data: HashMap<String, AppData>,
     
     pub sounds: Vec<&'static str>,
@@ -307,6 +307,7 @@ impl Windows {
         
         Self {
             list: vec![],
+            latest_add: HashMap::new(),
             margin_extension: 0.0,
             data: app_data(),
             sounds: vec![],
@@ -421,14 +422,27 @@ impl Windows {
 
     
     
+    pub(crate) fn added_since(&self, app: &str, epoch: u64) -> bool {
+        self.latest_add.get(app).is_some_and(|&event| event >= epoch)
+    }
+
+    fn append_window(&mut self, window: Window) {
+        if let Some(event) = self.latest_add.get_mut(&window.app) {
+            *event = self.events;
+        } else {
+            self.latest_add.insert(window.app.clone(), self.events);
+        }
+        self.list.push(window);
+        self.events = self.events.wrapping_add(1);
+    }
+
     pub fn new_window(&mut self, app: &str, play_se: bool) -> Option<&Window> {
         if app == "MediaPlayer" {
             if self.idx(app).is_some() {
                 self.touched(app);
                 return self.get(app);
             }
-            self.list.push(Window { id: self.events, added_at: self.events, app: app.into(), state: State::Opened, order: FOREGROUND_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, task_order: self.events, x: 0.0, y: 0.0, w: 0.0, h: 0.0, tag: None });
-            self.events = self.events.wrapping_add(1);
+            self.append_window(Window { id: self.events, app: app.into(), state: State::Opened, order: FOREGROUND_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, task_order: self.events, x: 0.0, y: 0.0, w: 0.0, h: 0.0, tag: None });
             self.activate_first();
             return self.list.last();
         }
@@ -442,7 +456,7 @@ impl Windows {
         let x = if d.is2d { d.x } else { d.x.clamp(0.0, (BORDER_W - d.w).max(0.0)) };
         let x = x + Self::anchor_offset(app, self.margin_extension);
         let y = if app == "Jine" { d.y + Self::jine_offset(self.margin_extension) } else { d.y };
-        self.list.push(Window { id: self.events, added_at: self.events, app: app.into(), state: State::Opened, order: MIN_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, task_order: self.events, x, y, w: d.w, h: d.h, tag: None });
+        self.append_window(Window { id: self.events, app: app.into(), state: State::Opened, order: MIN_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, task_order: self.events, x, y, w: d.w, h: d.h, tag: None });
         if app == "ManualHaishin" {
             let w = self.list.last_mut().unwrap();
             w.movable = false;
@@ -451,7 +465,6 @@ impl Windows {
             w.w = 1440.0;
             w.h = 1130.0;
         }
-        self.events = self.events.wrapping_add(1);
         if play_se {
             self.sounds.push("SE_kari");
         }
@@ -469,9 +482,8 @@ impl Windows {
             WinKind::NoInteractive => (false, false),
         };
         self.stored.remove(app);
-        self.list.push(Window {
+        self.append_window(Window {
             id: self.events,
-            added_at: self.events,
             app: app.into(),
             state: State::Opened,
             order: MIN_ORDER,
@@ -487,7 +499,6 @@ impl Windows {
             h: d.h,
             tag: None,
         });
-        self.events = self.events.wrapping_add(1);
         if play_se {
             self.sounds.push("SE_kari");
         }
@@ -612,10 +623,8 @@ impl Windows {
         if self.list[i].state == State::Minimized {
             self.restore_at(i);
         }
-        let mut w = self.list.remove(i);
-        w.added_at = self.events;
-        self.list.push(w);
-        self.events = self.events.wrapping_add(1);
+        let w = self.list.remove(i);
+        self.append_window(w);
         self.activate_first();
     }
 

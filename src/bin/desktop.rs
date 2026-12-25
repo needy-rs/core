@@ -2261,7 +2261,7 @@ async fn main() {
         }
 
 
-        let click_se = click.is_some();
+        let mut click_se = click.is_some();
         if let Some(body) = fx_timing::take_pinojien_reply(&mut pinojien_reply, now_ms, click_se || forced_adv) {
             click = None;
             forced_adv = false;
@@ -2780,24 +2780,7 @@ async fn main() {
 
                 do_action = None;
                 want_stop = true;
-                g.windows.clean_all();
-                include!("desktop/reset_slot.rs");
-                g = Game::new();
-                reset_wrist!(g);
-                runner = Runner::new();
-                last_day = g.status.get(StatusType::DayIndex);
-                last_part = g.status.get(StatusType::DayPart);
-                last_saved_day = -1;
-                start_open = false;
-                (boot_menu, boot_info) = needy::boot::start(&settings, &saves_dir);
-                boot_dm = None;
-                boot_dd_open = false;
-
-                basic_opened = false;
-                load_entry = false;
-                boot_stage = 0;
-                boot_frames = 0;
-                boot_sound_stage = u8::MAX;
+                include!("desktop/reset_bios.rs");
                 status_line = "перезапуск: BiosToLoad".into();
             } else if act == "lastend:cancel" {
 
@@ -2811,7 +2794,6 @@ async fn main() {
                 do_action = None;
                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("LASTEND ok → новая игра"); }
                 want_stop = true;
-                g.windows.clean_all();
                 include!("desktop/reset_slot.rs");
                 g = completed_game();
                 reset_wrist!(g);
@@ -2821,7 +2803,6 @@ async fn main() {
                 last_day = -1;
                 last_part = -1;
                 last_saved_day = -1;
-                start_open = false;
                 boot_dm = None;
                 boot_dd_open = false;
 
@@ -4591,6 +4572,10 @@ async fn main() {
             status_line = match needy::save::load_quick(std::path::Path::new("save.json")) {
                 Ok((n, source)) => {
                     include!("desktop/reset_slot.rs");
+                    click = None;
+                    click_se = false;
+                    want_stop_all = true;
+                    want_stop = true;
                     opts_now.clear();
                     input_now = None;
                     if let Some(slot) = source { boot_slot = slot; }
@@ -4605,6 +4590,8 @@ async fn main() {
                     if g.awaiting_notification() || g.pending_day_notifier {
                         last_day = last_saved_day;
                         last_part = g.status.get(StatusType::DayPart);
+                        want_bgm = needy::audio::mainloop_bgm(last_day, g.status.get(StatusType::Follower), g.flags.is_horror)
+                            .map(|id| (id.to_owned(), true));
                         scene::sync_diaries(&mut roots, g.flags.psyche_count, g.flags.love_diary);
                         list = scene::draw_list_ex(&roots, Some(&only), start_open);
                         hits = scene::shortcuts_ex(&roots, start_open);
@@ -4656,6 +4643,7 @@ async fn main() {
                     let was_open = start_open;
                     start_open = app == "@start" && !start_open && !start_motion.visible(now_ms);
                     if app == "@newgame" {
+                        audio.stop_all();
                         audio.stop();
                         audio.se("SE_command_execute").await;
                         include!("desktop/reset_slot.rs");

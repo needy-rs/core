@@ -126,6 +126,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn panel_default_weights_match_scene_volumes_between_fades() {
+        use crate::postfx::default_weight;
+        use crate::scene::{gothic::apply_panel_with_effects, main_scene};
+
+        let mut roots = main_scene();
+        for id in ["Angel", "Yachin", "Vaporwave"] {
+            for (phase, unkeyed_index) in [("in", 1), ("win", 0), ("in", 1)] {
+                let effects = apply_panel_with_effects(&mut roots, id, phase, 0.0).unwrap();
+                assert_eq!(effects.volumes.len(), 2);
+                if phase == "in" {
+                    assert_eq!(effects.volumes[0].weight, 0.0);
+                }
+                let unkeyed = &effects.volumes[unkeyed_index];
+                let profile = unkeyed.profile.unwrap();
+                assert_eq!(unkeyed.weight, 1.0, "{profile}");
+                assert_eq!(default_weight(profile), unkeyed.weight, "{profile}");
+            }
+        }
+        assert_eq!(default_weight("Noisy"), 0.0);
+    }
+
+    #[test]
     fn only_grandendlv5_exports_active_statue_parameters() {
         let data = crate::postfx::profiles();
         for name in PANEL_PROFILES {

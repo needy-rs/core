@@ -32,6 +32,11 @@ pub struct Notification {
 }
 
 impl Notification {
+    fn is_current(&self, windows: &crate::windows::Windows) -> bool {
+        !matches!(self.kind, Kind::App(_) | Kind::Poketter)
+            || !windows.added_since(&self.app, self.window_epoch)
+    }
+
     pub fn animation(&self, age: f32) -> (f32, [f32; 4]) {
         let ease = crate::postfx::Ease::OutQuad;
         let offset = (320.0 * (1.0 - ease.eval((age / 0.1).clamp(0.0, 1.0)))).round_ties_even();
@@ -219,9 +224,9 @@ impl Notifications {
         }
     }
 
-    pub(crate) fn capture(&self) -> SavedNotifications {
+    pub(crate) fn capture(&self, windows: &crate::windows::Windows) -> SavedNotifications {
         SavedNotifications {
-            list: self.list.iter().map(|n| SavedNotification {
+            list: self.list.iter().filter(|n| n.is_current(windows)).map(|n| SavedNotification {
                 id: n.id,
                 kind: n.kind.clone(),
                 app: n.app.clone(),
@@ -394,10 +399,7 @@ impl Notifications {
     
     
     pub fn sync_windows(&mut self, windows: &crate::windows::Windows) {
-        self.list.retain(|n| {
-            !matches!(n.kind, Kind::App(_) | Kind::Poketter)
-                || !windows.list().iter().any(|w| w.app == n.app && w.added_at >= n.window_epoch)
-        });
+        self.list.retain(|n| n.is_current(windows));
     }
 
     pub fn on_window_added(&mut self, app: &str) {
@@ -460,7 +462,7 @@ mod tests {
         original.add_maturo_lang(Lang::Jp);
         original.push(Kind::Poketter, "Poketter", tweet_label(sys, Lang::Jp, 3));
         original.add_app("Jine", "literal".into());
-        let mut loaded = original.capture().restore();
+        let mut loaded = original.capture(&Default::default()).restore();
         let ids = |n: &Notifications| n.list().iter().map(|item| item.id).collect::<Vec<_>>();
         let born = loaded.list()[0].born;
         loaded.localize_restored(Lang::Ru, 3);
@@ -485,7 +487,7 @@ mod tests {
         notes.add_time_passing(2, 2, sys, true);
         notes.add_day_passing(sys, true);
         notes.add_maturo(true);
-        let mut loaded = notes.capture().restore();
+        let mut loaded = notes.capture(&Default::default()).restore();
         loaded.localize_restored(crate::stream::Lang::En, 0);
         for list in [notes.list(), loaded.list()] {
             assert_eq!(list.len(), 4);
@@ -691,9 +693,10 @@ mod tests {
     #[test]
     fn message_previews_normalize_line_breaks_before_window_sync() {
         let mut notes = Notifications::new();
-        notes.on_jine_message(&mut Game::new(), false, "a\rb\r\nc");
+        let mut g = Game::new();
+        notes.on_jine_message(&mut g, false, "a\rb\r\nc");
         notes.add_uraura("x\ny\rz");
-        let mut saved = notes.capture();
+        let mut saved = notes.capture(&g.windows);
         assert_eq!(notes.list()[0].text, "a\nb\n\nc");
         assert_eq!(saved.list[0].text, "a\nb\n\nc");
         assert_eq!(saved.list[1].text, "x\ny\nz");
@@ -814,7 +817,7 @@ mod tests {
         assert!(n.on_tweet_queued(&mut g, 1, sys, true));
         n.tick_poketter(800);
         assert!(n.on_tweet_queued(&mut g, 2, sys, true));
-        let mut n = n.capture().restore();
+        let mut n = n.capture(&g.windows).restore();
         n.tick_poketter(400);
         assert!(n.take_poketter_retry());
         n.tick_poketter(799);
@@ -822,6 +825,49 @@ mod tests {
         n.tick_poketter(1);
         assert!(n.take_poketter_retry());
         assert!(!n.take_poketter_retry());
+    }
+
+    #[test]
+    fn closed_before_sync_rejects_jine_click_and_keeps_new_messages() {
+        let mut g = Game::new();
+        let mut n = Notifications::new();
+        n.on_jine_message(&mut g, false, "old");
+        let id = n.list()[0].id;
+        n.add_maturo(true);
+        g.windows.new_window_compact("Jine", false, true).unwrap();
+        g.windows.close("Jine");
+        assert!(g.windows.was_stored("Jine"));
+        assert!(n.click(id, &mut g).is_none());
+        assert!(!g.windows.is_app_open("Jine"));
+        n.on_jine_message(&mut g, false, "new");
+        g.windows.new_window("Poketter", false);
+        g.windows.close("Poketter");
+        n.sync_windows(&g.windows);
+        assert_eq!(n.len(), 2);
+        assert_eq!(n.list()[0].kind, Kind::Maturo);
+        assert_eq!(n.list()[1].text, "new");
+    }
+
+    #[test]
+    fn closed_before_sync_only_successful_poketter_touch_expires_click() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 3);
+        let mut n = Notifications::new();
+        g.windows.new_window("Poketter", false);
+        n.on_tweet_queued(&mut g, 1, master::system_text_cached(), true);
+        let id = n.list()[0].id;
+        g.windows.new_window("EndingDialog", false);
+        let before = g.windows.events;
+        g.windows.touched("Poketter");
+        assert_eq!(g.windows.events, before);
+        n.sync_windows(&g.windows);
+        assert_eq!(n.list()[0].id, id);
+        g.windows.close("EndingDialog");
+        g.windows.touched("Poketter");
+        g.windows.close("Poketter");
+        assert_eq!(g.windows.events, before + 3);
+        assert!(n.click(id, &mut g).is_none());
+        assert!(!g.windows.is_app_open("Poketter"));
     }
 
     #[test]
