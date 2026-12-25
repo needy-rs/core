@@ -83,6 +83,7 @@ impl StreamExit {
                 g.notifications.on_window_added("Jine");
             }
             self.advance = Some(now + count * u64::from(needy::live::MIDDLE));
+            if count > 0 { return; }
         }
         if self.penalty.is_none() && self.advance.is_some_and(|due| skip || now >= due) {
             self.advance = None;
@@ -115,7 +116,7 @@ fn stream_notification_delay_counts_jine_previews_before_dismissal() {
         notes.on_jine_message(&mut g, false, "second");
         g.notifications = notes;
         assert_eq!(g.notifications.len(), 2);
-        exit.tick(&mut g, 2050, false, &mut sounds);
+        exit.tick(&mut g, 2050, skip, &mut sounds);
         assert!(g.windows.is_app_open("Jine") && g.notifications.is_empty());
         assert!(exit.busy() && g.moved);
         if !skip {

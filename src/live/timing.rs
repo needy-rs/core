@@ -47,7 +47,7 @@ impl Session {
         if clock.caption {
             clock.caption = false;
             clock.deadline = now + self.base_speed as u64;
-            if now < clock.deadline { return false; }
+            return false;
         }
         if hovering || paused {
             clock.waiting = true;
@@ -55,8 +55,9 @@ impl Session {
         }
         if std::mem::take(&mut clock.waiting) {
             clock.deadline = now + self.base_speed as u64;
+            return false;
         }
-        now >= clock.deadline
+        true
     }
 }
 
@@ -127,6 +128,33 @@ mod tests {
         assert!(!s.cue_ready(4100, false, false));
         assert!(!s.cue_ready(5099, false, false));
         assert!(s.cue_ready(5100, false, false));
+    }
+
+    #[test]
+    fn rainbow_comments_wait_a_frame_after_yield_even_at_zero_delay() {
+        let ten = master::ten_comment();
+        let kuso = master::kuso_comment();
+        let mobs = master::mob_comment();
+        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &live::scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        s.queue.clear();
+        s.add_mob("rainbow", 1000, &mobs, &mut |_| 0);
+        let mut now = 0;
+        for i in 0..7 {
+            let step = s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+            assert_eq!(step.delay_ms, 0);
+            s.schedule_cue(now, &step);
+            now += 16;
+            assert_eq!(s.cue_ready(now, false, false), i == 6);
+            if i == 0 {
+                assert!(!s.cue_ready(now + 16, false, true));
+                assert!(!s.cue_ready(now + 32, false, false));
+                now += 32;
+            }
+            if i < 6 {
+                now += 16;
+                assert!(s.cue_ready(now, false, false));
+            }
+        }
     }
 
     #[test]

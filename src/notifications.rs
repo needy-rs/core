@@ -62,7 +62,7 @@ pub struct Click {
 pub struct Notifications {
     list: Vec<Notification>,
     next_id: u32,
-    poketter_retry_ms: Option<u64>,
+    poketter_retries_ms: Vec<u64>,
     
     pub sounds: Vec<&'static str>,
     
@@ -168,6 +168,8 @@ pub(crate) struct SavedNotifications {
     clear_event_queue: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     poketter_retry_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    later_poketter_retries_ms: Vec<u64>,
 }
 
 impl SavedNotifications {
@@ -185,7 +187,10 @@ impl SavedNotifications {
             }).collect(),
             next_id: self.next_id,
             clear_event_queue: self.clear_event_queue,
-            poketter_retry_ms: self.poketter_retry_ms,
+            poketter_retries_ms: match self.poketter_retry_ms {
+                Some(first) => std::iter::once(first).chain(self.later_poketter_retries_ms.iter().copied()).collect(),
+                None => Vec::new(),
+            },
             ..Notifications::default()
         }
     }
@@ -224,7 +229,8 @@ impl Notifications {
             }).collect(),
             next_id: self.next_id,
             clear_event_queue: self.clear_event_queue,
-            poketter_retry_ms: self.poketter_retry_ms,
+            poketter_retry_ms: self.poketter_retries_ms.first().copied(),
+            later_poketter_retries_ms: self.poketter_retries_ms.iter().skip(1).copied().collect(),
         }
     }
 
@@ -318,6 +324,7 @@ impl Notifications {
     
     pub fn on_jine_message(&mut self, g: &mut Game, from_player_or_separator: bool, text: &str) {
         if from_player_or_separator {
+            self.sync_windows(&g.windows);
             return;
         }
         self.sounds.push("SE_jine_recieve");
@@ -339,6 +346,7 @@ impl Notifications {
     pub fn on_tweet_queued_lang(&mut self, g: &mut Game, queue_len: usize, sys: &Table, lang: crate::stream::Lang) -> bool {
         let ending_blocks = matches!(g.flags.now_ending_name.as_deref(), Some("Yarisute") | Some("Av"));
         if g.executing_action.is_some() || ending_blocks || g.status.get(crate::status::StatusType::DayIndex) == 1 {
+            self.sync_windows(&g.windows);
             return false;
         }
         if !g.windows.is_app_open("Poketter") || !g.windows.is_app_open("Result") {
@@ -355,25 +363,27 @@ impl Notifications {
         } else {
             g.windows.touched("Poketter");
             self.sync_windows(&g.windows);
-            self.poketter_retry_ms.get_or_insert(1200);
+            if self.poketter_retries_ms.last() != Some(&1200) {
+                self.poketter_retries_ms.push(1200);
+            }
             true
         }
     }
 
     pub(crate) fn tick_poketter(&mut self, elapsed_ms: u64) {
-        if let Some(remaining) = &mut self.poketter_retry_ms {
+        for remaining in &mut self.poketter_retries_ms {
             *remaining = remaining.saturating_sub(elapsed_ms);
         }
     }
 
     pub fn take_poketter_retry(&mut self) -> bool {
-        if self.poketter_retry_ms != Some(0) { return false; }
-        self.poketter_retry_ms = None;
+        if self.poketter_retries_ms.first() != Some(&0) { return false; }
+        self.poketter_retries_ms.retain(|&remaining| remaining != 0);
         true
     }
 
     pub(crate) fn cancel_poketter_retry(&mut self) {
-        self.poketter_retry_ms = None;
+        self.poketter_retries_ms.clear();
     }
 
     
@@ -768,6 +778,50 @@ mod tests {
         assert!(g.windows.is_app_active("Jine"));
         assert_eq!(n.len(), 1);
         assert_eq!(n.list()[0].kind, Kind::Maturo);
+    }
+
+    #[test]
+    fn filtered_callbacks_expire_opened_apps_before_the_windows_close() {
+        let mut g = Game::new();
+        let mut n = Notifications::new();
+        let sys = master::system_text_cached();
+        g.status.set(StatusType::DayIndex, 3);
+        n.on_jine_message(&mut g, false, "first");
+        n.on_tweet_queued(&mut g, 1, sys, true);
+        let jine = n.list()[0].id;
+        let tweet = n.list()[1].id;
+        g.windows.new_window("Jine", false);
+        n.on_jine_message(&mut g, true, "ignored");
+        g.windows.close("Jine");
+        assert!(n.click(jine, &mut g).is_none());
+        assert_eq!(n.len(), 1);
+        g.windows.new_window("Poketter", false);
+        g.executing_action = Some("busy".into());
+        assert!(!n.on_tweet_queued(&mut g, 2, sys, true));
+        g.windows.close("Poketter");
+        assert!(n.click(tweet, &mut g).is_none());
+        assert!(n.is_empty());
+    }
+
+    #[test]
+    fn staggered_poketter_retries_keep_their_own_deadlines_after_reload() {
+        let mut g = Game::new();
+        let mut n = Notifications::new();
+        let sys = master::system_text_cached();
+        g.status.set(StatusType::DayIndex, 3);
+        g.windows.new_window("Poketter", false);
+        g.windows.new_window("Result", false);
+        assert!(n.on_tweet_queued(&mut g, 1, sys, true));
+        n.tick_poketter(800);
+        assert!(n.on_tweet_queued(&mut g, 2, sys, true));
+        let mut n = n.capture().restore();
+        n.tick_poketter(400);
+        assert!(n.take_poketter_retry());
+        n.tick_poketter(799);
+        assert!(!n.take_poketter_retry());
+        n.tick_poketter(1);
+        assert!(n.take_poketter_retry());
+        assert!(!n.take_poketter_retry());
     }
 
     #[test]

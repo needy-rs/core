@@ -485,7 +485,7 @@ async fn main() {
     let mut jine_opts: Vec<String> = vec![];
     let mut jine_options_since = 0.0;
     let mut jine_input: Option<String> = None;
-    let mut pinojien_reply: Option<(f64, String)> = None;
+    let mut pinojien_reply: Option<(u64, String)> = None;
     let mut pinojien_input = String::new();
     let mut pc_chat = freeform::Chat::default();
     let water_frames: Vec<scene::SpriteRef> = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/water.json"))).expect("data/water.json invalid");
@@ -666,6 +666,7 @@ async fn main() {
 
 
     let mut event_hold_until: u64 = 0;
+    let mut interview = fx_timing::InterviewWait::default();
 
     let mut uraura_view: Option<needy::uraura::View> = None;
     let mut uraura_error = false;
@@ -1221,17 +1222,6 @@ async fn main() {
             pinojien_reply = None;
             if !runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).is_some_and(|d| d.awaiting_freeform()) {
                 pinojien_input.clear();
-            }
-        }
-        if pinojien_reply.as_ref().is_some_and(|(at, _)| real_now >= *at) {
-            if let Some((_, body)) = pinojien_reply.take() {
-                g.kitune_jien = body.clone();
-                let part = g.status.get(StatusType::DayPart);
-                let reply = needy::dialogue::pinojien_reply(&body);
-                push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, reply.text);
-                if runner.current.as_ref().is_some_and(|a| a.event == "Event_Pinojien") { event_hold_until = now_ms; }
-                want_se.push("SE_jine_send_stamp".into());
-                kthread = None;
             }
         }
         if completed_after_out || taskbar_locked {
@@ -2272,6 +2262,16 @@ async fn main() {
 
 
         let click_se = click.is_some();
+        if let Some(body) = fx_timing::take_pinojien_reply(&mut pinojien_reply, now_ms, click_se || forced_adv) {
+            click = None;
+            forced_adv = false;
+            let part = g.status.get(StatusType::DayPart);
+            let reply = needy::dialogue::pinojien_reply(&body);
+            push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, true, reply.text);
+            g.kitune_jien = body;
+            event_hold_until = now_ms;
+            want_se.push("SE_jine_send_stamp".into());
+        }
         if let Some(a) = runner.current.as_mut() {
             if fx_timing::travel_tick(a, &mut fx_queue, &mut event_hold_until, now_ms, click_se || forced_adv) {
                 click = None;
@@ -3914,6 +3914,7 @@ async fn main() {
 
                     let hold = if a.dialogue.is_none() || ev == "Status_Stress1_Day" { needy::actionfx::event_duration_ms(&ev, &g.status, g.flags.is_horror) } else { 0 };
                     event_hold_until = now_ms + u64::from(hold);
+                    interview = fx_timing::InterviewWait::default();
                     if ev == "Scenario_loop1_day0_night" { event_hold_until = now_ms + 2700; }
                     if matches!(ev.as_str(), "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeikeatonobi") {
                         event_hold_until = now_ms + u64::from(live::MIDDLE);
@@ -4007,6 +4008,13 @@ async fn main() {
         let mut webcam_reset = false;
 
         let was_finished = runner.current.as_ref().is_some_and(|a| a.finished());
+        let interview_wait = runner.current.as_ref().is_some_and(|a| a.event == "Event_MailInterview")
+            && interview.waiting(now_ms, any_click || forced_adv);
+        if interview_wait {
+            pick = None;
+            adv = false;
+            click = None;
+        }
         let travel_wait = runner.current.as_ref().is_some_and(|a| matches!(a.event.as_str(), "Event_Sea" | "Event_MV_shuroku"))
             && now_ms < event_hold_until;
         let day28 = runner.current.as_ref().is_some_and(|a| matches!(a.event.as_str(), "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed"));
@@ -4041,7 +4049,7 @@ async fn main() {
             _ => false,
         });
         if rent_wait || call_wait || intro_wait { adv = false; }
-        let dialogue_ready = !intro_wait && !rent_wait && !call_wait && !travel_wait && !horror_wait && !tutorial_reply_wait && !pc_wait;
+        let dialogue_ready = !interview_wait && !intro_wait && !rent_wait && !call_wait && !travel_wait && !horror_wait && !tutorial_reply_wait && !pc_wait;
         if dialogue_ready { runner.begin_pc_line(&mut g); }
         if let Some(act) = runner.current.as_ref().filter(|_| dialogue_ready) {
             if let Some(d) = act.dialogue.as_ref() {
@@ -4127,7 +4135,7 @@ async fn main() {
                 if d.submit_freeform(&body).is_some() {
                     push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, part, false, body.clone());
                     want_se.push("SE_jine_send_stamp".into());
-                    pinojien_reply = Some((get_time() + needy::dialogue::PINOJIEN_REPLY_DELAY_MS as f64 / 1000.0, body));
+                    pinojien_reply = Some((now_ms + u64::from(needy::dialogue::PINOJIEN_REPLY_DELAY_MS), body));
                     event_hold_until = u64::MAX;
                     pinojien_input.clear();
                     input_now = None;
@@ -4329,6 +4337,8 @@ async fn main() {
             if let Some(a) = runner.current.as_mut().filter(|_| picked.is_some()) {
                 if let Some(deadline) = fx_timing::travel_choice(a, &mut fx_queue, now_ms) {
                     event_hold_until = deadline;
+                } else if a.event == "Event_MailInterview" {
+                    opts_now.clear();
                 } else {
                     event_hold_until = event_hold_until.max(now_ms + u64::from(a.branch_duration_ms()));
                     for (ms, f) in runner.take_branch_fx() { fx_queue.push((now_ms + u64::from(ms), f)); }
@@ -4354,6 +4364,10 @@ async fn main() {
             }
 
         } else if adv && !travel_wait && !horror_wait {
+            if let Some(needy::dialogue::Step::Say(line)) = runner.current.as_ref()
+                .filter(|a| a.event == "Event_MailInterview").and_then(|a| a.dialogue.as_ref()?.current()) {
+                interview.after_line(&line.id, now_ms);
+            }
 
             if runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).and_then(|d| d.current())
                 .is_some_and(|step| matches!(step, needy::dialogue::Step::Say(l) if l.id == "Event_Sea_JINE003"))

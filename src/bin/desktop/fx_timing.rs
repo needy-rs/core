@@ -1,5 +1,46 @@
 use needy::actionfx::Fx;
 
+pub(super) fn take_pinojien_reply(pending: &mut Option<(u64, String)>, now: u64, skip: bool) -> Option<String> {
+    if !skip && now < pending.as_ref()?.0 { return None; }
+    pending.take().map(|(_, body)| body)
+}
+
+#[test]
+fn pinojien_reply_skips_or_expires_once() {
+    for skip in [true, false] {
+        let mut pending = Some((100 + u64::from(needy::dialogue::PINOJIEN_REPLY_DELAY_MS), "body".into()));
+        assert_eq!(take_pinojien_reply(&mut pending, 1699, false), None);
+        let now = if skip { 1699 } else { 1700 };
+        assert_eq!(take_pinojien_reply(&mut pending, now, skip).as_deref(), Some("body"));
+        assert_eq!(take_pinojien_reply(&mut pending, 1700, true), None);
+    }
+}
+
+#[derive(Default)]
+pub(super) struct InterviewWait {
+    remaining: u8,
+    deadline: u64,
+}
+
+impl InterviewWait {
+    pub(super) fn after_line(&mut self, line: &str, now: u64) {
+        self.remaining = match line.strip_prefix("Event_MailInterbiew_") {
+            Some("JINE001" | "JINE002" | "JINE003" | "JINE004" | "Kiji007" | "Kiji008" | "Kiji009") => 1,
+            Some("Kiji001" | "Kiji002" | "Kiji003" | "Kiji004" | "Kiji005" | "Kiji006" | "Kiji010" | "Kiji011" | "Kiji012") => 2,
+            _ => 0,
+        };
+        self.deadline = now + u64::from(needy::live::MIDDLE);
+    }
+
+    pub(super) fn waiting(&mut self, now: u64, skip: bool) -> bool {
+        if self.remaining == 0 { return false; }
+        if !skip && now < self.deadline { return true; }
+        self.remaining -= 1;
+        self.deadline = now + u64::from(needy::live::MIDDLE);
+        skip || self.remaining > 0
+    }
+}
+
 fn travel_stage(active: &mut needy::runner::Active, queue: &mut Vec<(u64, Fx)>, now: u64) -> u64 {
     let Some(&(start, _)) = active.branch_fx.first() else { return now };
     let count = active.branch_fx.iter().take_while(|(at, _)| *at == start).count();
@@ -158,6 +199,30 @@ pub(super) fn resume<T>(queue: &mut [(u64, T)], hold: &mut u64, gate: u64, relea
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interview_waits_for_each_question_and_continuation_separately() {
+        let mut wait = InterviewWait::default();
+        for n in 1..=12 {
+            let line = format!("Event_MailInterbiew_Kiji{n:03}");
+            let double = !(7..=9).contains(&n);
+            wait.after_line(&line, 100);
+            assert!(wait.waiting(2299, false));
+            assert_eq!(wait.waiting(2300, false), double);
+            assert_eq!(wait.waiting(4499, false), double);
+            assert!(!wait.waiting(4500, false));
+            wait.after_line(&line, 100);
+            assert!(wait.waiting(101, true));
+            assert_eq!(wait.waiting(102, false), double);
+            assert_eq!(wait.waiting(103, true), double);
+            assert!(!wait.waiting(104, false));
+        }
+        for n in 1..=5 {
+            wait.after_line(&format!("Event_MailInterbiew_JINE{n:03}"), 100);
+            assert_eq!(wait.waiting(2299, false), n < 5);
+            assert!(!wait.waiting(2300, false));
+        }
+    }
 
     fn travel_branch(event: &str, part: i32, ginga: bool, choice: usize) -> needy::runner::Runner {
         let mut game = needy::game::Game::new();

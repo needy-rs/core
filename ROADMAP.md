@@ -6,7 +6,7 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Per-system parity goals
 
-Linux integration after the scripted travel fix: **1,411 passed, 0 failed, 3 ignored**. All 355 checked rows resolved to passing tests. **26/26 fresh logical routes (100%)** reached 24 gallery outcomes and two achievement outcomes (Megaten and NetShut). Full graphical runs remain open.
+Linux integration through `daa8613`: **1,416 passed, 0 failed, 3 ignored**. All 359 checked rows resolved to passing tests. **26/26 fresh logical routes (100%)** reached 24 gallery outcomes and two achievement outcomes (Megaten and NetShut). Full graphical runs remain open.
 
 Target **100% in every row**, minimum **90% per system**. Initial estimates are historical. Current estimates are planning ranges. A complete behavior inventory is still missing, so test counts cannot establish a measured percentage. For measured parity, divide confirmed matches by all applicable behaviors, including untested cases. A progression blocker or save loss blocks acceptance.
 
@@ -15,7 +15,7 @@ Use **100%** for a fully implemented and verified system. The review gives the s
 | System | Initial estimate | Current estimate | Minimum / target | Next evidence required |
 |---|---:|---:|---:|---|
 | Core logic and stats | 85–90% | 90–95% | 90 / 100% | Compare event selection, stacked modifiers and gameplay vs. presentation RNG order. |
-| Actions and day transitions | 85% | 90–95% | 90 / 100% | Compare scripted travel on Android and replay the overnight calendar through the next command. |
+| Actions and day transitions | 85% | 90–95% | 90 / 100% | Repeat travel and the day 17–18 calendar on Android and verify the next command's rewards. |
 | Endings and conditions | 85–90% | 95–99% | 90 / 100% | Complete the graphical Ideon outro, restart into the gallery and exercise the live Happy probe. |
 | JINE, chats and stickers | 80% | 90–95% | 90 / 100% | Reach Event_tekiTalk through normal commands and compare read receipts after reopening chat. |
 | Streams and comments | 80% | 90–95% | 90 / 100% | Compare unread notifications during stream exit and audible superchat onset. |
@@ -30,6 +30,10 @@ Use **100%** for a fully implemented and verified system. The review gives the s
 Local inventory at `cc0f333`: 355/376 direct NgoEvent subclasses have keys in event_ops, scenarios, action_events, event_meta or event_branches. The other 21 include eight Test_ classes and hand-written paths such as DayPassing. All 69 Action classes have keys (46 nonempty), all 83 LiveScenario scripts are nonempty and all 140 sound files exist. Master entries cover 126/130 command names and 84/92 app types. These are data checks only.
 
 ## Progress and evidence
+
+Prepared Linux release checks: `tools/python/check_overnight.py` (`c1d57e1`) starts on day 17 at night and uses scripted input from there. Two runs reached the visible day 18 calendar, wrote an autosave and accepted EntameGame. The replay assumes 60 fps. The affected player's save remains unavailable.
+
+The prepared day 10 interview selected articles 003, 004, 008 and 012, then reduced stress from 5 to 4 once. Pinojien (`4b05f7f`) finished 100 ms after its input closed on a skip. The open forum's contents still need a visual comparison. At stream exit (`daa8613`), the reward completion click previously skipped a new notification delay. The regression failed before the fix and passed afterward.
 
 After `f95a5c0`, `python3 tools/python/check_outing.py` passed all three prepared Linux release replays. Shibuya opened and closed the train on separate clicks and queued one post. Event_Sea opened the train at frame 30 and delivered the reply after returning at frame 60. The recording replay reached the last chat line, departed, returned, queued both posts, notified time passing and finished once. This resolves the reproduced failure below and raises the actions estimate. BIOS, Angel, Yachin and Vaporwave startup captures and the offline ARM64 compile check passed. Hardware input remains unverified.
 
@@ -92,7 +96,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] Tutorial, rent and day 30 in one logical route — `fresh_tutorial_through_rent_and_day_30`.
 - [x] `calendar_dates_and_markers_follow_scene_anchors` and `calendar_notification_fires_once_even_after_a_stall` (`f76e4b5`) compare DayPassing2D setup at 0.1 ms, notification at 0.8001 s, input release at 2.5001 s and completion at 2.7001 s, plus date and arrow anchors, heading size and years reveal.
 - [x] `only_source_outings_reopening_webcam_return_home` (`ac90ec4`) rejects unknown outing IDs, covers all 19 supplied C# action classes and checks 18 returning window destinations across all day parts. Ginga ground resets interpolate at 8 and 10 seconds.
-- [ ] Replay overnight recovery through the visible calendar and select the next command without injected state.
+- [ ] Repeat the prepared overnight replay on hardware and check the next command through reward delivery.
 - [x] `sea_clicks_separate_preparation_ride_and_reply_without_moving_other_effects` and `mv_waits_for_last_message_then_groups_arrival_before_final_webcam` (`f95a5c0`) separate preparation from train skips, preserve Ginga's fixed ride and time recording departure from the last message. Arrival precedes the final 1,100 ms Webcam delay.
 
 **Endings and conditions**
@@ -126,6 +130,8 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare gallery persistence after a complete fresh-slot desktop run and restart.
 
 **JINE, chats and stickers**
+- [x] `interview_waits_for_each_question_and_continuation_separately` (`e8328d4`) checks four question pauses, the twelve article branches and the final line. Each click skips one 2,200 ms wait.
+- [x] `pinojien_reply_skips_or_expires_once` checks early input and the 1,600 ms deadline. The reply updates the stored message without rebuilding an open forum thread. Check the open thread and reply 11 after reopening graphically.
 - [x] `jine_reopening_resets_scroll_but_keeps_live_read_deadlines` (`940fa4b`) keeps live receipt deadlines at 1.4, 3.4 or 300.4 seconds across reopening. Restored recent replies show receipts immediately.
 - [x] `paged_jine_skips_only_old_separators_and_keeps_receipt_indices` and `jine_batched_delivery_keeps_scroll_and_latest_button_in_order` (`d2f7698`, `e94c8c3`) cover older pages and batched delivery.
 - [x] `fresh_commands_reach_day_30_before_teki_talk` and `completed_wishlist_leaves_too_few_mornings_for_teki_talk` (`1252cc6`) document insufficient mornings on the tested routes. Natural fallback remains unverified.
@@ -163,6 +169,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Exhaust topics through normal commands and check that Event_tekiTalk displays once in JINE.
 
 **Streams and comments**
+- [x] `rainbow_comments_wait_a_frame_after_yield_even_at_zero_delay` (`837a855`) covers a zero-delay rainbow comment after yield and resume. `stream_notification_delay_counts_jine_previews_before_dismissal` checks that a click on the reward completion frame cannot skip a newly started notification wait.
 - [x] `empty_read_panel_clears_hover_and_blocks_new_reactions` (`77f3495`) checks slowdown cleanup on read; final cue cleanup preserves the caption deadline (Live.cs:785–793,942–960).
 - [x] `covered_stream_comment_cannot_pause_the_broadcast` (`4f43e64`) checks the exposed and covered portions of one comment against desktop window stacking.
 - [x] `meta_comment_preserves_slider_but_updates_internal_watcher` (`44bbd5c`) checks the Live.cs:289–300 Meta exception. Compare displayed counts separately.
@@ -188,6 +195,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare notification timestamps during concurrent stream cleanup and unread reactions with the original.
 
 **Poketter, forum and Dinder**
+- [x] `filtered_callbacks_expire_opened_apps_before_the_windows_close` and `staggered_poketter_retries_keep_their_own_deadlines_after_reload` (`b021d6a`) check stale notices and independent retry timers across reload. A window opened and closed between callbacks can still escape detection.
 - [x] `idle_result_allows_fast_spawn_before_retry_and_retry_does_not_skip_reading`, `result_releasing_queue_before_retry_waits_for_retry_then_fast` and `minimizing_during_fast_keeps_the_running_batch` (`9d18ee7`) distinguish idle Result, delayed retry and minimization during publication. Check concurrent playback against Unity.
 - [x] `consecutive_rapid_rejections_use_the_layer_after_all_pending_returns` (`3fd6fec`) checks rapid taps with skipped frames and odd/even return counts in the host simulation.
 - [x] `next_rejection_can_arrive_before_the_return_frame` (`1ecb19a`) accepts the next rejection at 910 ms.
