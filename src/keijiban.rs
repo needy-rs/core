@@ -97,41 +97,48 @@ fn replies_for(kitune: &Table, rank: &str, sys: &Table, lang: Lang) -> Vec<Res> 
 
 
 
-pub fn update_contents(c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lang) -> Option<Thread> {
-    let (text, read_only): (String, bool) = if c.ending == Some("Yami") {
-        ("Charisma".into(), true)
-    } else if c.ending == Some("Ideon") {
-        ("Ideon".into(), true)
-    } else if c.horror {
-        let mut t = String::new();
-        if c.day == 26 {
-            t = if c.day_part != 0 { "Horror_Day2_AfterHaishin" } else { "Horror_Day2_BeforeHaishin" }.into();
-        }
-        if c.day == 27 {
-            t = match num {
-                -1 => return None,
-                0 => "Horror_Day3_first",
-                1 => "Horror_Day3_second",
-                _ => "Horror_Day3_third",
-            }
-            .into();
-        }
-        (t, true)
-    } else {
-        (thread_rank(c.followers).into(), false)
+fn select_thread(c: &Ctx, num: i32) -> Option<(&'static str, bool)> {
+    let rank = match c.ending {
+        Some("Yami") => "Charisma",
+        Some("Ideon") => "Ideon",
+        _ if !c.horror => return Some((thread_rank(c.followers), false)),
+        _ => match (c.day, num) {
+            (26, _) if c.day_part == 0 => "Horror_Day2_BeforeHaishin",
+            (26, _) => "Horror_Day2_AfterHaishin",
+            (27, -1) => return None,
+            (27, 0) => "Horror_Day3_first",
+            (27, 1) => "Horror_Day3_second",
+            (27, _) => "Horror_Day3_third",
+            _ => "",
+        },
     };
-    let id = format!("Suretai_{}", text.trim_end_matches(['1', '2', '3']));
-    let title = sys.find(&id).map(|r| body(r, lang).to_string()).unwrap_or_default();
-    let mut replies = replies_for(kitune, &text, sys, lang);
-    if !c.jien.is_empty() {
-        let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
-        replies.push(Res { handle, no: 11, text: c.jien.to_string() });
-    }
-    let input = jien_text(kitune, lang);
-    Some(Thread { title, replies, input, read_only })
+    Some((rank, true))
+}
+
+pub fn update_contents(c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lang) -> Option<Thread> {
+    let mut thread = Thread {
+        title: String::new(),
+        replies: Vec::new(),
+        input: jien_text(kitune, lang),
+        read_only: false,
+    };
+    thread.refresh(c, num, sys, kitune, lang).then_some(thread)
 }
 
 impl Thread {
+    pub fn refresh(&mut self, c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lang) -> bool {
+        let Some((rank, read_only)) = select_thread(c, num) else { return false };
+        let id = format!("Suretai_{}", rank.trim_end_matches(['1', '2', '3']));
+        self.title = text_of(sys, &id, lang);
+        self.read_only |= read_only;
+        self.replies.extend(replies_for(kitune, rank, sys, lang));
+        if !c.jien.is_empty() {
+            let handle = text_of(sys, "Kitsune_Handle", lang);
+            self.replies.push(Res { handle, no: 11, text: c.jien.to_string() });
+        }
+        true
+    }
+
     pub fn submit_jien(&mut self, sys: &Table, kitune: &Table, lang: Lang, roll: &mut dyn FnMut(u32) -> u32) -> bool {
         if self.read_only {
             return false;
@@ -256,6 +263,40 @@ mod tests {
         let mut locked = open(&c);
         assert!(!locked.submit_jien(&sys, &k, Lang::Ru, &mut |_| unreachable!()));
         assert_eq!(locked, open(&c));
+    }
+
+    #[test]
+    fn refresh_appends_without_resetting_posted_input_or_reopening_controls() {
+        let (sys, k) = (master::system_text(), master::kitune());
+        let mut c = ctx(2000);
+        let mut t = update_contents(&c, -1, &sys, &k, Lang::En).unwrap();
+        for draw in [0, 899] {
+            assert!(t.submit_jien(&sys, &k, Lang::En, &mut |n| {
+                assert_eq!(n, 900);
+                draw
+            }));
+        }
+        assert_eq!((t.replies[10].no, t.replies[11].no), (11, 910));
+        let posted = t.clone();
+        c.horror = true;
+        c.day = 27;
+        c.jien = "event";
+        assert!(!t.refresh(&c, -1, &sys, &k, Lang::Ru));
+        assert_eq!(t, posted);
+        assert!(t.refresh(&c, 1, &sys, &k, Lang::Ru));
+        let mini = update_contents(&c, 1, &sys, &k, Lang::Ru).unwrap();
+        assert_eq!(t.title, mini.title);
+        assert_eq!(t.replies[..12], posted.replies);
+        assert_eq!(t.replies[12..], mini.replies);
+        assert_eq!(t.replies.last().unwrap().text, "event");
+        assert!(t.input.is_empty() && t.read_only);
+        c.horror = false;
+        c.followers += 1;
+        assert!(t.refresh(&c, -1, &sys, &k, Lang::En));
+        assert!(t.read_only && t.input.is_empty());
+        let reopened = update_contents(&c, -1, &sys, &k, Lang::En).unwrap();
+        assert!(!reopened.read_only && !reopened.input.is_empty());
+        assert_eq!(t.replies[18..], reopened.replies);
     }
 
     #[test]

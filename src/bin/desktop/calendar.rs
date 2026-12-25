@@ -30,11 +30,20 @@ fn heading_metrics(lang: Lang) -> (f32, f32) {
     }
 }
 
-fn draw_heading(label: &str, alpha: f32, k: f32) {
+fn arrow_metrics(arrow_dy: f32, alpha: f32) -> (f32, Color) {
+    let y = daypass::ARROW_Y.round_ties_even() + arrow_dy;
+    (64.0 - 25.0 - y, Color::new(1.0, 1.0, 1.0, alpha))
+}
+
+fn draw_heading_and_arrow(label: &str, arrow_dy: f32, alpha: f32, k: f32) {
     let sc = daypass::COVER_SCALE * k;
     let (size, baseline) = heading_metrics(needy::settings::current_lang());
     let width = FONT.with(|ft| measure_advance(label, ft.borrow().as_ref(), size * sc));
-    text(label, (CANVAS_W * k - width) / 2.0, 540.0 * k + baseline * sc, size * sc, Color::new(1.0, 1.0, 1.0, alpha));
+    let (arrow_baseline, color) = arrow_metrics(arrow_dy, alpha);
+    text(label, (CANVAS_W * k - width) / 2.0, 540.0 * k + baseline * sc, size * sc, color);
+    let asz = 64.0 * sc;
+    let aw = FONT.with(|ft| measure_advance("▲", ft.borrow().as_ref(), asz));
+    text("▲", (CANVAS_W * k - aw) / 2.0, 540.0 * k + arrow_baseline * sc, asz, color);
 }
 
 fn draw_cover(alpha: f32) {
@@ -77,7 +86,6 @@ pub(super) fn draw_calendar(
         draw_cover(a);
         let sc = needy::daypass::COVER_SCALE * k;
         let label = scene::day_text(f.label_day, false);
-        draw_heading(&label, a, k);
 
         if g.flags.is_horror && horror_bakes.is_none() {
             *horror_bakes = Some(needy::daypass::horror_calendar(g.status.get(StatusType::DayIndex) as u32));
@@ -109,10 +117,7 @@ pub(super) fn draw_calendar(
             let hy = (540.0 + needy::daypass::HEART_Y * needy::daypass::COVER_SCALE) * k;
             draw_texture_ex(t, hx - hs / 2.0, hy - hs / 2.0, Color::new(1.0, 1.0, 1.0, a), DrawTextureParams { dest_size: Some(vec2(hs, hs)), ..Default::default() });
         }
-        let asz = 64.0 * sc;
-        let aw = FONT.with(|ft| measure_advance("▲", ft.borrow().as_ref(), asz));
-        let arrow_y = needy::daypass::ARROW_Y.round_ties_even() + f.arrow_dy;
-        text("▲", (CANVAS_W * k - aw) / 2.0, 540.0 * k + (64.0 - 25.0 - arrow_y) * sc, asz, Color::new(1.0, 1.0, 1.0, a));
+        draw_heading_and_arrow(&label, f.arrow_dy, a, k);
 
         daypass_noise = daypass_noise.max(f.noise);
     }
@@ -128,7 +133,7 @@ pub(super) fn draw_calendar(
         if y.done { *yearspass = None; } else { *yearspass = Some((prev, t0, back)); }
         let label = needy::daypass::years_label(&scene::day_text(prev, false), y.text, frame);
         draw_cover(y.alpha);
-        draw_heading(&label, y.alpha, k);
+        draw_heading_and_arrow(&label, 0.0, y.alpha, k);
         daypass_noise = daypass_noise.max(y.noise);
     }
     daypass_noise
@@ -137,6 +142,18 @@ pub(super) fn draw_calendar(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calendar_years_arrow_stays_at_rest_and_fades_with_heading() {
+        for (t, alpha) in [(0.0, 0.5), (2.0, 1.0), (4.21, 0.707107), (daypass::YEARS_TOTAL + 1.0, 0.0)] {
+            let (baseline, color) = arrow_metrics(0.0, daypass::years_frame(t).alpha);
+            assert_eq!(baseline, 325.0);
+            assert_eq!((color.r, color.g, color.b), (1.0, 1.0, 1.0));
+            assert!((color.a - alpha).abs() < 1e-5);
+        }
+        let moving = daypass::frame(4, 5, 0, daypass::NOTIFY_AT);
+        assert_eq!(arrow_metrics(moving.arrow_dy, moving.alpha).0, 353.0);
+    }
 
     #[test]
     fn calendar_dates_and_markers_follow_scene_anchors() {

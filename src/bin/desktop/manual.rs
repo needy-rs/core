@@ -124,6 +124,62 @@ fn manual_picker_tracks_original_row_across_navigation_and_edits() {
 }
 
 #[test]
+fn manual_choten_starts_unselected_and_picker_exit_clears_selection() {
+    let mut m = Manual::default();
+    assert!(!m.editor_ready(0));
+    for exit in ["mh:close", "mh:ret", "mh:key:0"] {
+        m.act("mh:cat:0", 1);
+        assert_eq!(m.view(1, &Default::default()).selected, 0);
+        if exit != "mh:ret" { m.act("mh:catid:0", 2); }
+        m.act(exit, 3);
+        assert_eq!(m.view(3, &Default::default()).selected, usize::MAX);
+        assert!(!m.editor_ready(4));
+        m.act("mh:sel:0", 5);
+        assert!(m.editor_ready(5));
+    }
+    m.act("mh:reset", 6);
+    assert!(!m.editor_ready(7));
+}
+
+#[test]
+fn manual_animation_only_line_clears_caption_and_text_keeps_loop_until_replay() {
+    let mut m = Manual::default();
+    m.act("mh:t=intro", 0);
+    m.create_child();
+    m.create_child();
+    *m.anim_mut() = "stream_cho_su".into();
+    m.create_child();
+    m.act("mh:t=outro", 0);
+    assert!(!m.apply_input("mh:next", 1));
+    assert_eq!(m.full, "intro");
+    assert!(!m.apply_input("mh:next", 60));
+    assert!(m.full.is_empty());
+    assert!(!m.apply_input("mh:next", 90));
+    assert_eq!(m.full, "outro");
+    assert_eq!(m.playing_anim, "stream_cho_su");
+    assert_eq!(m.loop_start, Some(1.0));
+    assert!(m.apply_input("mh:next", 100));
+    m.act("mh:replay", 120);
+    assert_eq!(m.loop_start, Some(2.0));
+    assert!(m.playing_anim.is_empty());
+    assert!(!m.apply_input("mh:next", 121));
+    assert_eq!(m.full, "intro");
+}
+
+#[test]
+fn manual_single_unit_key_consumes_a_row_without_replacing_animation() {
+    let mut m = Manual::default();
+    *m.anim_mut() = "stream_cho_su".into();
+    m.enter();
+    *m.anim_mut() = "あ".into();
+    assert!(!m.apply_input("mh:next", 60));
+    assert!(!m.apply_input("mh:next", 90));
+    assert_eq!(m.playing_anim, "stream_cho_su");
+    assert_eq!(m.anim_t0, 1.0);
+    assert!(m.apply_input("mh:next", 91));
+}
+
+#[test]
 fn manual_repeated_loop_keeps_phase_and_one_shot_restarts() {
     for (name, looped, expected) in [("loop", true, "later"), ("once", false, "start"), ("stream_cho_akaruku", true, "start")] {
         let clip = needy::anim::Clip {
@@ -194,6 +250,7 @@ pub(super) struct Manual {
     pub(super) selected: usize,
     pub(super) editor: scene::ManualEditor,
     editor_tick: u64,
+    focused: bool,
     focus_due: Option<u64>,
     bottom_due: Option<u64>,
     pub(super) now: i32,
@@ -225,6 +282,7 @@ impl Default for Manual {
             selected: 0,
             editor: scene::ManualEditor::default(),
             editor_tick: 0,
+            focused: false,
             focus_due: None,
             bottom_due: None,
             now: -1,
@@ -294,6 +352,7 @@ impl Manual {
         self.clamp_selected();
         if i < self.fields.len() {
             self.selected = i;
+            self.focused = true;
             self.focus_due = None;
         }
     }
@@ -306,9 +365,10 @@ impl Manual {
         }
         if self.focus_due.is_some_and(|due| tick >= due) {
             self.focus_due = None;
+            self.focused = true;
             self.editor.reveal(self.selected);
         }
-        self.focus_due.is_none()
+        self.focused
     }
 
 
@@ -344,6 +404,7 @@ impl Manual {
         self.fields.remove(self.selected);
         self.selected -= 1;
         self.bottom_due = None;
+        self.focused = false;
         self.focus_due = Some(self.editor_tick + 60);
     }
 
@@ -363,7 +424,7 @@ impl Manual {
                 self.t0 = frame;
                 self.line_speed = Some(self.speed);
                 self.shown_bytes = 0;
-                if !f.anim.is_empty() {
+                if f.anim.encode_utf16().nth(1).is_some() {
                     self.anim_t0 = frame as f64 / 60.0;
                     if self.playing_anim != f.anim || f.anim == "stream_cho_akaruku" {
                         self.loop_start = Some(self.anim_t0);
@@ -443,6 +504,7 @@ impl Manual {
     }
 
     fn close_picker(&mut self) {
+        self.focused = false;
         self.picker_row = None;
         self.pane = scene::ManualPane::Choten;
         self.keys.clear();

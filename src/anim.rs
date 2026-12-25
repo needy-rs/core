@@ -64,11 +64,9 @@ impl Clip {
 pub fn load() -> HashMap<String, Clip> {
     let mut clips: HashMap<String, Clip> = serde_json::from_str(ANIMS_JSON).expect("data/anims.json invalid");
     for clip in clips.values_mut() {
-        if clip.looped {
-            let stop = (clip.stop * 60.0).round() / 60.0;
-            if (clip.stop - stop).abs() <= f32::EPSILON * clip.stop {
-                clip.stop = stop;
-            }
+        let stop = (clip.stop * 60.0).round() / 60.0;
+        if (clip.stop - stop).abs() <= f32::EPSILON * clip.stop {
+            clip.stop = stop;
         }
         for track in &mut clip.tracks {
             for (time, _) in &mut track.frames {
@@ -89,6 +87,21 @@ pub fn tex_path(file: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_shots_end_one_sample_after_the_final_key_and_hold_the_sprite() {
+        let clips = load();
+        for (name, end) in [("BankAnimation", 921), ("stream_cho_game_twilight8", 242)] {
+            let clip = &clips[name];
+            assert!(!clip.looped);
+            let (last, sprite) = clip.tracks[0].frames.last().unwrap();
+            assert_eq!(*last, (end - 1) as f32 / 60.0, "{name}");
+            assert_eq!(clip.stop, end as f32 / 60.0, "{name}");
+            assert_eq!(clip.frame_at(*last), sprite);
+            assert_eq!(clip.frame_at(clip.stop), sprite);
+            assert_eq!(clip.frame_at(clip.stop * 2.0), sprite);
+        }
+    }
 
     #[test]
     fn fanservice_holds_each_sprite_for_one_12_hz_sample_across_loops() {

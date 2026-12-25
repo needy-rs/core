@@ -12,8 +12,6 @@ fn folder_list_then_open_folder_with_back_cell() {
     let (items, hits) = layout(&PicView { folders: folders.clone(), ..Default::default() });
     assert!(hits.iter().any(|h| h.action == "pic:folder:0"), "первая папка открыта");
     assert!(items.iter().any(|i| i.path == "pic/icon"));
-    let zip_locked = folders.iter().position(|f| f.0 == "1").unwrap();
-    assert!(!hits.iter().any(|h| h.action == format!("pic:folder:{zip_locked}")), "закрытый zip не кликается");
 
     let cells = picture_folder_cells(0, &|id, _| id == picture_list()[1].0);
     assert!(cells.len() <= 11 && cells.iter().filter(|c| c.2).count() <= 2);
@@ -22,6 +20,21 @@ fn folder_list_then_open_folder_with_back_cell() {
     assert!(acts.contains(&"pic:back"), "{acts:?}");
     assert!(!acts.iter().any(|a| a.starts_with("pic:folder")), "список папок скрыт");
     assert!(items.iter().filter(|i| i.path.starts_with("pic/") && i.path.as_bytes()[4].is_ascii_digit()).count() >= 2);
+}
+
+#[test]
+fn picture_visible_zip_only_accepts_hits_after_unlock() {
+    for unlocked in [false, true] {
+        let folders = picture_folders(if unlocked { &[30] } else { &[] });
+        let action = format!("pic:folder:{}", folders.len() - 1);
+        let (items, hits) = layout(&PicView { folders, scroll: 10000.0, open: None });
+        let icon = items.iter().rfind(|i| i.path == "pic/icon").unwrap();
+        let sprite = if unlocked { "icon_desktop_folder_open1_0.png" } else { "icon_desktop_folder_zip_0.png" };
+        assert_eq!(icon.sprite().unwrap().png, sprite);
+        assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == "30")));
+        let center = (icon.rect.x + 32.0, icon.rect.y + 32.0);
+        assert_eq!(hits.iter().any(|h| h.action == action && h.rect.contains(center)), unlocked);
+    }
 }
 
 

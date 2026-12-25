@@ -172,8 +172,38 @@ mod tests {
         }
         gaps.sort();
         
-        assert!(gaps.len() <= 14, "{gaps:?}");
-        assert!(gaps.iter().any(|g| g.contains("Odekake_odaiba")));
+        assert_eq!(gaps, [
+            "InternetPoketterF1Y3:Tweet_ura_heraru:success",
+            "OdekakeOdaiba:Odekake_odaiba:success",
+        ]);
+        for action in ["InternetPoketterF1Y3", "OdekakeOdaiba"] {
+            for part in 0..3 {
+                let mut roll = |_| panic!("unexpected draw for {action} at {part}");
+                assert!(command_tweet(&t, &acts, action, part, &[], &mut roll).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn last_unseen_tweet_draws_once_then_waits_for_night_without_fallback() {
+        let t = master::tweet();
+        let acts = action_tweets();
+        let action = "InternetYoutube";
+        let rows = fetch_available(&t, action, "success", 1);
+        let (last, seen) = rows.split_last().unwrap();
+        let mut history: Vec<_> = seen.iter().map(|r| r.id().to_owned()).collect();
+        let mut draws = Vec::new();
+        let mut roll = |limit| {
+            draws.push(limit);
+            0
+        };
+        let selected = command_tweet(&t, &acts, action, 1, &history, &mut roll).unwrap();
+        assert_eq!(selected.id(), last.id());
+        history.push(selected.id().to_owned());
+        assert!(command_tweet(&t, &acts, action, 1, &history, &mut roll).is_none());
+        let night = command_tweet(&t, &acts, action, 2, &history, &mut roll).unwrap();
+        assert_ne!(night.int("isNight"), 0);
+        assert_eq!(draws, [1, 1]);
     }
 
     #[test]

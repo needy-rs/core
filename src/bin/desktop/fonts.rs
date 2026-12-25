@@ -165,13 +165,14 @@ pub(super) async fn apply_font(l: needy::stream::Lang) {
     if !std::env::var("NEEDY_FONT_SKIP").is_ok_and(|v| v.split(',').any(|k| k == key)) {
         ensure_font(key).await;
     }
-    let (f, used) = FONTS.with(|m| {
-        let m = m.borrow();
-        match m.get(key).cloned() {
-            Some(f) => (Some(f), key),
-            None => (m.get("jp").cloned(), "jp"),
-        }
-    });
+    let used = if FONTS.with(|m| m.borrow().contains_key(key)) {
+        key
+    } else {
+        if key != "jp" { ensure_font("jp").await; }
+        "jp"
+    };
+    if used == "jp" { ensure_font("latin").await; }
+    let f = FONTS.with(|m| m.borrow().get(used).cloned());
     FONT.with(|c| *c.borrow_mut() = f);
     FONT_KEY.set(used);
 }
@@ -214,6 +215,8 @@ pub(super) fn char_font_key(ch: char, primary: &'static str) -> &'static str {
         primary
     } else if primary != "jp" && coverage_has("jp", ch) {
         "jp"
+    } else if primary == "jp" && coverage_has("latin", ch) {
+        "latin"
     } else {
         primary
     }
@@ -229,7 +232,7 @@ pub(super) fn font_for_char_key(key: &'static str, primary: Option<&Font>, prima
     } else if key == "jp" {
         fallback_font()
     } else {
-        primary.cloned()
+        FONTS.with(|m| m.borrow().get(key).cloned())
     }
 }
 
@@ -271,30 +274,24 @@ pub(super) fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
     let t = t.as_ref();
     let size = emoji_px(size);
     let primary_key = FONT_KEY.get();
-    if EMOJI_TEX.with(|c| c.borrow().is_none()) {
-        return measure_font_advance(t, font, primary_key, size);
-    }
+    let has_atlas = EMOJI_TEX.with(|c| c.borrow().is_some());
     let mut width = 0.0;
     for seg in needy::emoji::segments(t, needy::emoji::map()) {
-        match seg {
-            needy::emoji::Segment::Text(s) => {
-                for (key, run) in text_runs(s, primary_key) {
-                    let f = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                    let used_key = if key == "jp" && fallback_font().is_none() { primary_key } else { key };
-                    width += measure_font_advance(run, f.as_ref(), used_key, size);
-                }
-            }
+        let s = match seg {
+            needy::emoji::Segment::Text(s) => s,
             needy::emoji::Segment::Emoji { text: raw, sprite } => {
-                if emoji_has_text_fallback(raw, primary_key) {
-                    for (key, run) in text_runs(raw, primary_key) {
-                        let f = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                        let used_key = if key == "jp" && fallback_font().is_none() { primary_key } else { key };
-                        width += measure_font_advance(run, f.as_ref(), used_key, size);
-                    }
-                } else {
-                    width += sprite.w * size / EMOJI_CELL;
+                if !emoji_has_text_fallback(raw, primary_key) {
+                    width += if has_atlas { sprite.w * size / EMOJI_CELL }
+                        else { measure_font_advance(raw, font, primary_key, size) };
+                    continue;
                 }
+                raw
             }
+        };
+        for (key, run) in text_runs(s, primary_key) {
+            let f = font_for_char_key(key, font, primary_key);
+            let used_key = if f.is_some() { key } else { primary_key };
+            width += measure_font_advance(run, f.as_ref().or(font), used_key, size);
         }
     }
     width
@@ -491,15 +488,15 @@ fn panel_fonts_warm() -> bool {
     true
 }
 
+fn active_font(key: &str, primary: &str) -> bool {
+    key == primary || (primary == "jp" && key == "latin")
+}
+
 pub(super) fn retain_current_font() {
     if panel_fonts_warm() { return; }
-    let keep = font_key(needy::settings::current_lang());
-    FONTS.with(|m| {
-        let mut m = m.borrow_mut();
-
-        if m.len() > 1 && m.contains_key(keep) { m.retain(|k, _| *k == keep); }
-    });
-    COVERAGE.with(|m| m.borrow_mut().retain(|k, _| *k == keep || *k == "jp"));
+    let keep = FONT_KEY.get();
+    FONTS.with(|m| m.borrow_mut().retain(|k, _| active_font(k, keep)));
+    COVERAGE.with(|m| m.borrow_mut().retain(|k, _| *k == "jp" || active_font(k, keep)));
 }
 
 #[cfg(test)]
@@ -507,8 +504,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn gaming_comments_keep_primary_and_fallback_after_panel_expiry() {
+        use needy::stream::{body, Lang};
+        let comments = needy::master::kuso_comment();
+        let captions = needy::master::ten_comment();
+        for (lang, row, expected) in [
+            (Lang::Fr, comments.find("Gamejikkyou4_Kuso013").unwrap(), "latin"),
+            (Lang::Ru, captions.find("Gamejikkyou3_Chou003").unwrap(), "zh"),
+        ] {
+            let key = font_key(lang);
+            FONT_KEY.set(key);
+            let line = body(row, lang);
+            assert!(line.contains('—'));
+            panel_fonts_used();
+            for _ in 0..2 {
+                for _ in 0..=PANEL_GRACE_FRAMES { retain_current_font(); }
+                let runs = text_runs(line, key);
+                assert!(runs.iter().any(|&(k, run)| k == expected && run.contains('—')));
+                assert!(coverage_has(expected, '—'));
+                retain_current_font();
+                assert!(active_font(expected, key));
+                assert!(COVERAGE.with(|m| m.borrow().contains_key(expected)));
+            }
+        }
+        assert!(!COVERAGE.with(|m| m.borrow().contains_key("latin")));
+    }
+
+    #[test]
     fn panel_reopen_renews_font_grace_then_releases_unused_metrics() {
-        let key = if font_key(needy::settings::current_lang()) == "ko" { "latin" } else { "ko" };
+        let key = "ko";
         assert!(coverage_has(key, 'A'));
         panel_fonts_used();
         for _ in 0..PANEL_GRACE_FRAMES { retain_current_font(); }

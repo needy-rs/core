@@ -16,7 +16,35 @@ pub struct EventEffects {
 
 
 pub fn load() -> HashMap<String, EventEffects> {
-    serde_json::from_str(EFFECTS_JSON).expect("data/effects.json invalid")
+    let mut map: HashMap<String, EventEffects> = serde_json::from_str(EFFECTS_JSON).expect("data/effects.json invalid");
+    for event in ["Event_Instead", "StressHi_FollowHi_1", "YamiHi_SukiHi_4"] {
+        if let Some(e) = map.get_mut(event) {
+            e.always.clear();
+        }
+    }
+    for (event, id) in [
+        ("Event_Kurorekishi", "Event_Kurorekisi009_Option001"),
+        ("Event_Kurorekishi", "Event_Kurorekisi009_Option002"),
+        ("Event_Kurorekishi", "Event_Kurorekisi009_Option003"),
+        ("Event_Yandeiru", "Event_Yandeiru009_Option003"),
+        ("YamiHi_SukiHi_4", "YamiHi_SukiHi4_001_pi"),
+    ] {
+        if let Some(changes) = map.get_mut(event).and_then(|e| e.options.get_mut(id)) {
+            changes.truncate(1);
+        }
+    }
+    for (event, prefix, first) in [
+        ("StressHi_FollowHi_1", "StHi_FollowHi1_003_Option", 1),
+        ("Event_Yandeiru", "Event_Yandeiru013_Option", 2),
+    ] {
+        let Some(e) = map.get_mut(event) else { continue };
+        if let Some(shared) = e.options.get(&format!("{prefix}003")).cloned() {
+            for i in first..3 {
+                e.options.entry(format!("{prefix}{i:03}")).or_insert_with(|| shared.clone());
+            }
+        }
+    }
+    map
 }
 
 
@@ -67,10 +95,46 @@ mod tests {
 
     #[test]
     fn extracted_effects_cover_events() {
-        let m = load();
+        let m: HashMap<String, EventEffects> = serde_json::from_str(EFFECTS_JSON).unwrap();
         assert_eq!(m.len(), 77);
         let total: usize = m.values().map(|e| e.always.len() + e.options.values().map(Vec::len).sum::<usize>()).sum();
         assert_eq!(total, 163);
+    }
+
+    #[test]
+    fn consumer_replies_do_not_stack_with_freeform_or_timeout_effects() {
+        let map = load();
+        for (event, prefix, deltas) in [
+            ("Event_Instead", "Event_Instead_JINE001_Option", [-2, -2, -2]),
+            ("StressHi_FollowHi_1", "StHi_FollowHi1_003_Option", [-1, -1, -1]),
+            ("Event_Kurorekishi", "Event_Kurorekisi009_Option", [-1, -2, -2]),
+            ("Event_Yandeiru", "Event_Yandeiru009_Option", [1, 1, -1]),
+            ("Event_Yandeiru", "Event_Yandeiru013_Option", [-1, 1, 1]),
+        ] {
+            for (i, delta) in deltas.into_iter().enumerate() {
+                let id = format!("{prefix}{:03}", i + 1);
+                let mut st = StatusManager::new();
+                st.set(StatusType::Stress, 40);
+                assert_eq!(on_event_start(&map, event, &mut st), 0, "{event}");
+                assert_eq!(on_option(&map, event, &id, &mut st), 1, "{id}");
+                assert_eq!(st.get(StatusType::Stress), 40 + delta, "{id}");
+            }
+        }
+    }
+
+    #[test]
+    fn reply_at_zero_stress_never_applies_the_alternative_penalty() {
+        let map = load();
+        for (event, id) in [
+            ("YamiHi_SukiHi_4", "YamiHi_SukiHi4_001_pi"),
+            ("Event_Yandeiru", "Event_Yandeiru009_Option003"),
+        ] {
+            let mut st = StatusManager::new();
+            st.set(StatusType::Stress, 0);
+            assert_eq!(on_event_start(&map, event, &mut st), 0);
+            assert_eq!(on_option(&map, event, id, &mut st), 1);
+            assert_eq!(st.get(StatusType::Stress), 0);
+        }
     }
 
     #[test]

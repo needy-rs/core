@@ -769,12 +769,17 @@ fn ideon_milestone_and_broadcast_to_gallery() {
 
 fn finish_ideon(mut g: Game, mut d: Dispatch) {
     d.script(&mut g, "Ending_Ideon");
+    g.windows.close_button("Ideon_taiki");
+    assert!(g.windows.is_app_open("Ideon_taiki"));
+    assert!(!g.shortcuts_enabled);
     let mut settings = Settings::default();
+    assert!(submit_ending(&mut g, &mut settings).is_none());
     for image in ending_images("Ending_Ideon") { settings.add_image(image); }
     for app in ["Ideon_taiki", "KeijibanMini", "Ideon_hutaba", "Ideon_nico", "Ideon_news", "Ideon_Insta", "Ideon_wiki"] {
         assert!(g.windows.list().iter().any(|w| w.app == app && w.x < 1500.0));
     }
     g.windows.close_app("Ideon_taiki");
+    assert!(!g.windows.is_app_open("Ideon_taiki"));
     d.push("HaishinStart_Ideon");
     assert_eq!(d.runner.start_next(&mut g).unwrap().event, "HaishinStart_Ideon");
     d.runner.finish(&mut g).unwrap();
@@ -784,7 +789,12 @@ fn finish_ideon(mut g: Game, mut d: Dispatch) {
     d.script(&mut g, "Ending_Ideon_afterHaishin");
     assert!(g.windows.is_app_open("Ideon_webcam"));
     check_gallery(&mut g, &mut settings, "Ending_Ideon".into(), "Ending_Ideon");
-    for image in ["wikipedia", "seinarukana", "news", "futaba2", "futaba", "insta"] { assert!(settings.has_image(image)); }
+    let path = std::env::temp_dir().join(format!("ideon-{}-{}.json", std::process::id(), g.status.get(DayIndex)));
+    settings.save(&path).unwrap();
+    let restored = Settings::load(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(restored.mita_end, ["Ending_Ideon"]);
+    for image in ["wikipedia", "seinarukana", "news", "futaba2", "futaba", "insta"] { assert!(restored.has_image(image)); }
 }
 
 #[test]

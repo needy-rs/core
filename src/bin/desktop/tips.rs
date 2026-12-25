@@ -170,19 +170,21 @@ pub(super) struct NadeTip {
     pub(super) tip: scene::HoverTip,
     pub(super) show_at: f64,
     pub(super) visible: bool,
+    show_requested: bool,
 }
 
 impl NadeTip {
 
     pub(super) fn new(now: f64) -> Option<Self> {
         let tip = nade_tip_from(scene::tooltip_by_id("Tooltip_nadenade"), scene::tooltip_by_id("Tooltip_more"))?;
-        Some(Self { tip, show_at: now + NADE_FAST, visible: false })
+        Some(Self { tip, show_at: now + NADE_FAST, visible: false, show_requested: false })
     }
 
 
     pub(super) fn tick(&mut self, now: f64) {
         if !self.visible && now >= self.show_at {
             self.visible = true;
+            self.show_requested = true;
         }
     }
 
@@ -191,6 +193,7 @@ impl NadeTip {
         if let Some(tip) = scene::tooltip_by_id("Tooltip_more") {
             self.tip = tip;
             self.visible = true;
+            self.show_requested = true;
         }
     }
 
@@ -199,6 +202,7 @@ impl NadeTip {
     pub(super) fn hide(&mut self) -> bool {
         let was = self.visible;
         self.visible = false;
+        self.show_requested = false;
         self.show_at = f64::INFINITY;
         was
     }
@@ -218,6 +222,7 @@ enum TipPhase {
 #[derive(Default)]
 pub(super) struct Tips {
     homing: Option<scene::HoverTip>,
+    live: Option<scene::HoverTip>,
     hover: Option<scene::HoverTip>,
     hover_dismissed: bool,
     pending: Option<(scene::HoverTip, TipPhase)>,
@@ -341,6 +346,49 @@ fn pointer_exit_cancels_a_replacement_and_direct_switch_rearms_hover() {
 }
 
 #[test]
+fn live_tutorial_is_shown_once_and_pointer_exit_cancels_it() {
+    for exit in [0.15, 0.32, 0.5] {
+        let mut tips = Tips::default();
+        let mut sounds = vec![];
+        let hover = scene::tooltip_by_id("System_Clickme").unwrap();
+        let live = scene::tutorial_by_id("tooltip_secondHaishin").unwrap();
+        tips.frame(0.0, Some(&hover), None, &mut sounds);
+        for now in [0.1, 0.26, 0.37] {
+            if now < exit {
+                tips.frame(now, Some(&hover), Some(&live), &mut sounds);
+            }
+        }
+        assert_eq!(sounds.len(), usize::from(exit > 0.37));
+        sounds.clear();
+        for now in [exit, 0.7, 1.0] {
+            assert!(tips.frame(now, None, Some(&live), &mut sounds).is_none());
+        }
+        assert!(tips.frame(1.1, Some(&hover), Some(&live), &mut sounds).is_none());
+        assert!(!tips.frame(1.21, Some(&hover), Some(&live), &mut sounds).unwrap().tutorial);
+        assert!(tips.frame(1.3, Some(&hover), None, &mut sounds).is_none());
+        assert_eq!(sounds, ["SE_pop_tooltip"]);
+    }
+}
+
+#[test]
+fn nade_shows_replace_stationary_hover_and_restart_pop() {
+    let mut tips = Tips { nade: NadeTip::new(0.0), ..Default::default() };
+    let mut sounds = vec![];
+    let hover = scene::tooltip_by_id("System_Clickme").unwrap();
+    tips.frame(1.05, Some(&hover), None, &mut sounds);
+    for now in [1.1, 1.16] {
+        assert!(tips.frame(now, Some(&hover), None, &mut sounds).is_none());
+    }
+    tips.nade.as_mut().unwrap().more();
+    for now in [1.17, 1.26] {
+        assert!(tips.frame(now, Some(&hover), None, &mut sounds).is_none());
+    }
+    let tip = tips.frame(1.28, Some(&hover), None, &mut sounds).unwrap();
+    assert_eq!(tip.body, scene::tooltip_by_id("Tooltip_more").unwrap().body);
+    assert_eq!(sounds, ["SE_pop_tooltip"]);
+}
+
+#[test]
 fn tutorial_waits_for_setup_frame_before_pop() {
     let mut tips = Tips::default();
     let mut tip = scene::tooltip_by_id("System_Clickme").unwrap();
@@ -387,23 +435,37 @@ impl Tips {
         live: Option<&'a scene::HoverTip>,
         sounds: &mut Vec<String>,
     ) -> Option<&'a scene::HoverTip> {
-        if let Some(nade) = self.nade.as_mut() {
-            nade.tick(now);
-        }
         match (self.hover.as_ref(), hover) {
             (None, None) => {}
             (Some(old), Some(new)) if Self::same_target(old, new) => {}
             _ => {
-                if live.is_none() {
-                    self.pending = None;
-                }
                 self.hover_shown();
                 self.hover = hover.cloned();
                 self.hover_dismissed = false;
             }
         }
-        self.hover_dismissed |= live.is_some() && hover.is_some();
-        let candidate = live.or_else(|| self.active(hover.filter(|_| !self.hover_dismissed)));
+        if let Some(nade) = self.nade.as_mut() {
+            nade.tick(now);
+            if std::mem::take(&mut nade.show_requested) {
+                self.hover_dismissed = hover.is_some();
+                self.pending = None;
+                self.homing = None;
+                self.tutorial = None;
+            }
+        }
+        match (self.live.as_ref(), live) {
+            (None, None) => {}
+            (Some(old), Some(new)) if Self::same_target(old, new) => {}
+            (_, Some(new)) => {
+                self.live = Some(new.clone());
+                self.show_tutorial(Some(new.clone()));
+            }
+            (Some(_), None) => {
+                self.live = None;
+                self.hide("live tutorial ended");
+            }
+        }
+        let candidate = self.active(hover.filter(|_| !self.hover_dismissed));
         let Some(tip) = candidate else {
             self.pending = None;
             return None;
@@ -455,6 +517,7 @@ impl Tips {
 
 
     pub(super) fn hover_shown(&mut self) {
+        self.pending = None;
         self.homing = None;
         self.tutorial = None;
         if let Some(nade) = self.nade.as_mut().filter(|n| n.visible) {

@@ -362,6 +362,7 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
         Cue::Call(m) if m == "GenerateWindowOutOfScreen" => {
             for app in IDEON_COMPACT {
                 if g.windows.new_window_compact_tagged(app, IDEON_TAG, false, false).is_some() {
+                    if app == "Ideon_taiki" { g.windows.uncloseable(app); }
                     g.windows.move_tagged(app, IDEON_TAG, 2000.0, 2000.0);
                 }
             }
@@ -653,7 +654,7 @@ impl Playback {
                 let text = crate::scene::sys_text("Ending_Happy_System001").unwrap_or_default();
                 g.notifications.add_uraura(&text);
             }
-            ("Ending_Bad" | "Ending_Normal" | "Ending_Work" | "Ending_Sukisuki" | "Ending_Yarisute", Cue::NowEnding(_)) => {
+            ("Ending_Bad" | "Ending_Normal" | "Ending_Work" | "Ending_Sukisuki" | "Ending_Yarisute" | "Ending_Ideon", Cue::NowEnding(_)) => {
                 g.shortcuts_enabled = false;
             }
             ("Ending_Normal", Cue::Window(app)) if app == "Poketter" => g.windows.uncloseable(app),
@@ -1035,6 +1036,8 @@ mod tests {
         let ideon: Vec<&crate::windows::Window> = g.windows.list().iter().filter(|w| w.tag.as_deref() == Some(IDEON_TAG)).collect();
         assert_eq!(ideon.len(), 7, "семь компактных окон Ideon");
         assert!(ideon.iter().all(|w| w.kind == crate::windows::WinKind::Compact));
+        assert!(!g.shortcuts_enabled);
+        assert!(ideon.iter().all(|w| w.closeable == (w.app != "Ideon_taiki")));
         
         assert!(ideon.iter().all(|w| w.x < 1500.0 && w.y < 1500.0), "{ideon:?}");
         

@@ -76,7 +76,10 @@ impl Kind {
     
     
     pub fn hotspot(self) -> (f32, f32) {
-        (0.0, 0.0)
+        match self {
+            Kind::Default => (7.0, 0.0),
+            _ => (0.0, 0.0),
+        }
     }
 
     
@@ -166,12 +169,19 @@ mod tests {
 
     
     #[test]
-    fn hotspot_offset() {
-        for k in Kind::ALL {
-            assert_eq!(k.hotspot(), (0.0, 0.0), "{k:?}");
+    fn only_default_arrow_uses_project_hotspot() {
+        let mouse = (100.0, 50.0);
+        let idle = pick(Hover::default());
+        assert_eq!(idle.hotspot(), (7.0, 0.0));
+        assert_eq!(top_left(mouse, idle.hotspot(), 1.0), (93.0, 50.0));
+        assert_eq!(top_left(mouse, idle.hotspot(), 2.0), (86.0, 50.0));
+        for k in Kind::ALL.into_iter().filter(|k| *k != Kind::Default) {
+            assert_eq!(top_left(mouse, k.hotspot(), 2.0), mouse, "{k:?}");
         }
-        assert_eq!(top_left((100.0, 50.0), Kind::Default.hotspot(), 2.0), (100.0, 50.0));
-        
+    }
+
+    #[test]
+    fn hotspot_offset() {
         assert_eq!(top_left((100.0, 50.0), (7.0, 3.0), 2.0), (86.0, 44.0));
         assert_eq!(top_left((100.0, 50.0), (7.0, 3.0), 1.0), (93.0, 47.0));
     }

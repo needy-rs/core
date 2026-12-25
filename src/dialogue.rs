@@ -420,10 +420,61 @@ mod tests {
                 _ => None,
             }).collect();
             assert_eq!(actual, expected, "{event}");
+            for button in 0..expected.iter().map(Vec::len).max().unwrap() {
+                check_static_replies(event, &source, &expected, button);
+            }
             events += 1;
         }
         eprintln!("JINE: {events} scenarios; static, endings, day 29, freeform: {counts:?}");
         assert_eq!((events, counts), (40, [61, 12, 5, 12]));
+    }
+
+    fn check_static_replies(event: &str, source: &str, prompts: &[Vec<&str>], button: usize) {
+        let mut runner = crate::runner::Runner::new();
+        let mut game = crate::game::Game::new();
+        runner.enqueue(event);
+        runner.start_next(&mut game).expect(event);
+        let mut history = vec![];
+        let mut picked = vec![];
+        while let Some(step) = runner.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
+            match step {
+                Step::Say(line) => {
+                    history.push((line.speaker.clone(), line.id.clone()));
+                    assert!(runner.advance());
+                }
+                Step::Choice(_) => {
+                    let options = &prompts[picked.len()];
+                    let index = button % options.len();
+                    assert!(runner.choose(&mut game, options.len()).is_none());
+                    let line = runner.choose(&mut game, index).expect(event);
+                    assert_eq!(line.speaker, "pi", "{}", line.id);
+                    assert_eq!(line.id, options[index]);
+                    history.push((line.speaker, line.id));
+                    picked.push(options[index]);
+                }
+            }
+        }
+        assert_eq!(picked.len(), prompts.len(), "{event}");
+        let mut expected = vec![];
+        let mut choices = picked.iter();
+        let mut selected = true;
+        for line in source.lines() {
+            if let Some((_, condition)) = line.split_once("x.Value.id == JineType.") {
+                let id = condition.split(')').next().unwrap();
+                selected = picked.contains(&id);
+            } else if line.trim() == "}).AddTo(compositeDisposable);" {
+                selected = true;
+            } else if !selected {
+                continue;
+            } else if line.contains(".StartOption(") {
+                expected.push(("pi".to_owned(), choices.next().unwrap().to_string()));
+            } else if let Some((_, call)) = line.split_once(".AddJineHistory(JineType.") {
+                expected.push(("ame".to_owned(), call.split(')').next().unwrap().to_owned()));
+            } else if let Some((_, call)) = line.split_once(".addEventSeparator(JineType.") {
+                expected.push(("separator".to_owned(), call.split(')').next().unwrap().to_owned()));
+            }
+        }
+        assert_eq!(history, expected, "{event}: {picked:?}");
     }
 
     #[test]

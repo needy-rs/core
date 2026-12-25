@@ -92,6 +92,11 @@ struct Clock {
 
 #[cfg(any(test, target_os = "android"))]
 impl Clock {
+    fn status(&self) -> (bool, u64) {
+        let paused = self.paused.is_some();
+        (paused, self.generation * 2 - u64::from(paused))
+    }
+
     fn take_keyboard_reset(&mut self, requested: bool) -> bool {
         if self.keyboard_generation == self.generation { return false; }
         self.keyboard_generation = self.generation;
@@ -149,7 +154,7 @@ mod android {
 
     pub fn status() -> (bool, u64) {
         let mut state = STATE.lock().unwrap();
-        let status = (state.clock.paused.is_some(), state.clock.generation);
+        let status = state.clock.status();
         let requested = super::super::SOFT_KB.load(std::sync::atomic::Ordering::Relaxed);
         let dismiss = state.clock.take_keyboard_reset(requested);
         drop(state);
@@ -165,6 +170,37 @@ mod android {
 
 #[cfg(target_os = "android")]
 pub use android::*;
+
+#[test]
+fn resume_discards_pending_input_even_after_a_paused_frame() {
+    let mut clock = Clock::default();
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    assert_eq!(clock.elapsed(start), Duration::ZERO);
+    let (paused, mut epoch) = clock.status();
+    assert!(!paused);
+    for t in [10, 110] {
+        assert!(clock.set(true, at(t)));
+        let (paused, background) = clock.status();
+        assert!(paused);
+        assert_ne!(background, epoch);
+        assert!(clock.take_keyboard_reset(true));
+        assert!(!clock.set(true, at(t + 20)));
+        assert_eq!(clock.status(), (true, background));
+        let frozen = clock.elapsed(at(t + 40));
+        assert!(clock.set(false, at(t + 80)));
+        let (paused, resumed) = clock.status();
+        assert!(!paused);
+        assert_ne!(resumed, background);
+        assert_ne!(resumed, epoch);
+        assert!(!clock.take_keyboard_reset(true));
+        assert!(!clock.set(false, at(t + 90)));
+        assert_eq!(clock.status(), (false, resumed));
+        assert_eq!(clock.elapsed(at(t + 90)), frozen + Duration::from_millis(10));
+        epoch = resumed;
+    }
+    assert_eq!(clock.elapsed(at(210)), Duration::from_millis(50));
+}
 
 #[test]
 fn keyboard_reset_runs_once_even_when_pause_skips_rendering() {

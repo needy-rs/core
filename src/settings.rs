@@ -3,12 +3,20 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum VibrationType {
+    #[default]
+    On,
+    Off,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Settings {
+    #[serde(default = "saved_language_default")]
     pub language: String,
-    
+    #[serde(default)]
     pub mita_end: Vec<String>,
-    
+    #[serde(default)]
     pub adieu: bool,
     #[serde(default)]
     pub megaten_achieved: bool,
@@ -33,7 +41,11 @@ pub struct Settings {
     
     #[serde(default = "res_default")]
     pub resolution: String,
+    #[serde(default)]
+    pub vibration_type: VibrationType,
 }
+
+fn saved_language_default() -> String { lang_name(Lang::En).into() }
 
 fn res_default() -> String { "Toubai".into() }
 
@@ -47,7 +59,21 @@ fn se_default() -> i32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { language: lang_name(language_from_locale(&system_locale())).into(), mita_end: vec![], adieu: false, megaten_achieved: false, command_achievements: Default::default(), bgm_volume: bgm_default(), se_volume: se_default(), image_history: vec![], unlocked_zip: vec![], haishin_speed: 0, manual_animation_history: vec![], resolution: res_default() }
+        Self {
+            language: lang_name(language_from_locale(&system_locale())).into(),
+            mita_end: vec![],
+            adieu: false,
+            megaten_achieved: false,
+            command_achievements: Default::default(),
+            bgm_volume: bgm_default(),
+            se_volume: se_default(),
+            image_history: vec![],
+            unlocked_zip: vec![],
+            haishin_speed: 0,
+            manual_animation_history: vec![],
+            resolution: res_default(),
+            vibration_type: VibrationType::default(),
+        }
     }
 }
 
@@ -102,29 +128,22 @@ pub fn system_locale() -> String {
 
 
 pub fn language_from_locale(locale: &str) -> Lang {
-    let l = locale.to_lowercase().replace('_', "-");
-    if l.starts_with("ja") {
-        Lang::Jp
-    } else if l.starts_with("ko") {
-        Lang::Ko
-    } else if l.starts_with("zh-tw") || l.starts_with("zh-hant") || l.starts_with("zh-hk") {
-        Lang::Tw
-    } else if l.starts_with("vi") {
-        Lang::Vn
-    } else if l.starts_with("zh") {
-        Lang::Cn
-    } else if l.starts_with("fr") {
-        Lang::Fr
-    } else if l.starts_with("it") {
-        Lang::It
-    } else if l.starts_with("de") {
-        Lang::Ge
-    } else if l.starts_with("es") {
-        Lang::Sp
-    } else if l.starts_with("ru") {
-        Lang::Ru
-    } else {
-        Lang::En
+    let locale = locale.trim().to_ascii_lowercase();
+    let mut parts = locale.split(['-', '_', '.', '@']);
+    match parts.next().unwrap_or_default() {
+        "ja" | "jpn" => Lang::Jp,
+        "ko" | "kor" => Lang::Ko,
+        "zh" | "zho" | "chi" => match parts.next() {
+            Some("tw" | "hant" | "hk" | "mo") => Lang::Tw,
+            _ => Lang::Cn,
+        },
+        "vi" | "vie" => Lang::Vn,
+        "fr" | "fra" | "fre" => Lang::Fr,
+        "it" | "ita" => Lang::It,
+        "de" | "deu" | "ger" => Lang::Ge,
+        "es" | "spa" => Lang::Sp,
+        "ru" | "rus" => Lang::Ru,
+        _ => Lang::En,
     }
 }
 
@@ -225,6 +244,34 @@ mod lang_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locale_matches_whole_language_and_script_tags() {
+        for locale in ["frs_DE", "kok_IN", "deuX", "C.UTF-8", ""] {
+            assert_eq!(language_from_locale(locale), Lang::En, "{locale}");
+        }
+        assert_eq!(language_from_locale("zh_MO.UTF-8"), Lang::Tw);
+        assert_eq!(language_from_locale("ZH-hant-CN"), Lang::Tw);
+        assert_eq!(language_from_locale("zh-Hans-HK"), Lang::Cn);
+        assert_eq!(language_from_locale("kor_KR"), Lang::Ko);
+    }
+
+    #[test]
+    fn partial_settings_keep_progress_and_default_missing_preferences() {
+        let mut saved: Settings = serde_json::from_str(
+            r#"{"mita_end":["Ending_Happy"],"bgm_volume":0}"#,
+        ).unwrap();
+        assert_eq!(saved.lang(), Lang::En);
+        assert!(saved.has_seen("Ending_Happy"));
+        assert!(!saved.adieu);
+        assert_eq!(saved.bgm_volume, 0);
+        assert_eq!(saved.resolution, "Toubai");
+        assert_eq!(saved.vibration_type, VibrationType::On);
+        assert_eq!(Settings::default().vibration_type, VibrationType::On);
+        saved.vibration_type = VibrationType::Off;
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+        assert_eq!(back, saved);
+    }
 
     #[test]
     fn haishin_speed_defaults_to_zero_and_roundtrips() {

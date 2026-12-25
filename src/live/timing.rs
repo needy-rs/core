@@ -18,10 +18,11 @@ impl Session {
     }
 
     pub fn schedule_cue(&mut self, now: u64, step: &Step) {
-        self.clock.caption = step.typing.is_some();
+        let yields = matches!(step.outs.as_slice(), [super::Out::Comment(_)]);
+        self.clock.caption = step.typing.is_some() || yields;
         let duration = match step.typing {
             Some(t) => t.duration_ms() + FAST / 8,
-            None if self.queue.is_empty() => 0,
+            None if yields || self.queue.is_empty() => 0,
             None => step.delay_ms,
         };
         self.clock.deadline = now + u64::from(duration);
@@ -82,7 +83,8 @@ mod tests {
                 }
             };
             s.schedule_cue(0, &step);
-            let due = u64::from(step.delay_ms);
+            assert!(!s.cue_ready(16, false, false));
+            let due = 16 + u64::from(step.delay_ms);
             assert_ne!(s.base_speed, s.start_speed);
             if kind == live::CommentKind::Pickable {
                 assert!(!s.delete_comment(id, &mut status));
@@ -100,6 +102,45 @@ mod tests {
             assert!(!s.cue_ready(due + 1, false, false));
             assert_eq!(s.clock.deadline, due + 1 + s.start_speed as u64);
         }
+    }
+
+    #[test]
+    fn comment_yield_samples_hover_before_delay_and_rechecks_pause_on_resume() {
+        let ten = master::ten_comment();
+        let kuso = master::kuso_comment();
+        let mobs = master::mob_comment();
+        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &live::scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        let next = |s: &mut Session| s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+        next(&mut s);
+        let comment = next(&mut s);
+        s.schedule_cue(0, &comment);
+        assert!(!s.cue_ready(16, true, false));
+        assert_eq!(s.clock.deadline, 3516);
+        s.set_speed(2);
+        assert!(!s.cue_ready(3515, false, false));
+        assert!(!s.cue_ready(3516, false, true));
+        assert!(!s.cue_ready(3600, false, false));
+        assert_eq!(s.clock.deadline, 3900);
+        assert!(!s.cue_ready(3900, true, true));
+        s.set_speed(1);
+        assert!(!s.cue_ready(4000, false, true));
+        assert!(!s.cue_ready(4100, false, false));
+        assert!(!s.cue_ready(5099, false, false));
+        assert!(s.cue_ready(5100, false, false));
+    }
+
+    #[test]
+    fn skip_before_comment_yield_finishes_consumes_replacement_sound() {
+        let ten = master::ten_comment();
+        let kuso = master::kuso_comment();
+        let mobs = master::mob_comment();
+        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &live::scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+        let comment = s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+        s.schedule_cue(0, &comment);
+        s.skip();
+        assert!(s.cue_ready(16, false, false));
+        assert!(s.finished());
     }
 
     #[test]
@@ -223,13 +264,15 @@ mod tests {
             assert!(s.cue_ready(first, false, false));
             let step = next(&mut s);
             s.schedule_cue(first, &step);
-            let second = first + comment;
-            assert!(!s.cue_ready(first + 1, true, false));
+            assert!(!s.cue_ready(first + 16, false, false));
+            let second = first + 16 + comment;
+            assert!(!s.cue_ready(first + 17, true, false));
             assert!(!s.cue_ready(second - 1, false, false));
             assert!(s.cue_ready(second, false, false));
             let step = next(&mut s);
             s.schedule_cue(second, &step);
-            let due = second + (base / 14) * 9;
+            assert!(!s.cue_ready(second + 16, false, false));
+            let due = second + 16 + (base / 14) * 9;
             assert!(!s.cue_ready(due, true, false));
             assert!(!s.cue_ready(due + 500, false, false));
             let resumed = due + 500 + base;

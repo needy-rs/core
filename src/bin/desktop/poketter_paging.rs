@@ -4,6 +4,7 @@ use needy::scene::{self, PokeTweet, POKE_PAGE, POKE_PAGE_STEP};
 pub(super) struct PagingState {
     pub scroll: f32,
     pub page: usize,
+    position: Option<f32>,
     pending: Option<(f64, usize)>,
 }
 
@@ -26,16 +27,47 @@ impl PagingState {
         let height = scene::poke_content_height_measured(tweets, self.page, view.w, measure);
         let max = (height + if publishing { 58.0 } else { 0.0 } - view.h).max(0.0);
         self.scroll = (self.scroll - delta).clamp(0.0, max);
-        let next = if delta < 0.0 && self.scroll >= max * 0.99 && self.page < last {
-            self.scroll = max;
+        if max == 0.0 {
+            self.position = None;
+            return None;
+        }
+        let position = (max - self.scroll) / max;
+        if self.position.replace(position) == Some(position) { return None; }
+        let next = if position <= 0.01 && self.page < last {
             self.page + 1
-        } else if delta > 0.0 && self.scroll <= max * 0.01 && self.page > 0 {
-            self.scroll = 0.0;
+        } else if position >= 0.99 && self.page > 0 {
             self.page - 1
         } else { return None };
         self.pending = Some((now + 0.020, next));
         Some(next > self.page)
     }
+}
+
+#[test]
+fn paging_ignores_unchanged_edge_until_scroll_moves() {
+    let mut state = PagingState::default();
+    let tweets = vec![PokeTweet::default(); 51];
+    let view = scene::Rect { x: 0., y: 0., w: 710., h: 410. };
+    assert_eq!(state.update(0., -50000., &tweets[..50], view, None, false), None);
+    assert_eq!(state.update(1., -100., &tweets, view, None, false), None);
+    assert_eq!(state.update(2., 1., &tweets, view, None, false), Some(true));
+}
+
+#[test]
+fn paging_observes_normalized_position_after_resize_without_snapping() {
+    let mut state = PagingState::default();
+    let tweets = vec![PokeTweet::default(); 61];
+    let mut view = scene::Rect { x: 0., y: 0., w: 710., h: 410. };
+    let max = scene::poke_content_height_measured(&tweets, 0, view.w, None) - view.h;
+    let scroll = max * 0.985;
+    assert_eq!(state.update(0., -scroll, &tweets, view, None, false), None);
+    view.h += max * 0.01;
+    assert_eq!(state.update(1., 0., &tweets, view, None, false), Some(true));
+    assert_eq!(state.scroll, scroll);
+    assert_eq!(state.update(1.019, 0., &tweets, view, None, false), Some(true));
+    assert_eq!(state.page, 0);
+    assert_eq!(state.update(1.020, 0., &tweets, view, None, false), None);
+    assert_eq!(state.page, 1);
 }
 
 #[test]

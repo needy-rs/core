@@ -322,6 +322,7 @@ impl Notifications {
             self.list.last_mut().unwrap().window_epoch = g.windows.events;
         }
         g.windows.touched("Jine");
+        self.sync_windows(&g.windows);
     }
 
     
@@ -395,6 +396,7 @@ impl Notifications {
 
     
     pub fn click(&mut self, id: u32, g: &mut Game) -> Option<Click> {
+        self.sync_windows(&g.windows);
         let i = self.list.iter().position(|n| n.id == id)?;
         let n = self.list[i].clone();
         let mut c = Click::default();
@@ -760,9 +762,46 @@ mod tests {
         g.windows.minimize("Jine");
         n.on_jine_message(&mut g, false, "restored");
         assert!(g.windows.is_app_active("Jine"));
-        assert_eq!(n.len(), 2);
-        n.sync_windows(&g.windows);
         assert_eq!(n.len(), 1);
+        assert_eq!(n.list()[0].kind, Kind::Maturo);
+    }
+
+    #[test]
+    fn window_add_invalidates_clicks_before_the_next_frame() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 3);
+        let mut n = Notifications::new();
+        n.on_tweet_queued(&mut g, 1, master::system_text_cached(), true);
+        let id = n.list()[0].id;
+        g.windows.new_window("Poketter", false);
+        g.windows.new_window("Jine", false);
+        assert!(n.click(id, &mut g).is_none());
+        assert!(g.windows.is_app_active("Jine"));
+        assert!(n.is_empty());
+    }
+
+    #[test]
+    fn time_and_day_clicks_clear_mixed_stacks_once() {
+        let mut g = Game::new();
+        g.status.set(StatusType::DayIndex, 3);
+        let mut n = Notifications::new();
+        let sys = master::system_text_cached();
+        for (index, event) in [(1, "TimePassing2"), (3, "DayPassing")] {
+            n.on_jine_message(&mut g, false, "message");
+            n.add_time_passing(2, 0, sys, true);
+            n.on_tweet_queued(&mut g, 1, sys, true);
+            n.add_day_passing(sys, true);
+            n.add_maturo(true);
+            n.add_uraura("last");
+            let ids: Vec<_> = n.list().iter().map(|note| note.id).collect();
+            assert_eq!(ids.len(), 6);
+            assert!(std::mem::take(&mut n.clear_event_queue));
+            let click = n.click(ids[index], &mut g).unwrap();
+            assert_eq!(click.events, [event]);
+            assert!(!click.clear_event_queue);
+            assert!(n.is_empty());
+            assert!(ids.into_iter().all(|id| n.click(id, &mut g).is_none()));
+        }
     }
 
     #[test]

@@ -92,16 +92,39 @@ pub(super) fn pic_action(act: &str, open: &mut Option<usize>, scroll: &mut f32) 
         return None;
     }
     if let Some(n) = rest.strip_prefix("folder:").and_then(|n| n.parse().ok()) {
-        if open.is_none() {
-            FOLDER_LIST_SCROLL.with(|saved| saved.set(*scroll));
-        }
+        if open.is_some() || n >= scene::picture_folders(&[]).len() { return None; }
+        FOLDER_LIST_SCROLL.with(|saved| saved.set(*scroll));
         *open = Some(n);
         *scroll = 0.0;
         return None;
     }
-    let file = rest.strip_prefix("file:");
-    if file == Some(scene::MISSING_PICTURE) { return Some(scene::MISSING_PICTURE.into()); }
-    scene::picture_list().into_iter().find(|(i, f)| file.map_or(i == rest, |name| f == name)).map(|(_, f)| f)
+    let folder = (*open)?;
+    let file = rest.strip_prefix("file:")?;
+    let cells = scene::picture_folder_cells(folder, &|_, _| true);
+    cells.iter().any(|(id, name, _)| name == file || (!id.starts_with('@') && file == scene::MISSING_PICTURE))
+        .then(|| file.to_owned())
+}
+
+#[test]
+fn picture_actions_follow_active_folder_and_discard_returned_cells() {
+    let mut open = None;
+    let mut scroll = 124.0;
+    let photo = "pic:file:Ngocredits_1";
+    pic_action("pic:folder:999", &mut open, &mut scroll);
+    assert_eq!((open, scroll), (None, 124.0));
+    pic_action("pic:folder:0", &mut open, &mut scroll);
+    scroll = 42.0;
+    pic_action("pic:folder:1", &mut open, &mut scroll);
+    assert_eq!((open, scroll), (Some(0), 42.0));
+    assert_eq!(pic_action(photo, &mut open, &mut scroll).as_deref(), Some("Ngocredits_1"));
+    assert_eq!(pic_action("pic:file:NoImagePicture", &mut open, &mut scroll).as_deref(), Some(scene::MISSING_PICTURE));
+    assert_eq!(pic_action("pic:Credits", &mut open, &mut scroll), None);
+    pic_action("pic:back", &mut open, &mut scroll);
+    assert_eq!(pic_action(photo, &mut open, &mut scroll), None);
+    pic_action("pic:folder:1", &mut open, &mut scroll);
+    assert_eq!(pic_action(photo, &mut open, &mut scroll), None);
+    pic_action("pic:back", &mut open, &mut scroll);
+    assert_eq!(scroll, 124.0);
 }
 
 #[test]
@@ -207,20 +230,20 @@ pub(super) fn draw_viewer(tex: &HashMap<String, Option<Texture2D>>, viewer: &Pic
     let (sw, sh) = (screen_width(), screen_height());
     let backdrop = if super::ADAPTIVE { Color::new(0.0, 0.0, 1.0, 0.85) } else { Color::new(0.0, 0.0, 0.0, 0.85) };
     draw_rectangle(0.0, 0.0, sw, sh, backdrop);
-    if let Some(Some(t)) = tex.get(&format!("pics/{file}.png")) {
-        let (x, y, w, h) = viewer_rect(sw, sh, t.width(), t.height());
-        let canvas_h = (sw / scene::CANVAS_W * scene::CANVAS_H).min(sh);
-        let visible = viewer.visible_fraction(get_time(), canvas_h, y - (sh - canvas_h) * 0.5, h);
-        if visible > 0.0 {
-            draw_texture_ex(t, x, y, WHITE, DrawTextureParams {
-                dest_size: Some(vec2(w, h * visible)),
-                source: Some(Rect::new(0.0, 0.0, t.width(), t.height() * visible)),
-                ..Default::default()
-            });
-        }
+    let texture = tex.get(&format!("pics/{file}.png")).and_then(Option::as_ref);
+    let (width, height) = texture.map_or((scene::CANVAS_W, scene::CANVAS_H), |t| (t.width(), t.height()));
+    let (x, y, w, h) = viewer_rect(sw, sh, width, height);
+    let canvas_h = (sw / scene::CANVAS_W * scene::CANVAS_H).min(sh);
+    let visible = viewer.visible_fraction(get_time(), canvas_h, y - (sh - canvas_h) * 0.5, h);
+    if visible <= 0.0 { return; }
+    if let Some(t) = texture {
+        draw_texture_ex(t, x, y, WHITE, DrawTextureParams {
+            dest_size: Some(vec2(w, h * visible)),
+            source: Some(Rect::new(0.0, 0.0, width, height * visible)),
+            ..Default::default()
+        });
     } else if file == scene::MISSING_PICTURE {
-        let (x, y, w, h) = viewer_rect(sw, sh, scene::CANVAS_W, scene::CANVAS_H);
-        draw_rectangle(x, y, w, h, Color::new(0.78, 0.74, 0.9, 1.0));
+        draw_rectangle(x, y, w, h * visible, Color::new(0.78, 0.74, 0.9, 1.0));
     }
 }
 

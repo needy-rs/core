@@ -16,6 +16,8 @@ struct Track {
     maximized: bool,
     target: Rect,
     end_offset: f32,
+    scale_from: f32,
+    scale_started: f64,
     started: f64,
     tween: Tween,
 }
@@ -23,7 +25,7 @@ struct Track {
 #[derive(Clone, Copy)]
 enum Tween {
     Idle,
-    Slide { scale: f32, y: f32, delta: f32 },
+    Slide { y: f32, delta: f32 },
     Maximize(Rect),
 }
 
@@ -34,28 +36,33 @@ impl Track {
         now >= self.started + Self::DURATION
     }
 
-    fn progress(&self, now: f64) -> f32 {
-        let t = ((now - self.started) / Self::DURATION).clamp(0.0, 1.0) as f32;
+    fn progress(started: f64, now: f64) -> f32 {
+        let t = ((now - started) / Self::DURATION).clamp(0.0, 1.0) as f32;
         t * (2.0 - t)
     }
 
     fn transform(&self, now: f64) -> (f32, f32) {
-        let t = self.progress(now);
         let end_scale = if self.minimized { 0.1 } else { 1.0 };
-        match self.tween {
-            Tween::Slide { scale, y, delta } => (
-                scale + (end_scale - scale) * t,
-                (y + delta * t).round_ties_even() - self.target.y,
-            ),
-            _ => (end_scale, self.end_offset),
-        }
+        let scale = if now >= self.scale_started + Self::DURATION {
+            end_scale
+        } else {
+            self.scale_from
+                + (end_scale - self.scale_from) * Self::progress(self.scale_started, now)
+        };
+        let offset = match self.tween {
+            Tween::Slide { y, delta } => {
+                (y + delta * Self::progress(self.started, now)).round_ties_even() - self.target.y
+            }
+            _ => self.end_offset,
+        };
+        (scale, offset)
     }
 
     fn layout(&self, now: f64, mut rect: Rect) -> Rect {
         let Tween::Maximize(from) = self.tween else {
             return rect;
         };
-        let t = self.progress(now);
+        let t = Self::progress(self.started, now);
         if t == 1.0 {
             return rect;
         }
@@ -100,8 +107,23 @@ impl WindowMotion {
                 .filter(|tr| tr.app == w.app && tr.kind == w.kind)
             {
                 if maximized && !track.maximized {
+                    let mut from = track.target;
+                    if w.kind == WinKind::NoInteractive {
+                        let (scale, offset) = track.transform(now);
+                        from.y += offset;
+                        if track.minimized {
+                            track.scale_from = scale;
+                            track.scale_started = now;
+                        }
+                    } else {
+                        from.y += track.end_offset;
+                        if track.minimized {
+                            from.y += 1500.0;
+                        }
+                        track.scale_from = 1.0;
+                    }
                     track.end_offset = 0.0;
-                    track.tween = Tween::Maximize(track.target);
+                    track.tween = Tween::Maximize(from);
                     track.started = now;
                 } else if minimized != track.minimized {
                     let continue_slide = w.kind == WinKind::NoInteractive && !track.finished(now);
@@ -110,16 +132,24 @@ impl WindowMotion {
                     } else {
                         (if minimized { 1.0 } else { 0.1 }, track.end_offset)
                     };
-                    let y = target.y + offset;
+                    let y = if matches!(track.tween, Tween::Slide { .. }) && !track.finished(now) {
+                        track.target.y + offset
+                    } else {
+                        target.y + offset
+                    };
                     let delta = if minimized { -1500.0 } else { 1500.0 };
                     track.end_offset = (y + delta).round_ties_even() - target.y;
-                    track.tween = Tween::Slide { scale, y, delta };
+                    track.scale_from = scale;
+                    track.scale_started = now;
+                    track.tween = Tween::Slide { y, delta };
                     track.started = now;
                 } else if !maximized && track.maximized || track.finished(now) {
                     track.tween = Tween::Idle;
                     if target.y != track.target.y && !minimized {
                         track.end_offset = 0.0;
                     }
+                } else if let Tween::Slide { y, delta } = track.tween {
+                    track.end_offset = (y + delta).round_ties_even() - target.y;
                 }
                 track.target = target;
                 track.minimized = minimized;
@@ -152,6 +182,8 @@ impl WindowMotion {
                     maximized,
                     target,
                     end_offset: if minimized { -1500.0 } else { 0.0 },
+                    scale_from: if minimized { 0.1 } else { 1.0 },
+                    scale_started: now,
                     started: now,
                     tween,
                 },
@@ -424,6 +456,60 @@ mod tests {
         assert_eq!(motion.pose(id, BASE).rect, Rect { y: 405.0, ..BASE });
         motion.sync(&windows, 1.0);
         assert_eq!(motion.pose(id, BASE).rect.y, 405.0);
+    }
+
+    #[test]
+    fn moving_during_restore_keeps_the_slide_endpoint_after_completion() {
+        let mut windows = Windows::new();
+        let id = windows.new_window("Asobu", false).unwrap().id;
+        windows.place_window("Asobu", 20.0, 130.75);
+        let mut motion = WindowMotion::default();
+        motion.sync(&windows, 0.0);
+        windows.minimize("Asobu");
+        motion.sync(&windows, 0.0);
+        windows.touched("Asobu");
+        motion.sync(&windows, 0.2);
+        windows.place_window("Asobu", 20.0, 180.0);
+        let moved = Rect { y: 80.0, ..BASE };
+        motion.sync(&windows, 0.3);
+        let mid = motion.pose(id, moved).rect;
+        assert_eq!(mid.y + mid.h, -244.0);
+        motion.sync(&windows, 0.4);
+        assert_eq!(motion.pose(id, moved).rect.y, 31.0);
+        windows.minimize("Asobu");
+        motion.sync(&windows, 0.5);
+        assert_eq!(motion.pose(id, moved).rect.y, 31.0);
+    }
+
+    #[test]
+    fn maximize_during_pop_preserves_only_nointeractive_scale_timing() {
+        for independent in [false, true] {
+            let mut windows = Windows::new();
+            let id = if independent {
+                windows.new_window_nointeractive("Asobu").unwrap().id
+            } else {
+                windows.new_window("Asobu", false).unwrap().id
+            };
+            let mut motion = WindowMotion::default();
+            motion.sync(&windows, 0.0);
+            windows.minimize("Asobu");
+            motion.sync(&windows, 0.0);
+            windows.touched("Asobu");
+            motion.sync(&windows, 0.2);
+            motion.sync(&windows, 0.3);
+            let before = motion.pose(id, BASE);
+            windows.toggle_maximize("Asobu");
+            motion.sync(&windows, 0.3);
+            let pose = motion.pose(id, BASE);
+            assert_eq!(pose.scale, if independent { before.scale } else { 1.0 });
+            assert_eq!(pose.interactive, !independent);
+            motion.sync(&windows, 0.35);
+            let expected = if independent { 0.94375 } else { 1.0 };
+            assert!((motion.pose(id, BASE).scale - expected).abs() < 0.00001);
+            motion.sync(&windows, 0.4);
+            assert_eq!(motion.pose(id, BASE).scale, 1.0);
+            assert_ne!(motion.pose(id, BASE).layout, BASE);
+        }
     }
 
     #[test]
