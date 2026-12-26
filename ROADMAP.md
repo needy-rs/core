@@ -2,20 +2,20 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Desktop checklist: 370/375 (98.67%), 5 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
+**Desktop checklist: 371/375 (98.93%), 4 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
 
 ## Where to resume
 
 1. **Day 18:** compare reward timing and notification order under the same frame schedule, including a slow frame. The separate player report is archived below.
 2. **Desktop:** prioritize ordinary gameplay, event timing and input handling. Use isolated settings and prepared states for focused release checks. Full graphical gallery runs from BIOS are out of scope.
-3. **Original game comparison:** match day, inputs, locale, resolution and frame rate for day 18 rewards, event selection, Yugami and the audio comparisons below.
+3. **Original game comparison:** match day, inputs, locale, resolution and frame rate for day 18 rewards, Yugami and the audio comparisons below.
 4. **Android (paused):** device, ADB and APK work is on hold. Gamepad and extended video testing are deferred.
 
 The short hashes below identify the original development checkpoints. For checkpoints grouped into a later commit, use `git log --oneline --fixed-strings --grep=<short-hash>` to locate the group. A group contains the final state of its changes, including subsequent fixes within that group.
 
 ## Measured coverage
 
-Linux integration after the English BIOS fix: **1,492 passed, 0 failed, 3 ignored**. All 411 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration including the day 7–10 event replay: **1,493 passed, 0 failed, 3 ignored**. All 412 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -149,7 +149,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] StatusManager: compute follower growth — `follower_gain_formula`.
 - [x] `task_manager_displays_clamped_trip_then_unread_totals` checks actual Task Manager text items before the trip (3/98), after clamping (0/100), and after the unread penalty (4/95), following StatusManager and GraphManager. Prepared layout test, not a screenshot.
 - [x] `action_windows_expire_after_one_three_and_twelve_entries`, `five_remaining_topics_exclude_general_pool_and_four_append_unseen_only`, `missing_topic_consumes_one_draw_before_exhaustion`, `raised_stress_cap_unlocks_strict_follower_tiers_without_high_stress` and `trauma_and_recording_preempt_stress_and_follower_events` (`e9b4018`) compare Uzagarami history windows, topic exhaustion, strict follower tiers and event priority against the local C# selectors. Full command-driven exhaustion and JINE presentation remain open.
-- [ ] Compare event selection and RNG order with Unity during an ordinary multi-day run.
+- [x] `unity_day7_to_day10_sleep_event_order` replays six gameplay draws from a continuous Unity run starting on a prepared day 7. Three sleeps through the UI produced four morning dialogues and three transitions. All seven decisions matched, including the day 8 rent warning without a scenario draw. Rust uses the recorded stats and rolls; the 26 presentation draws and identical output from a shared seed are outside this comparison.
 
 **Actions and day transitions**
 - [x] `nade_action_holds_stats_and_time_until_three_pats` uses the same staged action path as the desktop. The separate petting implementation used only by the old test was removed. The check verifies the command lock, deferred Stress and Love changes and the time notification.
