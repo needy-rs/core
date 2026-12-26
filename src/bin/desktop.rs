@@ -2315,7 +2315,7 @@ async fn main() {
             }
         }
         let any_click = click.is_some();
-        stream_exit.tick(&mut g, now_ms, any_click, &mut want_se);
+        stream_exit.update(&mut g, &mut runner, now_ms, any_click, &mut want_se);
         stream_exit.unread_sounds.tick(&g, now_ms, &mut want_se);
 
         if let Some(m) = meta.as_mut() {

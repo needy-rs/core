@@ -93,14 +93,20 @@ impl StreamExit {
         self.dispatch(g, tweets, now, sounds)
     }
 
-    pub(super) fn tick(&mut self, g: &mut needy::game::Game, now: u64, skip: bool, sounds: &mut Vec<String>) {
+    pub(super) fn update(&mut self, g: &mut needy::game::Game, runner: &mut Runner, now: u64, skip: bool, sounds: &mut Vec<String>) {
+        if self.tick(g, now, skip, sounds) && std::mem::take(&mut g.notifications.clear_event_queue) {
+            runner.clear();
+        }
+    }
+
+    pub(super) fn tick(&mut self, g: &mut needy::game::Game, now: u64, skip: bool, sounds: &mut Vec<String>) -> bool {
         if self.penalty.is_some_and(|due| skip || now >= due) {
             self.penalty = None;
             self.unread_sounds.begin(g, now, sounds);
             g.midoku_tweet();
         }
         if let Some(reveal) = &mut self.reveal {
-            if !reveal.tick(g, now, sounds) { return; }
+            if !reveal.tick(g, now, sounds) { return false; }
             self.reveal = None;
             let count = g.notifications.len() as u64;
             if count > 0 {
@@ -108,13 +114,41 @@ impl StreamExit {
                 g.notifications.sync_windows(&g.windows);
             }
             self.advance = Some(now + count * u64::from(needy::live::MIDDLE));
-            if count > 0 { return; }
+            if count > 0 { return false; }
         }
         if self.penalty.is_none() && self.advance.is_some_and(|due| skip || now >= due) {
             self.advance = None;
+            let before = g.notifications.len();
             g.finish_haishin_rewards();
+            return g.notifications.len() > before;
         }
+        false
     }
+}
+
+#[test]
+fn stream_time_notice_clears_earlier_events_without_erasing_its_click() {
+    use needy::status::StatusType::{DayIndex, DayPart};
+    let mut g = needy::game::Game::new();
+    g.status.set(DayIndex, 4);
+    g.status.set(DayPart, 0);
+    g.start_haishin("Zatudan", 1).unwrap();
+    g.stream_started();
+    let mut exit = StreamExit::default();
+    let mut sounds = vec![];
+    let mut runner = Runner::new();
+    exit.finish(&mut g, &needy::master::tweet(), 0, &mut sounds).unwrap();
+    runner.enqueue("Event_CheckBGM");
+    exit.update(&mut g, &mut runner, 1250, false, &mut sounds);
+    assert_eq!(runner.queued(), ["Event_CheckBGM"]);
+    exit.update(&mut g, &mut runner, 2050, false, &mut sounds);
+    assert!(runner.queued().is_empty());
+    let mut notes = std::mem::take(&mut g.notifications);
+    let click = notes.click(notes.list()[0].id, &mut g).unwrap();
+    g.notifications = notes;
+    for event in click.events { runner.enqueue(&event); }
+    exit.update(&mut g, &mut runner, 2051, false, &mut sounds);
+    assert_eq!(runner.queued(), ["TimePassing1"]);
 }
 
 #[test]
