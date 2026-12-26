@@ -237,14 +237,19 @@ mod decoder_tests {
     }
 }
 
-const WINDOW_SOUNDS: [&str; 4] = ["SE_kari", "SE_window_close", "SE_pirodown", "SE_command_execute"];
+const WINDOW_SOUNDS: &[&str] = &[
+    "SE_kari", "SE_window_close", "SE_pirodown", "SE_command_execute",
+    #[cfg(not(target_os = "android"))]
+    "SE_poko",
+];
 
 #[test]
-fn window_sounds_fit_one_megabyte_and_survive_idle_eviction() {
+fn window_sounds_include_pointer_click_and_survive_idle_eviction() {
+    assert_eq!(WINDOW_SOUNDS.contains(&"SE_poko"), cfg!(not(target_os = "android")));
     let total: usize = WINDOW_SOUNDS.iter().map(|id| sound_pcm_bytes(id)).sum();
-    assert!(total > 0 && total < 1024 * 1024);
+    assert!(total > 0 && total < 1280 * 1024);
     let mut last = HashMap::from([("SE_other".to_owned(), 0.0)]);
-    for id in WINDOW_SOUNDS {
+    for &id in WINDOW_SOUNDS {
         assert!(sound_pcm_bytes(id) > 0);
         last.insert(id.to_owned(), 0.0);
     }
@@ -350,7 +355,6 @@ impl Audio {
         }
     }
 
-    #[cfg(target_os = "android")]
     pub(super) async fn preload_window_sounds(&mut self) {
         for id in WINDOW_SOUNDS { self.load(id).await; }
     }

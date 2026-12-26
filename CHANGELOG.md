@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Preload desktop control panel fonts and window sounds to reduce stalls on first open and after idle periods.
+
 - Corrected calendar spacing, date glyphs, headings and selection arrow. Removed horizontal tearing during the transition.
 
 - Restored the purple title icon, pixel fonts and line wrapping in the Russian startup warning.

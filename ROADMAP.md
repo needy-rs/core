@@ -13,7 +13,11 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration including the day 7–10 event replay: **1,493 passed, 0 failed, 3 ignored**. All 414 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration including the day 7–10 event replay: **1,495 passed, 0 failed, 3 ignored**. All 414 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
+
+Desktop window performance: two Linux release replays of 15 ControlPanel open/close cycles with a 660-frame pause reduced the post-idle 30-frame mean from 28.1–35.4 ms to 16.6–16.7 ms. Warm repeats stayed near 16.7 ms. Preloading added about one second before the first frame and raised initial RSS from 252 to 339 MB. `preloaded_panel_fonts_survive_idle_without_pinning_other_faces` covers retention. `NEEDY_FRAME_LOG=1` now reports peak frame intervals as well as means. Profile the first open separately: a follow-up run still peaked at 67.9 ms there.
+
+An isolated release replay alternated ControlPanel and Poketter every six frames per action. All 24 closes fired. The first 30-frame block with opens peaked at 47.3 ms; later blocks peaked at 17.3–18.3 ms. Concurrent integration testing caused larger outliers, including a 252.9 ms first block peak.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -543,7 +547,7 @@ The separate quad-snd test `changing_loop_preserves_position_and_finishes_curren
 - [x] `resume_preserves_gallery_scroll_but_cancels_pending_swipe` (`ee0f31e`) simulates background and resume. No hardware run.
 - [x] `calendar_discards_held_taps_and_drag_release_before_unlock` verifies that the calendar input lock cancels contacts before release and accepts a fresh tap. Desktop input simulation only; repeat on hardware.
 - [x] `release_then_short_tap_keeps_both_positions` (`ba94cd6`) and `command_fires_on_touch_down_once_even_with_finger_drift` cover same-frame drag release and direct command buttons. Lists keep release-based taps to allow scrolling.
-- [x] `alternating_windows_keep_small_sprites_until_byte_pressure` and `panel_reopen_renews_font_grace_then_releases_unused_metrics` (`bab351f`) cover warm reopens. `window_sounds_fit_one_megabyte_and_survive_idle_eviction` checks the four preloaded cues. Sharing the parsed action table reduced 1000 pairs of visibility checks from 128 ms to 1.6 ms on the Linux release host. This microbenchmark does not measure phone frame time.
+- [x] `alternating_windows_keep_small_sprites_until_byte_pressure` and `panel_reopen_renews_font_grace_then_releases_unused_metrics` (`bab351f`) cover warm reopens. `window_sounds_include_pointer_click_and_survive_idle_eviction` checks the four original cues plus the desktop pointer sound. Sharing the parsed action table reduced 1000 pairs of visibility checks from 128 ms to 1.6 ms on the Linux release host. This microbenchmark does not measure phone frame time.
 - [x] `broadcast_tap_rejects_replaced_comment_and_overlay` and `broadcast_comment_swipe_respects_foreground_window` (`3d0232c`) check comment identity across touch frames and preserve foreground scrolling. Desktop compares the current hit with the initial touch before dispatch.
 - [x] `dropdown_consumes_outside_tap_until_closed` and `dropdown_swipe_then_tap_selects_visible_day_only` (`4a166a3`) cover first swipe, tap isolation and selection. Four dropdown tests and the ARM64 compile check passed. Device testing remains open.
 - [x] `1661c41` and integration: `slider_short_touch_uses_release_without_losing_hit_or_repeating` and `slider_tracks_release_and_drops_cancelled_or_reused_contact` exercise single-frame taps and longer drags. Both boot and desktop use the same release coordinates. Host simulation only.

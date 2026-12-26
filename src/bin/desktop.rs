@@ -392,7 +392,6 @@ async fn main() {
     let mut ten_t0 = 0f32;
     let mut audio = Audio { catalog: needy::audio::catalog(), loaded: HashMap::new(), ctx: None, pending_bgm: None, bgm_decoder: None, channels: needy::audio::Channels::default(), bgm_vol: 1.0, se_vol: 1.0, se_last: HashMap::new(), looping_se: HashSet::new(), keep_audio: std::env::var("NEEDY_AUDIO_KEEP").is_ok(), fx: needy::audio::AudioFx::default() };
 
-    #[cfg(target_os = "android")]
     audio.preload_window_sounds().await;
     let mut want_bgm: Option<(String, bool)> = None;
 
@@ -635,6 +634,8 @@ async fn main() {
     let mut frame = 0u64;
 
     let mut frame_t0 = get_time();
+    let trace_frames = std::env::var_os("NEEDY_FRAME_LOG").is_some();
+    let mut peak_ms = 0.0_f32;
     let mut post_fx: HashMap<&'static str, PostFx> = ["OD", "OD2", "OD3", "Psyche", "Weed", "GoCrazy", "Kyouizon", "Bleeding", "SatujinNoise", "SatujinGata", "Anmaku", "Otona", "Noisy", "Invert", "horror", "Yugami", "BloomLight", "Kakusei", "Powapowa", "NetShut", "DayPassingNoise", "PoemNoise"]
         .into_iter()
         .filter_map(|k| PostFx::new(k).map(|p| (k, p)))
@@ -650,6 +651,8 @@ async fn main() {
     audio.set_volumes(needy::audio::channel_gain(settings.bgm_volume), needy::audio::channel_gain(settings.se_volume));
     needy::settings::select_lang(settings.lang());
     apply_font(settings.lang()).await;
+    #[cfg(not(target_os = "android"))]
+    preload_panel_fonts().await;
 
 
     let mut shell_lang = needy::settings::current_lang();
@@ -4785,9 +4788,11 @@ async fn main() {
         }
         if let Some(app) = auto_open.take() { g.windows.new_window(&app, false); }
         frame += 1;
-        if std::env::var("NEEDY_FRAME_LOG").is_ok() && frame % 30 == 0 {
+        peak_ms = peak_ms.max(elapsed_s * 1000.0);
+        if trace_frames && frame % 30 == 0 {
             let now = get_time();
-            eprintln!("FRAME_LOG f={frame} dt={:.1}ms clip={} shader={shader_active:?}", (now - frame_t0) * 1000.0 / 30.0, ame.current);
+            eprintln!("FRAME_LOG f={frame} dt={:.1}ms clip={} shader={shader_active:?} peak={peak_ms:.1}ms", (now - frame_t0) * 1000.0 / 30.0, ame.current);
+            peak_ms = 0.0;
             frame_t0 = now;
         }
         if panel_flipped { set_camera(&camera_for_rt(sw, sh, view, rt.clone())); }

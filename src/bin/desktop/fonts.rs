@@ -554,6 +554,15 @@ const PANEL_GRACE_FRAMES: u16 = 600;
 
 thread_local! {
     static PANEL_GRACE: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
+    static PANEL_PRELOADED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+const PANEL_KEYS: [&str; 4] = ["jp", "latin", "zh", "ko"];
+
+#[cfg(not(target_os = "android"))]
+pub(super) async fn preload_panel_fonts() {
+    for key in PANEL_KEYS { ensure_font(key).await; }
+    PANEL_PRELOADED.set(true);
 }
 
 pub(super) fn panel_fonts_used() {
@@ -569,6 +578,7 @@ fn panel_fonts_warm() -> bool {
 
 fn active_font(key: &str, primary: &str) -> bool {
     key == primary || (primary == "jp" && key == "latin")
+        || (PANEL_PRELOADED.get() && PANEL_KEYS.contains(&key))
 }
 
 pub(super) fn retain_current_font() {
@@ -747,6 +757,18 @@ mod tests {
     }
 
     #[test]
+    fn preloaded_panel_fonts_survive_idle_without_pinning_other_faces() {
+        PANEL_PRELOADED.set(true);
+        panel_fonts_used();
+        for _ in 0..=PANEL_GRACE_FRAMES { retain_current_font(); }
+        for lang in super::super::CP_LANGS {
+            assert!(active_font(font_key(lang), "zh"));
+        }
+        assert!(!active_font(NICO_FONT, "zh"));
+        PANEL_PRELOADED.set(false);
+    }
+
+    #[test]
     fn panel_language_labels_have_visible_glyphs_in_the_selected_fonts() {
         use needy::scene;
         let prefabs = scene::prefabs();
@@ -758,6 +780,7 @@ mod tests {
         for item in &items {
             let scene::Kind::Text { text, .. } = &item.kind else { continue };
             let Some(key) = label_font_key(&item.path) else { continue };
+            assert!(PANEL_KEYS.contains(&key));
             count += 1;
             assert!(!text.is_empty());
             for ch in text.chars().filter(|ch| !ch.is_whitespace()) {
