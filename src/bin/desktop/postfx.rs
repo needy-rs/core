@@ -117,7 +117,8 @@ impl PanelFades {
             "Otona" => self.otona = Some(Tween::new(0.0, 1.0, 1.0, Ease::OutQuad, now)),
             "Noisy" => {
                 self.otona = Some(Tween::new(0.0, 0.0, 1.0, Ease::Linear, now));
-                self.noisy = Some(Tween::new(0.0, 1.0, 1.0, Ease::InExpo, now));
+                let from = self.weight("Noisy", needy::postfx::default_weight("Noisy"), now);
+                self.noisy = Some(Tween::new(from, 1.0, 1.0, Ease::InExpo, now));
             }
             _ => return false,
         }
@@ -136,6 +137,20 @@ impl PanelFades {
             _ => None,
         }.map_or(shared, |t| t.sample(now).0)
     }
+}
+
+#[test]
+fn noisy_reselection_preserves_its_current_weight_and_resets_otona() {
+    let mut fades = PanelFades::default();
+    fades.start("Noisy", 0.0);
+    fades.start("Otona", 0.25);
+    assert_eq!(fades.weight("Otona", 0.0, 0.5), 0.4375);
+    fades.start("Noisy", 0.5);
+    assert_eq!(fades.weight("Otona", 0.0, 0.5), 0.0);
+    assert_eq!(fades.weight("Noisy", 0.0, 0.5), 0.03125);
+    assert_eq!(fades.weight("Noisy", 0.0, 1.0), 0.0615234375);
+    fades.start("Noisy", 1.5);
+    assert_eq!(fades.weight("Noisy", 0.0, 1.5), 1.0);
 }
 
 #[test]

@@ -176,10 +176,11 @@ impl Tween {
 
     
     pub fn sample(&self, now: f64) -> (f32, bool) {
-        let t = ((now - self.t0) / self.dur as f64) as f32;
-        if t >= 1.0 - 1e-5 {
+        let elapsed = (now - self.t0) as f32;
+        if elapsed >= self.dur {
             (self.to, true)
         } else {
+            let t = elapsed / self.dur;
             (self.from + (self.to - self.from) * self.ease.eval(t), false)
         }
     }
@@ -699,6 +700,29 @@ mod tests {
         assert!((Ease::Linear.eval(0.37) - 0.37).abs() < 1e-6);
         
         assert!((Ease::OutExpo.eval(1.0) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn manager_tweens_stay_active_until_their_duration() {
+        for (duration, ease) in [
+            (0.8, Ease::OutQuad),
+            (1.0, Ease::OutQuad),
+            (1.0, Ease::InExpo),
+            (16.0, Ease::Linear),
+        ] {
+            let tween = Tween::new(0.0, 1.0, duration as f32, ease, 100.0);
+            assert!(!tween.sample(100.0 + duration * 0.999995).1);
+            assert_eq!(tween.sample(100.0 + duration), (1.0, true));
+        }
+    }
+
+    #[test]
+    fn calm_reset_retains_weight_before_sixteen_seconds() {
+        let reset = Tween::new(1.0, 0.0, 16.0, Ease::Linear, 0.0);
+        let (weight, done) = reset.sample(15.9999);
+        assert!(!done);
+        assert!((weight - 0.00000625).abs() < 1e-7);
+        assert_eq!(reset.sample(16.0), (0.0, true));
     }
 
     #[test]
