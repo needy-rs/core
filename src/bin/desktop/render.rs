@@ -8,6 +8,9 @@ use super::viewport::{reset_scissor, viewport, Viewport};
 #[path = "render/title.rs"]
 mod title;
 
+#[path = "render/window.rs"]
+mod window;
+
 pub(super) fn draw_items(list: &[scene::Item], tex: &HashMap<String, Option<Texture2D>>, k: f32) {
     draw_items_clipped(list, tex, k, |rect, view| {
         scene::clip_px_at(rect, k, screen_dpi_scale(), view.ox, view.oy)
@@ -50,6 +53,7 @@ fn draw_items_clipped(
     let masks = scene::clip_views(list);
     let view = viewport();
     let mut scissor = None;
+    let mut inactive = false;
     for it in list {
         let next = scene::clip_for(&masks, &it.path).map(|rect| clip(rect, view));
         if next != scissor {
@@ -64,7 +68,16 @@ fn draw_items_clipped(
 
         match &it.kind {
             Kind::Image { sprite, color, sliced } => {
-                let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                let mut c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                let frame = sprite.as_ref().is_some_and(|s| matches!(s.png.as_str(), "windowbase_active.png" | "windowbase_inactive.png"));
+                if frame { inactive = sprite.as_ref().is_some_and(|s| s.png == "windowbase_inactive.png"); }
+                let button = it.path.starts_with("/WindowBase/Contents/Header/Button_");
+                if button && inactive {
+                    c.a *= 0.18;
+                }
+                let (x, y, w, h) = if frame || button || it.path == "/WindowBase/Contents/Header/Icon" {
+                    (x.round(), if button { y.floor() } else { y.round() }, w.round(), h.round_ties_even())
+                } else { (x, y, w, h) };
                 if sprite.as_ref().is_some_and(|s| s.png == "__solid")
                     || sprite.is_none() && it.path.ends_with("/Caution/WindowBase/Header/Icon") {
                     draw_rectangle(x, y, w, h, c);
@@ -110,6 +123,22 @@ fn draw_items_clipped(
                 }
             }
             Kind::Text { text: t, size, color, align } => {
+                if matches!(it.path.as_str(), "jine/text" | "jine/opttext" | "jine/kidoku") && needy::settings::current_lang() == needy::stream::Lang::Ru {
+                    let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                    if window::label(t, x, y + *size * k * 0.8, *size * k, false, c) { continue; }
+                }
+                if it.path.contains("/ControllPanel/") || it.path.ends_with("/Header/Title") {
+                    let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                    if super::fonts::panel_text(&it.path, t, Rect::new(x, y, w, h), k, c) { continue; }
+                }
+                if it.path.contains("/App_TaskManager/BG/SliderParent/") {
+                    let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                    if window::status(&it.path, t, Rect::new(x, y, w, h), *size * k, c) { continue; }
+                }
+                if it.path.contains("/Taskbar/") || it.path.contains("/ShortCutParent/") {
+                    let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                    if super::fonts::shell_text(&it.path, t, Rect::new(x, y, w, h), k, c) { continue; }
+                }
                 if it.path.contains("/Caution/WindowBase/") && needy::settings::current_lang() == needy::stream::Lang::Ru {
                     let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
                     if super::fonts::caution_text(&it.path, t, Rect::new(x, y, w, h), k, c) { continue; }

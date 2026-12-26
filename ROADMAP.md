@@ -13,6 +13,8 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
+Desktop UI at 960×540, prepared day 10: Russian and English release captures match Unity in 19 of 20 shortcut and taskbar text masks. The Russian day number has a one-pixel difference. Window title and button masks match in both languages. The follower count and affection value still differ by 76 and 26 mask pixels respectively. Compare JINE with identical chat history before adjusting bubble widths or line breaks.
+
 Linux integration including the day 7–10 event replay: **1,495 passed, 0 failed, 3 ignored**. All 414 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
 
 Desktop window performance: two Linux release replays of 15 ControlPanel open/close cycles with a 660-frame pause reduced the post-idle 30-frame mean from 28.1–35.4 ms to 16.6–16.7 ms. Warm repeats stayed near 16.7 ms. Preloading added about one second before the first frame and raised initial RSS from 252 to 339 MB. `preloaded_panel_fonts_survive_idle_without_pinning_other_faces` covers retention. `NEEDY_FRAME_LOG=1` now reports peak frame intervals as well as means. Profile the first open separately: a follow-up run still peaked at 67.9 ms there.
@@ -608,7 +610,7 @@ Russian Caution at 960×540: the header, square, warning heading and button text
 - [x] `ee70dc6` localizes NetaChoose guidance and the start button even without a dynamic view, plus four labels in the result and debug task managers — `prefab_labels_match_original_japanese_and_localized_tables`.
 - [x] Notification prefab: preserve size and fit ellipsis — `notification_preserves_size_and_reserves_ellipsis_width`.
 - [x] ControllPanel prefab: verify toggle geometry with and without screen size controls — `control_panel_android_reflows_without_window_size`.
-- [x] `panel_language_labels_have_visible_glyphs_in_the_selected_fonts` and `check_panel_locales.py` (`3200f0c`) cover the desktop language list. Russian, Japanese and Korean release captures at 960×540 had matching text masks for all eleven labels and the same 25×26 icon at the selected language. Original Unity captures remain outstanding.
+- [x] `panel_language_labels_have_visible_glyphs_in_the_selected_fonts` and `check_panel_locales.py` (`3200f0c`) cover the desktop language list. A Russian Unity reference with both audio sliders at 60 confirms the panel title, music label, maximum resolution and cancel button masks. The volume digits, slider graphics, scale choices and individual language labels still have small differences. Japanese and Korean Unity comparisons remain open.
 
 Earlier checkpoint (`abf492b`): 1,191 tests passed with two opt-in movie tests and one Windows bundle test ignored. The desktop binary passed the Rust 1.87 ARM64 compile check. Linux captures of the Normal ending showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 11 tests. Prepared states covered all 26 endings, while fresh logical routes covered 20 gallery outcomes and Megaten at that point.
 

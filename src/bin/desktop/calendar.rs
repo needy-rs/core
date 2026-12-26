@@ -55,20 +55,34 @@ impl BitmapFont {
     }
 }
 
+thread_local! {
+    static DIGITS: std::cell::OnceCell<std::rc::Rc<BitmapFont>> = const { std::cell::OnceCell::new() };
+}
+
+pub(super) fn draw_digits(label: &str, center: f32, baseline: f32, size: f32, color: Color) -> bool {
+    DIGITS.with(|slot| {
+        let Some(font) = slot.get() else { return false };
+        if font.texture.is_none() || font.width(label, size).is_none() { return false; }
+        font.draw(label, center, baseline, size, color);
+        true
+    })
+}
+
 pub(super) struct CalendarFonts {
-    dates: BitmapFont,
+    dates: std::rc::Rc<BitmapFont>,
     russian: BitmapFont,
 }
 
 impl CalendarFonts {
     fn metrics() -> Self {
         let [dates, russian]: [BitmapFont; 2] = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/calendar_fonts.json"))).expect("calendar font metrics");
-        Self { dates, russian }
+        Self { dates: std::rc::Rc::new(dates), russian }
     }
 
     pub(super) fn load() -> Self {
         let mut fonts = Self::metrics();
-        fonts.dates.load_texture();
+        std::rc::Rc::get_mut(&mut fonts.dates).unwrap().load_texture();
+        DIGITS.with(|slot| { let _ = slot.set(fonts.dates.clone()); });
         fonts.russian.load_texture();
         fonts
     }
@@ -213,7 +227,7 @@ mod tests {
     fn calendar_bitmap_metrics_match_unity_day_one_and_ten() {
         let fonts = CalendarFonts::metrics();
         let scale = daypass::COVER_SCALE * 0.5;
-        for font in [&fonts.dates, &fonts.russian] {
+        for font in [fonts.dates.as_ref(), &fonts.russian] {
             let bytes = std::fs::read(format!("assets/scene/{}", font.atlas)).unwrap();
             let atlas = image::load_from_memory(&bytes).unwrap().to_rgba8();
             for &[x, y, w, h, ..] in font.glyphs.values() {

@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Matched desktop shortcut and taskbar lettering to the English and Russian game. Adjusted window frames, titles and Task Manager numbers. Restored the x1 and x2 settings labels and corrected Russian panel typography.
+
 - Preload desktop control panel fonts and window sounds to reduce stalls on first open and after idle periods.
 
 - Corrected calendar spacing, date glyphs, headings and selection arrow. Removed horizontal tearing during the transition.

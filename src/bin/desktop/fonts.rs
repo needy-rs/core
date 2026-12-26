@@ -561,7 +561,7 @@ const PANEL_KEYS: [&str; 4] = ["jp", "latin", "zh", "ko"];
 
 #[cfg(not(target_os = "android"))]
 pub(super) async fn preload_panel_fonts() {
-    for key in PANEL_KEYS { ensure_font(key).await; }
+    for key in PANEL_KEYS.into_iter().chain(["dinkie7", "caution9"]) { ensure_font(key).await; }
     PANEL_PRELOADED.set(true);
 }
 
@@ -578,7 +578,7 @@ fn panel_fonts_warm() -> bool {
 
 fn active_font(key: &str, primary: &str) -> bool {
     key == primary || (primary == "jp" && key == "latin")
-        || (PANEL_PRELOADED.get() && PANEL_KEYS.contains(&key))
+        || (PANEL_PRELOADED.get() && (PANEL_KEYS.contains(&key) || matches!(key, "dinkie7" | "caution9")))
 }
 
 pub(super) fn retain_current_font() {
@@ -764,6 +764,8 @@ mod tests {
         for lang in super::super::CP_LANGS {
             assert!(active_font(font_key(lang), "zh"));
         }
+        assert!(active_font("dinkie7", "zh"));
+        assert!(active_font("caution9", "zh"));
         assert!(!active_font(NICO_FONT, "zh"));
         PANEL_PRELOADED.set(false);
     }
@@ -843,3 +845,11 @@ mod tests {
         }
     }
 }
+
+#[path = "fonts/panel.rs"]
+mod panel;
+pub(super) use panel::panel_text;
+
+#[path = "fonts/shell.rs"]
+mod shell;
+pub(super) use shell::shell_text;

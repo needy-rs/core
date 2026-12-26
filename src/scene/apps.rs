@@ -539,6 +539,7 @@ const LANG_NODES: [&str; 11] = ["Japanese", "English", "Chinese", "Korean", "Tai
 fn panel_toggle(node: &Node, selected: bool, o: &mut Over) {
     let Some(bg) = find_by_name(node, "Background") else { return };
     o.solid.insert(bg.id.clone());
+    o.color.insert(bg.id.clone(), [196.0 / 255.0, 227.0 / 255.0, 243.0 / 255.0, 1.0]);
     let Some(mark) = find_by_name(bg, "Checkmark") else { return };
     if !selected {
         o.off.insert(mark.id.clone());
@@ -552,6 +553,8 @@ pub(super) fn panel_overrides(root: &Node, v: &PanelView, o: &mut Over) {
 }
 
 pub(super) fn panel_layout(root: &Node, v: &PanelView, o: &mut Over, android: bool) {
+    o.solid.insert(root.id.clone());
+    o.color.insert(root.id.clone(), [252.0 / 255.0, 241.0 / 255.0, 1.0, 1.0]);
     for (id, node) in [("Config_BGM", "BGMText"), ("Config_SE", "SEText"), ("Config_Language", "LanguageText")] {
         if let (Some(t), Some(txt)) = (find_by_name(root, node), sys_text(id)) { o.text.insert(t.id.clone(), txt); }
     }
@@ -571,6 +574,11 @@ pub(super) fn panel_layout(root: &Node, v: &PanelView, o: &mut Over, android: bo
     for (i, n) in LANG_NODES.iter().enumerate() {
         if let Some(t) = find_by_name(root, n) {
             o.hit.insert(t.id.clone(), format!("cp:lang:{i}"));
+            if *n == "Korean" {
+                if let Some(label) = find_by_name(t, "Label") {
+                    o.shift.insert(label.id.clone(), (0.0, -4.0));
+                }
+            }
             panel_toggle(t, i == v.lang, o);
         }
     }
@@ -589,6 +597,11 @@ pub(super) fn panel_layout(root: &Node, v: &PanelView, o: &mut Over, android: bo
             for (i, name) in ["max", "equal", "window"].into_iter().enumerate() {
                 if let Some(n) = find_by_name(row, name) {
                     o.hit.insert(n.id.clone(), format!("cp:res:{i}"));
+                    if i > 0 {
+                        if let Some(label) = find_by_name(n, "Label") {
+                            o.text.insert(label.id.clone(), format!("x{i}"));
+                        }
+                    }
                     panel_toggle(n, i == v.res, o);
                 }
             }

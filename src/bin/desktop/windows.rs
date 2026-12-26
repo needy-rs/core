@@ -277,7 +277,11 @@ pub(super) fn taskbar_buttons(
 ) -> (Vec<scene::Item>, Vec<(u64, SRect)>) {
     let Some(bar) = list.iter().find(|it| it.path.ends_with("/MainPanel/Taskbar")) else { return (vec![], vec![]) };
     let Some(parent) = scene::find(roots, "TaskBarParent").filter(|n| n.active) else { return (vec![], vec![]) };
-    let area = scene::layout(&parent.xf, bar.rect);
+    let mut area = scene::layout(&parent.xf, bar.rect);
+    let pad = parent.layout.as_ref().map(|layout| layout.pad)
+        .filter(|pad| *pad != [0.0; 4]).unwrap_or([4.0, 4.0, 0.0, 0.0]);
+    area.x += pad[0];
+    area.w = (area.w - pad[0] - pad[1]).max(0.0);
     let mut windows: Vec<_> = windows.list().iter().filter(|w| w.task_button && w.state != State::Closed).collect();
     windows.sort_unstable_by_key(|w| w.task_order);
     let spacing = parent.layout.as_ref().map_or(0.0, |layout| layout.spacing);
@@ -449,6 +453,9 @@ fn taskbar_buttons_keep_their_slots_when_a_window_is_restored() {
     let (items, hits) = taskbar_buttons(&roots, &list, &windows, true);
     assert_eq!(hits.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [first, second]);
     assert_eq!(items[0].sprite().unwrap().png, "BaseButton.png");
+    let bar = list.iter().find(|it| it.path.ends_with("/MainPanel/Taskbar")).unwrap();
+    let parent = scene::find(&roots, "TaskBarParent").unwrap();
+    assert_eq!(hits[0].1.x, scene::layout(&parent.xf, bar.rect).x + 4.0);
     assert_eq!((items[0].rect.w, items[0].rect.h), (200.0, 30.0));
     assert_eq!(items[1].sprite().unwrap().png, "__solid");
     assert_eq!(items[1].rect.x, items[0].rect.x + 12.0);

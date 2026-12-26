@@ -4643,6 +4643,9 @@ fn action_state_overrides(n: &Node, disabled: &[String], hidden: &[String], o: &
 }
 
 pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: &dyn Fn(i32) -> Option<(i32, i32, String)>, d: &Dyn) -> (Vec<Item>, Vec<ActionHit>) {
+    let rect = if app == "TaskManager" && rect.x + rect.w == CANVAS_W - SIDE_BAR_W {
+        Rect { x: rect.x + 2.0, ..rect }
+    } else { rect };
     let (neta, stream, jine, poke, lines) = (d.neta, d.stream, d.jine, d.poke, d.lines);
     let mut over = Over::default();
     over.win_kind = d.win_kind.unwrap_or_default();

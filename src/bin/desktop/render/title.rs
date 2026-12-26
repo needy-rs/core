@@ -35,6 +35,7 @@ impl Frame {
     }
 
     pub(super) fn draw(self, title: &str, x: f32, base: f32, width: f32, size: f32, color: Color) {
+        if self == Self::Normal && super::window::label(title, x.floor(), base, size, false, color) { return; }
         let gap = self.spacing(needy::settings::current_lang(), size);
         let limit = if self == Self::Normal {
             f32::INFINITY
