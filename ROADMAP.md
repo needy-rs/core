@@ -2,14 +2,12 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Desktop checklist: 373/374 (99.73%), 1 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
+**Desktop checklist: 373/373 (100.00%), 0 open.** Each row counts once across the 11 active systems. This measures the agreed checks only. Android and archived comparisons are excluded.
 
 ## Where to resume
 
-1. **BANK:** resolve the measured difference in elapsed time and broadcast level on the transition to live playback.
-2. **Desktop:** prioritize ordinary gameplay, event timing and input handling. Use isolated settings and prepared states for focused release checks. Full graphical gallery runs from BIOS are out of scope.
-3. **Original game comparison:** match the broadcast, volume controls and capture rate for the audio comparison below.
-4. **Android (paused):** device, ADB and APK work is on hold. Gamepad and extended video testing are deferred.
+1. **Desktop:** the agreed checklist is complete. Use isolated settings and prepared states for regression checks. Full graphical gallery runs from BIOS are out of scope.
+2. **Android (paused):** device, ADB and APK work is on hold. Gamepad and extended video testing are deferred.
 
 The short hashes below identify the original development checkpoints. For checkpoints grouped into a later commit, use `git log --oneline --fixed-strings --grep=<short-hash>` to locate the group. A group contains the final state of its changes, including subsequent fixes within that group.
 
@@ -516,7 +514,8 @@ The separate quad-snd test `changing_loop_preserves_position_and_finishes_curren
 - [x] `status_sound_tiers_match_original_and_catalog` checks StatusManager.StatusSound thresholds and clip IDs. Staged ordinary commands now play renewal and reveal each changed stat in source order. Scripted and live reward paths still need separate verification.
 - [x] Sound.mixer: preserve CLICK gain when changing the SE slider — `slider_gain_replaces_bank_snapshot_and_leaves_click_on_master`.
 - [x] AudioManager: stop only the requested group — `stop_by_type_uses_the_exact_mixer_group_even_when_the_named_clip_is_idle`.
-- [ ] Resolve the remaining BANK to live timing and level differences. `bank_preload_waits_for_bank_decode_and_survives_only_the_matching_handoff` and `bank_preload_is_discarded_on_stop_or_replacement` cover preloading. Two isolated 44.1 kHz captures at BGM/SE 0.6/0.6 on day 5, part 2, Zatudan 1 placed the music and piporo at the same sample, 14.767891 s after BANK. Before preloading, music lagged piporo by 1.207–1.300 s. Both Unity cues started at 15.244 s under Wine (48 kHz). From 300 to 600 ms after piporo the stereo mix measured −34.47/−34.41 dBFS in Rust and −31.02/−30.96 dBFS in Unity. Recheck on a common clock before adjusting the 15 s wait or gain.
+
+**Archived: BANK to live timing and level differences.** Excluded from the desktop total at the project owner's request. `bank_preload_waits_for_bank_decode_and_survives_only_the_matching_handoff` and `bank_preload_is_discarded_on_stop_or_replacement` still cover preloading. On day 5, part 2, Zatudan 1, Rust music and piporo started together at 14.767891 s (44.1 kHz) and 14.767875 s (48 kHz). Before preloading, music lagged piporo by 1.207–1.300 s. The earlier Unity capture under Wine put both cues at 15.244 s. From 300 to 600 ms after piporo the mix measured −34.47/−34.41 dBFS in Rust and −31.02/−30.96 dBFS in Unity. The original capture lacks runtime mixer telemetry. Timing and level parity remain unverified.
 
 **Android stability**
 - [x] `resume_ignores_late_window_release_before_same_frame_regrab` (`6dd5c9e`) simulates a delayed release and a new drag with the same touch ID after resume.
