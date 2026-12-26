@@ -2,7 +2,7 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Planning estimate: about 91%.** Giving each of the 12 systems equal weight yields a range of 88.3–94.5%, with a midpoint of 91.4%. The ranges reflect engineering judgment. The project still lacks a complete inventory of behaviors to measure overall parity.
+**Desktop planning estimate: 91.5% (88.6–94.5%).** This gives equal weight to the 11 active systems. The previous 91.4% included Android. The change in scope alone accounts for this difference. The ranges reflect engineering judgment; a complete inventory of behaviors is still missing.
 
 ## Where to resume
 
@@ -41,7 +41,7 @@ The 26 named endings include the 24 ordinary gallery entries, NetShut and Comple
 
 ## System estimates
 
-These ranges cover whole systems, including behavior that still needs comparison with Unity. A system reaches 100% only when all applicable behaviors are verified. A progression blocker or save loss blocks acceptance.
+These ranges cover whole systems, including behavior that still needs comparison with Unity. A system reaches 100% only when all applicable behaviors are verified. A progression blocker or save loss blocks acceptance. Android is retained for historical reference and excluded from the desktop estimate and desktop checklist totals.
 
 | System | Initial estimate | Current estimate |
 |---|---:|---:|

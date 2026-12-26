@@ -84,6 +84,24 @@ def check_measured_coverage(roadmap):
             raise SystemExit(f"Incorrect measured coverage percentage: {name}: {fraction}, {percent}")
 
 
+def check_desktop_estimate(roadmap, rows):
+    ranges = []
+    for system, _, current in rows:
+        if system == 'Android stability':
+            continue
+        match = re.fullmatch(r'(\d+)(?:–(\d+))?%', current)
+        if not match or not 0 <= int(match[1]) <= int(match[2] or match[1]) <= 100:
+            raise SystemExit(f'Invalid range for {system}: {current}')
+        ranges.append((int(match[1]), int(match[2] or match[1])))
+    if len(ranges) != 11:
+        raise SystemExit('Expected eleven desktop systems')
+    low, high = (sum(bounds) / len(ranges) for bounds in zip(*ranges))
+    headline = f'Desktop planning estimate: {(low + high) / 2:.1f}% ({low:.1f}–{high:.1f}%).'
+    if f'**{headline}**' not in roadmap.split('## Where to resume', 1)[0]:
+        raise SystemExit(f'Expected {headline}')
+    print(headline)
+
+
 def check():
     root = Path(__file__).resolve().parents[2]
     roadmap = (root / "ROADMAP.md").read_text()
@@ -94,6 +112,7 @@ def check():
     if not table or table[0] != ["System", "Initial estimate", "Current estimate"] or any(len(row) != 3 for row in table):
         raise SystemExit("Expected a three-column system estimates table in ROADMAP.md")
     systems = [row[0] for row in table[2:]]
+    check_desktop_estimate(roadmap, table[2:])
     checklist = roadmap.split("### Reproducible behavior checklist", 1)[1].split("\n## ", 1)[0]
     sections = re.split(r"^\*\*(.+?)\*\*$", checklist, flags=re.M)
     if len(systems) != 12 or sections[1::2] != systems:
@@ -113,6 +132,7 @@ def check():
     check_routes(passed, json.loads((root / "data/ending.json").read_text(encoding="utf-8")))
     names = [name.split("::")[-1] for name in passed]
     errors = []
+    desktop_verified = desktop_open = 0
     for system, body in zip(systems, sections[2::2]):
         checks = re.findall(r"^- \[x\] (.+)$", body, re.M)
         pending = body.count("- [ ]")
@@ -124,8 +144,12 @@ def check():
             else:
                 verified += 1
         print(f"{system}: {verified} verified checklist rows; {pending} open")
+        if system != 'Android stability':
+            desktop_verified += verified
+            desktop_open += pending
         if not checks:
             errors.append(f"No tests for {system}")
+    print(f'Desktop checklist: {desktop_verified} verified, {desktop_open} open')
     print(f"{len(passed)} tests passed, {ignored} ignored. Checklist counts are not parity percentages.")
     if errors:
         raise SystemExit("\n".join(errors))
