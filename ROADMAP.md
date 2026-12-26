@@ -192,6 +192,8 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] `sea_clicks_separate_preparation_ride_and_reply_without_moving_other_effects` and `mv_waits_for_last_message_then_groups_arrival_before_final_webcam` (`f95a5c0`) separate preparation from train skips, preserve Ginga's fixed ride and time recording departure from the last message. Arrival precedes the final 1,100 ms Webcam delay.
 
 **Endings and conditions**
+
+`lust_waits_for_the_third_action_before_awarding` now asserts the existing 4,000 ms Action_Inran wait between the opening animation and heart animation at counter 7 and its absence at counters 8 and 9. The normal route already had this pause; no gameplay change was required.
 - [x] `ideon_compact_windows_are_generated_and_popped_back` and `ideon_milestone_and_broadcast_to_gallery` (`7916ac6`) check reveal order, in-memory photo registration, protected launch, three four-second outro waits and the final dialog. A separate test process loaded the saved ending and six images. A fresh-slot graphical restart remains open.
 - [x] `fresh_grand_to_gallery` (`243327f`): both tutorial choices reach Angel 5 on day 26 and Grand on day 30, including gallery registration. Logical simulation only.
 - [x] `fresh_dark_angel_to_gallery` (`864da55`): both tutorial choices reach day 29 with 1,126,509 followers, the is_hakkyo flag, Angel 6 used and Angel 5 unused, then Ending_DarkAngel, Bank handoff, final cast, direct gallery registration and settings reload without stat overrides. Intermediate casts are simulated.

@@ -1497,6 +1497,11 @@ mod tests {
         for expected in [8, 9] {
             let mut action = Playback::lust_step(&g).unwrap();
             let cues = drain(&mut action, &mut g);
+            if expected == 8 {
+                assert!(cues.starts_with(&[Cue::Anim("stream_ame_out_e".into()), Cue::Wait(4000), Cue::Anim("stream_ame_h_heart".into())]));
+            } else {
+                assert!(!cues.contains(&Cue::Wait(4000)));
+            }
             assert!(cues.ends_with(&[Cue::Panel("Porori", "win"), Cue::HomingTip("Tooltip_yaru")]));
             assert_eq!(g.status.get(MadeLoveCounter), expected);
             assert!(g.achievements.is_empty() && !g.windows.is_app_open("EndingDialog"));
@@ -1504,6 +1509,7 @@ mod tests {
         let mut action = Playback::lust_step(&g).unwrap();
         let cues = drain(&mut action, &mut g);
         assert!(cues.starts_with(&[Cue::Achievement("Ending_Lust".into()), Cue::Osimai]));
+        assert!(!cues.contains(&Cue::Wait(4000)));
         assert!(cues.ends_with(&[Cue::Panel("Porori", "win"), Cue::HomingTip("Tooltip_yaru")]));
         assert_eq!(g.status.get(MadeLoveCounter), 10);
         assert_eq!(g.achievements, ["Ending_Lust"]);
