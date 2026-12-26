@@ -385,6 +385,8 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [x] `manual_measured_rows_reposition_hits_after_viewport_resize` plus `check_manual.py` verified the overlap case at 960×540. A click covered by the resized TaskManager left the selection on the 17 px row. An exposed click selected the wrapped 28 px row in Russian and Japanese. Scrolling to the bottom and back also passed.
 
 **Saves and loading**
+
+`check_day18_resume.py` loads a synthetic legacy morning quicksave with stale moved state using F9 from day 10. The prepared Linux release reached day 18 part 1 with one EntameGame, one publication, one renewal, one idea and one time transition. The quicksave remained byte-identical. The affected player's file is still missing.
 - [x] `quick_turn_requires_both_dispatches_and_preserves_legacy_entry` (`e881bdf`) guards saving before day and part dispatch and distinguishes stable quicksaves from legacy snapshots and the first tutorial.
 - [x] `closed_before_sync_capture_excludes_expired_notices` (`2981bb5`) checks save capture before the next notification synchronization.
 - [x] `day18_stale_morning_lock_in_legacy_slot` and `previous_turn_timer_cannot_commit_a_staged_action_on_legacy_reload` (`1960b3b`) compare synthetic recovery with an uninterrupted turn through rewards, notification consumption and reload. The affected player save remains unavailable.
