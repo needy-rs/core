@@ -50,7 +50,7 @@ pub fn db_to_gain(db: f32) -> f32 {
 }
 
 
-pub const MASTER_GAIN: f32 = 0.381_872_8;
+pub const MASTER_GAIN: f32 = 0.381_838_56;
 
 
 
@@ -487,8 +487,25 @@ mod tests {
     }
 
     #[test]
+    fn playback_preserves_master_db_across_slider_changes() {
+        let sounds = catalog();
+        for (bgm, se) in [(0.6, 0.8), (0.0, 0.0), (1.0, 1.0)] {
+            let db = |value: f32| if value == 0.0 { -96.0 } else { 20.0 * value.log10() };
+            for (id, offset) in [
+                ("CLICK_Click", 0.0),
+                ("BANK_bank", db(bgm)),
+                ("BGM_event_emo", db(bgm)),
+                ("SE_Boot", db(se) - 10.345207),
+            ] {
+                let gain = find(&sounds, id).unwrap().playback_gain(bgm, se);
+                assert!((20.0 * gain.log10() - offset + 8.362404).abs() < 0.00002, "{id}");
+            }
+        }
+    }
+
+    #[test]
     fn mixer_gains_match_sound_mixer_asset() {
-        let approx = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        let approx = |a: f32, b: f32| (a - b).abs() < 1e-6;
         assert!(approx(MASTER_GAIN, db_to_gain(-8.362404)));
         assert!(approx(mixer_gain("BGM_LOUD"), db_to_gain(-8.362404 - 10.867776)));
         assert!(approx(mixer_gain("BGM_REGULAR"), db_to_gain(-8.362404)));
