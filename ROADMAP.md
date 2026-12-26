@@ -427,6 +427,7 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [x] `horror_quickload_recovers_only_unanswered_morning_prompts` and `horror_legacy_save_recovers_cast_name_only_after_day_26` (`8503384`) check synthetic saves for missing ending names and recover pending prompts after basic window initialization without replaying morning dialogue.
 
 **Animation and visual effects**
+- [x] `body_win_lights_interpolate_across_the_flip_on_each_loop`, `body_entry_uses_cho_tangents_and_settles_at_idle` and `kenjo_exit_shrinks_both_sides_without_losing_the_mirror` verify the regenerated panel curves. Body light scale now reaches 0.296 and −0.296 on frames 67 and 68. Regenerate local chance_panels.json with tools/python/extract_gothic_panels.py before rebuilding.
 - [x] `noise_passes_keep_the_last_twenty_ms_of_out_expo` verifies positive weights through the end of day, year and poem noise fades. At 180 ms the compositor retains 1/512; at 200 ms it omits the pass. This checks pass selection, not GPU output.
 - [x] `horror_puron_sheet_follows_scripted_doses_without_pill_input` and `wristcut_window_colors_bar_and_scars` check scripted visibility, positioning and disabled input separately from the ordinary interactive windows.
 - [x] `panel_default_weights_match_scene_volumes_between_fades` (`f72fc98`) checks exported default volume weights between keyed intervals. Shader comparisons remain open.

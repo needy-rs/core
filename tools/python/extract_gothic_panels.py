@@ -21,6 +21,12 @@ def texture(guid):
     return textures[guid].name
 
 
+def component(value, axis):
+    if axis:
+        value = re.search(axis + r': ([^,}]+)', value)[1]
+    return None if 'inf' in value.lower() else float(value)
+
+
 def motion(text):
     tracks = []
     frames = []
@@ -37,17 +43,14 @@ def motion(text):
                 continue
             keys = re.findall(r'time: (\S+)\s+value: (.+)', curve)
             assert keys
-            if section == 'm_ScaleCurves':
-                for axis in 'xy':
-                    tracks.append([path, axis, [[float(t), float(re.search(axis + r': ([^,}]+)', v)[1]), None, None] for t, v in keys]])
-            else:
-                attr = re.search(r'^    attribute: (.*)', curve, re.M)[1]
-                slopes = re.findall(r'inSlope: (\S+)\s+outSlope: (\S+)', curve)
-                assert len(slopes) == len(keys)
+            slopes = re.findall(r'inSlope: (.+)\s+outSlope: (.+)', curve)
+            assert len(slopes) == len(keys)
+            for axis in ('x', 'y') if section == 'm_ScaleCurves' else (None,):
+                attr = axis or re.search(r'^    attribute: (.*)', curve, re.M)[1]
                 values = []
                 for (t, v), pair in zip(keys, slopes):
-                    tangents = [None if 'inf' in s.lower() else float(s) for s in pair]
-                    values.append([float(t), float(v), *tangents])
+                    tangents = [component(s, axis) for s in pair]
+                    values.append([float(t), component(v, axis), *tangents])
                 tracks.append([path, attr, values])
     return dict(stop=float(re.search(r'm_StopTime: (\S+)', text)[1]),
                 curves=tracks, tracks=frames, **{'loop': 'm_LoopTime: 1' in text})
