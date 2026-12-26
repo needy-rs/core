@@ -15,7 +15,7 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration through `1d18bfb`: **1,457 passed, 0 failed, 3 ignored**. All 385 checked rows resolved to passing tests. Nine checklist rows remain open.
+Linux integration through `1d18bfb`: **1,457 passed, 0 failed, 3 ignored**. All 385 checked rows resolved to passing tests. Nine checklist rows remain open. `check_parity.py` also verifies the arithmetic and row count in the 15-row measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Graphical runs start in a new slot and verify the gallery after restarting the Linux release.
 

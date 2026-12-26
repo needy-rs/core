@@ -64,9 +64,30 @@ def check_routes(passed, rows):
     print(f"Prepared route tests: {len(checks)} passed, mapped to {len(prepared)}/{len(endings)} ending.json entries")
 
 
+def check_measured_coverage(roadmap):
+    measured = roadmap.partition("\n## Measured coverage\n")[2].split("\n## System estimates\n", 1)[0]
+    rows = [[cell.strip() for cell in line.strip("|").split("|")]
+            for line in measured.splitlines() if line.startswith("|")]
+    if not rows or rows[0] != ["Check", "Verified / total", "Coverage"] or any(len(row) != 3 for row in rows):
+        raise SystemExit("Expected a three-column measured coverage table in ROADMAP.md")
+    names = [row[0] for row in rows[2:]]
+    if len(names) < 15 or len(set(names)) != len(names) or not all(names):
+        raise SystemExit("Expected at least 15 distinct named measured coverage rows")
+    count = r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"
+    for name, fraction, percent in rows[2:]:
+        match = re.fullmatch(f"({count})/({count})", fraction)
+        value = re.fullmatch(r"\*\*([0-9]+(?:\.[0-9]{1,2})?)%\*\*", percent)
+        if not match or not value:
+            raise SystemExit(f"Invalid measured coverage value: {name}: {fraction}, {percent}")
+        done, total = (int(part.replace(",", "")) for part in match.groups())
+        if not total or done > total or round(100 * done / total, 2) != float(value[1]):
+            raise SystemExit(f"Incorrect measured coverage percentage: {name}: {fraction}, {percent}")
+
+
 def check():
     root = Path(__file__).resolve().parents[2]
     roadmap = (root / "ROADMAP.md").read_text()
+    check_measured_coverage(roadmap)
     estimates = roadmap.partition("\n## System estimates\n")[2].split("\n#", 1)[0]
     table = [[cell.strip() for cell in line.strip("|").split("|")]
              for line in estimates.splitlines() if line.startswith("|")]
