@@ -88,9 +88,8 @@
     jine_send = false;
     jine_option_touched = false;
     chat_history = ChatHistory::default();
-    result_view.clear();
+    result_view = Default::default();
     timeline = Default::default();
-    result_posts = Default::default();
     poke_state.clear();
     poke_feeds.clear();
     poke_fresh.clear();

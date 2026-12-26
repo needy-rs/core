@@ -485,34 +485,26 @@ fn result_wait_samples_the_queue_after_opening_and_consumes_one_click_per_wait()
     assert!(busy.ready(3, false, 0));
 }
 
-pub(super) fn result_queue_stalled(game: &needy::game::Game, feed: Option<&super::PokeFeed>) -> bool {
-    if game.tweet_queue.is_empty() { return false; }
-    if !game.windows.is_app_open("Result") { return true; }
-    feed.is_some_and(|feed| game.tweet_queue.iter().all(|(id, public, _)| {
-        feed.births.contains_key(&(id.clone(), *public))
-    }))
+pub(super) fn result_queue_stalled(game: &needy::game::Game) -> bool {
+    !game.tweet_queue.is_empty() && !game.windows.is_app_open("Result")
 }
 
 #[test]
-fn staged_action_can_finish_after_result_closes_or_repeats_a_post() {
+fn staged_action_waits_for_repeated_posts_until_result_closes() {
     let mut game = needy::game::Game::new();
-    let mut feed = super::PokeFeed::default();
     let post = ("Tweet180".to_owned(), true, 18);
     game.tweet_queue.push(post.clone());
     game.windows.new_window("Result", false);
-    assert!(!result_queue_stalled(&game, None));
-    assert!(!result_queue_stalled(&game, Some(&feed)));
+    assert!(!result_queue_stalled(&game));
     game.windows.minimize("Result");
-    assert!(result_queue_stalled(&game, Some(&feed)));
+    assert!(result_queue_stalled(&game));
     game.windows.touched("Result");
-    feed.births.insert((post.0.clone(), true), 1.0);
-    assert!(result_queue_stalled(&game, Some(&feed)));
-    game.tweet_queue.push((post.0.clone(), false, 18));
-    assert!(!result_queue_stalled(&game, Some(&feed)));
+    game.tweet_queue.push(post);
+    assert!(!result_queue_stalled(&game));
     game.windows.close_app("Result");
-    assert!(result_queue_stalled(&game, None));
+    assert!(result_queue_stalled(&game));
     assert_eq!(game.shoot_all_tweets().len(), 2);
-    assert!(!result_queue_stalled(&game, None));
+    assert!(!result_queue_stalled(&game));
 }
 
 pub(super) fn open_broadcast(g: &mut needy::game::Game) {

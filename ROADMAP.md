@@ -15,7 +15,7 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration after checking minimized Result playback: **1,480 passed, 0 failed, 3 ignored**. The desktop checklist has 362 verified rows and eight open. All 403 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop estimate arithmetic and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration after checking separate Result cells: **1,486 passed, 0 failed, 3 ignored**. The desktop checklist has 368 verified rows and eight open. All 409 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop estimate arithmetic and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -299,8 +299,11 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare reward start, unread reaction and time notification timestamps for zero and two previews. Desktop now queues rewards with a 1 ms minimum delay and waits for the active event. Action_HaishinEnd reads childCount again after opening JINE. NotificationManager uses deferred Destroy, consistent with the port's 4,400 ms wait for two previews. Confirm the actual count and timing in Unity.
 
 **Poketter, forum and Dinder**
+
+`check_result_repeat.py` loaded a synthetic F9 queue in the Linux release. While minimized, Result published two public Tweet180 entries at 2.64 and 7.10 seconds with two sound requests. Restoring the window caused no replay and left the quicksave unchanged.
 - [x] `rapid_returns_at_deck_end_keep_last_sprite_until_next_swipe` exercises two rejections 0 and 9 ms apart on a six-card deck. When the second return would read beyond the final card, keep the last sprite until the next swipe instead of reshuffling during the return. This is a safe fallback for the invalid index in TinderView.cs:82–103.
-- [x] `repeated_result_posts_keep_distinct_engagement_when_drained` checks that publishing the same account and tweet ID twice preserves separate like counts and replies. Result, Poketter and the queue drain now validate preview metadata before reuse. Repeated cells in the Result window still share a display key; individual animation timing needs a separate check.
+- [x] `repeated_result_posts_keep_distinct_engagement_when_drained` checks that publishing the same account and tweet ID twice preserves separate like counts and replies. Poketter and the queue drain validate preview metadata before reuse.
+- [x] `repeated_result_cells_spawn_once_each_with_separate_metadata_and_reading_times` and `staged_action_waits_for_repeated_posts_until_result_closes` verify separate Result cells for identical IDs, independent timing, two sound requests, chronological publication and recovery on closure.
 - [x] `minimized_result_keeps_fast_and_reading_deadlines_without_replaying` checks an active two-post Result queue through minimization, restoration and closure. Publication continues independently of rendering while minimized.
 - [x] `result_owns_publication_until_the_final_cell_finishes` distinguishes the loading indicator from publication ownership during the last cell animation and checks another post queued while it plays.
 - [x] `result_wait_samples_the_queue_after_opening_and_consumes_one_click_per_wait` covers EventManager.cs:452–458. The first wait lasts 2,200 ms; the second lasts 2,200 ms plus 4,400 ms per remaining post. The port also waits for pending posts to drain before stat changes, even when both waits are skipped. Unity's behavior with posts still queued after rapid clicks needs a runtime comparison.
@@ -485,6 +488,8 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [ ] Compare rendered Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager, including combined pass order on a GPU.
 
 **Sound and music**
+
+`check_hakkyo.py --through-cast` confirmed the prepared day 28 handoff with 32 BANK samples between 46.0 and 61.7 s, a non-looping BANK request and looping horror noise after the scripted close. The measurement covers audio requests, not recorded output.
 - [x] `bank_skip_waits_for_the_intro_and_leaves_missingwig_unskippable` checks the 350 ms introduction in Action_HaishinStart.cs:58–90. `check_bank.py` measured 350 ms with an early click and 15.35 s without one. `check_horror_bank.py` passed on days 25–27. The Missingwig branch defers the main loop until the five messages finish; this rare branch has not been exercised graphically.
 - [x] `playback_preserves_master_db_across_slider_changes` checks CLICK, BANK, BGM and SE against the exported −8.362404 dB master setting at default, zero and full volume. The gain correction is about 0.0008 dB. It does not establish audible transition parity.
 - [x] `group_stop_releases_cached_cues_after_the_estimated_finish` (`7e1e9ce`) checks mixer group cleanup after a cached cue leaves the active list. Other groups and preloads survive.

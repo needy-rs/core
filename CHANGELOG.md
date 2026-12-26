@@ -11,6 +11,7 @@ Needy.rs - Unreleased
 - Matched the master volume coefficient to the original mixer setting.
 - Restored a skippable 4.4-second pause after posting in six events.
 - Minimizing the results window now lets queued posts finish on schedule. Restoring it no longer replays their animations and sounds.
+- Repeated posts from the same account now appear as separate results, each with its own animation and sound.
 
 - Fixed a startup crash when loading screen effects and restored animated side panel effects.
 - Scroll each save slot’s history separately. Selecting Day 1 from the taskbar restarts the tutorial and leaves later saves intact until you advance to Day 2.

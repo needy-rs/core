@@ -718,9 +718,8 @@ async fn main() {
     let mut shader_tween: Option<needy::postfx::Tween> = None;
     let mut shader_fade_out = false;
 
-    let mut result_view: Vec<(String, bool)> = vec![];
+    let mut result_view = result_feed::ResultView::default();
 
-    let mut result_posts = needy::poketter::Timeline::default();
     let mut daypass: Option<(i32, i32, i32, f32, bool)> = None;
     let mut post_rt: Option<RenderTarget> = None;
     let mut post_rt2: Option<RenderTarget> = None;
@@ -969,7 +968,7 @@ async fn main() {
             list = scene::draw_list_ex(&roots, Some(&only), start_open);
             hits = scene::shortcuts_ex(&roots, start_open);
             timeline.relocalize(&tweets_t, &krep_t, shell_lang);
-            result_posts.relocalize(&tweets_t, &krep_t, shell_lang);
+            result_view.posts.relocalize(&tweets_t, &krep_t, shell_lang);
         }
 
 
@@ -1177,13 +1176,13 @@ async fn main() {
         let result_running = result_feed::running(&g, poke_feeds.get("Result"), clock);
         if poke_fresh.advance(
             &mut g, poke_feeds.entry("Poketter".into()).or_default(), result_running,
-            now_ms, pointer_press.is_some(), &mut timeline, &result_posts,
+            now_ms, pointer_press.is_some(), &mut timeline, &result_view.posts,
             &tweets_t, &krep_t, &kpools, shell_lang, &mut roll,
         ) {
             want_se.push("SE_tweet_load".into());
         }
         let stalled_rest = matches!(pending_rest, Some(RestStage::Rewards(..) | RestStage::Chips))
-            && result_queue_stalled(&g, poke_feeds.get("Result"));
+            && result_queue_stalled(&g);
         if (stalled_rest || actions::orphaned_overnight_posts(&g, &runner))
             && !result_running
             && !poke_fresh.loading()
@@ -1193,37 +1192,22 @@ async fn main() {
         }
         if !result_alive {
             poke_feeds.remove("Result");
-        }
-        if !result_alive && g.tweet_queue.is_empty() {
-            result_view.clear();
-            result_posts = Default::default();
-
+            result_view = Default::default();
             poke_state.remove("Result");
-        } else if result_open || result_running {
-            for (index, q) in g.tweet_queue.iter().enumerate() {
-                if !result_view.iter().any(|(id, om)| id == &q.0 && *om == q.1) {
-
-
-                    result_view.insert(0, (q.0.clone(), q.1));
-                    let followers = g.queued_tweet_followers(index).unwrap_or(g.status.get(StatusType::Follower));
-                    poketter_publication::post_queued(&mut result_posts, &tweets_t, &krep_t, &kpools, &q.0, q.1, q.2, g.queued_tweet_action(index), followers, g.queued_tweet_engagement(index), shell_lang, &mut roll);
-                }
-            }
         }
 
         motion.sync(&g.windows, clock);
         if result_running || result_open && g.windows.get("Result").is_some_and(|w| motion.visible(w.id)) {
             let feed = poke_feeds.entry("Result".into()).or_default();
-            if let Some((tid, omote)) = feed.advance_cells("Result", &result_view, &result_posts.tweets,
-                clock, pointer_press.is_some(), false, frame as u64) {
-                want_se.push("SE_tweet_load".into());
-                if let Some(i) = g.tweet_queue.iter().position(|q| q.0 == tid && q.1 == omote) {
-                    let followers = g.queued_tweet_followers(i).unwrap_or(g.status.get(StatusType::Follower));
-                    poketter_publication::publish_preview(&mut timeline, &result_posts, &tweets_t, &krep_t, &kpools,
-                        &tid, omote, g.tweet_queue[i].2, g.queued_tweet_action(i), followers, g.queued_tweet_engagement(i), shell_lang, &mut roll);
-                    g.publish_queued_tweet(i);
-                    poke_feeds.entry("Poketter".into()).or_default().static_ids.insert((tid, omote));
-                }
+            result_view.reconcile(&g, feed);
+            result_view.prepare(&g, |index, posts| {
+                let q = &g.tweet_queue[index];
+                let followers = g.queued_tweet_followers(index).unwrap_or(g.status.get(StatusType::Follower));
+                poketter_publication::post_queued(posts, &tweets_t, &krep_t, &kpools, &q.0, q.1, q.2, g.queued_tweet_action(index), followers, g.queued_tweet_engagement(index), shell_lang, &mut roll);
+            });
+            if let Some(key) = result_view.advance(&mut g, feed, &mut timeline, &mut want_se,
+                clock, pointer_press.is_some(), frame as u64) {
+                poke_feeds.entry("Poketter".into()).or_default().static_ids.insert(key);
             }
         }
         if !g.windows.is_app_open("Jine") {
@@ -1702,12 +1686,11 @@ async fn main() {
 
 
                 let entries: Vec<(String, bool)> = if app == "Result" {
-                    result_view.clone()
+                    result_view.entries.clone()
                 } else {
                     timeline.tweets.iter().map(|t| (t.id.clone(), t.omote)).collect()
                 };
-                let posts = if app == "Result" { &result_posts.tweets } else { &timeline.tweets };
-                let find_post = |id: &str, omote: bool| posts.iter().find(|t| t.id == id && t.omote == omote);
+                let posts = if app == "Result" { &result_view.posts.tweets } else { &timeline.tweets };
                 let mk = |t: &needy::poketter::TweetView| pictures::feed_post(t, acct(t.omote));
 
                 let now = get_time();
@@ -1737,7 +1720,7 @@ async fn main() {
                     } else {
                         continue;
                     };
-                    let post = if app == "Result" { find_post(id, *omote) } else { posts.get(index) };
+                    let post = posts.get(index);
                     let Some(t) = post.map(mk) else { continue };
                     if app == "Poketter" && !pictures::feed_cell_visible(&t, age.is_some()) { continue; }
                     anims.push(match age {
@@ -1747,7 +1730,7 @@ async fn main() {
                     tweets.push(t);
                 }
 
-                if app == "Result" && tweets.is_empty() && result_view.is_empty() {
+                if app == "Result" && tweets.is_empty() && result_view.entries.is_empty() {
                     tweets = timeline.tweets.iter().map(mk).collect();
                     anims.clear();
                 }
@@ -3458,9 +3441,10 @@ async fn main() {
                 needy::actionfx::Fx::ShootTweets => {
                     for (tid, omote, posted, action, captured, engagement) in g.shoot_all_tweets_with_engagement() {
                         let followers = captured.unwrap_or(g.status.get(StatusType::Follower));
-                        poketter_publication::publish_preview(&mut timeline, &result_posts, &tweets_t, &krep_t, &kpools,
+                        poketter_publication::publish_preview(&mut timeline, &result_view.posts, &tweets_t, &krep_t, &kpools,
                             &tid, omote, posted, action.as_deref(), followers, engagement.as_ref(), needy::settings::current_lang(), &mut roll);
                     }
+                    result_view.discard_pending(poke_feeds.get_mut("Result"));
                 }
                 needy::actionfx::Fx::NotifyTime(n) => {
                     g.notifications.add_time_passing_lang(n, g.status.get(StatusType::DayPart), sys_text, needy::settings::current_lang());
