@@ -340,9 +340,17 @@ pub(super) fn raise_clicked_window(windows: &mut needy::windows::Windows, click:
 
 
 
+pub(super) fn window_scale(app: &str, is2d: bool) -> f32 {
+    if is2d && app != "Poketter" { 0.926 } else { 1.0 }
+}
+
 pub(super) fn window_screen_rect(titles: &HashMap<String, needy::windows::AppData>, app: &str, x: f32, y: f32, w: f32, h: f32) -> SRect {
     if titles.get(app).is_some_and(|a| a.is2d) {
-        let sc = 0.926;
+        if app == "Poketter" {
+            let inset = ((needy::windows::PARENT2D.0 - w) * 0.5 + x).clamp(0.0, 5.0);
+            return SRect { x: 960.0 + x - w / 2.0 - inset, y: 558.0 + y - h / 2.0, w, h };
+        }
+        let sc = window_scale(app, true);
         SRect { x: 960.0 + x * sc - w * sc / 2.0, y: 540.0 + y * sc - h * sc / 2.0, w: w * sc, h: h * sc }
     } else {
         SRect { x: 242.0 + x, y: y - h, w, h }

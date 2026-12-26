@@ -1,5 +1,39 @@
 use super::*;
 
+pub(super) fn poketter_scrollbar(view: &PokeView, measure: Option<fn(&str, f32) -> f32>, items: &mut [Item]) {
+    let Some(clip) = items.iter().find(|i| i.path == "poke").map(|i| i.rect) else { return };
+    let Some(track) = items.iter().find(|i| i.path.ends_with("/App_Poketter_2D/Scrollbar Vertical")).map(|i| i.rect) else { return };
+    let Some(handle) = items.iter_mut().find(|i| i.path.ends_with("/Scrollbar Vertical/Sliding Area/Handle")) else { return };
+    let total = poke_content_height_measured(&view.tweets, view.extra, clip.w, measure)
+        + if view.loading.is_some() { 58.0 } else { 0.0 };
+    let fraction = (clip.h / total.max(1.0)).min(1.0);
+    let progress = (view.scroll / (total - clip.h).max(1.0)).clamp(0.0, 1.0);
+    handle.rect.h = track.h * fraction + (1.0 - fraction) * 20.0f32.min(track.h);
+    handle.rect.y = track.y + (track.h - handle.rect.h) * (1.0 - progress);
+}
+
+#[test]
+fn poketter_localized_heading_and_scrollbar_follow_the_visible_feed() {
+    let p = prefabs();
+    let rect = Rect { x: 450.0, y: 258.0, w: 820.0, h: 600.0 };
+    let layout = |scroll| {
+        let view = PokeView { tweets: vec![PokeTweet { text: "a\nb".into(), ..Default::default() }; 8], scroll, ..Default::default() };
+        window_layout_dyn(&p, "Poketter", "Window", rect, &|_| None, &Dyn { poke: Some(&view), ..Default::default() }).0
+    };
+    let first = layout(0.0);
+    let title = first.iter().find(|i| i.path.ends_with("/App_Poketter_2D/Title")).unwrap();
+    assert!(matches!(&title.kind, Kind::Text { text, .. } if Some(text.clone()) == sys_text("poketter_name")));
+    let track = first.iter().find(|i| i.path.ends_with("/Scrollbar Vertical")).unwrap().rect;
+    let handle = |items: &[Item]| items.iter().find(|i| i.path.ends_with("/Sliding Area/Handle")).unwrap().rect;
+    let top = handle(&first);
+    assert!(top.h > 20.0 && top.h < track.h);
+    assert!((top.y + top.h - track.y - track.h).abs() < 0.01);
+    assert_eq!(handle(&layout(5000.0)).y, track.y);
+    assert_eq!(poke_body_height(2), 48.0);
+    assert_eq!(poke_body_height(5), 132.0);
+    assert_eq!(poke_body_height(6), 160.0);
+}
+
 pub(super) fn poketter_header(p: &Prefabs, rect: Rect, items: &mut [Item]) {
     let data = crate::windows::app_data();
     let Some(app) = data.get("Poketter") else { return };

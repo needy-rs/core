@@ -134,6 +134,19 @@ fn draw_items_clipped(
                     let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
                     if window::label(t, x, y + *size * k * 0.8, *size * k, false, c) { continue; }
                 }
+                if it.path.ends_with("/App_Poketter_2D/Title") && needy::settings::current_lang() == needy::stream::Lang::Ru {
+                    let c = Color::new(0.95, 0.95, 0.94, it.alpha);
+                    if window::label(t, x + 2.0 * k, y + h * 0.65, *size * k * 1.25, false, c) { continue; }
+                }
+                if it.path == "poke/date" {
+                    let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                    if window::label(t, x, y + h * 0.5 - 2.0 * k, *size * k, false, c) { continue; }
+                }
+                if matches!(it.path.as_str(), "poke/rt" | "poke/fav") {
+                    let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                    let px = *size * k;
+                    if super::calendar::draw_digits(t, x + px * t.chars().count() as f32 * 0.5, y + px, px, c) { continue; }
+                }
                 if it.path.contains("/ControllPanel/") || it.path.ends_with("/Header/Title") {
                     let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
                     if super::fonts::panel_text(&it.path, t, Rect::new(x, y, w, h), k, c) { continue; }

@@ -73,10 +73,11 @@ impl Track {
         let dx = delta(from.x, to.x);
         let dy = delta(from.y, to.y);
         if self.centered {
-            rect.x += (dx - dw * 0.5) * 0.926;
-            rect.y += (dy - dh * 0.5) * 0.926;
-            rect.w += dw * 0.926;
-            rect.h += dh * 0.926;
+            let sc = super::windows::window_scale(&self.app, true);
+            rect.x += (dx - dw * 0.5) * sc;
+            rect.y += (dy - dh * 0.5) * sc;
+            rect.w += dw * sc;
+            rect.h += dh * sc;
         } else {
             rect.x += dx;
             rect.y += dy - dh;
@@ -213,7 +214,7 @@ impl WindowMotion {
         let (x, y) = if track.centered {
             (
                 layout.x + (layout.w - w) * 0.5,
-                layout.y + (layout.h - h) * 0.5 + offset * 0.926,
+                layout.y + (layout.h - h) * 0.5 + offset * super::windows::window_scale(&track.app, true),
             )
         } else {
             (layout.x, layout.y + (layout.h - h) + offset)
@@ -358,7 +359,7 @@ mod tests {
         let pose = motion.pose(id, BASE);
         assert!(motion.visible(id) && !pose.interactive);
         assert!((pose.rect.x + pose.rect.w * 0.5 - 120.0).abs() < 0.001);
-        assert!((pose.rect.y + pose.rect.h * 0.5 - (80.0 - 1125.0 * 0.926)).abs() < 0.001);
+        assert!((pose.rect.y + pose.rect.h * 0.5 - (80.0 - 1125.0)).abs() < 0.001);
         windows.touched("Poketter");
         motion.sync(&windows, 1.1);
         assert_eq!(motion.pose(id, BASE).rect.w, 20.0);

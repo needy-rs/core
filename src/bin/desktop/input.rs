@@ -345,8 +345,8 @@ impl PointerInput {
 
     fn target_at(regions: &[(SRect, Target)], p: Point) -> Option<&Target> {
         regions.iter().rev().find_map(|(r, target)| {
-            if let Target::Edge(is2d, _) = target {
-                let sc = if *is2d { 0.926 } else { 1.0 };
+            if let Target::Edge(is2d, app) = target {
+                let sc = super::windows::window_scale(app, *is2d);
                 Edge::hit(*is2d, r.w / sc, r.h / sc, (p.0 - r.x) / sc, (p.1 - r.y) / sc).map(|_| target)
             } else { r.contains(p).then_some(target) }
         })

@@ -1071,12 +1071,14 @@ async fn main() {
 
             if let Ok(v) = std::env::var("NEEDY_TWEET") {
                 for t in v.split(',').map(str::trim).filter(|t| !t.is_empty()) {
-                    let reps = if std::env::var("NEEDY_POKE_REPS").is_ok() {
-                        kpools.for_tweet(t, g.status.get(StatusType::Follower), true, &mut roll)
+                    let (omote, t) = t.strip_prefix("ura:").map_or((true, t), |id| (false, id));
+                    let (id, action) = t.split_once(':').map_or((t, None), |(id, cmd)| (id, Some(cmd)));
+                    let reps = if omote && std::env::var("NEEDY_POKE_REPS").is_ok() {
+                        kpools.for_tweet(id, g.status.get(StatusType::Follower), true, &mut roll)
                     } else {
                         vec![]
                     };
-                    timeline.post_on(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, t, &reps, true, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
+                    timeline.post_on((g.status.get(StatusType::DayIndex), action), &tweets_t, &krep_t, id, &reps, omote, needy::settings::current_lang(), g.status.get(StatusType::Follower), &mut roll);
                 }
             }
         }
@@ -2377,7 +2379,7 @@ async fn main() {
             if shell_overlay((cx, cy)) || taskbar_hit_at(hits, (cx, cy)) { return None; }
             for (app, r, kind) in win_rects.iter().rev() {
                 let is2d = titles.get(app).is_some_and(|a| a.is2d);
-                let sc = if is2d { 0.926 } else { 1.0 };
+                let sc = window_scale(app, is2d);
 
                 if *kind == needy::windows::WinKind::Normal {
                     if let Some(e) = needy::windows::Edge::hit(is2d, r.w / sc, r.h / sc, (cx - r.x) / sc, (cy - r.y) / sc) { return Some((app.clone(), e, is2d)); }
@@ -4568,7 +4570,7 @@ async fn main() {
 
         if let Some(mut d) = drag.clone() {
             if let Some((cx, cy)) = drag_point {
-                let sc = if titles.get(&d.app).is_some_and(|a| a.is2d) { 0.926 } else { 1.0 };
+                let sc = window_scale(&d.app, titles.get(&d.app).is_some_and(|a| a.is2d));
                 g.windows.move_window(&d.app, (cx - d.x) / sc, (cy - d.y) / sc);
 
                 if !d.moved && (cx != d.x || cy != d.y) {
@@ -4597,7 +4599,7 @@ async fn main() {
 
         if let Some((app, e, (sx, sy), orig, is2d)) = resize.clone() {
             if let Some((cx, cy)) = drag_point {
-                let sc = if is2d { 0.926 } else { 1.0 };
+                let sc = window_scale(&app, is2d);
                 g.windows.resize_window(&app, orig, e, (cx - sx) / sc, (cy - sy) / sc, is2d);
             } else {
                 resize = None;

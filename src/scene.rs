@@ -1867,7 +1867,7 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
         }
     }
     
-    let is_title = n.name == "Title";
+    let is_title = n.name == "Title" && !path.ends_with("/App_Poketter_2D/Title");
     let over_text = over.text.get(&n.id);
     if let Some(t) = &n.text {
         let text = if is_title { title.to_string() } else { over_text.cloned().unwrap_or_else(|| t.text.clone()) }.replace("\\n", "\n");
@@ -2551,7 +2551,11 @@ const POKE_TEXT_X: f32 = 63.0;
 const POKE_BODY_W: f32 = 624.0;
 const POKE_USER_SIZE: f32 = 20.0;
 const POKE_BODY_SIZE: f32 = 20.0;
-const POKE_LINE_H: f32 = 25.0;
+const POKE_LINE_H: f32 = 28.0;
+
+fn poke_body_height(lines: usize) -> f32 {
+    if lines == 0 { 0.0 } else { POKE_BODY_SIZE + (lines - 1) as f32 * POKE_LINE_H }
+}
 
 const POKE_REPLY_SIZE: f32 = 18.0;
 const POKE_REPLY_LINE_H: f32 = 22.5;
@@ -2824,7 +2828,7 @@ pub fn poke_cell_height_measured(t: &PokeTweet, clip_width: f32, measure: Option
         let user = if t.user.is_empty() || t.user == "N/A" { 0.0 } else { 30.0 };
         return (user + body).max(51.0);
     }
-    let body_h = poke_wrap(&t.text, body_w, POKE_BODY_SIZE, measure).len() as f32 * POKE_LINE_H;
+    let body_h = poke_body_height(poke_wrap(&t.text, body_w, POKE_BODY_SIZE, measure).len());
     let image = if t.image.is_empty() { 0.0 } else { POKE_IMAGE_H + 6.0 };
     let num = POKE_USER_SIZE + 6.0 + body_h + 6.0 + image + 20.0 + 6.0 + 30.0;
     let reps = if t.replies.is_empty() {
@@ -2937,12 +2941,19 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, from: &str, out: 
     let (rt_icon, rt_color) = spr("RTIcon2D").unwrap_or((None, [0.376, 0.898, 0.478, 1.0]));
     let (fav_icon, fav_color) = spr("FavIcon2D").unwrap_or((None, [1.0, 0.984, 0.514, 1.0]));
     let (sen, sen_color) = spr("SenImage_2D").unwrap_or((None, [1.0; 4]));
-    let (_, body_color) = find_by_name(&pk.cell, "BodyText2D").and_then(|t| t.tmp.as_ref()).map(|t| (t.text.clone(), t.color)).unwrap_or_default();
-    let rt_num_color = find_by_name(&pk.cell, "RTNumber2D").and_then(|t| t.tmp.as_ref()).map(|t| t.color).unwrap_or([0.03, 0.47, 0.11, 1.0]);
-    let fav_num_color = find_by_name(&pk.cell, "FavNumber2D").and_then(|t| t.tmp.as_ref()).map(|t| t.color).unwrap_or([0.48, 0.47, 0.09, 1.0]);
-    let user_color = find_by_name(&pk.cell, "UserText2D").and_then(|t| t.tmp.as_ref()).map(|t| t.color).unwrap_or([0.07, 0.23, 0.63, 1.0]);
-    let left = clip.x + 20.0;
+    let text_color = |name, fallback| {
+        let mut color = find_by_name(&pk.cell, name).and_then(|t| t.tmp.as_ref()).map(|t| t.color).unwrap_or(fallback);
+        for channel in &mut color[..3] {
+            *channel = if *channel <= 0.0031308 { *channel * 12.92 } else { 1.055 * channel.powf(1.0 / 2.4) - 0.055 };
+        }
+        color
+    };
+    let body_color = text_color("BodyText2D", [0.08, 0.01, 0.65, 1.0]);
+    let rt_num_color = text_color("RTNumber2D", [0.03, 0.47, 0.11, 1.0]);
+    let fav_num_color = text_color("FavNumber2D", [0.48, 0.47, 0.09, 1.0]);
+    let user_color = text_color("UserText2D", [0.07, 0.23, 0.63, 1.0]);
     let (cell_w, body_w, reply_w) = poke_widths(clip.w);
+    let left = clip.x + 20.0 + (clip.w - POKE_CELL_W - 40.0).clamp(0.0, 32.0);
     let bare_w = 566.0f32.min((clip.w - 20.0 - 95.7).max(1.0));
     let x = left + POKE_TEXT_X;
     let user_w = 580.31f32.min((cell_w - POKE_TEXT_X).max(1.0));
@@ -2956,7 +2967,7 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, from: &str, out: 
         let y = if pk.loading_bottom { clip.y + 18.0 } else { clip.y + clip.h - 49.0 + pk.scroll };
         out.push(Item { path: "poke/loading".into(), rect: Rect { x: clip.x + (clip.w - 18.0) / 2.0, y, w: 18.0, h: 18.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(spinner), color: [1.0; 4], sliced: false } });
     }
-    let mut top = clip.y + clip.h - 35.0 - loading_shift + pk.scroll;
+    let mut top = clip.y + clip.h - 33.0 - loading_shift + pk.scroll;
     for idx in poke_range(pk.tweets.len(), pk.extra) {
         let t = &pk.tweets[idx];
         let text = &t.text;
@@ -2981,11 +2992,11 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, from: &str, out: 
                 out.push(Item { path: "poke/reply".into(), rect: Rect { x: left + 95.7, y: ttop - (j as f32 + 1.0) * POKE_LINE_H, w: bare_w, h: POKE_LINE_H }, alpha: 1.0, kind: Kind::Text { text: l.clone(), size: POKE_BODY_SIZE, color: POKE_REPLY_BODY_COLOR, align: TEXT_NO_SHRINK } });
             }
             poke_animate_cell(&mut out[cell_start..], top, age);
-            top -= h + 18.0;
+            top -= h + POKE_GAP;
             continue;
         }
         let lines = poke_wrap(text, body_w, POKE_BODY_SIZE, pk.measure);
-        let body_h = lines.len() as f32 * POKE_LINE_H;
+        let body_h = poke_body_height(lines.len());
         let has_img = !t.image.is_empty();
         let user = if t.user.is_empty() { sys_text("Account_Omote").unwrap_or_default() } else { t.user.clone() };
         
@@ -2994,7 +3005,7 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, from: &str, out: 
         let ame_icon = SpriteRef { png: "icon_ame.png".into(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 };
         let avatar = if !t.icon.is_empty() { Some(SpriteRef { png: t.icon.clone(), rect: None, border: [0.0; 4], pivot: [0.5, 0.5], ppu: 100.0 }) } else if t.omote { Some(cho_icon) } else { Some(ame_icon) };
         out.push(Item { path: "poke/icon".into(), rect: Rect { x: left, y: top - 51.0, w: 51.0, h: 51.0 }, alpha: 1.0, kind: Kind::Image { sprite: avatar, color: icon_color, sliced: false } });
-        out.push(Item { path: "poke/user".into(), rect: Rect { x, y: top - POKE_USER_SIZE, w: user_w, h: POKE_USER_SIZE }, alpha: 1.0, kind: Kind::Text { text: user, size: POKE_USER_SIZE, color: user_color, align: 16 } });
+        out.push(Item { path: "poke/user".into(), rect: Rect { x, y: top - POKE_USER_SIZE, w: user_w, h: POKE_USER_SIZE }, alpha: 1.0, kind: Kind::Text { text: user, size: POKE_USER_SIZE, color: user_color, align: TEXT_NO_SHRINK } });
         let body_top = top - 26.0;
         for (i, l) in lines.iter().enumerate() {
             out.push(Item { path: "poke/body".into(), rect: Rect { x, y: body_top - (i as f32 + 1.0) * POKE_LINE_H, w: body_w, h: POKE_LINE_H }, alpha: 1.0, kind: Kind::Text { text: l.clone(), size: POKE_BODY_SIZE, color: body_color, align: TEXT_NO_SHRINK } });
@@ -3019,7 +3030,7 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, from: &str, out: 
         let day = t.day.unwrap_or(pk.day);
         let date = if day >= 30 { "????".into() } else { let cmd = if t.cmd.is_empty() || t.cmd == "N/A" { String::new() } else { crate::needy_end::odekake_label(&t.cmd, crate::settings::current_lang()) }; format!("{} {}", day_text(day, false), cmd).trim().to_string() };
         if !t.no_date {
-            out.push(Item { path: "poke/date".into(), rect: Rect { x, y: y - 30.0, w: 536.6, h: 30.0 }, alpha: 1.0, kind: Kind::Text { text: date, size: 16.0, color: [0.36, 0.37, 0.39, 1.0], align: 0 } });
+            out.push(Item { path: "poke/date".into(), rect: Rect { x, y: y - 30.0, w: 536.6, h: 30.0 }, alpha: 1.0, kind: Kind::Text { text: date, size: 16.0, color: [0.64, 0.65, 0.66, 1.0], align: 0 } });
         }
         y -= 30.0;
         let num = top - y;
@@ -3065,10 +3076,10 @@ fn poke_items(pk: &PokeData, area: Rect, bounds: Option<Rect>, from: &str, out: 
             }
         }
         if let Some(sprite) = &sen {
-            out.push(Item { path: "poke/sen".into(), rect: Rect { x: left, y: top - cell_h, w: (cell_w).max(1.0), h: 2.0 }, alpha: 1.0, kind: Kind::Image { sprite: Some(sprite.clone()), color: sen_color, sliced: false } });
+            out.push(Item { path: "poke/sen".into(), rect: Rect { x: left, y: top - cell_h - 2.0, w: cell_w.min(682.0), h: 2.0 }, alpha: 0.45, kind: Kind::Image { sprite: Some(sprite.clone()), color: sen_color, sliced: false } });
         }
         poke_animate_cell(&mut out[cell_start..], top, age);
-        top -= cell_h * poke_cell_show(age).1 + 18.0;
+        top -= cell_h * poke_cell_show(age).1 + POKE_GAP;
     }
 }
 
@@ -4781,7 +4792,10 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
     for base in base_for_kind(p, app, over.win_kind) {
         collect_window(base, rect, Some(rect), content, title, 1.0, "", &mut out, &mut hits, &frame_over, &over);
     }
-    if app == "Poketter" { resize::poketter_header(p, rect, &mut out); }
+    if app == "Poketter" {
+        resize::poketter_header(p, rect, &mut out);
+        if let Some(view) = poke { resize::poketter_scrollbar(view, d.poke_measure, &mut out); }
+    }
     if matches!(app, "CrashMail" | "CrashNakami") {
         if let Some(button) = out.iter().find(|i| i.path.ends_with("/ActionButton")) {
             hits.push(ActionHit { action: format!("crash:{app}"), rect: button.rect });

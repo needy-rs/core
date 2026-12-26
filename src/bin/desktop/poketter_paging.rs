@@ -19,7 +19,7 @@ impl PagingState {
             let start = |page| scene::poke_range(tweets.len(), page).start;
             let (a, b) = (start(self.page), start(next));
             let shift = tweets[a.min(b)..a.max(b)].iter()
-                .map(|t| scene::poke_cell_height_measured(t, view.w, measure) + 18.0).sum::<f32>();
+                .map(|t| scene::poke_cell_height_measured(t, view.w, measure) + scene::POKE_GAP).sum::<f32>();
             self.scroll += if a < b { -shift } else { shift };
             self.page = next;
             self.pending = None;

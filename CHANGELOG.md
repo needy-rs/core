@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Restored the localized Poketter prompt, full-size account names, post spacing, reaction counters and dates. The scrollbar now reflects visible content and follows the feed.
+
 - Cache common desktop glyphs before first use and prepare mixed-font forum art together to reduce pauses when opening windows and displaying stream comments.
 
 - Use Dinkie Bitmap 9px for Russian text across apps and streams. Simplified and Traditional Chinese retain Zpix.
