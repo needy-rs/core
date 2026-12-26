@@ -38,7 +38,7 @@ def steps():
     script += ['at:40x40', 'adv'] * 8 + flow * 40
     for turn in range(17):
         script += ['sc:Jine', '', 'click:jine:stamp:0', '', 'sc:Asobu', '', 'click:PlayIchatuku']
-        script += ['', 'click:timepass:ok'] + ['', 'click:ame:nade'] * 3
+        script += ['', 'click:timepass:ok', 'at:40x40'] + ['', 'click:ame:nade'] * 3
         script += flow * (36 if turn % 3 == 2 else 19)
     script += (flow + ['click:ending:submit']) * 60
     return script

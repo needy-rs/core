@@ -111,7 +111,7 @@ def classify(name, path, hits):
                           cite(DESKTOP, 'outing::arrive(')]
     if name in ('Action_PlayIchatukuIchatuku', 'Action_PlayIchatukuKizu'):
         return 'nade', [cite(path, 'await NadeNade('), cite('src/bin/desktop/actions.rs', 'matches!(id, "PlayIchatukuIchatuku"'),
-                        cite(DESKTOP, 'g.begin_nade_action(&id)')]
+                        cite(DESKTOP, 'pending_rest = Some(RestStage::Nade(body, act.clone(), id.clone(),')]
     if name == 'Action_WaitTimePassing1ToEndResult':
         return 'no-caller', [cite(path, 'isResulting.Where'), cite(path, 'AddEventQueue<TimePassing1>'),
                              cite(MANAGER, 'AddEvent("Action_" + a)'), cite(RUNNER, 'meta.next.iter()'),

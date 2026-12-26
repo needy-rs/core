@@ -509,6 +509,13 @@ pub(super) struct NadeTask {
 }
 
 impl NadeTask {
+    pub(super) fn ready(id: &str, due: u64, now: u64, click: bool, g: &mut needy::game::Game) -> Option<Self> {
+        if now < due && (!click || due - now >= u64::from(needy::live::FAST)) { return None; }
+        g.windows.new_window("Webcam", true);
+        g.windows.uncloseable("Webcam");
+        Some(Self::new(id))
+    }
+
     pub(super) fn new(id: &str) -> Self {
 
         Self { id: id.to_string(), seen: 0, need: 3 }
@@ -521,6 +528,29 @@ impl NadeTask {
         }
         self.seen += 1;
         self.seen >= self.need
+    }
+}
+
+#[test]
+fn nade_wait_can_be_skipped_before_counting_three_pats() {
+    for (id, click) in [("PlayIchatukuKizu", true), ("PlayIchatukuIchatuku", false)] {
+        let mut g = needy::game::Game::new();
+        let body = g.begin_staged_action(id, true, false).unwrap();
+        assert!(!g.commands_enabled && !g.shortcuts_enabled);
+        g.windows.close_app("Webcam");
+        assert!(NadeTask::ready(id, 1100, 0, true, &mut g).is_none());
+        assert!(NadeTask::ready(id, 1100, 1099, false, &mut g).is_none());
+        assert!(!g.windows.is_app_open("Webcam"));
+        let mut task = NadeTask::ready(id, 1100, if click { 1099 } else { 1100 }, click, &mut g).unwrap();
+        assert!(!g.windows.get("Webcam").unwrap().closeable);
+        assert_eq!(task.seen, 0);
+        assert_eq!([task.nade(), task.nade(), task.nade(), task.nade()], [false, false, true, false]);
+        let love = g.status.get(needy::status::StatusType::Love);
+        let rewards = g.finish_rest_body(body).unwrap();
+        assert_eq!(g.status.get(needy::status::StatusType::Love), love);
+        assert!(g.apply_staged_rewards(rewards));
+        assert!(g.status.get(needy::status::StatusType::Love) > love);
+        assert_eq!(g.day_action_history, [id]);
     }
 }
 

@@ -553,7 +553,7 @@ async fn main() {
         Rewards(needy::game::RestRewards, String),
         StatsTip(needy::game::RestRewards, String, u64),
         Reveal(status_reveal::Reveal, String),
-        Nade(String),
+        Nade(needy::game::PendingRest, String, String, u64),
         Penalty(u64, String),
         FindIdea(u64, String),
         Chips,
@@ -1174,7 +1174,7 @@ async fn main() {
         ) {
             want_se.push("SE_tweet_load".into());
         }
-        let stalled_rest = matches!(pending_rest, Some(RestStage::Rewards(..) | RestStage::Nade(_) | RestStage::Chips))
+        let stalled_rest = matches!(pending_rest, Some(RestStage::Rewards(..) | RestStage::Chips))
             && result_queue_stalled(&g, poke_feeds.get("Result"));
         if (stalled_rest || actions::orphaned_overnight_posts(&g, &runner))
             && !poke_fresh.loading()
@@ -2528,15 +2528,14 @@ async fn main() {
                         want_se.push("SE_nadenade_2".into());
 
 
-                        let _ = g.finish_nade_body();
                         let tid = g.command_tweet(&tweets_t, &id, &mut roll).unwrap_or_default();
                         if !tid.is_empty() { g.add_tweet(&tweets_t, &tid); }
-                        if !g.tweet_queue.is_empty() { g.windows.new_window("Result", true); }
-                        let act_name = g.cmds.iter().find(|c| c.id == id).map(|c| c.parent_act.clone()).unwrap_or_else(|| id.clone());
-                        pending_rest = Some(RestStage::Nade(act_name));
+                        if let Some(RestStage::Nade(body, act, _, _)) = pending_rest.take() {
+                            pending_rest = Some(RestStage::Body(body, act));
+                        }
                         g.windows.closeable("Webcam");
                         status_line = format!("{id}: поглажено 3 раза");
-                        if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("NADE done {id} queue {} love={} stress={}", g.tweet_queue.len(), g.status.get(StatusType::Love), g.status.get(StatusType::Stress)); }
+                        if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("NADE third {id} at={now_ms}"); }
                     } else {
                         status_line = format!("поглаживание {}/{}", task.seen, task.need);
 
@@ -3303,23 +3302,16 @@ async fn main() {
                     let fits = if from_dialog { Some(true) } else { g.action_fits(&id) };
                     match fits {
                         Some(true) => {
-                            if g.begin_nade_action(&id) {
+                            if let Some(body) = g.begin_staged_action(&id, from_dialog, false) {
                                 interrupt_dialogue = true;
-
-                                g.windows.clean_on_command(false, false);
                                 if id == "PlayIchatukuKizu" {
 
                                     g.windows.new_window("Jine", false);
                                 }
 
-                                g.windows.new_window("Webcam", false);
-                                g.windows.uncloseable("Webcam");
-
                                 let c = needy::webcam::action_clip(needy::webcam::Action::WatchSp, g.status.get(StatusType::Yami), g.status.get(StatusType::Love), g.flags.is_horror);
                                 ame.play(&clips, &c, now_s);
-                                nade_task = Some(NadeTask::new(&id));
-
-                                tips.nade = NadeTip::new(get_time());
+                                pending_rest = Some(RestStage::Nade(body, act.clone(), id.clone(), now_ms + u64::from(live::FAST)));
                                 status_line = format!("{act} → {id}: погладьте Аме 3 раза");
                                 if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("NADE start {id}"); }
                             } else {
@@ -3695,19 +3687,26 @@ async fn main() {
                     tips.hide("status reveal complete");
                     if !g.apply_staged_rewards(reveal.rewards) {
                         None
-                    } else if g.this_turn_midoku {
-                        Some(RestStage::Penalty(now_ms + u64::from(live::FAST), act))
                     } else {
-                        Some(RestStage::FindIdea(0, act))
+                        if let Some(id) = g.executing_action.as_deref().filter(|id| is_nade_action(id)) {
+                            if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("NADE done {id} queue {} love={} stress={}", g.tweet_queue.len(), g.status.get(StatusType::Love), g.status.get(StatusType::Stress)); }
+                        }
+                        if g.this_turn_midoku {
+                            Some(RestStage::Penalty(now_ms + u64::from(live::FAST), act))
+                        } else {
+                            Some(RestStage::FindIdea(0, act))
+                        }
                     }
                 }
             }
-            Some(RestStage::Nade(act)) if g.tweet_queue.is_empty() => {
-                if g.this_turn_midoku {
-                    Some(RestStage::Penalty(now_ms + u64::from(live::FAST), act))
-                } else {
-                    Some(RestStage::FindIdea(0, act))
+            Some(RestStage::Nade(body, act, id, due)) if nade_task.is_none() => {
+                nade_task = NadeTask::ready(&id, due, now_ms, any_click, &mut g);
+                if nade_task.is_some() {
+                    tips.nade = NadeTip::new(clock);
+                    if let Some(tip) = &mut tips.nade { tip.show_at = clock; }
+                    if std::env::var_os("NEEDY_CUE_LOG").is_some() { eprintln!("NADE ready {id} at={now_ms} due={due}"); }
                 }
+                Some(RestStage::Nade(body, act, id, due))
             }
             Some(RestStage::Penalty(due, act)) if now_ms >= due || any_click => {
                 if g.this_turn_midoku { stream_exit.unread_sounds.begin(&mut g, now_ms, &mut want_se); }

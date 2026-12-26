@@ -15,7 +15,7 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration through `32eaf02`: **1,462 passed, 0 failed, 3 ignored**. All 389 checked rows resolved to passing tests. Eight checklist rows remain open after excluding full graphical gallery runs. `check_parity.py` also verifies the arithmetic and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration after staging petting rewards: **1,469 passed, 0 failed, 3 ignored**. All 394 checked rows resolved to passing tests. Eight checklist rows remain open after excluding full graphical gallery runs. `check_parity.py` also verifies the arithmetic and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -152,7 +152,12 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare event selection and RNG order with Unity during an ordinary multi-day run.
 
 **Actions and day transitions**
+- [x] `nade_wait_can_be_skipped_before_counting_three_pats` covers both PlayIchatuku variants, the 1,100 ms wait in NgoEvent.cs:214, the locked webcam, three pats and a single staged reward. The initiating click cannot skip its own delay.
+
+`check_nade.py` verified both variants in the day 4 Linux release using scripted actions. The timed prompt led to Love 40 → 44 and the skipped prompt to Love 80 → 86. Both runs completed the post queue and reward reveal, then issued one time notice. The full Sukisuki replay was adjusted for the prompt but was not repeated.
 - [x] `stats_tutorial_precedes_only_day_two_morning_rewards` checks all nine day/part pairs on days 1–3. EventManager.cs:461–467 shows the localized Task Manager hint before the morning reward reveal on day 2. A click can skip its 2,200 ms delay. The separate 1,100 ms delay before the time notification is also skippable (line 484); the idea discovery delay remains fixed (line 1214).
+
+`check_outing.py` verified the hospital return with and without clicks on days 2 and 4. On day 2 the Task Manager refocus initially dismissed the tutorial early. After the fix, the hint survived renewal and closed after the reveal. Both days produced one pending time notification. Shibuya, Event_Sea and Event_MV_shuroku passed the separate travel click checks.
 - [x] `command_lock_keeps_expired_sleep_actions_invisible`, `staged_result_clears_previous_time_display_before_publication` and `calendar_years_arrow_stays_at_rest_and_fades_with_heading` check command visibility, reward sequencing and the calendar arrow.
 - [x] `day25_clicks_after_tweet_stall_keep_each_pill_and_chat_wait_separate`, `day26_tweet_gate_follows_six_waits_and_aftercast_reaches_morning` and `horror_overnights_change_dates_before_releasing_input` (`54881ad`) cover queue stalls, calendar and broadcast timing.
 - [x] `horror_day26_waits_for_tweets_then_advances_once_before_cast` (`36fbb5f`) checks the 61.6 s tweet barrier and earliest 66 s nighttime broadcast handoff. Click skipping remains unverified.
