@@ -853,7 +853,7 @@ impl Windows {
             let w = &self.list[i];
             if !eligible(w) { continue; }
             match (hide, w.state) {
-                (true, State::Opened) => self.minimize_at(i),
+                (true, State::Opened) if w.closeable && w.kind == WinKind::Normal => self.minimize_at(i),
                 (false, State::Minimized) => self.list[i].state = State::Opened,
                 _ => {}
             }
@@ -1713,6 +1713,41 @@ mod tests {
         assert!(w.list().iter().all(|w| w.state == State::Opened));
         assert!(w.list().last().unwrap().active);
         assert_eq!(order, w.list().iter().map(|w| w.id).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn desktop_toggle_skips_compact_task_without_minimize_button() {
+        let mut windows = Windows::new();
+        windows.new_window_compact("Asobu", false, true).unwrap();
+        windows.toggle_desktop();
+        assert!(windows.is_app_open("Asobu"));
+        assert!(windows.take_sounds().is_empty());
+    }
+
+    #[test]
+    fn desktop_toggle_skips_locked_windows_until_controls_are_enabled() {
+        let mut windows = Windows::new();
+        windows.new_window("Jine", false).unwrap();
+        let id = windows.new_window("TaskManager", false).unwrap().id;
+        windows.maximize("TaskManager");
+        windows.uncloseable("TaskManager");
+        windows.take_sounds();
+
+        for expected in [vec!["SE_pirodown"], vec![]] {
+            windows.toggle_desktop();
+            assert!(windows.is_maximized(id));
+            assert!(windows.is_app_open("TaskManager"));
+            assert_eq!(windows.get("Jine").unwrap().state, State::Minimized);
+            assert_eq!(windows.take_sounds(), expected);
+        }
+
+        windows.closeable("TaskManager");
+        windows.toggle_desktop();
+        assert!(!windows.is_maximized(id));
+        assert_eq!(windows.get("TaskManager").unwrap().state, State::Minimized);
+        assert_eq!(windows.take_sounds(), ["SE_pirodown"]);
+        windows.toggle_desktop();
+        assert!(windows.list().iter().all(|w| w.state == State::Opened));
     }
 
     #[test]

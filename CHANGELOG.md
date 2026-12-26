@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- F7 now leaves locked windows and compact windows without a minimize button in place.
+
 - Fixed a startup crash when loading screen effects and restored animated side panel effects.
 - Scroll each save slot’s history separately. Selecting Day 1 from the taskbar restarts the tutorial and leaves later saves intact until you advance to Day 2.
 - Quickloading an idle turn no longer repeats morning events or adds a second day marker to JINE. Switching saves also stops the previous slot’s movie and audio.

@@ -336,6 +336,7 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `desktop_toggle_skips_locked_windows_until_controls_are_enabled` and `desktop_toggle_skips_compact_task_without_minimize_button` check F7 against ShortcutInputManager.cs:340–349. Locked windows retain maximization and compact windows without a minimize button stay visible. Neither plays the minimize sound.
 - [x] `ordinary_drag_rounds_half_pixels_to_even` reproduces the one-pixel drift at (100.5, 1000.5) and checks both even and odd ties against the rounding in MovableObject.cs. All 53 window model and nine desktop motion tests passed. In five Linux release captures before and five after the fix, moving Asobu by (+100.5, −50.5) changed the rendered origin from (661, 296) to (660, 295). Its close hitbox moved with it. Integer and boundary controls were unchanged. The frame-20 drag hook bypasses physical pointer handling.
 - [x] `locked_header_disables_all_three_buttons_without_blocking_dialog_input` (`6b315ff`) verifies that locking Die, Broadcast and ImageViewer disables minimize, maximize and close, while both Die replies remain available. Re-enabling the header restores all three controls.
 - [x] `adapted_load_history_routes_each_drag_and_scrolled_day_one_click` (`aeb377b`) covers independent drag offsets, wheel targeting and day 1 clicks on three synthetic slots at 1600×720 with a resized window. Input is simulated.
