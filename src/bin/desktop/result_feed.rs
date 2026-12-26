@@ -59,6 +59,56 @@ impl ResultView {
 }
 
 #[test]
+fn first_daypass_overdose_publishes_private_tweet187_in_result_after_taps() {
+    use needy::{master, status::StatusType, stream::Lang, tweetfetch};
+    let action = "OkusuriDaypassOverdoseY1";
+    let tweets = master::tweet();
+    let mut game = Game::new();
+    game.status.set(StatusType::DayIndex, 2);
+    game.status.set(StatusType::DayPart, 0);
+    let body = game.begin_staged_action(action, false, false).unwrap();
+    let choices = tweetfetch::fetch_available(&tweets, "Kusuri_shohou_od", "success", 0);
+    let pick = choices.iter().position(|row| row.id() == "Tweet187").unwrap();
+    let id = game.command_tweet(&tweets, action, &mut |_| pick as u32).unwrap();
+    assert_eq!(id, "Tweet187");
+    game.add_tweet(&tweets, &id);
+    let _rewards = game.finish_rest_body(body).unwrap();
+    assert!(game.windows.is_app_open("Result"));
+    assert_eq!(game.tweet_queue, [(id.clone(), false, 2)]);
+    assert_eq!(game.queued_tweet_action(0), Some(action));
+
+    let mut view = ResultView::default();
+    let mut feed = PokeFeed::default();
+    let mut timeline = Timeline::default();
+    let mut sounds = vec![];
+    view.prepare(&game, |i, posts| {
+        let (id, public, day) = &game.tweet_queue[i];
+        super::poketter_publication::post_queued(posts, &tweets, &master::krep(),
+            &needy::poketter::pools(), id, *public, *day, game.queued_tweet_action(i),
+            game.queued_tweet_followers(i).unwrap(), game.queued_tweet_engagement(i), Lang::Ru, &mut |_| 0);
+    });
+    assert_eq!(view.advance(&mut game, &mut feed, &mut timeline, &mut sounds, 0., true, 0), Some((id, false)));
+    assert!(game.tweet_queue.is_empty());
+    assert_eq!(game.tweet_history, ["Tweet187"]);
+    assert_eq!(timeline.tweets.len(), 1);
+    assert_eq!(timeline.tweets[0].day, Some(2));
+    let now = f64::from(scene::poke_cell_show_duration(0)) + 0.001;
+    for (frame, time) in [(1, 0.01), (2, now)] {
+        assert!(view.advance(&mut game, &mut feed, &mut timeline, &mut sounds, time, true, frame).is_none());
+    }
+    assert!(game.windows.is_app_open("Result"));
+    assert_eq!(view.posts.tweets, timeline.tweets);
+    assert_eq!(view.entries.len(), 1);
+    let key = &view.entries[0];
+    assert!(!key.1);
+    let cell = super::pictures::feed_post(&view.posts.tweets[0], String::new());
+    assert!(!cell.text.trim().is_empty());
+    let age = (now - feed.births[key]) as f32 + feed.reading_skips[key];
+    assert_eq!(scene::poke_cell_show(age), (1., 1.));
+    assert_eq!(sounds, ["SE_tweet_load"]);
+}
+
+#[test]
 fn repeated_result_cells_spawn_once_each_with_separate_metadata_and_reading_times() {
     use needy::{master, status::StatusType, stream::Lang};
     let tweets = master::tweet();
