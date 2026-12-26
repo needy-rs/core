@@ -98,6 +98,8 @@ use tips::*;
 
 #[path = "desktop/actions.rs"]
 mod actions;
+#[path = "desktop/result_feed.rs"]
+mod result_feed;
 #[path = "desktop/status_reveal.rs"]
 mod status_reveal;
 use actions::*;
@@ -1166,7 +1168,8 @@ async fn main() {
 
         let result_open = g.windows.is_app_open("Result");
         if !g.windows.is_app_open("LoadData") { load_offsets = [0.0; 3]; }
-        let result_running = result_open && poke_feeds.get("Result").is_some_and(|feed| feed.queue.running(clock));
+        let result_alive = result_open || g.windows.get("Result").is_some_and(|w| w.state == needy::windows::State::Minimized);
+        let result_running = result_feed::running(&g, poke_feeds.get("Result"), clock);
         if poke_fresh.advance(
             &mut g, poke_feeds.entry("Poketter".into()).or_default(), result_running,
             now_ms, pointer_press.is_some(), &mut timeline, &result_posts,
@@ -1177,20 +1180,21 @@ async fn main() {
         let stalled_rest = matches!(pending_rest, Some(RestStage::Rewards(..) | RestStage::Chips))
             && result_queue_stalled(&g, poke_feeds.get("Result"));
         if (stalled_rest || actions::orphaned_overnight_posts(&g, &runner))
+            && !result_running
             && !poke_fresh.loading()
             && !fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::ShootTweets))
         {
             fx_queue.push((now_ms, needy::actionfx::Fx::ShootTweets));
         }
-        if !result_open {
+        if !result_alive {
             poke_feeds.remove("Result");
         }
-        if !result_open && g.tweet_queue.is_empty() {
+        if !result_alive && g.tweet_queue.is_empty() {
             result_view.clear();
             result_posts = Default::default();
 
             poke_state.remove("Result");
-        } else if result_open {
+        } else if result_open || result_running {
             for (index, q) in g.tweet_queue.iter().enumerate() {
                 if !result_view.iter().any(|(id, om)| id == &q.0 && *om == q.1) {
 
@@ -1202,6 +1206,21 @@ async fn main() {
             }
         }
 
+        motion.sync(&g.windows, clock);
+        if result_running || result_open && g.windows.get("Result").is_some_and(|w| motion.visible(w.id)) {
+            let feed = poke_feeds.entry("Result".into()).or_default();
+            if let Some((tid, omote)) = feed.advance_cells("Result", &result_view, &result_posts.tweets,
+                clock, pointer_press.is_some(), false, frame as u64) {
+                want_se.push("SE_tweet_load".into());
+                if let Some(i) = g.tweet_queue.iter().position(|q| q.0 == tid && q.1 == omote) {
+                    let followers = g.queued_tweet_followers(i).unwrap_or(g.status.get(StatusType::Follower));
+                    poketter_publication::publish_preview(&mut timeline, &result_posts, &tweets_t, &krep_t, &kpools,
+                        &tid, omote, g.tweet_queue[i].2, g.queued_tweet_action(i), followers, g.queued_tweet_engagement(i), shell_lang, &mut roll);
+                    g.publish_queued_tweet(i);
+                    poke_feeds.entry("Poketter".into()).or_default().static_ids.insert((tid, omote));
+                }
+            }
+        }
         if !g.windows.is_app_open("Jine") {
             chat_history = ChatHistory::default();
             jine_len = 0;
@@ -1239,7 +1258,6 @@ async fn main() {
             egosa_icons.clear();
             text_scroll.remove("EgosaResult");
         }
-        motion.sync(&g.windows, clock);
         photos.sync(&g.windows);
         let wl: Vec<_> = g.windows.list().iter()
             .filter(|w| motion.visible(w.id) && !(webcam_hidden && w.app == "Webcam"))
@@ -1663,7 +1681,6 @@ async fn main() {
                 want_se.push("SE_tweet_kusorep".into());
             }
             let el: Option<&[String]> = (app == "EgosaResult").then_some(egosa_page.as_slice());
-            let mut result_shot = None;
             let pv = (app == "Result" || app == "Poketter").then(|| {
                 let acct = |omote: bool| scene::sys_text(if omote { "Account_Omote" } else { "Account_Ura_Name" }).unwrap_or_default();
 
@@ -1681,51 +1698,17 @@ async fn main() {
 
                 let just_opened = !poke_state.contains_key(app);
 
-                let mut accel = pointer_press.is_some();
                 let st = poke_feeds.entry(app.clone()).or_default();
-                if accel {
-                    let skipped = st.queue.skip_reading(now);
-                    if skipped > 0.0 {
-                        if let Some(key) = &st.active { *st.reading_skips.entry(key.clone()).or_default() += skipped; }
-                        accel = false;
-                    }
-                }
-                if !st.initialized {
+                if app == "Poketter" && !st.initialized {
                     st.initialized = true;
-
-
-
-                    if app == "Poketter" {
-                        for (id, omote) in &entries {
-                            if !st.births.contains_key(&(id.clone(), *omote)) {
-                                st.static_ids.insert((id.clone(), *omote));
-                            }
-                        }
+                    for key in &entries {
+                        if !st.births.contains_key(key) { st.static_ids.insert(key.clone()); }
                     }
                 }
 
 
-                for (id, omote) in entries.iter().rev() {
-                    let key = (id.clone(), *omote);
-                    if st.static_ids.contains(&key) || st.births.contains_key(&key) || st.queue.contains(&key) { continue; }
-                    st.queue.push(key, now);
-                }
-                if just_opened { st.queue.resume(now); }
-                if let Some((id, omote)) = st.queue.front().cloned() {
-                    let len = find_post(&id, omote).map_or(0, |t| scene::poke_text_len(&t.text));
-                    let show = scene::poke_cell_show_duration(len);
-                    if st.queue.tick(now, accel, show).is_some() {
-                        st.births.insert((id.clone(), omote), now);
-                        st.active = Some((id.clone(), omote));
-                        if app == "Result" { result_shot = Some((id.clone(), omote)); }
-
-                        want_se.push("SE_tweet_load".into());
-                        if std::env::var("NEEDY_CUE_LOG").is_ok() {
-                            let n = find_post(&id, omote).map_or(0, |t| t.replies.len());
-                            let first_reply = if n > 0 { now + f64::from(show) + f64::from(needy::scene::POKE_REPLY_DELAY_S) } else { f64::NAN };
-                            eprintln!("POKE {app} spawn {id} omote={omote} f={frame} t={now:.2} show={show:.2} replies={n} first_reply={first_reply:.2} queue {}", st.queue.len());
-                        }
-                    }
+                if app == "Poketter" && st.advance_cells(app, &entries, posts, now, pointer_press.is_some(), just_opened, frame as u64).is_some() {
+                    want_se.push("SE_tweet_load".into());
                 }
                 let mut tweets: Vec<scene::PokeTweet> = vec![];
                 let mut anims: Vec<scene::CellAnim> = vec![];
@@ -1765,14 +1748,6 @@ async fn main() {
                 };
                 scene::PokeView { tweets, day: g.status.get(StatusType::DayIndex), scroll: e.scroll, extra: e.page, clip_bottom: 0.0, anims, loading, loading_bottom: paging == Some(true) }
             });
-            if let Some((tid, omote)) = result_shot {
-                if let Some(i) = g.tweet_queue.iter().position(|q| q.0 == tid && q.1 == omote) {
-                    let followers = g.queued_tweet_followers(i).unwrap_or(g.status.get(StatusType::Follower));
-                    poketter_publication::publish_preview(&mut timeline, &result_posts, &tweets_t, &krep_t, &kpools,
-                        &tid, omote, g.tweet_queue[i].2, g.queued_tweet_action(i), followers, g.queued_tweet_engagement(i), shell_lang, &mut roll);
-                    g.publish_queued_tweet(i);
-                }
-            }
             let stamps_hidden = g.status.get(StatusType::DayIndex) == 1 || pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| a.event == "Event_DateHolic"
                 || (a.event == "Event_Yutabon" && a.finished() && now_ms < event_hold_until));
             let jv = (app == "Jine").then(|| {

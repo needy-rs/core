@@ -4,6 +4,7 @@ Needy.rs - Unreleased
 - Noise fades now run for the full 200 ms during day and year transitions and when closing a poem.
 - Matched the master volume coefficient to the original mixer setting.
 - Restored a skippable 4.4-second pause after posting in six events.
+- Minimizing the results window now lets queued posts finish on schedule. Restoring it no longer replays their animations and sounds.
 
 - Fixed a startup crash when loading screen effects and restored animated side panel effects.
 - Scroll each save slot’s history separately. Selecting Day 1 from the taskbar restarts the tutorial and leaves later saves intact until you advance to Day 2.
