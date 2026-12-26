@@ -15,7 +15,7 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration through `1d18bfb`: **1,457 passed, 0 failed, 3 ignored**. All 385 checked rows resolved to passing tests. Nine checklist rows remain open. `check_parity.py` also verifies the arithmetic and row count in the 15-row measured coverage table.
+Linux integration through `32eaf02`: **1,462 passed, 0 failed, 3 ignored**. All 389 checked rows resolved to passing tests. Nine checklist rows remain open. `check_parity.py` also verifies the arithmetic and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Graphical runs start in a new slot and verify the gallery after restarting the Linux release.
 
@@ -105,6 +105,7 @@ Linux release, prepared states:
 - `check_bank.py` (`9ceecd3`) passed twice. The 15.36 s BANK clip and live audio requests were 14.991 and 15.006 s apart across the two runs. The check covers request order and gains. Speaker output remains unmeasured.
 - `check_manual.py` (`86832ee`) exercised selection, an overlapping TaskManager, scrolling and returning to the editor at 960×540. Using the prefab's PixelMplus10 for measurement and drawing moved the Russian wrap from glyph 17 to 19. The Japanese and Russian text crops matched for the mixed test string.
 - `check_two_streams.py` (`53aae04`, `65df91c`) passed twice after the Pixel selected Tweet081 instead of the earlier Linux Tweet083. The replay uses skips for Gamejikkyou levels 1 and 2 with Akihabara between them. It checks the return trace against the five eligible posts, requires one publication for Tweet083 or two for the others, and matches both autosaves against the actions, selected post, topics and stream streak. A separate trace check rejected an unrelated post and two wrong queue sizes.
+- After `32eaf02`, the Linux release repeated the prepared day 17 night route through Gamejikkyou 1, Akihabara and Gamejikkyou 2. Both day 18 and day 19 autosave histories passed. The reported player's save remains unavailable.
 - `check_stream_exit.py` (`d0d01f4`, repeated after queueing rewards) observed 26 live cues and exactly one reward dispatch later than the cast exit. Switching among JINE, Poketter and TaskManager preserved the pending time notification until its click. Day 4 advanced from part 0 to part 1; stress rose from 5 to 29 including one unread penalty. Original notification timing remains open.
 
 The prepared day 10 interview selected articles 003, 004, 008 and 012, then reduced stress from 5 to 4 once. Pinojien (`4b05f7f`, `e57119a`) finished 100 ms after its input closed on a skip. Two replays preserved posts 1–10 and the input until reopening the forum. The scroll range then grew by 79 units and a visual check confirmed Forum42 as reply 11. At stream exit (`daa8613`), the reward completion click previously skipped a new notification delay. The regression failed before the fix and passed afterward.
