@@ -5,6 +5,7 @@ Needy.rs - Unreleased
 - Quickloading an idle turn no longer repeats morning events or adds a second day marker to JINE. Switching saves also stops the previous slot’s movie and audio.
 - Open several photos from MyPicture, JINE and Poketter at once. Each has its own window you can move, resize and close independently, even on the login screen.
 - JINE restores photos in older messages and keeps each message’s read timer when you reopen the chat. You can drag through older messages and Poketter posts with the mouse.
+- After five ignored JINE messages, clicks now skip the waits before publication, the webcam departure and the ending dialog. Pending posts still publish first.
 - Poketter remembers the action and follower count associated with each queued post. Loading a save preserves the remaining wait for each retry.
 - Fixed missed taps during rapid Dinder swipes and a forum reply that could interrupt the thread you were reading. Pressing Escape no longer quits the game.
 - Outings: skip the wait before departure and the train ride separately. Fixed the timing of the beach trip and music video recording.

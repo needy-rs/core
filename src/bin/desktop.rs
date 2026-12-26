@@ -3729,6 +3729,7 @@ async fn main() {
 
         ame.tick(&clips, now_s);
 
+        if any_click { jine_finale.skip_wait(now_ms); }
         jine_finale.tick(now_ms, &mut g, &mut runner, &mut fx_queue);
         if g.flags.now_ending_name.as_deref() != Some("Jine") {
             g.day_notifier_tick(runner.current.is_none() && runner.queued().is_empty(), g.tweet_queue.is_empty());

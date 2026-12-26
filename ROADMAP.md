@@ -241,6 +241,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] `chat_history_opens_at_latest_even_for_longline` and `chat_history_page_and_delivery_preserve_only_appended_height` (`15fcb96`) cover opening history and simultaneous delivery while paging.
 - [x] `jine_stamp_accessories_follow_prefab_anchors_and_fader_lists` (`c6b4e3c`): preserve incoming avatars, outgoing read receipts, 58-unit inset and independent sticker and avatar fades.
 - [x] `fresh_jine_to_gallery` (`18288bd`): both tutorial choices and five generated unread notices from days 3–7, with no counter or stat overrides. Both last-post publication orders reach the gallery. Tutorial handoffs and finale time are simulated. This is the third distinct fresh logical route.
+- [x] `jine_finale_click_skips_one_wait_and_never_skips_pending_posts` covers all three skippable delays in EventManager.cs:544–553. A click cannot bypass queued posts, advance two waits or award the ending twice. All 36 focused desktop JINE tests passed.
 - [x] JineView2D: keep the scroll position for LongLINE — `jine_longline_preserves_position_even_near_bottom`.
 - [x] JineCell2D: switch visible stickers without rewriting history — `jine_view_relocalizes_stamps_without_rewriting_history`.
 - [x] `chat_history_follow_animates_from_the_previous_viewport` and `restored_part_survives_event_separators_but_stops_at_a_new_day` (`da24999`) check the 150 ms follow scroll with appended height, restored day-part and event separators, day changes and interrupted scrolling.

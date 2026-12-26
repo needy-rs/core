@@ -12,6 +12,13 @@ pub(super) enum JineFinale {
 }
 
 impl JineFinale {
+    pub(super) fn skip_wait(&mut self, now: u64) {
+        match self {
+            Self::Publish(at) | Self::Departure(at) | Self::Dialog(at) => *at = now,
+            Self::Idle | Self::Drain | Self::Done => {}
+        }
+    }
+
     pub(super) fn tick(&mut self, now: u64, game: &mut needy::game::Game, runner: &mut needy::runner::Runner, fx: &mut Vec<(u64, needy::actionfx::Fx)>) {
         use needy::actionfx::Fx;
         use needy::live::{MIDDLE, SLOW};
@@ -47,6 +54,38 @@ impl JineFinale {
             _ => {}
         }
     }
+}
+
+#[test]
+fn jine_finale_click_skips_one_wait_and_never_skips_pending_posts() {
+    use needy::actionfx::Fx;
+    let mut game = needy::game::Game::new();
+    game.midokumushi = 5;
+    game.midoku_tweet();
+    let mut runner = needy::runner::Runner::new();
+    let mut fx = vec![];
+    let mut finale = JineFinale::default();
+    let mut click = |now, game: &mut needy::game::Game, fx: &mut Vec<_>| {
+        finale.skip_wait(now);
+        finale.tick(now, game, &mut runner, fx);
+    };
+    click(0, &mut game, &mut fx);
+    assert!(fx.is_empty());
+    click(10, &mut game, &mut fx);
+    assert!(matches!(fx.pop(), Some((10, Fx::ShootTweets))));
+    click(20, &mut game, &mut fx);
+    assert!(fx.is_empty() && !game.tweet_queue.is_empty());
+    game.shoot_all_tweets();
+    click(30, &mut game, &mut fx);
+    assert!(fx.is_empty());
+    click(40, &mut game, &mut fx);
+    assert!(matches!(fx.pop(), Some((40, Fx::Anim(_)))));
+    assert!(!game.windows.is_app_open("EndingDialog"));
+    click(50, &mut game, &mut fx);
+    assert!(game.windows.is_app_open("EndingDialog"));
+    click(60, &mut game, &mut fx);
+    assert_eq!(game.achievements.iter().filter(|id| *id == "Ending_Jine").count(), 1);
+    assert!(fx.is_empty());
 }
 
 pub(super) fn ending_shortcut_alpha(name: Option<&str>, forum_open: bool) -> Option<f32> {
