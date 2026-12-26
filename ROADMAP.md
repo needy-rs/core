@@ -15,7 +15,7 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration after the stream exit comparison: **1,490 passed, 0 failed, 3 ignored**. All 411 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration after the English BIOS fix: **1,492 passed, 0 failed, 3 ignored**. All 411 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -594,6 +594,8 @@ The separate quad-snd test `changing_loop_preserves_position_and_finishes_curren
 - [x] `splash_fades_follow_exported_easing_and_hold` checks BootOS against the exported DOTweenSettings asset. The splash now reaches 75% opacity at 1100 ms, holds for seven seconds and drops to 25% at 9300 ms. Ten boot tests and desktop compilation passed.
 - [x] `hakkyo_shortcuts_do_not_inherit_regular_badges` (`25da179`) verifies that seven Hakkyo shortcuts with empty Unity action lists do not inherit normal badges and hints.
 - [x] `b0bcfb2` and boot frame integration reveal BIOS progress after 1400 ms over eight seconds — `bios_text_reveals_the_target_over_the_existing_label`.
+
+`bios_english_title_covers_the_original_heading_and_shows_build_version` verifies the top-left pivot from BiosToLoad.unity:16001 and the package version. The scene exporter now reads uppercase exponents in both coordinates. The English Linux release at 960×540 shows one title above the copyright line. Older exports with a missing pivot use the same alignment.
 - [x] `adaptive_notifications_follow_taskbar_and_accept_edge_taps`: the notification stack follows the adaptive desktop with the original 16-unit right inset and 8-unit gap. Four viewport sizes cover edge taps and rotation geometry. The plate and click handler share the animated rectangle. Nine adaptive and 14 notification tests passed; the lower estimate reflects the corrected alignment.
 - [x] `2ac98c7` retains JINE notices after blocked restore and maximizes and locks Uratter on Uraura click — `jine_removal_requires_an_actual_window_add`, `uraura_notifier_slides_in_and_click_opens_uratter`.
 - [x] `tweet_replacement_keeps_slide_and_sibling_order_until_queue_removal` checks that Poketter updates retain position and animation time.

@@ -211,7 +211,16 @@ pub fn base_for_kind<'a>(p: &'a Prefabs, app: &str, kind: crate::windows::WinKin
 
 
 pub fn bios_scene() -> Vec<Node> {
-    serde_json::from_str(BIOS_SCENE_JSON).expect("data/scene_bios.json invalid")
+    let mut roots: Vec<Node> = serde_json::from_str(BIOS_SCENE_JSON).expect("data/scene_bios.json invalid");
+    if let Some(bios) = find_mut(&mut roots, "Bios") {
+        if let Some(nso) = find_mut(&mut bios.children, "nso") {
+            nso.xf.pivot.get_or_insert([0.0, 1.0]);
+        }
+        if let Some(label) = find_mut(&mut bios.children, "version").and_then(|n| n.tmp.as_mut()) {
+            label.text = concat!("v", env!("CARGO_PKG_VERSION")).into();
+        }
+    }
+    roots
 }
 
 
@@ -1145,18 +1154,19 @@ pub mod gothic;
 mod jine_motion;
 pub use jine_motion::JineReactionFade;
 
-pub fn chance_effect(roots: &mut [Node], name: &str, clip: Option<(&crate::anim::Clip, f32)>) -> bool {
-    fn find_mut<'a>(nodes: &'a mut [Node], name: &str) -> Option<&'a mut Node> {
-        for n in nodes {
-            if n.name == name {
-                return Some(n);
-            }
-            if let Some(r) = find_mut(&mut n.children, name) {
-                return Some(r);
-            }
+fn find_mut<'a>(nodes: &'a mut [Node], name: &str) -> Option<&'a mut Node> {
+    for n in nodes {
+        if n.name == name {
+            return Some(n);
         }
-        None
+        if let Some(r) = find_mut(&mut n.children, name) {
+            return Some(r);
+        }
     }
+    None
+}
+
+pub fn chance_effect(roots: &mut [Node], name: &str, clip: Option<(&crate::anim::Clip, f32)>) -> bool {
     let layout = format!("ChanceEffect_{name}Layout");
     let Some(root) = find_mut(roots, &layout) else { return false };
     root.active = true;

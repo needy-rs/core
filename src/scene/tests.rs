@@ -2262,6 +2262,22 @@ fn side_bars_follow_day_part() {
 }
 
 #[test]
+fn bios_english_title_covers_the_original_heading_and_shows_build_version() {
+    let mut roots = bios_scene();
+    set_active(&mut roots, "nso", true);
+    let items = draw_list(&roots, Some("Bios"));
+    let title = items.iter().find(|i| i.path.ends_with("/Bios/nso")).unwrap().rect;
+    assert!((title.x - 251.0).abs() < 0.01);
+    assert!((CANVAS_H - title.y - title.h - 11.729858).abs() < 0.01);
+    assert!((title.w - 491.11).abs() < 0.01);
+    assert!((title.h - 46.23).abs() < 0.01);
+    let version = items.iter().find(|i| i.path.ends_with("/Bios/version")).unwrap();
+    assert!(matches!(&version.kind, Kind::Text { text, .. } if text == concat!("v", env!("CARGO_PKG_VERSION"))));
+    set_active(&mut roots, "nso", false);
+    assert!(!draw_list(&roots, Some("Bios")).iter().any(|i| i.path.ends_with("/Bios/nso")));
+}
+
+#[test]
 fn bios_scene_has_boot_screens() {
     let mut roots = bios_scene();
     for n in ["Login", "Caution", "ChooseUser"] {

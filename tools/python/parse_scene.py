@@ -10,8 +10,10 @@ def parse(path):
 def val(body, key, default=None):
     m = re.search(r"^  %s: (.*)$" % re.escape(key), body, re.M)
     return m.group(1).strip() if m else default
+NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+
 def vec(body, key):
-    m = re.search(r"^  %s: \{x: ([-\d.e]+), y: ([-\d.e]+)(?:, z: ([-\d.e]+))?" % re.escape(key), body, re.M)
+    m = re.search(rf"^  {re.escape(key)}: \{{x: ({NUMBER}), y: ({NUMBER})(?=[,}}])", body, re.M)
     return [float(m.group(1)), float(m.group(2))] if m else None
 if __name__ == "__main__":
     objs = parse(sys.argv[1])

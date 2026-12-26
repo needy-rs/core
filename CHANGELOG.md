@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Fixed the English BIOS title overlapping the original heading and replaced the version placeholder with the port's build version.
+
 - Preload broadcast music during BANK so it starts with the live sound cue after the full intro.
 
 - Early clicks now skip BANK after its 350 ms intro. Fixed looping during the day 28 broadcast transition and delayed the music restart until the Missingwig messages finish.
