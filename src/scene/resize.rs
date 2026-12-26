@@ -34,13 +34,13 @@ fn poketter_localized_heading_and_scrollbar_follow_the_visible_feed() {
     assert_eq!(poke_body_height(6), 160.0);
 }
 
-pub(super) fn poketter_header(p: &Prefabs, rect: Rect, items: &mut [Item]) {
+pub(super) fn poketter_header(p: &Prefabs, app: &str, rect: Rect, items: &mut [Item]) {
     let data = crate::windows::app_data();
-    let Some(app) = data.get("Poketter") else { return };
-    if rect.w >= app.w { return; }
-    let native = Rect { w: app.w, ..rect };
-    let (Some(src), Some(dst)) = (nakami_rect(p, "Poketter", native), nakami_rect(p, "Poketter", rect)) else { return };
-    let Some(root) = p.apps.get("Poketter").and_then(|a| a.tree.first()) else { return };
+    let Some(spec) = data.get(app) else { return };
+    if rect.w >= spec.w { return; }
+    let native = Rect { w: spec.w, ..rect };
+    let (Some(src), Some(dst)) = (nakami_rect(p, app, native), nakami_rect(p, app, rect)) else { return };
+    let Some(root) = p.apps.get(app).and_then(|a| a.tree.first()) else { return };
     let Some(title) = root.children.iter().find(|n| n.name == "Title") else { return };
     let scale = (dst.w / src.w).clamp(0.0, 1.0);
     let mut header = layout(&title.xf, layout(&root.xf, src));
@@ -51,6 +51,43 @@ pub(super) fn poketter_header(p: &Prefabs, rect: Rect, items: &mut [Item]) {
     if let Some(item) = items.iter_mut().find(|i| i.path.ends_with("/App_Poketter_2D/Title")) {
         item.rect = header;
         if let Kind::Text { size, .. } = &mut item.kind { *size *= scale; }
+    }
+}
+
+#[test]
+fn poketter_and_result_keep_wrapped_text_clear_of_scrollbar() {
+    let p = prefabs();
+    fn measure(s: &str, size: f32) -> f32 {
+        static FONT: std::sync::OnceLock<fontdue::Font> = std::sync::OnceLock::new();
+        let font = FONT.get_or_init(|| {
+            let bytes = std::fs::read("assets/font/DinkieBitmap-9px_0.ttf").unwrap();
+            fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).unwrap()
+        });
+        s.chars().map(|ch| font.metrics(ch, size).advance_width).sum()
+    }
+    let text = crate::master::tweet().find("Dougasite_Tweet007").unwrap().str("UraBodyRu").to_owned();
+    assert!(!text.is_empty());
+    let view = PokeView { tweets: vec![PokeTweet { text, day: Some(5), ..Default::default() }; 8], ..Default::default() };
+    for (app, w, h) in [("Poketter", 820., 600.), ("Result", 820. * 0.926, 1028. * 0.926), ("Poketter", 690., 600.), ("Result", 690., 800.)] {
+        let rect = Rect { x: 40., y: 30., w, h };
+        let items = window_layout_dyn(&p, app, "Window", rect, &|_| None, &Dyn { poke: Some(&view), poke_measure: Some(measure), ..Default::default() }).0;
+        let masks = clip_views(&items);
+        let find = |suffix: &str| items.iter().find(|i| i.path.ends_with(suffix)).unwrap();
+        let title = find("/App_Poketter_2D/Title");
+        let area = clip_for(&masks, &title.path).unwrap();
+        assert!((title.rect.x - area.x - 23. * area.w / 798.).abs() < 0.1);
+        let track = find("/Scrollbar Vertical").rect;
+        let handle = find("/Sliding Area/Handle").rect;
+        assert!(handle.h < track.h && (handle.y + handle.h - track.y - track.h).abs() < 0.01);
+        let body = find("poke/body").rect;
+        if w == 820. {
+            assert_eq!((body.x - rect.x, body.w, title.rect.h), (132., 624., 26.));
+        }
+        for i in items.iter().filter(|i| i.path == "poke/body") {
+            let Kind::Text { text, size, .. } = &i.kind else { panic!() };
+            assert!(measure(text, *size) <= i.rect.w);
+            assert!(i.rect.x + i.rect.w <= track.x, "{app} {w}: {:?} {track:?}", i.rect);
+        }
     }
 }
 

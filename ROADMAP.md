@@ -7,7 +7,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 ## Where to resume
 
 1. **Desktop:** the agreed checklist is complete. Use isolated settings and prepared states for regression checks. Full graphical gallery runs from BIOS are out of scope.
-2. **Android (paused):** device, ADB and APK work is on hold. Gamepad and extended video testing are deferred.
+2. **Android:** targeted text rendering checks are active. Gamepad and extended video testing are deferred.
+   - Poketter and Result: corrected the scaled prompt and scrollbar inset. All 278 scene tests passed; the focused layout test also passed with the Russian body of `Dougasite_Tweet007` measured using Dinkie Bitmap at native, scaled and narrow widths. Next: compare the rendered phone windows with the reported clipping.
 
 The short hashes below identify the original development checkpoints. For checkpoints grouped into a later commit, use `git log --oneline --fixed-strings --grep=<short-hash>` to locate the group. A group contains the final state of its changes, including subsequent fixes within that group.
 
