@@ -145,7 +145,7 @@ pub(super) const EMOJI_ATLAS_MAX: u16 = 2048;
 pub(super) fn font_key(l: needy::stream::Lang) -> &'static str {
     use needy::stream::Lang::*;
 
-    match l { Cn | Tw | Ru => "zh", Ko => "ko", Vn => "latin", _ => "jp" }
+    match l { Ru => "caution9", Cn | Tw => "zh", Ko => "ko", Vn => "latin", _ => "jp" }
 }
 
 
@@ -444,7 +444,7 @@ pub(super) async fn ensure_font(key: &'static str) {
         }
     }
     let caution = matches!(key, "dinkie7" | "caution9");
-    if !caution { coverage_has(key, ' '); }
+    if key != "dinkie7" { coverage_has(key, ' '); }
     if let Ok(mut f) = load_ttf_font(font_path(key)).await {
         if caution { f.set_filter(FilterMode::Nearest); }
         FONTS.with(|m| m.borrow_mut().insert(key, f));
@@ -557,11 +557,11 @@ thread_local! {
     static PANEL_PRELOADED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-const PANEL_KEYS: [&str; 4] = ["jp", "latin", "zh", "ko"];
+const PANEL_KEYS: [&str; 5] = ["jp", "latin", "zh", "ko", "caution9"];
 
 #[cfg(not(target_os = "android"))]
 pub(super) async fn preload_panel_fonts() {
-    for key in PANEL_KEYS.into_iter().chain(["dinkie7", "caution9"]) { ensure_font(key).await; }
+    for key in PANEL_KEYS.into_iter().chain(["dinkie7"]) { ensure_font(key).await; }
     PANEL_PRELOADED.set(true);
 }
 
@@ -578,7 +578,7 @@ fn panel_fonts_warm() -> bool {
 
 fn active_font(key: &str, primary: &str) -> bool {
     key == primary || (primary == "jp" && key == "latin")
-        || (PANEL_PRELOADED.get() && (PANEL_KEYS.contains(&key) || matches!(key, "dinkie7" | "caution9")))
+        || (PANEL_PRELOADED.get() && (PANEL_KEYS.contains(&key) || key == "dinkie7"))
 }
 
 pub(super) fn retain_current_font() {
@@ -723,7 +723,7 @@ mod tests {
         let captions = needy::master::ten_comment();
         for (lang, row, expected) in [
             (Lang::Fr, comments.find("Gamejikkyou4_Kuso013").unwrap(), "latin"),
-            (Lang::Ru, captions.find("Gamejikkyou3_Chou003").unwrap(), "zh"),
+            (Lang::Ru, captions.find("Gamejikkyou3_Chou003").unwrap(), "caution9"),
         ] {
             let key = font_key(lang);
             FONT_KEY.set(key);

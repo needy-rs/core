@@ -1576,8 +1576,19 @@ mod mem_tests {
         let p = pinned_textures();
         assert!(p.contains("icon_pinkheart.png"));
         assert!(p.contains("tuuti.png"));
-        assert_eq!(font_key(needy::stream::Lang::Ru), "zh");
-        assert_eq!(font_path("zh"), "assets/font/zpix.ttf");
+    }
+
+    #[test]
+    fn russian_uses_dinkie_and_chinese_keeps_zpix() {
+        use needy::stream::Lang;
+        let ru = font_key(Lang::Ru);
+        assert_eq!(font_path(ru), "assets/font/DinkieBitmap-9px_0.ttf");
+        assert_eq!(label_font_key("/langRoot/Russia/Label"), Some(ru));
+        let line = "Привет, ёж! ДЕНЬ 10 — продолжить";
+        assert_eq!(text_runs(line, ru), vec![(ru, line)]);
+        for lang in [Lang::Cn, Lang::Tw] {
+            assert_eq!(font_path(font_key(lang)), "assets/font/zpix.ttf");
+        }
     }
 
     #[test]

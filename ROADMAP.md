@@ -13,9 +13,11 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
+Russian font selection: the exported language 10 overrides in `App_Keijiban`, `App_Login` and the desktop scene reference Dinkie Bitmap 9px. `russian_uses_dinkie_and_chinese_keeps_zpix` checks the default face, the settings label and a mixed Cyrillic line. `gaming_comments_keep_primary_and_fallback_after_panel_expiry` covers the em dash after idle. Compare long forum posts against an equivalent Unity thread when revisiting text wrapping.
+
 Desktop UI at 960×540, prepared day 10: Russian and English release captures match Unity in 19 of 20 shortcut and taskbar text masks. The Russian day number has a one-pixel difference. Window title and button masks match in both languages. The follower count and affection value still differ by 76 and 26 mask pixels respectively. Compare JINE with identical chat history before adjusting bubble widths or line breaks.
 
-Linux integration including the day 7–10 event replay: **1,500 passed, 0 failed, 3 ignored**. All 414 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration including the day 7–10 event replay: **1,501 passed, 0 failed, 3 ignored**. All 414 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
 
 Russian follower tutorial: `dinkie_tutorial_keeps_the_three_authored_follower_lines` covers the 720×118 canvas-unit balloon. At 960×540 the text masks match after aligning the balloon origins, since the Unity callback and Rust hover use different pointer positions. Compare ordinary hints separately. The prepared Russian desktop used 376 MB RSS with six resident fonts at the first sample.
 

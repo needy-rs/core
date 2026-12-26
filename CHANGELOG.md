@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Use Dinkie Bitmap 9px for Russian text across apps and streams. Simplified and Traditional Chinese retain Zpix.
+
 - Corrected Russian tooltip spacing and preserved the original line breaks in the follower tutorial.
 
 - Restored the framed login portraits and ending markers. Centered the save-day list and aligned its clickable rows with the visible selection.
