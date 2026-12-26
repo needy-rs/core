@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Fixed a premature Dinder reshuffle when two rapid rejections reach the last card.
+
 - F7 now leaves locked windows and compact windows without a minimize button in place.
 - Noise fades now run for the full 200 ms during day and year transitions and when closing a poem.
 - Matched the master volume coefficient to the original mixer setting.

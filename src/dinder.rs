@@ -111,8 +111,9 @@ impl Deck {
             });
             if elapsed >= RETURN_MS { self.front_slot = 1 - slot; }
             while group.taps.front().is_some_and(|&tap| now.saturating_sub(tap) >= SWIPE_MS) {
-                self.prepare_next(roll);
-                self.advance(slot);
+                if self.index + 2 < self.cards.len() {
+                    self.advance(slot);
+                }
                 group.taps.pop_front();
             }
             if group.taps.is_empty() { continue; }
@@ -393,15 +394,29 @@ mod tests {
     }
 
     #[test]
-    fn simultaneous_taps_at_deck_end_reshuffle_safely() {
-        let mut deck = Deck::new(cards(3), &mut |_| 0).unwrap();
-        assert!(deck.reject_at(0));
-        assert!(deck.reject_at(0));
-        assert!(deck.frame(909, &mut |_| panic!()).busy);
-        let view = deck.frame(910, &mut |n| n - 1);
-        assert!(!view.busy);
-        assert_eq!(view.back, deck.cards[2]);
-        assert_eq!(deck.index, 1);
+    fn rapid_returns_at_deck_end_keep_last_sprite_until_next_swipe() {
+        for gap in [0, 9] {
+            let mut deck = Deck::new(card_files(), &mut |_| 0).unwrap();
+            for _ in 0..3 {
+                assert!(deck.nope(&mut |_| panic!()));
+            }
+            assert!(deck.reject_at(0));
+            assert!(deck.reject_at(gap));
+            assert!(deck.frame(909, &mut |_| panic!()).busy);
+            let view = deck.frame(910 + gap, &mut |_| panic!());
+            assert!(!view.busy);
+            assert_eq!(view.front, deck.cards[4]);
+            assert_eq!(view.back, deck.cards[5]);
+            assert_eq!(deck.index, 4);
+            assert!(deck.front_is_first);
+            assert!(deck.reject_at(920));
+            deck.frame(929, &mut |_| panic!());
+            assert!(deck.frame(930, &mut |n| n - 1).busy);
+            assert_eq!(deck.index, 0);
+            let next = deck.frame(1830, &mut |_| panic!());
+            assert_eq!(next.front, view.back);
+            assert_eq!(next.back, deck.cards[2]);
+        }
     }
 
     #[test]
