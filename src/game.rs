@@ -264,37 +264,6 @@ impl Game {
 
     
     
-    pub fn begin_nade_action(&mut self, id: &str) -> bool {
-        if self.moved || self.awaiting_notification() {
-            return false;
-        }
-        let Some(c) = cmd::find(&self.cmds, id).cloned() else { return false };
-        self.capture_hint_followers();
-        self.moved = true;
-        self.executing_action = Some(c.id.clone());
-        self.day_action_history.push(c.id.clone());
-        self.this_turn_midoku = !self.notifications.is_empty();
-        self.notifications.clean();
-        true
-    }
-
-    
-    pub fn finish_nade_action(&mut self) -> Option<ActionResult> {
-        self.finish_nade_body()?;
-        if self.finish_unread_penalty() { self.time_pass(); }
-        Some(ActionResult::Done)
-    }
-
-    pub fn finish_nade_body(&mut self) -> Option<()> {
-        let id = self.executing_action.clone()?;
-        let c = cmd::find(&self.cmds, &id)?.clone();
-        self.apply_command_deltas(&c);
-        self.apply_command_rewards(&c);
-        Some(())
-    }
-
-    
-    
     pub fn action_status(&self, action: &str) -> ActionStatus {
         let part = self.status.get(StatusType::DayPart);
         if (action == "SleepToTwilight" && part > 0) || (action == "SleepToNight" && part > 1) {
@@ -1374,14 +1343,21 @@ mod tests {
         g.status.set(StatusType::Stress, 50);
         g.status.set(StatusType::Love, 20);
         let (stress, favor) = (g.status.get(StatusType::Stress), g.status.get(StatusType::Love));
-        assert!(g.begin_nade_action("PlayIchatukuKizu"));
+        let body = g.begin_staged_action("PlayIchatukuKizu", false, false).unwrap();
+        assert!(!g.commands_enabled && !g.shortcuts_enabled);
         assert!(g.moved, "`NadeNade` уже занял ход");
         assert_eq!(g.executing_action.as_deref(), Some("PlayIchatukuKizu"));
         
         assert_eq!(g.status.get(StatusType::Stress), stress, "статы до конца `NadeNade` не меняются");
         assert_eq!(g.status.get(StatusType::Love), favor);
         assert!(!g.awaiting_notification(), "время ещё не пошло");
-        assert_eq!(g.finish_nade_action(), Some(ActionResult::Done));
+        let rewards = g.finish_rest_body(body).unwrap();
+        assert_eq!(g.status.get(StatusType::Stress), stress);
+        assert_eq!(g.status.get(StatusType::Love), favor);
+        assert!(g.finish_rest_rewards(rewards));
+        assert!(!g.awaiting_notification());
+        g.finish_action_turn();
+        assert!(!g.moved);
         
         assert_eq!(g.status.get(StatusType::Stress), 40);
         assert_eq!(g.status.get(StatusType::Love), 26);

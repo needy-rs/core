@@ -152,6 +152,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare event selection and RNG order with Unity during an ordinary multi-day run.
 
 **Actions and day transitions**
+- [x] `nade_action_holds_stats_and_time_until_three_pats` uses the same staged action path as the desktop. The separate petting implementation used only by the old test was removed. The check verifies the command lock, deferred Stress and Love changes and the time notification.
 - [x] `tweet_only_events_hold_after_posting_once` and `tweet_pause_consumes_only_one_early_click` verify the 4,400 ms wait following a single post in Event_hukkatu and Event_jinsei0 through Event_jinsei4. The wait can consume a click before its deadline.
 
 `check_tweet_pause.py` measured 4,408 ms without input in Event_jinsei0 and 1,216 ms with one scripted click in Event_hukkatu. Each prepared Linux run emitted one tweet cue.
