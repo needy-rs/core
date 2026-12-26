@@ -225,6 +225,37 @@ fn anmaku_restarts_without_dimming_other_passes() {
     assert_eq!(pass_weight("Anmaku", 0.5, fade.sample(&active, 7.0)), 0.5);
 }
 
+fn noise_passes(day: f32, poem: f32) -> impl Iterator<Item = (&'static str, f32)> {
+    [("DayPassingNoise", day), ("PoemNoise", poem)]
+        .into_iter()
+        .filter(|&(_, weight)| weight > 0.0)
+}
+
+#[test]
+fn noise_passes_keep_the_last_twenty_ms_of_out_expo() {
+    use needy::{daypass, poem};
+    let poem_tail = poem::clean_frame(0.18).noise;
+    for day_tail in [
+        daypass::frame(4, 5, 0, daypass::RELEASE_AT + 0.18).noise,
+        daypass::years_frame(daypass::YEARS_CALLBACK + 0.18).noise,
+    ] {
+        assert!((day_tail - 1.0 / 512.0).abs() < 0.000001);
+        assert!((poem_tail - 1.0 / 512.0).abs() < 0.000001);
+        assert!(noise_passes(day_tail, poem_tail).eq([
+            ("DayPassingNoise", day_tail),
+            ("PoemNoise", poem_tail),
+        ]));
+    }
+    let poem_end = poem::clean_frame(poem::CLEAN_NOISE).noise;
+    for day_end in [
+        daypass::frame(4, 5, 0, daypass::TOTAL).noise,
+        daypass::years_frame(daypass::YEARS_TOTAL).noise,
+    ] {
+        assert!(noise_passes(day_end, poem_end).next().is_none());
+        assert!(noise_passes(day_end, poem_tail).eq([("PoemNoise", poem_tail)]));
+    }
+}
+
 pub(super) fn composite(
     post_fx: &HashMap<&str, PostFx>,
     targets: [&RenderTarget; 2],
@@ -249,11 +280,8 @@ pub(super) fn composite(
     for (name, weight) in fades.passes() {
         if let Some(fx) = post_fx.get(name) { fx_list.push((fx, weight)); }
     }
-    if daypass_noise > 0.003 {
-        if let Some(fx) = post_fx.get("DayPassingNoise") { fx_list.push((fx, daypass_noise)); }
-    }
-    if poem_noise > 0.003 {
-        if let Some(fx) = post_fx.get("PoemNoise") { fx_list.push((fx, poem_noise)); }
+    for (name, weight) in noise_passes(daypass_noise, poem_noise) {
+        if let Some(fx) = post_fx.get(name) { fx_list.push((fx, weight)); }
     }
     if fx_list.len() == 1 {
         let (fx, w) = fx_list[0];

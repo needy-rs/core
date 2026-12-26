@@ -418,6 +418,7 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [x] `horror_quickload_recovers_only_unanswered_morning_prompts` and `horror_legacy_save_recovers_cast_name_only_after_day_26` (`8503384`) check synthetic saves for missing ending names and recover pending prompts after basic window initialization without replaying morning dialogue.
 
 **Animation and visual effects**
+- [x] `noise_passes_keep_the_last_twenty_ms_of_out_expo` verifies positive weights through the end of day, year and poem noise fades. At 180 ms the compositor retains 1/512; at 200 ms it omits the pass. This checks pass selection, not GPU output.
 - [x] `horror_puron_sheet_follows_scripted_doses_without_pill_input` and `wristcut_window_colors_bar_and_scars` check scripted visibility, positioning and disabled input separately from the ordinary interactive windows.
 - [x] `panel_default_weights_match_scene_volumes_between_fades` (`f72fc98`) checks exported default volume weights between keyed intervals. Shader comparisons remain open.
 - [x] `unshifted_rgb_noise_preserves_previous_pass_color` (`79bf615`) checks that zero-shift noise keeps the accumulated color, including previous CRT blur, while OD and OD2 retain their separate RGB shift. Compare rendered output against Unity separately.
