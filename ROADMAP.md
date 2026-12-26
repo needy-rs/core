@@ -152,6 +152,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare event selection and RNG order with Unity during an ordinary multi-day run.
 
 **Actions and day transitions**
+- [x] `stats_tutorial_precedes_only_day_two_morning_rewards` checks all nine day/part pairs on days 1–3. EventManager.cs:461–467 shows the localized Task Manager hint before the morning reward reveal on day 2. A click can skip its 2,200 ms delay. The separate 1,100 ms delay before the time notification is also skippable (line 484); the idea discovery delay remains fixed (line 1214).
 - [x] `command_lock_keeps_expired_sleep_actions_invisible`, `staged_result_clears_previous_time_display_before_publication` and `calendar_years_arrow_stays_at_rest_and_fades_with_heading` check command visibility, reward sequencing and the calendar arrow.
 - [x] `day25_clicks_after_tweet_stall_keep_each_pill_and_chat_wait_separate`, `day26_tweet_gate_follows_six_waits_and_aftercast_reaches_morning` and `horror_overnights_change_dates_before_releasing_input` (`54881ad`) cover queue stalls, calendar and broadcast timing.
 - [x] `horror_day26_waits_for_tweets_then_advances_once_before_cast` (`36fbb5f`) checks the 61.6 s tweet barrier and earliest 66 s nighttime broadcast handoff. Click skipping remains unverified.

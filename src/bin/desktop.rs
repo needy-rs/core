@@ -551,6 +551,7 @@ async fn main() {
     enum RestStage {
         Body(needy::game::PendingRest, String),
         Rewards(needy::game::RestRewards, String),
+        StatsTip(needy::game::RestRewards, String, u64),
         Reveal(status_reveal::Reveal, String),
         Nade(String),
         Penalty(u64, String),
@@ -912,7 +913,7 @@ async fn main() {
         set_camera(&panel_camera);
         clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
 
-        let tutorial_at_start = tips.tutorial.is_some();
+        let mut tutorial_at_start = tips.tutorial.is_some();
 
 
 
@@ -3677,17 +3678,28 @@ async fn main() {
                 g.finish_rest_body(body).map(|rewards| RestStage::Rewards(rewards, act))
             }
             Some(RestStage::Rewards(rewards, act)) if g.tweet_queue.is_empty() => {
+                if let Some(due) = status_reveal::stats_tutorial(&mut g, &mut tips, now_ms) {
+                    Some(RestStage::StatsTip(rewards, act, due))
+                } else {
+                    Some(RestStage::Reveal(status_reveal::Reveal::start(&mut g, rewards, now_ms, &mut want_se), act))
+                }
+            }
+            Some(RestStage::StatsTip(rewards, act, due)) if any_click || now_ms >= due => {
+                tutorial_at_start = false;
                 Some(RestStage::Reveal(status_reveal::Reveal::start(&mut g, rewards, now_ms, &mut want_se), act))
             }
             Some(RestStage::Reveal(mut reveal, act)) => {
                 if !reveal.tick(&mut g, now_ms, &mut want_se) {
                     Some(RestStage::Reveal(reveal, act))
-                } else if !g.apply_staged_rewards(reveal.rewards) {
-                    None
-                } else if g.this_turn_midoku {
-                    Some(RestStage::Penalty(now_ms + u64::from(live::FAST), act))
                 } else {
-                    Some(RestStage::FindIdea(0, act))
+                    tips.hide("status reveal complete");
+                    if !g.apply_staged_rewards(reveal.rewards) {
+                        None
+                    } else if g.this_turn_midoku {
+                        Some(RestStage::Penalty(now_ms + u64::from(live::FAST), act))
+                    } else {
+                        Some(RestStage::FindIdea(0, act))
+                    }
                 }
             }
             Some(RestStage::Nade(act)) if g.tweet_queue.is_empty() => {
@@ -3720,8 +3732,11 @@ async fn main() {
             Some(RestStage::Chips) if chip_get.is_none() && runner.current.is_none() && runner.queued().is_empty() && g.tweet_queue.is_empty() => {
                 Some(RestStage::Time(now_ms + u64::from(live::FAST)))
             }
-            Some(RestStage::Time(due)) if now_ms >= due => {
+            Some(RestStage::Time(due)) if any_click || now_ms >= due => {
                 g.finish_action_turn();
+                if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                    eprintln!("ACTION time at={now_ms} due={due} skipped={}", now_ms < due);
+                }
                 None
             }
             stage => stage,

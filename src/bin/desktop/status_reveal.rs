@@ -1,6 +1,15 @@
 use needy::game::{Game, RestRewards};
 use needy::status::StatusType;
 
+pub(super) fn stats_tutorial(g: &mut Game, tips: &mut super::Tips, now: u64) -> Option<u64> {
+    if g.status.get(StatusType::DayIndex) != 2 || g.status.get(StatusType::DayPart) != 0 {
+        return None;
+    }
+    g.windows.touched("TaskManager");
+    tips.show_tutorial(needy::scene::tutorial_by_id("tooltip_param"));
+    Some(now + u64::from(needy::live::MIDDLE))
+}
+
 #[derive(Default)]
 pub(super) struct UnreadSounds(Vec<(u64, StatusType, i32)>);
 
@@ -79,6 +88,27 @@ impl<T> Reveal<T> {
 mod tests {
     use super::*;
     use StatusType::*;
+
+    #[test]
+    fn stats_tutorial_precedes_only_day_two_morning_rewards() {
+        let mut g = Game::new();
+        for day in 1..=3 {
+            for part in 0..=2 {
+                g.status.set(DayIndex, day);
+                g.status.set(DayPart, part);
+                let mut tips = crate::Tips::default();
+                let due = stats_tutorial(&mut g, &mut tips, 100);
+                if (day, part) == (2, 0) {
+                    assert_eq!(due, Some(2300));
+                    let tip = tips.tutorial.unwrap();
+                    assert!(tip.tutorial && !tip.body.is_empty());
+                    assert_eq!(tip.body, needy::scene::tutorial_by_id("tooltip_param").unwrap().body);
+                } else {
+                    assert!(due.is_none() && tips.tutorial.is_none());
+                }
+            }
+        }
+    }
 
     #[test]
     fn stream_skip_does_not_shorten_renewal_or_status_sound() {

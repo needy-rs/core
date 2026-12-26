@@ -9,6 +9,7 @@ Needy.rs - Unreleased
 - Poketter remembers the action and follower count associated with each queued post. Loading a save preserves the remaining wait for each retry.
 - Fixed missed taps during rapid Dinder swipes and a forum reply that could interrupt the thread you were reading. Pressing Escape no longer quits the game.
 - Outings: skip the wait before departure and the train ride separately. Fixed the timing of the beach trip and music video recording.
+- Restored the Task Manager tutorial before the first stat changes on day 2. Click to skip the tutorial wait or the short pause before the next time notification.
 - Streams: finishing the reward sequence no longer skips the next notification’s delay. Fixed stream titles across languages and animation restarts on repeated subtitle cues.
 - Stream rewards now wait for the current event to finish. The timer for an ignored message starts as soon as the broadcast ends.
 - Fixed a one-pixel shift when dragging a window by half a pixel.
