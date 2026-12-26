@@ -2,13 +2,13 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Desktop checklist: 369/376 (98.14%), 7 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
+**Desktop checklist: 370/376 (98.40%), 6 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
 
 ## Where to resume
 
 1. **Day 18 (highest priority):** the affected player's save is still missing. When available, reproduce the lock on a copy and check that the next command, rewards and time notification each occur once. The prepared Linux and Pixel runs below provide a comparison.
 2. **Desktop:** prioritize ordinary gameplay, event timing and input handling. Use isolated settings and prepared states for focused release checks. Full graphical gallery runs from BIOS are out of scope.
-3. **Original game comparison:** capture the same day, inputs, locale, resolution and frame rate in Unity and the port. Start with stream exit timing for zero and two previews, then compare event order, Dinder inputs, Yugami and the audio transitions listed in the checklist.
+3. **Original game comparison:** match day, inputs, locale, resolution and frame rate for day 18 rewards, event selection, Yugami and the audio comparisons below.
 4. **Android (paused):** device, ADB and APK work is on hold. Gamepad and extended video testing are deferred.
 
 The short hashes below identify the original development checkpoints. For checkpoints grouped into a later commit, use `git log --oneline --fixed-strings --grep=<short-hash>` to locate the group. A group contains the final state of its changes, including subsequent fixes within that group.
@@ -296,7 +296,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] `fifth_unread_cancels_stream_rewards_still_in_the_queue` checks that skipping the fifth unread wait before reward dispatch clears the pending event and starts Jine without advancing time.
 - [x] `stream_time_notice_clears_earlier_events_without_erasing_its_click` checks the queue clear in NotificationManager.cs:142 on reward completion. A queued event survives the reveal until the notice appears, and the subsequent click dispatches TimePassing1 once.
 - [x] `stream_exit_keeps_previews_when_ending_dialog_blocks_jine_restore` and `stream_notification_delay_counts_jine_previews_before_dismissal` (`27716c6`) preserve previews on a blocked restore and check the opening sounds for new Webcam, Result and JINE windows. The blocked state is prepared. The day 4 graphical replay passed again after the fix.
-- [ ] Compare reward start, unread reaction and time notification timestamps for zero and two previews. Desktop now queues rewards with a 1 ms minimum delay and waits for the active event. Action_HaishinEnd reads childCount again after opening JINE. NotificationManager uses deferred Destroy, consistent with the port's 4,400 ms wait for two previews. Confirm the actual count and timing in Unity.
+- [x] `prepared_day18_stream_exit_matches_unity_preview_waits` compares prepared Zatudan level 1 exits. With zero previews Unity queued rewards on frame 813, started them on 814 and posted the time notice on the last status frame (843). With two previews and the unread flag set, Unity requested the 1,100 ms unread delay on 1014, started rewards on 1015, applied the reaction on 1025 and requested 4,400 ms after opening JINE on 1044. The notice followed on 1089. These were direct EndHaishin calls in one session. The test checks ordering and requested delays: the latter wait took 6.45 s of wall time under software rendering. A separate single exit queued during Event_Flower waited for the dialogue and issued the notice on its last status frame (1967).
 
 **Poketter, forum and Dinder**
 

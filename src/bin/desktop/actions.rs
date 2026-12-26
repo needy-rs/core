@@ -265,6 +265,44 @@ fn stream_exit_keeps_previews_when_ending_dialog_blocks_jine_restore() {
 }
 
 #[test]
+fn prepared_day18_stream_exit_matches_unity_preview_waits() {
+    use needy::status::StatusType::{DayIndex, DayPart, Follower, Stress, Love, Yami};
+    let tweets = needy::master::tweet();
+    for previews in [0, 2] {
+        let mut g = needy::game::Game::new();
+        for (ty, value) in [(DayIndex, 18), (DayPart, 0), (Follower, 1001), (Stress, 15), (Love, 40), (Yami, 15)] {
+            g.status.set(ty, value);
+        }
+        g.start_haishin("Zatudan", 1).unwrap();
+        g.stream_started();
+        g.this_turn_midoku = previews > 0;
+        let mut notes = std::mem::take(&mut g.notifications);
+        for _ in 0..previews { notes.on_jine_message(&mut g, false, "qa"); }
+        g.notifications = notes;
+        let mut runner = Runner::new();
+        let mut exit = StreamExit::default();
+        let mut sounds = vec![];
+        exit.queue(&mut g, &mut runner, 0);
+        assert!(exit.blocks_dispatch(&mut runner, 0));
+        assert!(!exit.blocks_dispatch(&mut runner, 33));
+        assert!(runner.take_haishin_end());
+        exit.dispatch(&mut g, &tweets, 33, &mut sounds).unwrap();
+        assert_eq!(sounds, ["SE_renewal"]);
+        let mut opened = None;
+        let mut notice = None;
+        for ms in 34..8000 {
+            exit.update(&mut g, &mut runner, ms, false, &mut sounds);
+            if ms == 1099 { assert_eq!(g.status.get(Love), 40); }
+            if ms == 1100 { assert_eq!(g.status.get(Love), if previews == 0 { 40 } else { 35 }); }
+            if g.windows.is_app_open("Jine") { opened.get_or_insert(ms); }
+            if g.awaiting_notification() { notice = Some(ms); break; }
+        }
+        assert_eq!(opened, (previews > 0).then_some(2883));
+        assert_eq!(notice, Some(2883 + 2200 * previews));
+    }
+}
+
+#[test]
 fn stream_notification_delay_counts_jine_previews_before_dismissal() {
     use needy::status::StatusType::{DayIndex, DayPart};
     let tweets = needy::master::tweet();
