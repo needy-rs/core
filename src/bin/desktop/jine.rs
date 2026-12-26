@@ -346,6 +346,25 @@ fn jine_restored_receipts_distinguish_newest_paged_and_live_rows() {
 }
 
 #[test]
+fn jine_paging_during_live_delay_never_starts_an_old_receipt() {
+    let mut chat = ChatHistory::default();
+    let reply = (false, "reply".to_owned());
+    let mut messages = vec![reply.clone(); 26];
+    let mut births = vec![RESTORED_BIRTH; 26];
+    chat.visible_start(26, true);
+    assert_eq!(chat.page(&messages, &births, 0.0).read_receipts, vec![true; 25]);
+    messages.push(reply);
+    births.push(0.01);
+    chat.visible_start(27, false);
+    for (now, live_read) in [(0.02, false), (1.405, false), (1.415, true), (600.0, true)] {
+        let page = chat.page(&messages, &births, now);
+        assert!(!page.read_receipts[0]);
+        assert_eq!(page.read_receipts[1..26], [true; 25]);
+        assert_eq!(page.read_receipts[26], live_read);
+    }
+}
+
+#[test]
 fn jine_reopening_resets_scroll_but_keeps_live_read_deadlines() {
     let mut messages = vec![(true, "old".to_owned()); 50];
     let mut births = vec![RESTORED_BIRTH; 50];

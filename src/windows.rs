@@ -744,7 +744,7 @@ impl Windows {
             
             
             let y_min = (h + BORDER_BOTTOM).min(CANVAS.1);
-            (x.round().clamp(-extra, x_max), y.round().clamp(y_min, CANVAS.1))
+            (x.round_ties_even().clamp(-extra, x_max), y.round_ties_even().clamp(y_min, CANVAS.1))
         }
     }
 
@@ -1357,6 +1357,19 @@ mod tests {
         assert_eq!(window.state, State::Opened);
         assert!(window.active);
         assert_eq!(windows.take_sounds(), ["SE_pirodown", "SE_kari"]);
+    }
+
+    #[test]
+    fn ordinary_drag_rounds_half_pixels_to_even() {
+        let mut windows = Windows::new();
+        windows.new_window("Asobu", false);
+        assert!(windows.place_window("Asobu", 100.0, 1000.0));
+        assert!(windows.move_window("Asobu", 0.5, 0.5));
+        let win = windows.get("Asobu").unwrap();
+        assert_eq!((win.x, win.y), (100.0, 1000.0));
+        assert!(windows.move_window("Asobu", 1.5, -1.5));
+        let win = windows.get("Asobu").unwrap();
+        assert_eq!((win.x, win.y), (102.0, 998.0));
     }
 
     #[test]

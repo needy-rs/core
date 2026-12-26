@@ -215,6 +215,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] `paged_jine_skips_only_old_separators_and_keeps_receipt_indices` and `jine_batched_delivery_keeps_scroll_and_latest_button_in_order` (`d2f7698`, `e94c8c3`) cover older pages and batched delivery.
 - [x] `fresh_commands_reach_day_30_before_teki_talk` and `completed_wishlist_leaves_too_few_mornings_for_teki_talk` (`1252cc6`) document insufficient mornings on the tested routes. Natural fallback remains unverified.
 - [x] `jine_live_receipts_wait_for_each_fade_and_message_delay`, `jine_restored_receipts_distinguish_newest_paged_and_live_rows` and `jine_reaction_changes_follow_once_without_forcing_distant_history` (`b4106f6`, `2133abe`): per-row deadlines and restored history are wired into desktop rendering.
+- [x] `jine_paging_during_live_delay_never_starts_an_old_receipt` checks that paging during a live reply leaves older rows unread even after 600 seconds. The 25 restored recent replies show receipts immediately.
 - [x] `ending_start_options_match_source_order` (`a70d49a`) checks 12 ending calls in prepared states. Needy's Consumer alternative has no confirmed PC route.
 - [x] `freeform_events_match_pc_prompts_and_consumer_alternatives` (`9c7007e`) separates four PC prompts from eight Consumer calls across six events.
 - [x] `horror_day29_prompts_match_source_and_focus_once` (`38aa73e`) checks five reply IDs and one focus request per prompt. Together these tests and the ordinary inventory account for 90 source calls; reachability remains separate.
@@ -315,6 +316,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
 
 **Desktop and apps**
+- [x] `ordinary_drag_rounds_half_pixels_to_even` reproduces the one-pixel drift at (100.5, 1000.5) and checks both even and odd ties against the rounding in MovableObject.cs. All 53 window model and nine desktop motion tests passed.
 - [x] `locked_header_disables_all_three_buttons_without_blocking_dialog_input` (`6b315ff`) verifies that locking Die, Broadcast and ImageViewer disables minimize, maximize and close, while both Die replies remain available. Re-enabling the header restores all three controls.
 - [x] `adapted_load_history_routes_each_drag_and_scrolled_day_one_click` (`aeb377b`) covers independent drag offsets, wheel targeting and day 1 clicks on three synthetic slots at 1600×720 with a resized window. Input is simulated.
 - [x] `manual_input_uses_pixelmplus_for_both_locales` (`86832ee`) checks the input font and glyph coverage. The release replay also checks Russian and Japanese text pixels and row selection.
