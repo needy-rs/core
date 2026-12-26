@@ -2,7 +2,7 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Desktop planning estimate: 91.5% (88.6–94.5%).** This gives equal weight to the 11 active systems. The previous 91.4% included Android. The change in scope alone accounts for this difference. The ranges reflect engineering judgment; a complete inventory of behaviors is still missing.
+**Desktop checklist: 368/376 (97.87%), 8 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
 
 ## Where to resume
 
@@ -15,7 +15,7 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration after checking separate Result cells: **1,486 passed, 0 failed, 3 ignored**. The desktop checklist has 368 verified rows and eight open. All 409 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop estimate arithmetic and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration after checking separate Result cells: **1,486 passed, 0 failed, 3 ignored**. All 409 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -41,9 +41,9 @@ The 26 named endings include the 24 ordinary gallery entries, NetShut and Comple
 
 ## System estimates
 
-These ranges cover whole systems, including behavior that still needs comparison with Unity. A system reaches 100% only when all applicable behaviors are verified. A progression blocker or save loss blocks acceptance. Android is retained for historical reference and excluded from the desktop estimate and desktop checklist totals.
+These historical planning ranges are retired. The headline tracks reproducible checks. A progression blocker or save loss blocks acceptance.
 
-| System | Initial estimate | Current estimate |
+| System | Initial estimate | Last planning estimate |
 |---|---:|---:|
 | Core logic and stats | 85–90% | 90–95% |
 | Actions and day transitions | 85% | 90–95% |

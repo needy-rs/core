@@ -84,19 +84,11 @@ def check_measured_coverage(roadmap):
             raise SystemExit(f"Incorrect measured coverage percentage: {name}: {fraction}, {percent}")
 
 
-def check_desktop_estimate(roadmap, rows):
-    ranges = []
-    for system, _, current in rows:
-        if system == 'Android stability':
-            continue
-        match = re.fullmatch(r'(\d+)(?:–(\d+))?%', current)
-        if not match or not 0 <= int(match[1]) <= int(match[2] or match[1]) <= 100:
-            raise SystemExit(f'Invalid range for {system}: {current}')
-        ranges.append((int(match[1]), int(match[2] or match[1])))
-    if len(ranges) != 11:
-        raise SystemExit('Expected eleven desktop systems')
-    low, high = (sum(bounds) / len(ranges) for bounds in zip(*ranges))
-    headline = f'Desktop planning estimate: {(low + high) / 2:.1f}% ({low:.1f}–{high:.1f}%).'
+def check_desktop_progress(roadmap, verified, pending):
+    total = verified + pending
+    if not total:
+        raise SystemExit('Missing desktop checks')
+    headline = f'Desktop checklist: {verified}/{total} ({verified / total:.2%}), {pending} open.'
     if f'**{headline}**' not in roadmap.split('## Where to resume', 1)[0]:
         raise SystemExit(f'Expected {headline}')
     print(headline)
@@ -109,13 +101,12 @@ def check():
     estimates = roadmap.partition("\n## System estimates\n")[2].split("\n#", 1)[0]
     table = [[cell.strip() for cell in line.strip("|").split("|")]
              for line in estimates.splitlines() if line.startswith("|")]
-    if not table or table[0] != ["System", "Initial estimate", "Current estimate"] or any(len(row) != 3 for row in table):
+    if not table or table[0] != ["System", "Initial estimate", "Last planning estimate"] or any(len(row) != 3 for row in table):
         raise SystemExit("Expected a three-column system estimates table in ROADMAP.md")
     systems = [row[0] for row in table[2:]]
-    check_desktop_estimate(roadmap, table[2:])
     checklist = roadmap.split("### Reproducible behavior checklist", 1)[1].split("\n## ", 1)[0]
     sections = re.split(r"^\*\*(.+?)\*\*$", checklist, flags=re.M)
-    if len(systems) != 12 or sections[1::2] != systems:
+    if len(set(systems)) != 12 or systems.count('Android stability') != 1 or sections[1::2] != systems:
         raise SystemExit("The checklist must match all twelve roadmap rows in order")
     run = subprocess.run(
         ["cargo", "test", "--locked", "--no-fail-fast", "--", "--format", "pretty"],
@@ -149,10 +140,10 @@ def check():
             desktop_open += pending
         if not checks:
             errors.append(f"No tests for {system}")
-    print(f'Desktop checklist: {desktop_verified} verified, {desktop_open} open')
-    print(f"{len(passed)} tests passed, {ignored} ignored. Checklist counts are not parity percentages.")
     if errors:
         raise SystemExit("\n".join(errors))
+    check_desktop_progress(roadmap, desktop_verified, desktop_open)
+    print(f"{len(passed)} tests passed, {ignored} ignored.")
 
 
 if __name__ == "__main__":
