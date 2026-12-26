@@ -349,20 +349,15 @@ impl Mixer {
             self.flange_write = (self.flange_write + 1) % len;
             return input;
         }
-        let read = |phase: f32, buffer: &[[f32; 2]], write: usize| {
-            let delay = min_delay + (0.5 + 0.5 * phase.sin()) * span;
-            let position = write as f32 - delay;
-            let base = position.floor();
-            let frac = position - base;
-            let i0 = (base as isize).rem_euclid(buffer.len() as isize) as usize;
-            let i1 = (i0 + 1) % buffer.len();
-            [
-                buffer[i0][0] + (buffer[i1][0] - buffer[i0][0]) * frac,
-                buffer[i0][1] + (buffer[i1][1] - buffer[i0][1]) * frac,
-            ]
-        };
-        let delayed_l = read(phase, &self.flange_buf, self.flange_write)[0];
-        let delayed_r = read(phase + std::f32::consts::PI, &self.flange_buf, self.flange_write)[1];
+        let delay = min_delay + (0.5 + 0.5 * phase.sin()) * span;
+        let position = self.flange_write as f32 - delay;
+        let base = position.floor();
+        let frac = position - base;
+        let i0 = (base as isize).rem_euclid(len as isize) as usize;
+        let a = self.flange_buf[i0];
+        let b = self.flange_buf[(i0 + 1) % len];
+        let delayed_l = a[0] + (b[0] - a[0]) * frac;
+        let delayed_r = a[1] + (b[1] - a[1]) * frac;
         self.flange_write = (self.flange_write + 1) % len;
         self.flange_phase = (phase + std::f32::consts::TAU * rate / SAMPLE_RATE).rem_euclid(std::f32::consts::TAU);
         [
@@ -720,6 +715,32 @@ mod tests {
             let out = m.apply_flange([input, 0.0], fx);
             assert_eq!(out[0], if frame == 882 { 1.0 } else { 0.0 });
         }
+    }
+
+    #[test]
+    fn flange_modulates_both_channels_with_the_same_delay() {
+        let (mut m, _) = mixer();
+        let fx = AudioFxParams {
+            flange_dry: 0.0,
+            flange_wet: 1.0,
+            flange_depth: 0.95,
+            flange_rate: 0.2,
+            ..Default::default()
+        };
+        let mut min_delay = f32::INFINITY;
+        let mut max_delay = 0.0f32;
+        for frame in 0..(SAMPLE_RATE / fx.flange_rate) as usize {
+            let x = frame as f32;
+            let [l, r] = m.apply_flange([x, -0.5 * x], fx);
+            assert_eq!(r, -0.5 * l, "frame {frame}");
+            if frame >= FLANGE_MAX_DELAY_FRAMES {
+                let delay_ms = (x - l) * 1000.0 / SAMPLE_RATE;
+                min_delay = min_delay.min(delay_ms);
+                max_delay = max_delay.max(delay_ms);
+            }
+        }
+        assert!((min_delay - 0.25).abs() < 0.001);
+        assert!((max_delay - min_delay - 18.7625).abs() < 0.001);
     }
 
     #[test]

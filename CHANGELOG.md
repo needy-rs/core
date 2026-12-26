@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Fixed the flanger pulling the left and right channels out of sync during Psyche and Weed.
+
 - Fixed the English BIOS title overlapping the original heading and replaced the version placeholder with the port's build version.
 
 - Preload broadcast music during BANK so it starts with the live sound cue after the full intro.

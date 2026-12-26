@@ -2,7 +2,7 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Desktop checklist: 371/375 (98.93%), 4 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
+**Desktop checklist: 372/375 (99.20%), 3 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
 
 ## Where to resume
 
@@ -505,8 +505,8 @@ The separate quad-snd test `changing_loop_preserves_position_and_finishes_curren
 - [x] `shader_distortion_follows_audio_fader_and_resets` (`7aa4680`) covers WristCut, GoCrazy and Kyouizon levels and reset. The separate quad-snd tests cover stereo waveshaping and bypass; the transfer curve is an approximation pending Unity audio comparison.
 - [x] `audible_deltas_clear_after_their_wait_and_silent_changes_do_not_wait` and `stream_skip_does_not_shorten_renewal_or_status_sound` (`1a99fa2`) verify the 800 ms gap after each audible reveal, silent deltas not adding a wait and stream skip not shortening renewal or status sound timing. Overdue catch-up from a long stalled frame remains open.
 - [x] `stream_penalty_and_rewards_clamp_in_time_order_after_a_long_frame` and `stream_unread_delay_skip_and_cleanup` (`959fd77`): stalled frames preserve sequential reward waits and simultaneous unread penalties.
-- [x] `flange_follows_shader_weight_and_resets` (`fa97e25`, `776bd40`, `7e300b7`) checks Weed and Psyche parameters. Separate mixer tests cover stereo modulation, bypass and the 882-frame peak delay. The 0.25–20 ms range and opposite channel phases are approximations.
-- [ ] Compare recorded flanger output against Unity.
+- [x] `flange_follows_shader_weight_and_resets` (`fa97e25`, `776bd40`, `7e300b7`) checks Weed and Psyche parameters. Separate mixer tests cover stereo modulation, bypass and the 882-frame peak delay. The 0.25–20 ms range is approximate.
+- [x] Recorded flanger comparison using the Psyche settings in `flange_follows_shader_weight_and_resets`: BGM_mainloop_middle, weight 1, sliders 0.6, seconds 1–13. Unity had 240/240 windows within ±0.5 ms interchannel delay. Rust went from 21/240 to 239/240 after sharing one delay across channels. The separate quad-snd test flange_modulates_both_channels_with_the_same_delay checks the stereo relationship over a full cycle (12/12 mixer tests passed). The complete Psyche mix still differs: −33.130 dBFS RMS vs −20.110 in Unity. This comparison does not establish the absolute delay curve or overall gain parity.
 - [x] `stop_bgm_clears_registration_after_stop_by_type` (`dd64775`) distinguishes stopping a voice from clearing its BGM registration.
 - [x] `zero_sliders_use_minus_96_db_except_for_clicks` (`435ae96`) checks the mixer floor and CLICK exemption across the sound catalog.
 - [x] `empty_music_decode_signals_failure_and_worker_accepts_retry` (`661d57b`) checks retry after empty audio output.
