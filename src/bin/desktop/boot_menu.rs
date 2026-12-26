@@ -4,8 +4,8 @@ use macroquad::prelude::*;
 fn login_label(value: &str, center: f32, baseline: f32, size: f32, color: Color) -> bool {
     let Some(font) = super::fonts::FONTS.with(|m| m.borrow().get("caution9").cloned()) else { return false };
     let scale = size / 10.0;
-    let width = measure_text(value, Some(&font), 10, scale).width;
-    draw_text_ex(value, center - width / 2.0, baseline, TextParams {
+    let width = super::fonts::label_width("caution9", value, &font, 10, scale);
+    super::fonts::draw_label("caution9", value, center - width / 2.0, baseline, TextParams {
         font: Some(&font), font_size: 10, font_scale: scale, color, ..Default::default()
     });
     true

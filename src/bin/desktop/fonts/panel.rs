@@ -19,7 +19,7 @@ pub(crate) fn panel_text(path: &str, value: &str, rect: Rect, k: f32, color: Col
     let Some(font) = FONTS.with(|m| m.borrow().get(key).cloned()) else { return false };
     let scale = k * if number { 4.0 } else { 2.0 };
     let value = value.trim_end_matches("\\n").trim();
-    let width = measure_text(value, Some(&font), px, scale).width;
+    let width = label_width(key, value, &font, px, scale);
     let dx = if button {
         (rect.w - width) * 0.5 - k
     } else if language {
@@ -36,7 +36,7 @@ pub(crate) fn panel_text(path: &str, value: &str, rect: Rect, k: f32, color: Col
         else if path.ends_with("Text") { 2.0 } else { 6.0 };
     let y = rect.y + rect.h * 0.5 + k * baseline;
     let color = Color::new(77.0 / 255.0, 34.0 / 255.0, 205.0 / 255.0, color.a);
-    draw_text_ex(value, x.round(), y.round(), TextParams {
+    draw_label(key, value, x.round(), y.round(), TextParams {
         font: Some(&font), font_size: px, font_scale: scale, color, ..Default::default()
     });
     true

@@ -2,7 +2,13 @@ use macroquad::prelude::*;
 use std::collections::HashMap;
 use super::read_asset;
 
+#[cfg(any(target_os = "android", test))]
+#[path = "fonts/dinkie.rs"]
+mod dinkie;
+
 pub(super) struct FontCoverage {
+    #[cfg(any(target_os = "android", test))]
+    fixed: Option<dinkie::Atlas>,
     advances: Vec<(char, f32)>,
     missing_advance: f32,
     units_per_em: f32,
@@ -18,6 +24,8 @@ impl FontCoverage {
         }).collect();
         advances.sort_unstable_by_key(|&(ch, _)| ch);
         Self {
+            #[cfg(any(target_os = "android", test))]
+            fixed: None,
             advances, missing_advance: font.metrics_indexed(0, units_per_em).advance_width, units_per_em,
             #[cfg(any(target_os = "android", test))]
             calendar: calendar_masks(font),
@@ -285,6 +293,8 @@ pub(super) fn coverage_has(key: &'static str, ch: char) -> bool {
         if let Ok(bytes) = read_asset(font_path(key)) {
             if let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()) {
                 let coverage = FontCoverage::from_font(&font);
+                #[cfg(any(target_os = "android", test))]
+                let coverage = FontCoverage { fixed: dinkie::Atlas::new(key, &font), ..coverage };
                 COVERAGE.with(|m| { m.borrow_mut().insert(key, coverage); });
             }
         }
@@ -447,18 +457,16 @@ pub(super) fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
             match seg {
                 needy::emoji::Segment::Text(s) => {
                     for (key, run) in text_runs(s, primary_key) {
-                        let run_font = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                        cx += draw_run(run, cx, y, run_font.as_ref(), size as u16, c);
+                        cx += draw_run(key, run, cx, y, font, size as u16, c);
                     }
                 }
                 needy::emoji::Segment::Emoji { text: raw, sprite } => {
                     if emoji_has_text_fallback(raw, primary_key) {
                         for (key, run) in text_runs(raw, primary_key) {
-                            let run_font = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                            cx += draw_run(run, cx, y, run_font.as_ref(), size as u16, c);
+                            cx += draw_run(key, run, cx, y, font, size as u16, c);
                         }
                     } else if !draw_emoji(sprite, cx, y, size, c) {
-                        cx += draw_run(raw, cx, y, font, size as u16, c);
+                        cx += draw_run(primary_key, raw, cx, y, font, size as u16, c);
                     } else {
                         cx += sprite.w * size / EMOJI_CELL;
                     }
@@ -470,9 +478,31 @@ pub(super) fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
 
 
 
-fn draw_run(run: &str, x: f32, y: f32, font: Option<&Font>, font_size: u16, color: Color) -> f32 {
-    let advance = measure_text(run, font, font_size, 1.0).width;
-    draw_text_ex(run, x, y, TextParams { font, font_size, color, ..Default::default() });
+fn draw_run(key: &'static str, run: &str, x: f32, y: f32, font: Option<&Font>, font_size: u16, color: Color) -> f32 {
+    let selected = font_for_char_key(key, font, FONT_KEY.get());
+    let used = if selected.is_some() { key } else { FONT_KEY.get() };
+    draw_label(used, run, x, y, TextParams { font: selected.as_ref().or(font), font_size, color, ..Default::default() })
+}
+
+pub(super) fn label_width(key: &'static str, value: &str, font: &Font, px: u16, scale: f32) -> f32 {
+    #[cfg(any(target_os = "android", test))]
+    if let Some(width) = dinkie::render(key, value, px, scale, None) { return width; }
+    #[cfg(not(any(target_os = "android", test)))]
+    let _ = key;
+    measure_text(value, Some(font), px, scale).width
+}
+
+pub(super) fn draw_label(key: &'static str, value: &str, x: f32, y: f32, params: TextParams<'_>) -> f32 {
+    #[cfg(any(target_os = "android", test))]
+    if params.font.is_some() {
+        if let Some(width) = dinkie::render(key, value, params.font_size, params.font_scale, Some((x, y, params.color))) {
+            return width;
+        }
+    }
+    #[cfg(not(any(target_os = "android", test)))]
+    let _ = key;
+    let advance = measure_text(value, params.font, params.font_size, params.font_scale).width;
+    draw_text_ex(value, x, y, params);
     advance
 }
 
@@ -517,7 +547,7 @@ pub(super) fn caution_text(path: &str, value: &str, rect: Rect, k: f32, color: C
     let size = if header { 16.0 } else if body { 18.0 } else { 20.0 } * k;
     let scale = size / px as f32;
     let spacing = size * if header { 0.06 } else if body { -0.01 } else { 0.0 };
-    let width = |s: &str| measure_text(s, Some(&font), px, scale).width + spacing * s.chars().count() as f32;
+    let width = |s: &str| label_width(key, s, &font, px, scale) + spacing * s.chars().count() as f32;
     let value = value.replace("\\n", "\n");
     let lines = if body { wrap_measured(&value, rect.w, &width) } else { vec![value] };
     let base = rect.y + if header || button { rect.h * 0.5 + size * 0.3 } else if body { size * 0.8 } else { size * 0.75 };
@@ -528,7 +558,7 @@ pub(super) fn caution_text(path: &str, value: &str, rect: Rect, k: f32, color: C
             let mut buf = [0; 4];
             let s: &str = ch.encode_utf8(&mut buf);
             let (dx, dy) = if body { (x, y) } else { (x.round(), y.round()) };
-            draw_text_ex(s, dx, dy, TextParams { font: Some(&font), font_size: px, font_scale: scale, color, ..Default::default() });
+            draw_label(key, s, dx, dy, TextParams { font: Some(&font), font_size: px, font_scale: scale, color, ..Default::default() });
             x += width(s);
         }
     }

@@ -13,12 +13,12 @@ pub(crate) fn shell_text(path: &str, value: &str, rect: Rect, k: f32, color: Col
     let px = 10;
     let Some(font) = FONTS.with(|m| m.borrow().get(key).cloned()) else { return false };
     let scale = 2.0 * k;
-    let width = measure_text(value, Some(&font), px, scale).width;
+    let width = label_width(key, value, &font, px, scale);
     if width > rect.w { return false; }
     let x = if task || menu { rect.x } else { rect.x + (rect.w - width) * 0.5 };
     let y = rect.y + rect.h * 0.5 + if shortcut { 3.0 } else { 6.0 } * k;
     let x = if shortcut { (x - k).round() } else { x.round() };
-    draw_text_ex(value, x, y.round(), TextParams {
+    draw_label(key, value, x, y.round(), TextParams {
         font: Some(&font), font_size: px, font_scale: scale, color, ..Default::default()
     });
     true

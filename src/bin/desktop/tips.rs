@@ -7,7 +7,7 @@ fn tip_font() -> Option<macroquad::prelude::Font> {
 
 pub(super) fn layout_tip(tip: &scene::HoverTip, cursor: (f32, f32), screen: scene::Rect, k: f32) -> Vec<scene::Item> {
     if let Some(font) = tip_font() {
-        let measure = |s: &str, size: f32| macroquad::prelude::measure_text(s, Some(&font), 10, size / 10.0).width;
+        let measure = |s: &str, size: f32| super::fonts::label_width("caution9", s, &font, 10, size / 10.0);
         return scene::tooltip_layout_with_font(tip, cursor, screen, &measure, true);
     }
     let measure = |s: &str, size: f32| super::fonts::FONT.with(|f| super::fonts::measure_advance(s, f.borrow().as_ref(), size * k) / k);
@@ -22,7 +22,7 @@ pub(super) fn tip_text(value: &str, rect: macroquad::prelude::Rect, k: f32, alph
     let top = if lines == 1 { (rect.h - 20.0*k) * 0.5 } else { 0.0 };
     for (i, line) in value.lines().enumerate() {
         let baseline = rect.y + top + 15.0*k + i as f32 * step;
-        draw_text_ex(line, rect.x.round(), baseline.round(), TextParams {
+        super::fonts::draw_label("caution9", line, rect.x.round(), baseline.round(), TextParams {
             font: Some(&font), font_size: 10, font_scale: k * 2.0,
             color: Color::new(79.0/255.0, 28.0/255.0, 209.0/255.0, alpha), ..Default::default()
         });
