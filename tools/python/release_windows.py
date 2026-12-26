@@ -81,7 +81,25 @@ def compressed_tar(output):
                 yield tar
 
 
+def windows_assets(paths):
+    files = {}
+    for path in paths:
+        name = path.as_posix()
+        key = name.casefold()
+        if key in files:
+            previous = files[key].as_posix()
+            if key in ('assets/scene/pien.png', 'assets/scene/pien_0.png',
+                       'assets/tex/pien.png', 'assets/tex/pien_0.png') and \
+                    {previous, name} == {key, key.replace('/pien', '/Pien')}:
+                files[key] = Path(key)
+                continue
+            raise SystemExit(f'Windows asset name collision: {previous} and {name}')
+        files[key] = path
+    return sorted(files.values(), key=Path.as_posix)
+
+
 def bundle(binary, launcher, dist, manifest=None, readme=None):
+    assets = windows_assets(path for path in Path('assets').rglob('*') if path.is_file())
     with tempfile.TemporaryDirectory(dir=dist) as temp:
         archive = Path(temp, 'needy-win64.zip')
         one = Path(temp, 'needy-win64-one.exe')
@@ -94,9 +112,8 @@ def bundle(binary, launcher, dist, manifest=None, readme=None):
                 add_file(portable, binary, 'needy.exe', tar)
                 if readme is not None:
                     add_file(portable, readme, 'README.txt')
-                for path in sorted(Path('assets').rglob('*'), key=Path.as_posix):
-                    if path.is_file():
-                        add_file(portable, path, path.as_posix(), tar)
+                for path in assets:
+                    add_file(portable, path, path.as_posix(), tar)
             output.seek(offset)
             digest = hashlib.sha256()
             for chunk in iter(lambda: output.read(1024 * 1024), b''):
