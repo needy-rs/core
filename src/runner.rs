@@ -246,6 +246,14 @@ impl Runner {
         g.events_history.push(name.to_string());
     }
 
+    pub fn take_haishin_end(&mut self) -> bool {
+        if self.current.is_some() || self.queue.front().map(String::as_str) != Some("Action_HaishinEnd") {
+            return false;
+        }
+        self.queue.pop_front();
+        true
+    }
+
     pub fn start_ending_bank(&mut self, g: &mut Game) -> bool {
         let horror = g.flags.is_horror && (25..=27).contains(&g.status.get(crate::status::StatusType::DayIndex));
         if self.current.is_some() || !(g.flags.now_ending || horror) || self.queue.front().map(String::as_str) != Some("Action_HaishinStart") {

@@ -2928,10 +2928,8 @@ async fn main() {
                                 for (ms, fx) in needy::actionfx::shader_ops("Action_HaishinStart") { fx_queue.push((now_ms + u64::from(ms), fx)); }
                                 status_line = format!("стрим {alpha}_{level} идёт");
                             } else {
-                                match stream_exit.finish(&mut g, &tweets_t, now_ms, &mut want_se) {
-                                    Ok(()) => status_line = format!("стрим {alpha}_{level}: нет сценария, окончен"),
-                                    Err(e) => status_line = e,
-                                }
+                                stream_exit.queue(&mut g, &mut runner, now_ms);
+                                status_line = format!("стрим {alpha}_{level}: нет сценария, окончен");
                             }
                         }
                         None => {
@@ -3272,10 +3270,8 @@ async fn main() {
                 live::finish_dark_cast(&mut g);
             } else {
 
-                match stream_exit.finish(&mut g, &tweets_t, now_ms, &mut want_se) {
-                    Ok(()) => status_line = "стрим окончен".into(),
-                    Err(e) => status_line = e,
-                }
+                stream_exit.queue(&mut g, &mut runner, now_ms);
+                status_line = "стрим окончен".into();
             }
             if std::env::var_os("NEEDY_CUE_LOG").is_some() {
                 eprintln!("CUE cast exit at={now_ms} shader={shader_active:?} weight={shader_w}");
@@ -3902,8 +3898,11 @@ async fn main() {
         }
         just_loaded = false;
         while let Some(e) = runner.take_scripted_ending() { ending_q.push(e); }
-        let dispatch = can_start_event(&g, playback.is_some(), ending_screen.is_some());
-        if dispatch && runner.start_ending_bank(&mut g) {
+        let dispatch = !stream_exit.blocks_dispatch(&mut runner, now_ms)
+            && can_start_event(&g, playback.is_some(), ending_screen.is_some());
+        if dispatch && runner.take_haishin_end() {
+            if let Err(e) = stream_exit.dispatch(&mut g, &tweets_t, now_ms, &mut want_se) { status_line = e; }
+        } else if dispatch && runner.start_ending_bank(&mut g) {
             bank_ad = true;
             bank_t0 = None;
             bank_bgm = false;

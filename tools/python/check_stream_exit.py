@@ -52,6 +52,10 @@ def verify(log, click_frame):
     end = 'AUDIO se SE_endHaishin '
     require(log.count(end) == 1, 'Expected one stream end card')
     live, cleanup = log.split(end)
+    exits = re.findall(r'^CUE cast exit at=(\d+)', cleanup, re.M)
+    rewards = re.findall(r'^CUE stream rewards at=(\d+)', cleanup, re.M)
+    require(len(exits) == len(rewards) == 1 and int(rewards[0]) > int(exits[0]),
+            'Expected one deferred reward dispatch after the cast exit')
     cues = re.findall(r'^LIVE Netatip_Zatudan_Level1 speed=2 at=(\d+)', live, re.M)
     require(len(cues) >= 24 and 'LIVE ' not in cleanup, 'Incomplete or repeated broadcast')
     apps = {'Jine', 'Poketter', 'TaskManager'}

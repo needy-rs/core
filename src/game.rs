@@ -977,13 +977,30 @@ impl Game {
     }
 
     pub fn begin_haishin_end(&mut self, tweets: &crate::master::Table) -> Result<bool, String> {
+        let command = self.haishin_command()?;
+        let pending_penalty = self.haishin_clean();
+        self.apply_haishin_rewards(tweets, command);
+        Ok(pending_penalty)
+    }
+
+    fn haishin_command(&self) -> Result<(String, i32, Cmd), String> {
         let (alpha, level) = match (self.flags.alpha.clone(), self.flags.alpha_level) {
             (Some(a), l) => (a, l),
             _ => return Err("нет выбранного типа стрима".into()),
         };
         let id = format!("{alpha}_{level}");
         let c = cmd::find(&self.cmds, &id).ok_or_else(|| format!("нет команды {id}"))?.clone();
-        let pending_penalty = self.haishin_clean();
+        Ok((alpha, level, c))
+    }
+
+    pub fn dispatch_haishin_rewards(&mut self, tweets: &crate::master::Table) -> Result<(), String> {
+        let command = self.haishin_command()?;
+        self.apply_haishin_rewards(tweets, command);
+        Ok(())
+    }
+
+    fn apply_haishin_rewards(&mut self, tweets: &crate::master::Table, (alpha, level, c): (String, i32, Cmd)) {
+        let id = c.id.clone();
         for s in &mut self.status.statuses {
             s.todays_delta = 0;
         }
@@ -997,7 +1014,6 @@ impl Game {
         }
         self.day_action_history.push(id);
         self.moved = true;
-        Ok(pending_penalty)
     }
 
     

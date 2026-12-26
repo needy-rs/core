@@ -43,12 +43,13 @@ pub(super) struct StreamExit {
     pub(super) unread_sounds: super::status_reveal::UnreadSounds,
     reveal: Option<super::status_reveal::Reveal<()>>,
     penalty: Option<u64>,
+    dispatch_at: Option<u64>,
     advance: Option<u64>,
 }
 
 impl StreamExit {
     pub(super) fn busy(&self) -> bool {
-        self.reveal.is_some() || self.penalty.is_some() || self.advance.is_some()
+        self.dispatch_at.is_some() || self.reveal.is_some() || self.penalty.is_some() || self.advance.is_some()
     }
 
     pub(super) fn clean(&mut self, g: &mut needy::game::Game, now: u64) {
@@ -57,15 +58,39 @@ impl StreamExit {
         }
     }
 
-    pub(super) fn finish(&mut self, g: &mut needy::game::Game, tweets: &needy::master::Table, now: u64, sounds: &mut Vec<String>) -> Result<(), String> {
-        if g.begin_haishin_end(tweets)? {
-            self.penalty = Some(now + u64::from(needy::live::FAST));
+    pub(super) fn queue(&mut self, g: &mut needy::game::Game, runner: &mut Runner, now: u64) {
+        runner.enqueue("Action_HaishinEnd");
+        self.dispatch_at = Some(now + 1);
+        self.clean(g, now);
+    }
+
+    pub(super) fn blocks_dispatch(&mut self, runner: &mut Runner, now: u64) -> bool {
+        if let Some(at) = self.dispatch_at {
+            let queue = runner.queued();
+            if !queue.contains(&"Action_HaishinEnd") {
+                self.dispatch_at = None;
+            } else if queue.first() == Some(&"Action_HaishinEnd") {
+                return now < at || runner.current.is_some();
+            }
         }
+        self.reveal.is_some() || self.advance.is_some()
+    }
+
+    pub(super) fn dispatch(&mut self, g: &mut needy::game::Game, tweets: &needy::master::Table, now: u64, sounds: &mut Vec<String>) -> Result<(), String> {
+        self.dispatch_at = None;
+        g.dispatch_haishin_rewards(tweets)?;
+        if std::env::var_os("NEEDY_CUE_LOG").is_some() { eprintln!("CUE stream rewards at={now}"); }
         g.windows.new_window("Webcam", true);
         if !g.tweet_queue.is_empty() { g.windows.new_window("Result", true); }
         g.windows.touched("TaskManager");
         self.reveal = Some(super::status_reveal::Reveal::start(g, (), now, sounds));
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(super) fn finish(&mut self, g: &mut needy::game::Game, tweets: &needy::master::Table, now: u64, sounds: &mut Vec<String>) -> Result<(), String> {
+        self.clean(g, now);
+        self.dispatch(g, tweets, now, sounds)
     }
 
     pub(super) fn tick(&mut self, g: &mut needy::game::Game, now: u64, skip: bool, sounds: &mut Vec<String>) {
@@ -90,6 +115,82 @@ impl StreamExit {
             g.finish_haishin_rewards();
         }
     }
+}
+
+#[test]
+fn stream_rewards_wait_for_their_turn_without_delaying_unread_reactions() {
+    use needy::status::StatusType::{DayIndex, DayPart, Stress};
+    let mut g = needy::game::Game::new();
+    g.status.set(DayIndex, 4);
+    g.status.set(DayPart, 0);
+    g.start_haishin("Zatudan", 1).unwrap();
+    g.stream_started();
+    g.this_turn_midoku = true;
+    let mut runner = Runner::new();
+    let mut exit = StreamExit::default();
+    let mut sounds = vec![];
+    runner.enqueue("Event_CheckBGM");
+    exit.queue(&mut g, &mut runner, 100);
+    assert!(exit.busy() && !g.moved && !g.this_turn_midoku);
+    assert_eq!(g.midokumushi, 1);
+    assert!(!exit.blocks_dispatch(&mut runner, 100));
+    assert!(!runner.take_haishin_end());
+    assert_eq!(runner.start_next_pc(&mut g).unwrap().event, "Event_CheckBGM");
+    assert!(exit.blocks_dispatch(&mut runner, 101));
+    let stress = g.status.get(Stress);
+    exit.tick(&mut g, 1200, false, &mut sounds);
+    assert_eq!(g.status.get(Stress), stress + 4);
+    assert!(g.day_action_history.is_empty());
+    runner.finish(&mut g);
+    assert!(!exit.blocks_dispatch(&mut runner, 1500));
+    assert!(runner.take_haishin_end());
+    exit.dispatch(&mut g, &needy::master::tweet(), 1500, &mut sounds).unwrap();
+    assert!(exit.blocks_dispatch(&mut runner, 1501));
+    assert!(!runner.take_haishin_end());
+    assert_eq!(g.day_action_history, ["Zatudan_1"]);
+    assert_eq!(g.midokumushi, 1);
+    exit.tick(&mut g, 2749, true, &mut sounds);
+    assert_eq!(g.status.get(Stress), stress + 4);
+    exit.tick(&mut g, 2750, false, &mut sounds);
+    assert_eq!(g.status.get(Stress), stress + 24);
+    exit.tick(&mut g, 3550, false, &mut sounds);
+    assert_eq!(g.notifications.list()[0].kind, needy::notifications::Kind::Poketter);
+    assert_eq!(exit.advance, Some(5750));
+    exit.tick(&mut g, 5749, false, &mut sounds);
+    assert!(exit.busy() && !g.awaiting_notification());
+    exit.tick(&mut g, 5750, false, &mut sounds);
+    assert!(!exit.busy() && g.awaiting_notification());
+}
+
+#[test]
+fn fifth_unread_cancels_stream_rewards_still_in_the_queue() {
+    let mut g = needy::game::Game::new();
+    g.start_haishin("Zatudan", 1).unwrap();
+    g.stream_started();
+    g.this_turn_midoku = true;
+    g.midokumushi = 4;
+    let mut runner = Runner::new();
+    let mut exit = StreamExit::default();
+    exit.queue(&mut g, &mut runner, 100);
+    exit.tick(&mut g, 101, true, &mut vec![]);
+    assert_eq!(g.flags.now_ending_name.as_deref(), Some("Jine"));
+    super::endings::JineFinale::default().tick(101, &mut g, &mut runner, &mut vec![]);
+    assert!(!exit.blocks_dispatch(&mut runner, 101));
+    assert!(!runner.take_haishin_end() && !exit.busy());
+    assert!(g.day_action_history.is_empty() && !g.awaiting_notification());
+}
+
+#[test]
+fn stream_reward_queue_waits_one_millisecond_and_respects_cancellation() {
+    let mut g = needy::game::Game::new();
+    let mut runner = Runner::new();
+    let mut exit = StreamExit::default();
+    exit.queue(&mut g, &mut runner, 100);
+    assert!(exit.blocks_dispatch(&mut runner, 100));
+    assert!(!exit.blocks_dispatch(&mut runner, 101));
+    runner.clear();
+    assert!(!exit.blocks_dispatch(&mut runner, 102));
+    assert!(!exit.busy() && g.day_action_history.is_empty());
 }
 
 #[test]

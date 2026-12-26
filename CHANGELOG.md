@@ -9,6 +9,8 @@ Needy.rs - Unreleased
 - Fixed missed taps during rapid Dinder swipes and a forum reply that could interrupt the thread you were reading. Pressing Escape no longer quits the game.
 - Outings: skip the wait before departure and the train ride separately. Fixed the timing of the beach trip and music video recording.
 - Streams: finishing the reward sequence no longer skips the next notification’s delay. Fixed stream titles across languages and animation restarts on repeated subtitle cues.
+- Stream rewards now wait for the current event to finish. The timer for an ignored message starts as soon as the broadcast ends.
+- Fixed a one-pixel shift when dragging a window by half a pixel.
 - Manual streams: the editor keeps your scroll position and wraps mixed Japanese and Russian text consistently.
 - Settings: language labels now align to physical pixels to keep the top edges of letters consistent across launches.
 - Ideon: restored missing photos, fixed article scrolling and made all five Russian headlines fit. The ending dialog now waits until after the broadcast.
