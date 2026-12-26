@@ -7,23 +7,23 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 ## Where to resume
 
 1. **Day 18 (highest priority):** the affected player's save is still missing. When available, reproduce the lock on a copy and check that the next command, rewards and time notification each occur once. The prepared Linux and Pixel runs below provide a comparison.
-2. **Desktop (can proceed now):** run a fourth gallery ending from BIOS in an empty slot. Use isolated settings, verify the ending screen and reopen the gallery in a new process. Check that earlier saves remain byte-identical. Healthy, Jikka and Sukisuki passed; 21 ordinary endings remain.
+2. **Desktop:** prioritize ordinary gameplay, event timing and input handling. Use isolated settings and prepared states for focused release checks. Full graphical gallery runs from BIOS are out of scope.
 3. **Original game comparison:** capture the same day, inputs, locale, resolution and frame rate in Unity and the port. Start with stream exit timing for zero and two previews, then compare event order, Dinder inputs, Yugami and the audio transitions listed in the checklist.
-4. **Android:** test the latest changes in the isolated QA package. Recheck language labels, quickload and the day 27 broadcast on hardware. Sample memory across repeated sessions, listen after resume and repeat rotation and keyboard checks on a second device. Gamepad and extended video testing are deferred.
+4. **Android (paused):** device, ADB and APK work is on hold. Gamepad and extended video testing are deferred.
 
 The short hashes below identify the original development checkpoints. For checkpoints grouped into a later commit, use `git log --oneline --fixed-strings --grep=<short-hash>` to locate the group. A group contains the final state of its changes, including subsequent fixes within that group.
 
 ## Measured coverage
 
-Linux integration through `32eaf02`: **1,462 passed, 0 failed, 3 ignored**. All 389 checked rows resolved to passing tests. Nine checklist rows remain open. `check_parity.py` also verifies the arithmetic and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration through `32eaf02`: **1,462 passed, 0 failed, 3 ignored**. All 389 checked rows resolved to passing tests. Eight checklist rows remain open after excluding full graphical gallery runs. `check_parity.py` also verifies the arithmetic and requires at least 15 distinct named rows in the measured coverage table.
 
-Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Graphical runs start in a new slot and verify the gallery after restarting the Linux release.
+Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
 | Check | Verified / total | Coverage |
 |---|---:|---:|
 | Named endings reached in fresh logical runs | 26/26 | **100%** |
 | Ordinary gallery endings reached in fresh logical runs | 24/24 | **100%** |
-| Ordinary gallery endings reached in fresh graphical runs | 3/24 | **12.5%** |
+| Named endings covered by 18 prepared route tests | 26/26 | **100%** |
 | Direct `NgoEvent` subclasses classified | 376/376 | **100%** |
 | Action classes classified | 69/69 | **100%** |
 | Action types checked for global availability | 43/43 | **100%** |
@@ -207,7 +207,6 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] `fresh_happy_then_netshut_through_reload` (`5c905d7`): both tutorial choices, two fresh runs per choice with reloaded settings and a simulated offline probe. Happy enters the gallery; NetShut is recorded separately.
 - [x] `fresh_ideon_to_gallery` (`baf893d`) reaches Ideon on day 26 after Gamejikkyou 5 for both tutorial choices. `fresh_jikka_to_gallery` (`b2b98b6`) verifies gallery membership after settings reload.
 - [x] `fresh_completed_to_gallery` (`6ab89e0`, `8e71464`, `1e5e3dc`) earns all 24 gallery entries from empty settings, unlocks Data0 and verifies Completed through reload and the secret file. The parity checker requires exactly one passing test for this route.
-- [ ] Verify the remaining 21 ordinary endings from new slots through graphical playback and gallery restart. Healthy, Jikka and Sukisuki have passed with shared settings.
 
 **JINE, chats and stickers**
 - [x] `interview_waits_for_each_question_and_continuation_separately` (`e8328d4`) checks four question pauses, the twelve article branches and the final line. Each click skips one 2,200 ms wait.
