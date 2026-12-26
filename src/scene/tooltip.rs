@@ -62,6 +62,16 @@ pub fn tooltip_layout(
     screen: Rect,
     measure: &dyn Fn(&str, f32) -> f32,
 ) -> Vec<Item> {
+    tooltip_layout_with_font(tip, cursor, screen, measure, false)
+}
+
+pub fn tooltip_layout_with_font(
+    tip: &HoverTip,
+    cursor: (f32, f32),
+    screen: Rect,
+    measure: &dyn Fn(&str, f32) -> f32,
+    dinkie: bool,
+) -> Vec<Item> {
     let (padl, padt, padr, padb) = if tip.tutorial {
         (
             TIP_PAD_TUT[0],
@@ -73,7 +83,7 @@ pub fn tooltip_layout(
         (TIP_PAD[0], TIP_PAD[1], TIP_PAD[2], TIP_PAD[3])
     };
 
-    let cap = if tip.tutorial { 500.0_f32 } else { 400.0_f32 };
+    let cap = if dinkie { screen.w } else if tip.tutorial { 500.0_f32 } else { 400.0_f32 };
     let max_body = cap.min(screen.w - padl - padr);
 
     let body = tip.body.replace("\\n", "\n");
@@ -102,14 +112,15 @@ pub fn tooltip_layout(
         0.0
     };
     let content_w = body_w.max(header_w).max(1.0);
-    let lh = TIP_FONT * TIP_LINE;
+    let lh = if dinkie { if tip.tutorial { 24.0 } else { 20.0 } } else { TIP_FONT * TIP_LINE };
     let header_h = if tip.icon.is_some() {
         TIP_ICON_H + TIP_GAP
     } else {
         0.0
     };
     let bw = (content_w + padl + padr).max(TIP_MIN_W);
-    let bh = (padt + padb + header_h + lines.len() as f32 * lh).max(TIP_MIN_H);
+    let body_h = lines.len() as f32 * lh - if dinkie && tip.tutorial { 4.0 } else { 0.0 };
+    let bh = (padt + padb + header_h + body_h).max(TIP_MIN_H);
     let pixels_per_unit = screen.h / (2.0 * CAMERA_HALF_HEIGHT);
     let extension = (screen.w - CANVAS_W).max(0.0) / 2.0;
     let half_span = HORIZONTAL_BORDER * pixels_per_unit + extension;
@@ -185,7 +196,6 @@ pub fn tooltip_layout(
             },
         ));
     }
-    let body_h = lines.len() as f32 * lh;
     out.push(tip_item(
         "/Tooltip2D/Body",
         Rect {
@@ -252,6 +262,21 @@ mod tests {
         };
         assert_eq!(sprite.png, png);
         assert_eq!(sprite.border, border);
+    }
+
+    #[test]
+    fn dinkie_tutorial_keeps_the_three_authored_follower_lines() {
+        let tip = HoverTip {
+            rect: SCREEN,
+            speaker: String::new(),
+            body: "a\r\nb\r\nc".into(),
+            icon: None,
+            tutorial: true,
+        };
+        let items = tooltip_layout_with_font(&tip, (960.0, 564.0), SCREEN, &|_, _| 670.0, true);
+        let bubble = items[0].rect;
+        assert_eq!((bubble.x, bubble.y, bubble.w, bubble.h), (242.0, 654.0, 720.0, 118.0));
+        assert!(matches!(&items[1].kind, Kind::Text { text, .. } if text == "a\nb\nc"));
     }
 
     #[test]

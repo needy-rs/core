@@ -127,6 +127,9 @@ fn draw_items_clipped(
                 }
             }
             Kind::Text { text: t, size, color, align } => {
+                if it.path.starts_with("/Tooltip2D/") && super::tips::tip_text(t, Rect::new(x, y, w, h), k, it.alpha * color[3]) {
+                    continue;
+                }
                 if matches!(it.path.as_str(), "jine/text" | "jine/opttext" | "jine/kidoku") && needy::settings::current_lang() == needy::stream::Lang::Ru {
                     let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
                     if window::label(t, x, y + *size * k * 0.8, *size * k, false, c) { continue; }

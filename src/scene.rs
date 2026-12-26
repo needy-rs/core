@@ -1590,7 +1590,7 @@ fn hover_walk(n: &Node, parent: Rect, own: Option<Rect>, defs: &std::collections
 
 
 mod tooltip;
-pub use tooltip::{tooltip_layout, TIP_BALLOON, TIP_BALLOON_L, TIP_FONT, TIP_LINE};
+pub use tooltip::{tooltip_layout, tooltip_layout_with_font, TIP_BALLOON, TIP_BALLOON_L, TIP_FONT, TIP_LINE};
 
 
 

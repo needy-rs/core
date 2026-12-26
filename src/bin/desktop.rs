@@ -2153,8 +2153,7 @@ async fn main() {
 
             let cursor = if tip.tutorial || live_tip.is_some() { hover_point } else { tip_cursor };
 
-            let measure = |s: &str, size: f32| FONT.with(|f| measure_advance(s, f.borrow().as_ref(), size * k) / k);
-            let items = scene::tooltip_layout(tip, cursor, playable, &measure);
+            let items = tips::layout_tip(tip, cursor, playable, k);
             for it in &items {
                 if let Kind::Image { sprite: Some(sp), .. } = &it.kind {
                     ensure_tex(&mut tex, &sp.png).await;

@@ -1,5 +1,35 @@
 use needy::{commands::choose_command, game::Game, scene, status::StatusType};
 
+fn tip_font() -> Option<macroquad::prelude::Font> {
+    if needy::settings::current_lang() != needy::stream::Lang::Ru { return None; }
+    super::fonts::FONTS.with(|m| m.borrow().get("caution9").cloned())
+}
+
+pub(super) fn layout_tip(tip: &scene::HoverTip, cursor: (f32, f32), screen: scene::Rect, k: f32) -> Vec<scene::Item> {
+    if let Some(font) = tip_font() {
+        let measure = |s: &str, size: f32| macroquad::prelude::measure_text(s, Some(&font), 10, size / 10.0).width;
+        return scene::tooltip_layout_with_font(tip, cursor, screen, &measure, true);
+    }
+    let measure = |s: &str, size: f32| super::fonts::FONT.with(|f| super::fonts::measure_advance(s, f.borrow().as_ref(), size * k) / k);
+    scene::tooltip_layout(tip, cursor, screen, &measure)
+}
+
+pub(super) fn tip_text(value: &str, rect: macroquad::prelude::Rect, k: f32, alpha: f32) -> bool {
+    use macroquad::prelude::*;
+    let Some(font) = tip_font() else { return false };
+    let lines = value.lines().count().max(1);
+    let step = (rect.h - 20.0*k) / lines.saturating_sub(1).max(1) as f32;
+    let top = if lines == 1 { (rect.h - 20.0*k) * 0.5 } else { 0.0 };
+    for (i, line) in value.lines().enumerate() {
+        let baseline = rect.y + top + 15.0*k + i as f32 * step;
+        draw_text_ex(line, rect.x.round(), baseline.round(), TextParams {
+            font: Some(&font), font_size: 10, font_scale: k * 2.0,
+            color: Color::new(79.0/255.0, 28.0/255.0, 209.0/255.0, alpha), ..Default::default()
+        });
+    }
+    true
+}
+
 pub(super) fn sidebar_badge_visible(path: &str, hints: &[String], yami: i32) -> bool {
 
     if !path.contains("/MainPanel/") {
