@@ -36,7 +36,7 @@ def check():
         + "," * 36
         + "note0,adv,adv,adv," * 8
         + "sc:Asobu,,,,at:720x480,"
-        + "at:960x380,adv," * 42
+        + "at:960x380,adv,click:chipget:next," * 55
         + "note0,adv,adv,adv," * 6
     )
     with tempfile.TemporaryDirectory() as tmp:
@@ -45,7 +45,8 @@ def check():
         shot = work / "overnight.png"
         env = {k: v for k, v in os.environ.items() if not k.startswith("NEEDY_")}
         env.update(NEEDY_NOBOOT="1", NEEDY_DAY="17", NEEDY_PART="2", NEEDY_TRACE="1",
-                   NEEDY_CUE_LOG="1", NEEDY_SHOT=str(shot), NEEDY_SHOT_FRAME="2040",
+                   NEEDY_CUE_LOG="1", NEEDY_AUDIO_LOG="1", NEEDY_SHOT=str(shot), NEEDY_SHOT_FRAME="2550",
+                   NEEDY_SCRIPT_POINTER_ONLY="1", NEEDY_CURSOR_AT="1x1",
                    NEEDY_SCRIPT=steps)
         run = subprocess.run([binary], cwd=work, env=env, timeout=90, stderr=subprocess.PIPE, text=True)
         log = run.stderr
@@ -72,15 +73,19 @@ def check():
         expect_once(turn, (
             'ACTION done ',
             f'POKE Result spawn {tweet} ',
+            'ACTION time ',
             'CUE finish ChipGet_Gamejikkyou_1 ',
             'CUE finish ChipGet_Show ',
             'CUE finish TimePassing1 ',
         ))
         expect_sequence(turn, (
-            rf'ACTION done tweet="{tweet}" queue 1 .*notes \["[^"]+"\]',
+            rf'ACTION done tweet="{tweet}" queue 1 .*notes \[\]',
+            rf'POKE Result spawn {tweet} ',
+            r'AUDIO se SE_renewal ',
             r'CUE finish ChipGet_Gamejikkyou_1 ',
             r'CUE finish ChipGet_Show ',
-            r'day=18 part=0 .*"Result".*tl=1 fx=0 notif=[1-9]',
+            r'ACTION time ',
+            r'day=18 part=0 .*"Result".*tl=1 fx=0 notif=1',
             r'CUE finish TimePassing1 ',
             r'day=18 part=1 ',
         ))

@@ -3331,9 +3331,7 @@ async fn main() {
                     let from_dialog = std::mem::take(&mut confirm_now);
 
                     let stress_before = g.status.get(StatusType::Stress);
-                    let stage_unread = !g.notifications.is_empty() && id != "OdekakeGinga"
-                        && !(is_love_action(&id) && g.status.get(StatusType::MadeLoveCounter) >= 6);
-                    let r = if stage_unread || id.starts_with("SleepTo") || needy::goout::returns_home(&id) {
+                    let r = if stages_rewards(&id, g.status.get(StatusType::MadeLoveCounter)) {
                         if stream_exit.busy() || pending_rest.is_some() || g.moved || g.awaiting_notification() || !g.commands_enabled {
                             None
                         } else if !from_dialog && g.action_fits(&id) == Some(false) {

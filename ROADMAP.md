@@ -152,6 +152,9 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare event selection and RNG order with Unity during an ordinary multi-day run.
 
 **Actions and day transitions**
+- [x] `ordinary_commands_wait_for_rewards_without_unread_messages` checks five ordinary commands without unread notifications, including Dinder and Psyche. Only Ginga and the Lust handoff bypass the standard reward stages in this branch. Petting has its own entry stage.
+
+`check_command_rewards.py` reproduced the premature time notice on day 2 before the fix. The updated Linux release showed the Task Manager tutorial, renewal, Otakutalk idea and one time notice in order. `check_overnight.py` verified the day 18 autosave, EntameGame publication, renewal, gaming idea and advance to part 1. `check_dinder.py` passed its rapid click sequence. These runs used prepared states.
 - [x] `nade_wait_can_be_skipped_before_counting_three_pats` covers both PlayIchatuku variants, the 1,100 ms wait in NgoEvent.cs:214, the locked webcam, three pats and a single staged reward. The initiating click cannot skip its own delay.
 
 `check_nade.py` verified both variants in the day 4 Linux release using scripted actions. The timed prompt led to Love 40 → 44 and the skipped prompt to Love 80 → 86. Both runs completed the post queue and reward reveal, then issued one time notice. The full Sukisuki replay was adjusted for the prompt but was not repeated.

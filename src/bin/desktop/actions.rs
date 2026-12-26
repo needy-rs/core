@@ -562,6 +562,34 @@ pub(super) fn is_love_action(id: &str) -> bool {
     matches!(id, "PlayMakeLove" | "PlayKimeLove")
 }
 
+pub(super) fn stages_rewards(id: &str, love_count: i32) -> bool {
+    id != "OdekakeGinga" && !(is_love_action(id) && love_count >= 6)
+}
+
+#[test]
+fn ordinary_commands_wait_for_rewards_without_unread_messages() {
+    use needy::status::StatusType::*;
+    for id in ["InternetYoutube", "EntameGame", "InternetDeai2", "OkusuriPsyche", "PlayIchatukuTalk"] {
+        let mut g = needy::game::Game::new();
+        g.status.set(DayIndex, 2);
+        g.status.set(DayPart, 0);
+        assert!(stages_rewards(id, 6));
+        let body = g.begin_staged_action(id, false, false).unwrap();
+        assert!(!g.this_turn_midoku && !g.awaiting_notification());
+        let rewards = g.finish_rest_body(body).unwrap();
+        assert!(!g.awaiting_notification());
+        assert!(g.finish_rest_rewards(rewards));
+        assert!(!g.awaiting_notification());
+        g.finish_action_turn();
+        assert!(g.awaiting_notification());
+    }
+    for id in ["PlayMakeLove", "PlayKimeLove"] {
+        assert!(stages_rewards(id, 5));
+        assert!(!stages_rewards(id, 6));
+    }
+    assert!(!stages_rewards("OdekakeGinga", 0));
+}
+
 
 pub(super) fn is_nade_action(id: &str) -> bool {
     matches!(id, "PlayIchatukuIchatuku" | "PlayIchatukuKizu")
