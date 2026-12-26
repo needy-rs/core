@@ -300,6 +300,8 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 
 **Poketter, forum and Dinder**
 
+`poke_photo_reserves_space_for_counts_replies_and_the_next_post` checks both feed windows with static and completed animated cells. In a single prepared Unity exit at 960×540 the photo ended at y=397, counters started at y=401 and a reply at y=431. An overlap seen after two forced exits in one session did not recur with one exit.
+
 `check_result_repeat.py` loaded a synthetic F9 queue in the Linux release. While minimized, Result published two public Tweet180 entries at 2.64 and 7.10 seconds with two sound requests. Restoring the window caused no replay and left the quicksave unchanged.
 - [x] `rapid_returns_at_deck_end_keep_last_sprite_until_next_swipe` exercises two rejections 0 and 9 ms apart on a six-card deck. When the second return would read beyond the final card, keep the last sprite until the next swipe instead of reshuffling during the return. This is a safe fallback for the invalid index in TinderView.cs:82–103.
 - [x] `repeated_result_posts_keep_distinct_engagement_when_drained` checks that publishing the same account and tweet ID twice preserves separate like counts and replies. Poketter and the queue drain validate preview metadata before reuse.

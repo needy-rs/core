@@ -2013,6 +2013,38 @@ fn poke_measured_layout_and_scroll_share_line_breaks() {
 }
 
 #[test]
+fn poke_photo_reserves_space_for_counts_replies_and_the_next_post() {
+    let p = prefabs();
+    let rect = Rect { x: 0.0, y: 0.0, w: 820.0, h: 1024.0 };
+    let post = PokeTweet {
+        text: "First line\nSecond line\n\nLast line".into(),
+        omote: true, rt: 39, fav: 991,
+        replies: vec![crate::poketter::ReplyView { text: "Reply".into(), ..Default::default() }],
+        ..Default::default()
+    };
+    let older = PokeTweet { text: "Earlier post".into(), ..Default::default() };
+    for app in ["Result", "Poketter"] {
+        let mut view = PokeView { tweets: vec![post.clone(), older.clone()], day: 18, ..Default::default() };
+        let layout = |v: &PokeView| window_layout_ex(&p, app, "", rect, &|_| None, None, None, None, Some(v), None).0;
+        let plain = layout(&view);
+        view.tweets[0].image = "tweet_selfie_cho_happy_002".into();
+        for animated in [false, true] {
+            if animated { view.anims.push(CellAnim::at(10.0, poke_text_len(&post.text), 1)); }
+            let items = layout(&view);
+            let photo = items.iter().find(|i| i.path == "poke/image0").unwrap().rect;
+            assert_eq!((photo.w, photo.h), (596.0, 354.0));
+            for path in ["poke/rt", "poke/fav", "poke/date", "poke/reply", "poke/user"] {
+                let position = |list: &[Item]| list.iter().filter(|i| i.path == path)
+                    .nth(usize::from(path == "poke/user")).unwrap().rect;
+                let r = position(&items);
+                assert!(r.y + r.h <= photo.y, "{app}: {path} overlaps photo");
+                assert!((position(&plain).y - r.y - 360.0).abs() < 0.01, "{app}: {path}");
+            }
+        }
+    }
+}
+
+#[test]
 fn poke_dates_and_reply_picture_follow_the_post_and_clip() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 820.0, h: 600.0 };
