@@ -72,7 +72,7 @@ PY
 build_one() {
     local triple="$1" name="$2"
     set_targets "$triple"
-    docker run --rm \
+    docker run --rm --network none \
         -v "$PWD:/root/src" \
         -v "$BUILD_MANIFEST:/root/src/Cargo.toml:ro" \
         -v "$BUILD_LOCK:/root/src/Cargo.lock" \
