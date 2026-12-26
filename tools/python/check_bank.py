@@ -7,11 +7,15 @@ from threading import Timer
 from time import monotonic
 
 
-def capture(binary, work):
+def capture(binary, work, early=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith('NEEDY_')}
     env.update(NEEDY_NOBOOT='1', NEEDY_DAY='5', NEEDY_PART='2', NEEDY_TRACE='1',
                NEEDY_AUDIO_LOG='1', NEEDY_CUE_LOG='1',
                NEEDY_SCRIPT='open:NetaChoose,click:chip:Zatudan,click:haishin_start')
+    if early:
+        env['NEEDY_SCRIPT'] += ',at:500x340'
+        env.update(NEEDY_SHOT=str(work / 'early.png'), NEEDY_SHOT_FRAME='180',
+                   NEEDY_SCRIPT_POINTER_ONLY='1', NEEDY_CURSOR_AT='1x1')
     events = []
     with subprocess.Popen([binary], cwd=work, env=env, stderr=subprocess.PIPE,
                           text=True, encoding='utf-8', errors='replace') as process:
@@ -60,6 +64,22 @@ def verify(events):
         raise SystemExit('Unexpected request timing or desktop stall (>150 ms tolerance)')
 
 
+def verify_early(events):
+    lines = [line for _, line in events]
+    order = ['TRACE bank skip by click ', 'AUDIO bgm BANK_bank ', 'BANK skipped elapsed=',
+             'LIVE Netatip_Zatudan_Level1 ', 'AUDIO stop bgm BANK_bank', 'AUDIO bgm BGM_mainloop_kenjo ']
+    indices = []
+    for prefix in order:
+        hits = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+        if len(hits) != 1:
+            raise SystemExit(f'Expected once: {prefix}\n' + '\n'.join(lines[-40:]))
+        indices.append(hits[0])
+    elapsed = float(lines[indices[2]].split('=')[-1])
+    if indices != sorted(indices) or not 0.35 <= elapsed < 0.5:
+        raise SystemExit(f'Unexpected BANK skip: {indices}, {elapsed}')
+    print(f'Early click: BANK requested once and stopped after {elapsed:.3f}s of intro')
+
+
 def check():
     root = Path(__file__).resolve().parents[2]
     target = Path(os.environ.get('CARGO_TARGET_DIR', 'target'))
@@ -70,6 +90,7 @@ def check():
     with tempfile.TemporaryDirectory(prefix='bank-') as directory:
         work = Path(directory)
         (work / 'assets').symlink_to(assets, target_is_directory=True)
+        verify_early(capture(binary, work, early=True))
         verify(capture(binary, work))
 
 

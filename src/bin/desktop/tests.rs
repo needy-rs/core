@@ -690,6 +690,15 @@ mod manual_tests {
     }
 
     #[test]
+    fn bank_skip_waits_for_the_intro_and_leaves_missingwig_unskippable() {
+        assert!(!bank_skip_due(true, false, 0.349));
+        assert!(bank_skip_due(true, false, 0.350));
+        assert!(bank_skip_due(true, false, 1.0));
+        assert!(!bank_skip_due(false, false, 1.0));
+        assert!(!bank_skip_due(true, true, 9.0));
+    }
+
+    #[test]
     fn bank_ad_lasts_like_action_haishin_start() {
 
         assert_eq!(bank_ad_duration(false), 15.0);

@@ -485,6 +485,7 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [ ] Compare rendered Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager, including combined pass order on a GPU.
 
 **Sound and music**
+- [x] `bank_skip_waits_for_the_intro_and_leaves_missingwig_unskippable` checks the 350 ms introduction in Action_HaishinStart.cs:58–90. `check_bank.py` measured 350 ms with an early click and 15.35 s without one. `check_horror_bank.py` passed on days 25–27. The Missingwig branch defers the main loop until the five messages finish; this rare branch has not been exercised graphically.
 - [x] `playback_preserves_master_db_across_slider_changes` checks CLICK, BANK, BGM and SE against the exported −8.362404 dB master setting at default, zero and full volume. The gain correction is about 0.0008 dB. It does not establish audible transition parity.
 - [x] `group_stop_releases_cached_cues_after_the_estimated_finish` (`7e1e9ce`) checks mixer group cleanup after a cached cue leaves the active list. Other groups and preloads survive.
 - [x] `one_shots_finish_before_cache_eviction_even_for_preloaded_cues` and `repeated_one_shot_uses_latest_finish_and_frozen_clock_preserves_remaining_time` verify estimated channel lifetimes using PCM duration, pitch and pause time.

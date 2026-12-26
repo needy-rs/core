@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Early clicks now skip BANK after its 350 ms intro. Fixed looping during the day 28 broadcast transition and delayed the music restart until the Missingwig messages finish.
+
 - Fixed a premature Dinder reshuffle when two rapid rejections reach the last card.
 - JINE history now fades in when the chat opens or loads older messages, without delaying read receipts.
 - Restored smooth horizontal flips and mirrored scaling in the Body and Kenjo side panels.

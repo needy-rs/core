@@ -190,6 +190,10 @@ fn bank_ad_duration(short_branch: bool) -> f64 {
     if short_branch { 9.0 } else { 15.0 }
 }
 
+fn bank_skip_due(requested: bool, short: bool, elapsed: f64) -> bool {
+    requested && !short && elapsed >= 0.35
+}
+
 
 fn bank_close_stops(current: Option<&str>) -> bool {
     current == Some("BANK_bank")
@@ -405,6 +409,7 @@ async fn main() {
 
     let mut bank_short = false;
     let mut bank_bgm = false;
+    let mut bank_skip = false;
 
     let mut wrist_t0: Option<f64> = None;
     let mut wrist_bar_y: f32;
@@ -1353,8 +1358,13 @@ async fn main() {
         let mut bank_frame: Option<String> = None;
         if g.windows.is_app_open("Bank") {
             let t0 = *bank_t0.get_or_insert(real_now);
+            let skip = bank_ad && bank_skip_due(bank_skip, bank_short, real_now - t0);
             if bank_ad && !bank_bgm && real_now - t0 >= 0.35 {
-                want_bgm = Some(("BANK_bank".into(), false));
+                if skip {
+                    audio.bgm("BANK_bank", false).await;
+                } else {
+                    want_bgm = Some(("BANK_bank".into(), false));
+                }
                 bank_bgm = true;
             }
             let angel6 = g.flags.alpha.as_deref() == Some("Angel") && g.flags.alpha_level == 6;
@@ -1362,15 +1372,20 @@ async fn main() {
             bank_frame = clips.get(&clip).map(|c| c.frame_at((real_now - t0) as f32).to_string());
             let dur = bank_ad_duration(bank_short) + if bank_ad { 0.35 } else { 0.0 };
             let scripted_close = !bank_ad && fx_queue.iter().any(|(_, fx)| matches!(fx, needy::actionfx::Fx::Close(app) if app == "Bank"));
-            if !scripted_close && real_now - t0 >= dur {
-                if std::env::var("NEEDY_TRACE").is_ok() { eprintln!("TRACE bank close f={frame} t={real_now:.2} t0={t0:.2} dur={dur}"); }
+            if skip || (!scripted_close && real_now - t0 >= dur) {
+                if skip {
+                    if std::env::var_os("NEEDY_CUE_LOG").is_some() { eprintln!("BANK skipped elapsed={:.4}", real_now - t0); }
+                } else if std::env::var("NEEDY_TRACE").is_ok() { eprintln!("TRACE bank close f={frame} t={real_now:.2} t0={t0:.2} dur={dur}"); }
+                bank_skip = false;
                 g.windows.close_app("Bank");
                 if bank_short { missing_wig = Some((1, real_now)); }
                 if bank_bgm || bank_close_stops(audio.channels.bgm.as_deref()) {
 
 
                     want_stop = true;
-                    want_bgm = Some((needy::audio::start_cast_bgm(g.status.get(StatusType::DayIndex), g.status.get(StatusType::Follower)).to_string(), true));
+                    want_bgm = if bank_short { None } else {
+                        Some((needy::audio::start_cast_bgm(g.status.get(StatusType::DayIndex), g.status.get(StatusType::Follower)).to_string(), true))
+                    };
                     bank_bgm = false;
                 }
                 bank_ad = false;
@@ -1383,6 +1398,7 @@ async fn main() {
                 bank_bgm = false;
             }
             bank_t0 = None;
+            bank_skip = false;
             bank_ad = false;
             bank_short = false;
         }
@@ -2344,11 +2360,7 @@ async fn main() {
 
         if bank_ad && !bank_short && g.windows.is_app_open("Bank") && click.is_some() {
             if std::env::var("NEEDY_TRACE").is_ok() { eprintln!("TRACE bank skip by click {:?} f={frame}", click); }
-            g.windows.close_app("Bank");
-            want_stop = true;
-            want_bgm = Some((needy::audio::start_cast_bgm(g.status.get(StatusType::DayIndex), g.status.get(StatusType::Follower)).to_string(), true));
-            bank_ad = false;
-            bank_bgm = false;
+            bank_skip = true;
             click = None;
         }
 
@@ -3454,7 +3466,10 @@ async fn main() {
                     g.notifications.add_time_passing_lang(n, g.status.get(StatusType::DayPart), sys_text, needy::settings::current_lang());
                 }
                 needy::actionfx::Fx::Se(id) => want_se.push(id),
-                needy::actionfx::Fx::Bgm(id) => want_bgm = Some((id, true)),
+                needy::actionfx::Fx::Bgm(id) => {
+                    let looped = id != "BANK_bank";
+                    want_bgm = Some((id, looped));
+                }
                 needy::actionfx::Fx::Anim(c) => {
                     if clips.contains_key(&c) {
                         heart_beat_at = (c == "stream_ame_h_heart").then_some(at);

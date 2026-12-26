@@ -62,8 +62,8 @@ def verify_bank(log):
     samples = re.findall(r'^TRACE f=\d+ t=([0-9.]+) day=28 part=2 .*bank=true .*"Bank"', bank, re.M)
     if (not opened or not closed or start in tail or end in after or 'TRACE bank close' in bank
             or len(samples) < 2 or float(samples[-1]) - float(samples[0]) < 14.8
-            or 'AUDIO bgm BANK_bank ' not in bank or 'AUDIO bgm BGM_mainloop_' in bank
-            or 'AUDIO bgm BGM_horrornoise_B ' not in after or 'LIVE haishin_horror_day4 ' not in after):
+            or not re.search(r'^AUDIO bgm BANK_bank vol \S+ loop false$', bank, re.M) or 'AUDIO bgm BGM_mainloop_' in bank
+            or not re.search(r'^AUDIO bgm BGM_horrornoise_B vol \S+ loop true$', after, re.M) or 'LIVE haishin_horror_day4 ' not in after):
         raise SystemExit('Missing scripted BANK handoff\n' + '\n'.join(line for line in log.splitlines()
                          if line.startswith(('TRACE f=', 'TRACE bank', 'CUE fx Window', 'AUDIO bgm', 'LIVE ')))[-6500:])
     print(f'Day 28: {len(samples)} BANK samples from {samples[0]} to {samples[-1]} s before scripted broadcast')

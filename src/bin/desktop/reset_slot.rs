@@ -99,6 +99,7 @@
     bank_ad = false;
     bank_short = false;
     bank_bgm = false;
+    bank_skip = false;
     broadcast_after_bank = false;
     tutorial_after_bank = false;
     pill_preroll_until = None;
