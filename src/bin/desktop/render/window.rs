@@ -9,6 +9,7 @@ pub(super) fn label(value: &str, x: f32, baseline: f32, size: f32, small: bool, 
     }
     let (key, px) = if small { ("dinkie7", 8) } else { ("caution9", 10) };
     let Some(font) = FONTS.with(|m| m.borrow().get(key).cloned()) else { return false };
+    measure_text(value, Some(&font), px, 1.0);
     draw_text_ex(value, x.round(), baseline.round(), TextParams {
         font: Some(&font), font_size: px, font_scale: size / px as f32, color, ..Default::default()
     });

@@ -218,6 +218,59 @@ pub(super) async fn apply_font(l: needy::stream::Lang) {
     let f = FONTS.with(|m| m.borrow().get(used).cloned());
     FONT.with(|c| *c.borrow_mut() = f);
     FONT_KEY.set(used);
+    #[cfg(not(target_os = "android"))]
+    if let Some(font) = FONTS.with(|m| m.borrow().get(used).cloned()) {
+        warm_text(&font, l, super::viewport::viewport_for(screen_width(), screen_height()).k);
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn warm_sizes(k: f32, dpi: f32) -> Vec<u16> {
+    let mut sizes = vec![8, 10];
+    for scale in [0.5, k.min(1.0)] {
+        for size in [16.0, 18.0, 20.0, 24.0] {
+            sizes.push((size * scale).max(6.0) as u16);
+        }
+    }
+    for px in &mut sizes { *px = (*px as f32 * dpi).ceil() as u16; }
+    sizes.sort_unstable();
+    sizes.dedup();
+    sizes
+}
+
+#[cfg(not(target_os = "android"))]
+fn warm_text(font: &Font, lang: needy::stream::Lang, k: f32) {
+    let mut chars: Vec<_> = (' '..='~').collect();
+    if lang == needy::stream::Lang::Ru {
+        chars.extend('А'..='я');
+        chars.extend("Ёё—…«»".chars());
+    }
+    for px in warm_sizes(k, screen_dpi_scale()) {
+        font.populate_font_cache(&chars, px);
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn prepare_forum_input(lines: &[String], size: u16) {
+    thread_local! {
+        static LAST: std::cell::Cell<Option<(&'static str, u16)>> = const { std::cell::Cell::new(None) };
+    }
+    let primary = FONT_KEY.get();
+    let px = (size as f32 * screen_dpi_scale()).ceil() as u16;
+    if LAST.replace(Some((primary, px))) == Some((primary, px)) { return; }
+    let mut groups = HashMap::<_, Vec<_>>::new();
+    for line in lines {
+        for ch in needy::scene::normalize_spaces(line).chars() {
+            groups.entry(char_font_key(ch, primary)).or_default().push(ch);
+        }
+    }
+    for (key, mut chars) in groups {
+        chars.sort_unstable();
+        chars.dedup();
+        if let Some(font) = FONT.with(|f| font_for_char_key(key, f.borrow().as_ref(), primary)) {
+            font.populate_font_cache(&chars, px);
+        }
+    }
 }
 
 pub(super) fn emoji_px(size: f32) -> f32 {
@@ -395,20 +448,17 @@ pub(super) fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
                 needy::emoji::Segment::Text(s) => {
                     for (key, run) in text_runs(s, primary_key) {
                         let run_font = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                        draw_text_ex(run, cx, y, TextParams { font: run_font.as_ref(), font_size: size as u16, color: c, ..Default::default() });
-                        cx += measure_text(run, run_font.as_ref(), size as u16, 1.0).width;
+                        cx += draw_run(run, cx, y, run_font.as_ref(), size as u16, c);
                     }
                 }
                 needy::emoji::Segment::Emoji { text: raw, sprite } => {
                     if emoji_has_text_fallback(raw, primary_key) {
                         for (key, run) in text_runs(raw, primary_key) {
                             let run_font = font_for_char_key(key, font, primary_key).or_else(|| font.cloned());
-                            draw_text_ex(run, cx, y, TextParams { font: run_font.as_ref(), font_size: size as u16, color: c, ..Default::default() });
-                            cx += measure_text(run, run_font.as_ref(), size as u16, 1.0).width;
+                            cx += draw_run(run, cx, y, run_font.as_ref(), size as u16, c);
                         }
                     } else if !draw_emoji(sprite, cx, y, size, c) {
-                        draw_text_ex(raw, cx, y, TextParams { font, font_size: size as u16, color: c, ..Default::default() });
-                        cx += measure_text(raw, font, size as u16, 1.0).width;
+                        cx += draw_run(raw, cx, y, font, size as u16, c);
                     } else {
                         cx += sprite.w * size / EMOJI_CELL;
                     }
@@ -419,6 +469,12 @@ pub(super) fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
 }
 
 
+
+fn draw_run(run: &str, x: f32, y: f32, font: Option<&Font>, font_size: u16, color: Color) -> f32 {
+    let advance = measure_text(run, font, font_size, 1.0).width;
+    draw_text_ex(run, x, y, TextParams { font, font_size, color, ..Default::default() });
+    advance
+}
 
 pub(super) fn wrap_measured(text: &str, max_w: f32, measure: &dyn Fn(&str) -> f32) -> Vec<String> {
     needy::emoji::wrap_text(text, max_w, measure)
@@ -562,6 +618,12 @@ const PANEL_KEYS: [&str; 5] = ["jp", "latin", "zh", "ko", "caution9"];
 #[cfg(not(target_os = "android"))]
 pub(super) async fn preload_panel_fonts() {
     for key in PANEL_KEYS.into_iter().chain(["dinkie7"]) { ensure_font(key).await; }
+    FONTS.with(|m| {
+        if let Some(font) = m.borrow().get("dinkie7") {
+            let chars: Vec<_> = ('A'..='z').chain('А'..='я').chain(" Ёё".chars()).collect();
+            font.populate_font_cache(&chars, (8.0 * screen_dpi_scale()).ceil() as u16);
+        }
+    });
     PANEL_PRELOADED.set(true);
 }
 
@@ -591,6 +653,14 @@ pub(super) fn retain_current_font() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn warm_sizes_follow_physical_glyph_rounding_without_duplicates() {
+        assert_eq!(warm_sizes(0.5, 1.0), [8, 9, 10, 12]);
+        assert_eq!(warm_sizes(1.0, 1.25), [10, 12, 13, 15, 20, 23, 25, 30]);
+        assert_eq!(warm_sizes(2.0, 1.0), warm_sizes(1.0, 1.0));
+    }
 
     #[test]
     fn manual_input_uses_pixelmplus_for_both_locales() {

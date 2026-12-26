@@ -184,6 +184,10 @@ fn draw_items_clipped(
                     }
                 }
                 if lines.is_empty() { lines.push(String::new()); }
+                #[cfg(not(target_os = "android"))]
+                if lines.len() > 1 && it.path.ends_with("/App_Keijiban/ButtonRoot/InputField/Text Area/InputText") {
+                    super::fonts::prepare_forum_input(&lines, sz as u16);
+                }
 
 
                 let lh = sz * if align & scene::TEXT_OVERFLOW != 0 { 1.0 } else { 1.25 };
