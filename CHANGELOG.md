@@ -13,6 +13,7 @@ Needy.rs - Unreleased
 - Petting now waits for the webcam prompt before counting three pats. The resulting posts appear before the stat changes.
 - Ordinary commands now show stat changes before awarding ideas and offering the next time slot even when all messages have been read.
 - Restored two skippable pauses in the results window. Poketter now waits for the last post animation to finish before taking over publication.
+- Fixed repeated posts inheriting an earlier post’s likes and replies when the results window closes.
 - Streams: finishing the reward sequence no longer skips the next notification’s delay. Fixed stream titles across languages and animation restarts on repeated subtitle cues.
 - Stream rewards now wait for the current event to finish. The timer for an ignored message starts as soon as the broadcast ends.
 - Fixed a one-pixel shift when dragging a window by half a pixel.

@@ -1767,10 +1767,10 @@ async fn main() {
             });
             if let Some((tid, omote)) = result_shot {
                 if let Some(i) = g.tweet_queue.iter().position(|q| q.0 == tid && q.1 == omote) {
+                    let followers = g.queued_tweet_followers(i).unwrap_or(g.status.get(StatusType::Follower));
+                    poketter_publication::publish_preview(&mut timeline, &result_posts, &tweets_t, &krep_t, &kpools,
+                        &tid, omote, g.tweet_queue[i].2, g.queued_tweet_action(i), followers, g.queued_tweet_engagement(i), shell_lang, &mut roll);
                     g.publish_queued_tweet(i);
-                    if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
-                        timeline.publish(post.clone());
-                    }
                 }
             }
             let stamps_hidden = g.status.get(StatusType::DayIndex) == 1 || pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| a.event == "Event_DateHolic"
@@ -3468,12 +3468,9 @@ async fn main() {
                 }
                 needy::actionfx::Fx::ShootTweets => {
                     for (tid, omote, posted, action, captured, engagement) in g.shoot_all_tweets_with_engagement() {
-                        if let Some(post) = result_posts.tweets.iter().find(|t| t.id == tid && t.omote == omote) {
-                            timeline.publish(post.clone());
-                        } else {
-                            let followers = captured.unwrap_or(g.status.get(StatusType::Follower));
-                            poketter_publication::post_queued(&mut timeline, &tweets_t, &krep_t, &kpools, &tid, omote, posted, action.as_deref(), followers, engagement.as_ref(), needy::settings::current_lang(), &mut roll);
-                        }
+                        let followers = captured.unwrap_or(g.status.get(StatusType::Follower));
+                        poketter_publication::publish_preview(&mut timeline, &result_posts, &tweets_t, &krep_t, &kpools,
+                            &tid, omote, posted, action.as_deref(), followers, engagement.as_ref(), needy::settings::current_lang(), &mut roll);
                     }
                 }
                 needy::actionfx::Fx::NotifyTime(n) => {

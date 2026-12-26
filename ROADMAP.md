@@ -15,7 +15,7 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration after restoring Result waits: **1,472 passed, 0 failed, 3 ignored**. All 397 checked rows resolved to passing tests. Eight checklist rows remain open after excluding full graphical gallery runs. `check_parity.py` also verifies the arithmetic and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration after checking repeated Result posts: **1,473 passed, 0 failed, 3 ignored**. All 398 checked rows resolved to passing tests. Eight checklist rows remain open after excluding full graphical gallery runs. `check_parity.py` also verifies the arithmetic and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -292,6 +292,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare reward start, unread reaction and time notification timestamps for zero and two previews. Desktop now queues rewards with a 1 ms minimum delay and waits for the active event. Action_HaishinEnd reads childCount again after opening JINE. NotificationManager uses deferred Destroy, consistent with the port's 4,400 ms wait for two previews. Confirm the actual count and timing in Unity.
 
 **Poketter, forum and Dinder**
+- [x] `repeated_result_posts_keep_distinct_engagement_when_drained` checks that publishing the same account and tweet ID twice preserves separate like counts and replies. Result, Poketter and the queue drain now validate preview metadata before reuse. Repeated cells in the Result window still share a display key; individual animation timing and minimized Result playback need separate checks.
 - [x] `result_owns_publication_until_the_final_cell_finishes` distinguishes the loading indicator from publication ownership during the last cell animation and checks another post queued while it plays.
 - [x] `result_wait_samples_the_queue_after_opening_and_consumes_one_click_per_wait` covers EventManager.cs:452–458. The first wait lasts 2,200 ms; the second lasts 2,200 ms plus 4,400 ms per remaining post. The port also waits for pending posts to drain before stat changes, even when both waits are skipped. Unity's behavior with posts still queued after rapid clicks needs a runtime comparison.
 

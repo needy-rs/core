@@ -88,18 +88,9 @@ impl Publication {
         let action = game.queued_tweet_action(0);
         let engagement = game.queued_tweet_engagement(0);
         let before = timeline.tweets.len();
-        if let Some(post) = result.tweets.iter().find(|t| {
-            t.id == id && t.omote == public && t.day == Some(needy::poketter::publication_day(&id, day))
-                && action.is_none_or(|cmd| t.cmd == if cmd == "None" { "" } else { cmd })
-                && engagement.is_none_or(|e| t.rt == e.rt && t.fav == e.fav
-                    && t.replies.iter().map(|r| &r.id).eq(e.replies.iter()))
-        }) {
-            timeline.publish(post.clone());
-        } else {
-            let followers = game.queued_tweet_followers(0).unwrap_or(game.status.get(StatusType::Follower));
-            post_queued(timeline, tweets, replies, pools, &id, public, day,
-                action, followers, engagement, lang, roll);
-        }
+        let followers = game.queued_tweet_followers(0).unwrap_or(game.status.get(StatusType::Follower));
+        publish_preview(timeline, result, tweets, replies, pools, &id, public, day,
+            action, followers, engagement, lang, roll);
         game.publish_queued_tweet(0);
         if timeline.tweets.len() == before {
             self.schedule(game, now_ms);
@@ -115,6 +106,25 @@ impl Publication {
         feed.births.insert(key.clone(), now_ms as f64 / 1000.0);
         feed.active = Some(key);
         true
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn publish_preview(
+    timeline: &mut Timeline, result: &Timeline, tweets: &Table, replies: &Table, pools: &Pools,
+    id: &str, public: bool, day: i32, action: Option<&str>, followers: i32,
+    engagement: Option<&QueuedEngagement>, lang: Lang, roll: &mut dyn FnMut(u32) -> u32,
+) {
+    if let Some(post) = result.tweets.iter().find(|t| {
+        t.id == id && t.omote == public && t.day == Some(needy::poketter::publication_day(id, day))
+            && action.is_none_or(|cmd| t.cmd == if cmd == "None" { "" } else { cmd })
+            && engagement.is_none_or(|e| t.rt == e.rt && t.fav == e.fav
+                && t.replies.iter().map(|r| &r.id).eq(e.replies.iter()))
+    }) {
+        timeline.publish(post.clone());
+    } else {
+        post_queued(timeline, tweets, replies, pools, id, public, day,
+            action, followers, engagement, lang, roll);
     }
 }
 
@@ -309,6 +319,32 @@ mod tests {
         assert!(g.tweet_queue.is_empty());
         assert_eq!(timeline.tweets.len(), 1);
         assert_eq!(timeline.tweets[0].omote, second.1);
+    }
+
+    #[test]
+    fn repeated_result_posts_keep_distinct_engagement_when_drained() {
+        let tweets = needy::master::tweet();
+        let replies = needy::master::krep();
+        let pools = needy::poketter::pools();
+        let mut game = Game::new();
+        game.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
+        let (id, public, day) = game.tweet_queue[0].clone();
+        let original = game.queued_tweet_engagement(0).unwrap().clone();
+        let mut repeated = original.clone();
+        repeated.fav += 1;
+        repeated.replies.clear();
+        let mut preview = Timeline::default();
+        post_queued(&mut preview, &tweets, &replies, &pools, &id, public, day,
+            None, 100, Some(&original), Lang::Jp, &mut |_| 0);
+        let mut timeline = Timeline::default();
+        for engagement in [&original, &repeated] {
+            publish_preview(&mut timeline, &preview, &tweets, &replies, &pools, &id, public, day,
+                None, 100, Some(engagement), Lang::Jp, &mut |_| 0);
+        }
+        assert_eq!(timeline.tweets.len(), 2);
+        assert_eq!(timeline.tweets[1], preview.tweets[0]);
+        assert_eq!(timeline.tweets[0].fav, repeated.fav);
+        assert!(timeline.tweets[0].replies.is_empty());
     }
 
     #[test]
