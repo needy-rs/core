@@ -9,6 +9,70 @@ use super::fonts::{calendar_text as text, calendar_width as measure_advance};
 #[cfg(target_os = "android")]
 use super::data_dir;
 
+#[derive(serde::Deserialize)]
+struct BitmapFont {
+    atlas: String,
+    point: f32,
+    glyphs: std::collections::HashMap<char, [f32; 7]>,
+    #[serde(skip)]
+    texture: Option<Texture2D>,
+}
+
+impl BitmapFont {
+    fn load_texture(&mut self) {
+        let Ok(bytes) = super::read_asset(&format!("assets/scene/{}", self.atlas)) else { return };
+        let Ok(image) = image::load_from_memory(&bytes) else { return };
+        let rgba = image.to_rgba8();
+        let pixels: Vec<_> = rgba.as_raw().chunks_exact(4).flat_map(|p| [255, 255, 255, p[3]]).collect();
+        let texture = Texture2D::from_rgba8(rgba.width() as u16, rgba.height() as u16, &pixels);
+        texture.set_filter(FilterMode::Nearest);
+        self.texture = Some(texture);
+    }
+
+    fn width(&self, label: &str, size: f32) -> Option<f32> {
+        label.chars().try_fold(0.0, |w, c| Some(w + self.glyphs.get(&c)?[6] * size / self.point))
+    }
+
+    fn draw(&self, label: &str, center: f32, baseline: f32, size: f32, color: Color) {
+        let (Some(tex), Some(width)) = (&self.texture, self.width(label, size)) else {
+            let width = FONT.with(|ft| measure_advance(label, ft.borrow().as_ref(), size));
+            text(label, center - width / 2.0, baseline, size, color);
+            return;
+        };
+        let mut x = center - width / 2.0;
+        let scale = size / self.point;
+        for ch in label.chars() {
+            let [u, v, w, h, bx, by, advance] = self.glyphs[&ch];
+            if w > 0.0 && h > 0.0 {
+                draw_texture_ex(tex, x + bx * scale, baseline - by * scale, color, DrawTextureParams {
+                    source: Some(Rect::new(u, v, w, h)),
+                    dest_size: Some(vec2(w * scale, h * scale)),
+                    ..Default::default()
+                });
+            }
+            x += advance * scale;
+        }
+    }
+}
+
+pub(super) struct CalendarFonts {
+    dates: BitmapFont,
+    russian: BitmapFont,
+}
+
+impl CalendarFonts {
+    fn metrics() -> Self {
+        let [dates, russian]: [BitmapFont; 2] = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/calendar_fonts.json"))).expect("calendar font metrics");
+        Self { dates, russian }
+    }
+
+    pub(super) fn load() -> Self {
+        let mut fonts = Self::metrics();
+        fonts.dates.load_texture();
+        fonts.russian.load_texture();
+        fonts
+    }
+}
 
 fn notify_once(t: f32, notified: &mut bool, sounds: &mut Vec<String>) {
     if !*notified && t >= daypass::NOTIFY_AT {
@@ -35,15 +99,17 @@ fn arrow_metrics(arrow_dy: f32, alpha: f32) -> (f32, Color) {
     (64.0 - 25.0 - y, Color::new(1.0, 1.0, 1.0, alpha))
 }
 
-fn draw_heading_and_arrow(label: &str, arrow_dy: f32, alpha: f32, k: f32) {
+fn draw_heading_and_arrow(fonts: &CalendarFonts, label: &str, arrow_dy: f32, alpha: f32, k: f32) {
     let sc = daypass::COVER_SCALE * k;
-    let (size, baseline) = heading_metrics(needy::settings::current_lang());
-    let width = FONT.with(|ft| measure_advance(label, ft.borrow().as_ref(), size * sc));
+    let lang = needy::settings::current_lang();
+    let (size, baseline) = heading_metrics(lang);
+    let font = if lang == Lang::Ru { &fonts.russian } else { &fonts.dates };
     let (arrow_baseline, color) = arrow_metrics(arrow_dy, alpha);
-    text(label, (CANVAS_W * k - width) / 2.0, 540.0 * k + baseline * sc, size * sc, color);
-    let asz = 64.0 * sc;
-    let aw = FONT.with(|ft| measure_advance("▲", ft.borrow().as_ref(), asz));
-    text("▲", (CANVAS_W * k - aw) / 2.0, 540.0 * k + arrow_baseline * sc, asz, color);
+    let x = CANVAS_W * k / 2.0;
+    font.draw(label, x, 540.0 * k + baseline * sc, size * sc, color);
+    let y = 540.0 * k + (arrow_baseline + 8.05) * sc;
+    let half = 29.3 * sc;
+    draw_triangle(vec2(x, y - 49.6 * sc), vec2(x - half, y), vec2(x + half, y), color);
 }
 
 fn draw_cover(alpha: f32) {
@@ -57,6 +123,7 @@ pub(super) fn draw_calendar(
     horror_bakes: &mut Option<Vec<String>>,
     g: &mut Game,
     tex: &TexCache,
+    fonts: &CalendarFonts,
     want_se: &mut Vec<String>,
     frame: u64,
     k: f32,
@@ -101,13 +168,12 @@ pub(super) fn draw_calendar(
                 i.to_string()
             };
             let nsz = 64.0 * sc;
-            let nw = FONT.with(|ft| measure_advance(&n, ft.borrow().as_ref(), nsz));
             let row_y = 540.0 * k + daypass::HEART_Y * sc;
-            text(&n, cx - nw / 2.0, row_y + 32.0 * sc, nsz, Color::new(1.0, 1.0, 1.0, a));
+            fonts.dates.draw(&n, cx, row_y + 32.0 * sc, nsz, Color::new(1.0, 1.0, 1.0, a));
             let gray = 142.0 / 255.0;
             for j in 0..3 {
                 let x = 960.0 * k + (markers + j as f32 * 2.0 * 24.0 * 1.012) * sc;
-                text("▶", x, row_y + 80.0 * sc, 24.0 * sc, Color::new(gray, gray, gray, a));
+                fonts.dates.draw("▶", x + 12.0 * sc, row_y + 80.0 * sc, 24.0 * sc, Color::new(gray, gray, gray, a));
             }
         }
 
@@ -117,7 +183,7 @@ pub(super) fn draw_calendar(
             let hy = (540.0 + needy::daypass::HEART_Y * needy::daypass::COVER_SCALE) * k;
             draw_texture_ex(t, hx - hs / 2.0, hy - hs / 2.0, Color::new(1.0, 1.0, 1.0, a), DrawTextureParams { dest_size: Some(vec2(hs, hs)), ..Default::default() });
         }
-        draw_heading_and_arrow(&label, f.arrow_dy, a, k);
+        draw_heading_and_arrow(fonts, &label, f.arrow_dy, a, k);
 
         daypass_noise = daypass_noise.max(f.noise);
     }
@@ -133,7 +199,7 @@ pub(super) fn draw_calendar(
         if y.done { *yearspass = None; } else { *yearspass = Some((prev, t0, back)); }
         let label = needy::daypass::years_label(&scene::day_text(prev, false), y.text, frame);
         draw_cover(y.alpha);
-        draw_heading_and_arrow(&label, 0.0, y.alpha, k);
+        draw_heading_and_arrow(fonts, &label, 0.0, y.alpha, k);
         daypass_noise = daypass_noise.max(y.noise);
     }
     daypass_noise
@@ -142,6 +208,31 @@ pub(super) fn draw_calendar(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calendar_bitmap_metrics_match_unity_day_one_and_ten() {
+        let fonts = CalendarFonts::metrics();
+        let scale = daypass::COVER_SCALE * 0.5;
+        for font in [&fonts.dates, &fonts.russian] {
+            let bytes = std::fs::read(format!("assets/scene/{}", font.atlas)).unwrap();
+            let atlas = image::load_from_memory(&bytes).unwrap().to_rgba8();
+            for &[x, y, w, h, ..] in font.glyphs.values() {
+                assert!(x >= 0.0 && x + w <= atlas.width() as f32);
+                assert!(y >= 0.0 && y + h <= atlas.height() as f32);
+            }
+        }
+        assert_eq!(fonts.russian.width("ДЕНЬ 1", 60.0), Some(300.0));
+        assert_eq!(fonts.dates.width("DAY 10", 70.0), Some(420.0));
+        assert_eq!(fonts.dates.width("▶ ▶ ▶", 24.0), Some(120.0));
+        for (day, first_x, marker_x) in [(1, 461.0, 472.0), (10, 443.0, 471.0)] {
+            let f = daypass::frame(day - 1, day, 0, 1.2);
+            let (cx, marker) = date_positions(f.scroll, day);
+            let width = fonts.dates.width(&day.to_string(), 64.0).unwrap();
+            let bearing = fonts.dates.glyphs[&'1'][4] * 64.0 / fonts.dates.point;
+            assert_eq!((480.0 + (cx - width / 2.0 + bearing) * scale).round(), first_x);
+            assert_eq!((480.0 + marker * scale).round(), marker_x);
+        }
+    }
 
     #[test]
     fn calendar_years_arrow_stays_at_rest_and_fades_with_heading() {

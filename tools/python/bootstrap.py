@@ -46,7 +46,7 @@ def bootstrap():
         'extract_event_branches', 'extract_event_ops --write', 'extract_event_meta',
         'extract_event_ops2', 'extract_live', 'extract_profiles', 'extract_shaders',
         'sound_pcm', 'export_emoji', 'extract_actions', 'extract_scenarios',
-        'extract_pictures', 'extract_reactions',
+        'extract_pictures', 'extract_reactions', 'extract_calendar_fonts',
     )
     for step in steps:
         script, *args = step.split()

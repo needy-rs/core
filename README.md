@@ -76,6 +76,8 @@ For a byte comparison keep the source revision, Rust toolchain, linker, build pa
 
 Bootstrap generates `data/*.json` and the runtime assets. It extracts action events, action tweets, scenario messages, picture mappings, reply groups and reading animations locally. Older `tools/data_src/` copies are ignored. To include the MyPicture gallery images, follow the separate export instructions in [`AGENTS.md`](AGENTS.md#2-assetripper-export---assets_export).
 
+For an existing export that predates `data/calendar_fonts.json`, run `python3 tools/python/extract_calendar_fonts.py` from the repository root. The calendar uses the PressStart2P and PixelMplus10-Regular atlases already copied to `assets/scene/` by bootstrap.
+
 On desktop, the game uses `assets/` in the working directory if present and otherwise checks next to the executable. It writes `settings.json` and `saves/` in its working directory.
 
 ### Windows x64 without WSL

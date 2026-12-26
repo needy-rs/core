@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Corrected calendar spacing, date glyphs, headings and selection arrow. Removed horizontal tearing during the transition.
+
 - Restored the purple title icon, pixel fonts and line wrapping in the Russian startup warning.
 
 - Removed the extra screen distortion during Yugami while preserving its scripted weight and transitions.

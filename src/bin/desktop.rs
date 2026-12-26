@@ -281,6 +281,7 @@ async fn main() {
     let mut tex = TexCache::new();
 
     ensure_tex(&mut tex, "icon_pinkheart.png").await;
+    let calendar_fonts = calendar::CalendarFonts::load();
 
     let mut cursor_tex: HashMap<cursor::Kind, Texture2D> = HashMap::new();
     for kind in cursor::Kind::ALL {
@@ -4801,7 +4802,7 @@ async fn main() {
             };
             draw_items(&[item], &tex, k);
         }
-        let daypass_noise = draw_calendar(&mut daypass, &mut yearspass, &mut horror_bakes, &mut g, &tex, &mut want_se, frame, k);
+        let daypass_noise = draw_calendar(&mut daypass, &mut yearspass, &mut horror_bakes, &mut g, &tex, &calendar_fonts, &mut want_se, frame, k);
         if std::env::var("NEEDY_TRACE").is_ok() && frame % 30 == 0 {
             let dp = daypass.map(|(_, d, p, t0, _)| { let t = get_time() as f32 - t0; (d, p, t, needy::daypass::frame(d - 1, d, p, t).alpha) });
             eprintln!("TRACE f={frame} t={real_now:.1} day={} part={} alpha={:?} lvl={} daypass={dp:?} bank={} shader={:?} cur={:?} wins={:?} jine={} tl={} fx={} notif={}",

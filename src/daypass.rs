@@ -25,7 +25,7 @@ pub const YEARS_CALLBACK: f32 = 4.41;
 
 
 
-pub const COVER_SCALE: f32 = 0.926 * 1.096045;
+pub const COVER_SCALE: f32 = 1.096045;
 
 
 pub const HEART_Y: f32 = 158.0;
@@ -429,11 +429,11 @@ mod tests {
         assert_eq!(heart_x(scroll_for(4, 0)), scroll_for(4, 0) + 64.0);
         
         let step = 188.0 * COVER_SCALE;
-        assert!((step - 190.81).abs() < 0.01, "{step}");
+        assert!((step - 206.05646).abs() < 0.01, "{step}");
         
         let x4 = 960.0 + heart_x(scroll_for(4, 0)) * COVER_SCALE;
         let x5 = 960.0 + heart_x(scroll_for(5, 0)) * COVER_SCALE;
-        assert!(x4 > 180.0 && x4 < 190.0, "{x4}");
+        assert!((x4 - 123.5).abs() < 0.1, "{x4}");
         assert!(x5 < 0.0, "{x5}");
         assert_eq!(HEART_SIZE, 70.0);
         assert_eq!(HEART_Y, 158.0);

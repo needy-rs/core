@@ -538,6 +538,19 @@ uniform sampler2D Texture;\n\
 uniform float weight;\n\
 uniform float time;\n";
 
+const DAY_PASSING_FRAG: &str = r#"void main() {
+    vec3 base = texture2D(Texture, uv).rgb;
+    vec2 d = (uv - vec2(0.5, 0.4)) * vec2(1280.0 / 720.0, 1.0);
+    float w = clamp(weight, 0.0, 1.0);
+    float r2 = dot(d, d) * w * w;
+    vec2 light = smoothstep(vec2(0.14), vec2(0.85), base.rg);
+    vec2 darkFalloff = vec2(0.533, 0.171) + r2 * vec2(0.125, -0.049);
+    vec2 brightFalloff = vec2(0.405, 0.071) + r2 * vec2(0.113, 0.028);
+    vec2 gain = max(vec2(0.0), 1.0 - r2 * mix(darkFalloff, brightFalloff, light));
+    gl_FragColor = vec4(base.rg * gain, base.b, 1.0);
+}
+"#;
+
 const NETSHUT_FRAG: &str = "void main() {\n\
 vec3 base = texture2D(Texture, uv).rgb;\n\
 float t = time;\n\
@@ -564,6 +577,9 @@ pub fn fragment_source(effect: &str) -> Option<String> {
     if effect == "Yugami" { return None; }
     if effect == "NetShut" {
         return Some(format!("{FRAG_HEADER}{NETSHUT_FRAG}"));
+    }
+    if effect == "DayPassingNoise" {
+        return Some(format!("{FRAG_HEADER}{DAY_PASSING_FRAG}"));
     }
     let mut data = profiles();
     let e = data.get_mut(effect)?;
@@ -747,9 +763,6 @@ mod tests {
         for n in ["Vignette", "CrtBlur", "HorizontalNoise"] {
             assert!(names.contains(&n), "нет {n}: {names:?}");
         }
-        let src = fragment_source("DayPassingNoise").unwrap();
-        assert!(src.contains("smoothstep"), "Vignette");
-        assert!(src.contains("h1("), "HorizontalNoise");
     }
 
     #[test]
@@ -767,17 +780,20 @@ mod tests {
     }
 
     #[test]
-    fn disabled_chromatic_aberration_preserves_lcd_blur() {
+    fn day_passing_samples_each_pixel_once_without_shift_or_blur() {
         let lcd = fragment_source("DayPassingNoise").unwrap();
-        let (_, after_blur) = lcd.split_once("col = mix(col, b/5.0").unwrap();
-        assert!(!after_blur.contains("texture2D("));
+        assert_eq!(lcd.matches("texture2D(").count(), 1);
+        assert!(lcd.contains("texture2D(Texture, uv).rgb"));
+        assert!(lcd.contains("(uv - vec2(0.5, 0.4)) * vec2(1280.0 / 720.0, 1.0)"));
+        assert!(lcd.contains("dot(d, d) * w * w"));
+        assert!(lcd.contains("vec4(base.rg * gain, base.b, 1.0)"));
         let active = fragment_source("GoCrazy").unwrap();
         assert!(active.contains("col.r = texture2D(Texture, u + vec2(a,0.0)).r"));
     }
 
     #[test]
     fn only_rounded_vignettes_correct_for_canvas_aspect() {
-        for effect in ["DayPassingNoise", "Kyouizon", "Otona"] {
+        for effect in ["Kyouizon", "Otona"] {
             let src = fragment_source(effect).unwrap();
             assert!(src.contains(") * vec2(1280.0 / 720.0, 1.0); float dist"), "{effect}");
         }
@@ -904,7 +920,12 @@ mod tests {
         for effect in d.as_object().unwrap().keys().filter(|k| *k != "Yugami") {
             let src = fragment_source(effect).unwrap_or_else(|| panic!("нет GLSL для {effect}"));
             assert!(src.contains("void main()"), "{effect}");
-            assert!(src.contains("mix(base, col, clamp(weight"), "{effect}");
+            let weighting = if effect == "DayPassingNoise" {
+                "float w = clamp(weight"
+            } else {
+                "mix(base, col, clamp(weight"
+            };
+            assert!(src.contains(weighting), "{effect}");
         }
         assert!(fragment_source("Nope").is_none());
     }
