@@ -396,8 +396,13 @@ pub fn event_effects(event: &str, st: &StatusManager, horror: bool) -> Vec<(u32,
 
 
 
+pub fn has_tweet_pause(event: &str) -> bool {
+    matches!(event, "Event_hukkatu" | "Event_jinsei0" | "Event_jinsei1" | "Event_jinsei2" | "Event_jinsei3" | "Event_jinsei4")
+}
+
 pub fn event_duration_ms(event: &str, st: &StatusManager, horror: bool) -> u32 {
     if event == after_sine::EVENT { return after_sine::DURATION; }
+    if has_tweet_pause(event) { return 4400; }
     let Some(ops) = event_ops(event) else { return 0 };
     let mut t = 0u32;
     for o in ops {
@@ -509,6 +514,26 @@ mod tests {
         for n in ["stream_ame_drag_a", "stream_ame_drag_b", "stream_ame_drag_c", "stream_ame_drag_d", "stream_ame_drag_g"] {
             assert!(known.contains_key(n), "{n} нет среди клипов");
         }
+    }
+
+    #[test]
+    fn tweet_only_events_hold_after_posting_once() {
+        let mut game = crate::game::Game::new();
+        for (event, tweet) in [
+            ("Event_hukkatu", "Event_hukkatu_001"),
+            ("Event_jinsei0", "Tweet287"),
+            ("Event_jinsei1", "Tweet288"),
+            ("Event_jinsei2", "Tweet289"),
+            ("Event_jinsei3", "Tweet290"),
+            ("Event_jinsei4", "Tweet291"),
+        ] {
+            let mut runner = crate::runner::Runner::new();
+            runner.enqueue(event);
+            assert!(runner.start_next_pc(&mut game).unwrap().dialogue.is_none());
+            assert_eq!(event_effects(event, &game.status, false), [(0, Fx::Tweet(tweet.into()))]);
+            assert_eq!(event_duration_ms(event, &game.status, false), 4400, "{event}");
+        }
+        assert_eq!(event_duration_ms("Event_jinsei5", &game.status, false), 0);
     }
 
     #[test]

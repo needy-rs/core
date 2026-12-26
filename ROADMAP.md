@@ -152,6 +152,9 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare event selection and RNG order with Unity during an ordinary multi-day run.
 
 **Actions and day transitions**
+- [x] `tweet_only_events_hold_after_posting_once` and `tweet_pause_consumes_only_one_early_click` verify the 4,400 ms wait following a single post in Event_hukkatu and Event_jinsei0 through Event_jinsei4. The wait can consume a click before its deadline.
+
+`check_tweet_pause.py` measured 4,408 ms without input in Event_jinsei0 and 1,216 ms with one scripted click in Event_hukkatu. Each prepared Linux run emitted one tweet cue.
 - [x] `ordinary_commands_wait_for_rewards_without_unread_messages` checks five ordinary commands without unread notifications, including Dinder and Psyche. Only Ginga and the Lust handoff bypass the standard reward stages in this branch. Petting has its own entry stage.
 
 `check_command_rewards.py` reproduced the premature time notice on day 2 before the fix. The updated Linux release showed the Task Manager tutorial, renewal, Otakutalk idea and one time notice in order. `check_overnight.py` verified the day 18 autosave, EntameGame publication, renewal, gaming idea and advance to part 1. `check_dinder.py` passed its rapid click sequence. These runs used prepared states.

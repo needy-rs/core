@@ -1,5 +1,24 @@
 use needy::actionfx::Fx;
 
+pub(super) fn skip_tweet_pause(event: &str, hold: &mut u64, now: u64) -> bool {
+    if now >= *hold || !needy::actionfx::has_tweet_pause(event) { return false; }
+    *hold = now;
+    true
+}
+
+#[test]
+fn tweet_pause_consumes_only_one_early_click() {
+    for event in ["Event_hukkatu", "Event_jinsei4"] {
+        let mut hold = 4500;
+        assert!(!skip_tweet_pause("Event_Sea", &mut hold, 200));
+        assert!(!skip_tweet_pause(event, &mut hold, 4500));
+        assert_eq!(hold, 4500);
+        assert!(skip_tweet_pause(event, &mut hold, 4499));
+        assert_eq!(hold, 4499);
+        assert!(!skip_tweet_pause(event, &mut hold, 4499));
+    }
+}
+
 pub(super) fn take_pinojien_reply(pending: &mut Option<(u64, String)>, now: u64, skip: bool) -> Option<String> {
     if !skip && now < pending.as_ref()?.0 { return None; }
     pending.take().map(|(_, body)| body)

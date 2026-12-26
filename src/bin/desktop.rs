@@ -2310,7 +2310,9 @@ async fn main() {
             want_se.push("SE_jine_send_stamp".into());
         }
         if let Some(a) = runner.current.as_mut() {
-            if fx_timing::travel_tick(a, &mut fx_queue, &mut event_hold_until, now_ms, click_se || forced_adv) {
+            let advance = click_se || forced_adv;
+            if (advance && fx_timing::skip_tweet_pause(&a.event, &mut event_hold_until, now_ms))
+                || fx_timing::travel_tick(a, &mut fx_queue, &mut event_hold_until, now_ms, advance) {
                 click = None;
                 forced_adv = false;
             }
@@ -4001,6 +4003,9 @@ async fn main() {
 
                     let hold = if a.dialogue.is_none() || ev == "Status_Stress1_Day" { needy::actionfx::event_duration_ms(&ev, &g.status, g.flags.is_horror) } else { 0 };
                     event_hold_until = now_ms + u64::from(hold);
+                    if needy::actionfx::has_tweet_pause(&ev) && std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                        eprintln!("CUE tweet pause {ev} at={now_ms} due={event_hold_until}");
+                    }
                     interview = fx_timing::InterviewWait::default();
                     if ev == "Scenario_loop1_day0_night" { event_hold_until = now_ms + 2700; }
                     if matches!(ev.as_str(), "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeikeatonobi") {
