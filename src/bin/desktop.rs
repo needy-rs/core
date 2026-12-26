@@ -1351,6 +1351,9 @@ async fn main() {
                 }
                 bank_bgm = true;
             }
+            if bank_ad && bank_bgm && !bank_short && !skip {
+                audio.preload_cast(needy::audio::start_cast_bgm(g.status.get(StatusType::DayIndex), g.status.get(StatusType::Follower)));
+            }
             let angel6 = g.flags.alpha.as_deref() == Some("Angel") && g.flags.alpha_level == 6;
             let clip = bank_clip(needy::settings::current_lang(), angel6 || g.flags.now_ending_name.as_deref() == Some("DarkAngel"));
             bank_frame = clips.get(&clip).map(|c| c.frame_at((real_now - t0) as f32).to_string());
@@ -4709,7 +4712,10 @@ async fn main() {
             bgm_next_at = get_time() + 1.0;
         }
         if want_stop_all { audio.stop_all(); want_stop_all = false; }
-        if want_stop { audio.stop(); want_stop = false; }
+        if want_stop {
+            audio.stop_before(want_bgm.as_ref().map(|(id, _)| id.as_str()));
+            want_stop = false;
+        }
         for id in std::mem::take(&mut want_stop_type) { audio.stop_by_type(&id); }
         if let Some((b, lp)) = want_bgm.take() { audio.bgm(&b, lp).await; }
         for id in std::mem::take(&mut want_se) { audio.se(&id).await; }

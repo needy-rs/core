@@ -11,6 +11,7 @@ struct DecodeQueue {
 }
 
 pub(super) struct BgmDecoder {
+    cast: Option<(String, std::sync::mpsc::Receiver<Vec<f32>>)>,
     queue: std::sync::Arc<(std::sync::Mutex<DecodeQueue>, std::sync::Condvar)>,
 }
 
@@ -34,7 +35,7 @@ impl BgmDecoder {
                 }
             }
         });
-        Self { queue }
+        Self { queue, cast: None }
     }
 
     fn submit(&self, bytes: Vec<u8>, tx: std::sync::mpsc::Sender<Vec<f32>>) {
@@ -296,6 +297,25 @@ fn update_pending_loop(pending: &mut Option<(String, bool, std::sync::mpsc::Rece
 }
 
 impl Audio {
+    pub(super) fn preload_cast(&mut self, id: &str) {
+        if self.channels.bgm.as_deref() != Some("BANK_bank") || self.pending_bgm.is_some()
+            || self.loaded.contains_key(id) { return; }
+        let Some(decoder) = self.bgm_decoder.as_mut() else { return; };
+        if decoder.cast.is_some() { return; }
+        let Some(sound) = needy::audio::find(&self.catalog, id) else { return; };
+        let (tx, rx) = std::sync::mpsc::channel();
+        decoder.cast = Some((id.to_owned(), rx));
+        if let Ok(bytes) = read_asset(&needy::audio::path(sound)) {
+            decoder.submit(bytes, tx);
+            if std::env::var_os("NEEDY_AUDIO_LOG").is_some() { eprintln!("AUDIO preload cast {id}"); }
+        }
+    }
+
+    fn take_cast(&mut self, id: &str) -> Option<std::sync::mpsc::Receiver<Vec<f32>>> {
+        let (track, rx) = self.bgm_decoder.as_mut()?.cast.take()?;
+        (track == id).then_some(rx)
+    }
+
     fn playback_gain(&self, id: &str) -> f32 {
         needy::audio::find(&self.catalog, id)
             .map_or(0.0, |sound| sound.playback_gain(self.bgm_vol, self.se_vol))
@@ -303,7 +323,10 @@ impl Audio {
 
     fn cancel_bgm_decode(&mut self) {
         self.pending_bgm = None;
-        if let Some(decoder) = &self.bgm_decoder { decoder.cancel(); }
+        if let Some(decoder) = &mut self.bgm_decoder {
+            decoder.cast = None;
+            decoder.cancel();
+        }
     }
     pub(super) fn ensure_ctx(&mut self) -> &quad_snd::AudioContext {
         if self.ctx.is_none() {
@@ -417,7 +440,8 @@ impl Audio {
             }
             needy::audio::BgmUpdate::Switched { previous } => previous,
         };
-        self.cancel_bgm_decode();
+        let cast = self.take_cast(id);
+        if cast.is_none() { self.cancel_bgm_decode(); }
 
         let volume = self.playback_gain(id);
 
@@ -448,6 +472,12 @@ impl Audio {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+        if let Some(rx) = cast {
+            self.pending_bgm = Some((id.to_owned(), looped, rx));
+            self.finish_bgm();
+            if self.channels.bgm.is_some() { return; }
+            self.channels.switch_bgm(id);
+        }
         if let (Some(ctx), Some(s)) = (self.ctx.as_ref(), self.loaded.get(id)) {
             s.play(ctx, quad_snd::PlaySoundParams { looped, volume });
             return;
@@ -534,7 +564,14 @@ impl Audio {
     }
 
     pub(super) fn stop(&mut self) {
-        self.cancel_bgm_decode();
+        self.stop_before(None);
+    }
+
+    pub(super) fn stop_before(&mut self, next: Option<&str>) {
+        let handoff = self.channels.bgm.as_deref() == Some("BANK_bank")
+            && self.bgm_decoder.as_ref().and_then(|d| d.cast.as_ref())
+                .is_some_and(|(track, _)| Some(track.as_str()) == next);
+        if !handoff { self.cancel_bgm_decode(); }
         if let Some(old) = self.channels.stop_bgm() {
             self.release(&old);
             if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO stop bgm {old}"); }
@@ -543,7 +580,7 @@ impl Audio {
 
     pub(super) fn stop_by_type(&mut self, id: &str) {
         for playing in self.channels.stop_by_type(id, &self.catalog) {
-            if self.pending_bgm.as_ref().is_some_and(|(pending, _, _)| pending == &playing) {
+            if playing == "BANK_bank" || self.pending_bgm.as_ref().is_some_and(|(pending, _, _)| pending == &playing) {
                 self.cancel_bgm_decode();
             }
             self.release(&playing);

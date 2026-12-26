@@ -41,6 +41,48 @@ fn pending(a: &mut Audio, id: &str, looped: bool) -> mpsc::Sender<Vec<f32>> {
 }
 
 #[test]
+fn bank_preload_waits_for_bank_decode_and_survives_only_the_matching_handoff() {
+    let mut a = audio();
+    let id = needy::audio::start_cast_bgm(18, 1001);
+    a.bgm_decoder = Some(BgmDecoder::new(|bytes| {
+        assert!(!bytes.is_empty());
+        Ok(vec![0.25, 0.5])
+    }));
+    let tx = pending(&mut a, "BANK_bank", false);
+    a.preload_cast(id);
+    assert!(a.bgm_decoder.as_ref().unwrap().cast.is_none());
+    tx.send(vec![0.5]).unwrap();
+    a.finish_bgm();
+    a.preload_cast(id);
+    a.evict_se(10.0);
+    assert_eq!(a.channels.bgm.as_deref(), Some("BANK_bank"));
+    assert!(a.pending_bgm.is_none());
+    a.stop_before(Some(id));
+    let rx = a.take_cast(id).unwrap();
+    assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap(), [0.25, 0.5]);
+    assert!(a.take_cast(id).is_none());
+}
+
+#[test]
+fn bank_preload_is_discarded_on_stop_or_replacement() {
+    let mut a = audio();
+    a.bgm_decoder = Some(BgmDecoder::new(|_| Err(())));
+    for op in 0..4 {
+        a.channels.switch_bgm("BANK_bank");
+        let (tx, rx) = mpsc::channel();
+        a.bgm_decoder.as_mut().unwrap().cast = Some(("BGM_mainloop_middle".into(), rx));
+        match op {
+            0 => a.stop(),
+            1 => a.stop_before(Some("BGM_mainloop_kenjo")),
+            2 => a.stop_by_type("BANK_bank"),
+            _ => a.stop_all(),
+        }
+        assert!(tx.send(vec![0.5]).is_err());
+        a.stop();
+    }
+}
+
+#[test]
 fn failed_decode_allows_retry_without_clearing_replacement_music() {
     let mut a = audio();
     drop(pending(&mut a, "BGM_Train", true));

@@ -24,9 +24,9 @@ def capture(binary, work, early=False):
         try:
             for line in process.stderr:
                 events.append((monotonic(), line.rstrip()))
-                if line.startswith('AUDIO decoded bgm BGM_mainloop_kenjo'):
+                if line.startswith('AUDIO decoded bgm BGM_mainloop_kenjo' if early else 'AUDIO se SE_piporo '):
                     return events
-            raise SystemExit('Desktop exited or timed out before broadcast decode:\n' +
+            raise SystemExit('Desktop exited or timed out before broadcast audio:\n' +
                              '\n'.join(line for _, line in events[-12:]))
         finally:
             deadline.cancel()
@@ -44,23 +44,23 @@ def verify(events):
         r'LIVE Netatip_Zatudan_Level1 speed=\d+ at=(\d+) .*',
         r'AUDIO stop bgm BANK_bank',
         r'AUDIO bgm BGM_mainloop_kenjo vol ([0-9.]+) loop true',
-        r'AUDIO se SE_piporo vol ([0-9.]+) loop false',
         r'AUDIO decoded bgm BGM_mainloop_kenjo',
+        r'AUDIO se SE_piporo vol ([0-9.]+) loop false',
     ]
     matches = [re.fullmatch(pattern, line) for pattern, (_, line) in zip(expected, cues)]
     if len(cues) != len(expected) or not all(matches):
         raise SystemExit('Unexpected BANK transition:\n' + '\n'.join(line for _, line in cues))
     close, opened = map(float, matches[2].groups())
     live = int(matches[3][1]) / 1000
-    bank, decoded, closing, _, stop, cast, piporo, ready = [t for t, _ in cues]
+    bank, decoded, closing, _, stop, cast, ready, piporo = [t for t, _ in cues]
     print(f'Game clock: BANK {opened:.2f}–{close:.2f}s, first live cue {live:.3f}s')
     print(f'Stderr relative to BANK request: decode {decoded-bank:.3f}s, close {closing-bank:.3f}s, '
           f'stop {stop-bank:.3f}s, broadcast {cast-bank:.3f}s, piporo {piporo-bank:.3f}s, '
           f'broadcast decode {ready-bank:.3f}s')
-    print(f'Request gains: BANK {matches[0][1]}, broadcast {matches[5][1]}, piporo {matches[6][1]}')
+    print(f'Request gains: BANK {matches[0][1]}, broadcast {matches[5][1]}, piporo {matches[7][1]}')
     if not 15.34 <= close - opened <= 15.50 or abs(live - close) > 0.01:
         raise SystemExit('Unexpected BANK duration or first live cue time')
-    if abs(closing - bank - 15) > 0.15 or cast - closing > 0.15:
+    if abs(closing - bank - 15) > 0.15 or piporo - closing > 0.15:
         raise SystemExit('Unexpected request timing or desktop stall (>150 ms tolerance)')
 
 

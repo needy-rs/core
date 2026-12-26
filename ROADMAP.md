@@ -15,7 +15,7 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration after the Unity Dinder comparison: **1,487 passed, 0 failed, 3 ignored**. All 410 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration after the stream exit comparison: **1,490 passed, 0 failed, 3 ignored**. All 411 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -518,7 +518,7 @@ The separate quad-snd test `changing_loop_preserves_position_and_finishes_curren
 - [x] `status_sound_tiers_match_original_and_catalog` checks StatusManager.StatusSound thresholds and clip IDs. Staged ordinary commands now play renewal and reveal each changed stat in source order. Scripted and live reward paths still need separate verification.
 - [x] Sound.mixer: preserve CLICK gain when changing the SE slider — `slider_gain_replaces_bank_snapshot_and_leaves_click_on_master`.
 - [x] AudioManager: stop only the requested group — `stop_by_type_uses_the_exact_mixer_group_even_when_the_named_clip_is_idle`.
-- [ ] Record the BANK to live transition and compare simultaneous channel levels and cue order.
+- [ ] Resolve the remaining BANK to live timing and level differences. `bank_preload_waits_for_bank_decode_and_survives_only_the_matching_handoff` and `bank_preload_is_discarded_on_stop_or_replacement` cover preloading. Two isolated 44.1 kHz captures at BGM/SE 0.6/0.6 on day 5, part 2, Zatudan 1 placed the music and piporo at the same sample, 14.767891 s after BANK. Before preloading, music lagged piporo by 1.207–1.300 s. Both Unity cues started at 15.244 s under Wine (48 kHz). From 300 to 600 ms after piporo the stereo mix measured −34.47/−34.41 dBFS in Rust and −31.02/−30.96 dBFS in Unity. Recheck on a common clock before adjusting the 15 s wait or gain.
 
 **Android stability**
 - [x] `resume_ignores_late_window_release_before_same_frame_regrab` (`6dd5c9e`) simulates a delayed release and a new drag with the same touch ID after resume.
