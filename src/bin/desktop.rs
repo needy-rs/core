@@ -706,13 +706,14 @@ async fn main() {
     let mut poem_queue: std::collections::VecDeque<String> = Default::default();
 
     let mut poem_morning_pending = false;
-    let mut shader_active: Vec<&'static str> = std::env::var("NEEDY_POSTFX")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .and_then(|s| needy::postfx::canonical(&s.to_lowercase()))
-        .into_iter()
-        .collect();
-    let mut shader_w = 1.0f32;
+    let mut shader_active = Vec::new();
+    if let Ok(effects) = std::env::var("NEEDY_POSTFX") {
+        for effect in effects.split(',').filter_map(needy::postfx::canonical) {
+            needy::postfx::switch_enable(&mut shader_active, effect);
+        }
+    }
+    let mut shader_w = std::env::var("NEEDY_POSTFX_WEIGHT").ok()
+        .and_then(|v| v.parse::<f32>().ok()).filter(|w| (0.0..=1.0).contains(w)).unwrap_or(1.0);
     let mut anmaku = Anmaku::default();
     let mut panel_fades = PanelFades::default();
     let mut shader_tween: Option<needy::postfx::Tween> = None;

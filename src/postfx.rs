@@ -561,6 +561,7 @@ gl_FragColor = vec4(mix(base, col, clamp(weight, 0.0, 1.0)), 1.0);\n\
 
 
 pub fn fragment_source(effect: &str) -> Option<String> {
+    if effect == "Yugami" { return None; }
     if effect == "NetShut" {
         return Some(format!("{FRAG_HEADER}{NETSHUT_FRAG}"));
     }
@@ -900,12 +901,10 @@ mod tests {
     #[test]
     fn all_profiles_generate_glsl() {
         let d = profiles();
-        for effect in d.as_object().unwrap().keys() {
+        for effect in d.as_object().unwrap().keys().filter(|k| *k != "Yugami") {
             let src = fragment_source(effect).unwrap_or_else(|| panic!("нет GLSL для {effect}"));
             assert!(src.contains("void main()"), "{effect}");
-            if effect != "Yugami" {
-                assert!(src.contains("mix(base, col, clamp(weight"), "{effect}");
-            }
+            assert!(src.contains("mix(base, col, clamp(weight"), "{effect}");
         }
         assert!(fragment_source("Nope").is_none());
     }
@@ -925,7 +924,7 @@ mod tests {
     }
 
     #[test]
-    fn yugami_scales_intensity_before_a_single_displaced_sample() {
+    fn yugami_keeps_the_volume_state_without_displacing_the_desktop() {
         let d = profiles();
         let effect = &d["Yugami"];
         assert_eq!(effect["profile"], "PostEffectManager Profile 1");
@@ -936,13 +935,12 @@ mod tests {
         let mut active = vec!["OD", "horror"];
         switch_enable(&mut active, "Yugami");
         assert_eq!(active, ["Yugami"]);
-        let src = fragment_source("Yugami").unwrap();
-        let scale = src.find("float a = 0.126000 * clamp(weight, 0.0, 1.0) * 0.05;").unwrap();
-        let warp = src.find("u += vec2").unwrap();
-        let sample = src.find("texture2D(Texture, u).rgb").unwrap();
-        assert!(scale < warp && warp < sample);
-        assert_eq!(src.matches("texture2D(").count(), 1);
-        assert!(!src.contains("mix("));
+        assert!(fragment_source("Yugami").is_none());
+        switch_enable(&mut active, "Invert");
+        assert_eq!(active, ["Yugami", "Invert"]);
+        let passes: Vec<_> = active.iter().filter_map(|name| fragment_source(name)).collect();
+        assert_eq!(passes, [fragment_source("Invert").unwrap()]);
+        assert!(fragment_source("Psyche").unwrap().contains("u += vec2"));
     }
 
     #[test]

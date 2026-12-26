@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Removed the extra screen distortion during Yugami while preserving its scripted weight and transitions.
+
 - Fixed the flanger pulling the left and right channels out of sync during Psyche and Weed.
 
 - Fixed the English BIOS title overlapping the original heading and replaced the version placeholder with the port's build version.

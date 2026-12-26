@@ -2,20 +2,20 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Desktop checklist: 372/375 (99.20%), 3 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
+**Desktop checklist: 373/374 (99.73%), 1 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
 
 ## Where to resume
 
-1. **Day 18:** compare reward timing and notification order under the same frame schedule, including a slow frame. The separate player report is archived below.
+1. **BANK:** resolve the measured difference in elapsed time and broadcast level on the transition to live playback.
 2. **Desktop:** prioritize ordinary gameplay, event timing and input handling. Use isolated settings and prepared states for focused release checks. Full graphical gallery runs from BIOS are out of scope.
-3. **Original game comparison:** match day, inputs, locale, resolution and frame rate for day 18 rewards, Yugami and the audio comparisons below.
+3. **Original game comparison:** match the broadcast, volume controls and capture rate for the audio comparison below.
 4. **Android (paused):** device, ADB and APK work is on hold. Gamepad and extended video testing are deferred.
 
 The short hashes below identify the original development checkpoints. For checkpoints grouped into a later commit, use `git log --oneline --fixed-strings --grep=<short-hash>` to locate the group. A group contains the final state of its changes, including subsequent fixes within that group.
 
 ## Measured coverage
 
-Linux integration including the day 7–10 event replay: **1,493 passed, 0 failed, 3 ignored**. All 412 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration including the day 7–10 event replay: **1,493 passed, 0 failed, 3 ignored**. All 414 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -188,7 +188,6 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] Tutorial, rent and day 30 in one logical route — `fresh_tutorial_through_rent_and_day_30`.
 - [x] `calendar_dates_and_markers_follow_scene_anchors` and `calendar_notification_fires_once_even_after_a_stall` (`f76e4b5`) compare DayPassing2D setup at 0.1 ms, notification at 0.8001 s, input release at 2.5001 s and completion at 2.7001 s, plus date and arrow anchors, heading size and years reveal.
 - [x] `only_source_outings_reopening_webcam_return_home` (`ac90ec4`) rejects unknown outing IDs, covers all 19 supplied C# action classes and checks 18 returning window destinations across all day parts. Ginga ground resets interpolate at 8 and 10 seconds.
-- [ ] Compare day 18 reward timing against Unity at the same frame rate and check notification order during a slow frame.
 - [x] `sea_clicks_separate_preparation_ride_and_reply_without_moving_other_effects` and `mv_waits_for_last_message_then_groups_arrival_before_final_webcam` (`f95a5c0`) separate preparation from train skips, preserve Ginga's fixed ride and time recording departure from the last message. Arrival precedes the final 1,100 ms Webcam delay.
 
 **Endings and conditions**
@@ -484,9 +483,9 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [x] GraphManager: update the last 30 samples every frame during Ideon — `graph_ideon_samples_every_frame_without_advancing_normal_timer`.
 - [x] StartMenuView: close from the interrupted position over 100 ms — `start_closes_from_current_position_for_a_full_duration`.
 - [x] `panel_sprites_switch_on_the_original_samples_across_loops` and `non_gothic_entry_timing_matches_each_original_controller` (`2167cd0`) verify chance-panel sample boundaries across loop cycles and controller-specific exit, transition and blend durations against the exported controllers.
-- [x] `yugami_scales_intensity_before_a_single_displaced_sample` and `yugami_tracks_shared_weight_while_powapowa_keeps_scene_weight` (`3927e20`) check weight-scaled single-sample displacement and separate shared versus scene pass weights. Rendered GPU comparison remains open.
+- [x] `yugami_keeps_the_volume_state_without_displacing_the_desktop` and `yugami_tracks_shared_weight_while_powapowa_keeps_scene_weight` retain the exported profile and shared weight without the artificial standalone warp. Other Dizziness profiles retain their shaders.
 - [x] `poem_skip_only_finishes_active_playback_once`, `poem_queue_resets_typing_and_clears_shader_before_morning_once`, `visible_text_rounds_linear_progress_across_blank_lines` and `localized_body_keeps_placeholders_and_empty_values` (`baa6e1d`) cover poem skip idempotence, queued poem reset and day-four shader cleanup, linear typing boundaries and empty localized body values.
-- [ ] Compare rendered Yugami displacement at weights 0, 0.5 and 1 against PostEffectManager, including combined pass order on a GPU.
+- [x] `yugami_keeps_the_volume_state_without_displacing_the_desktop`: Intel GPU comparisons at 0, 0.5 and 1 showed no movement of static geometry in Unity (960×540). Inverse precedes Dizziness in the renderer; combining Yugami and Invert differed from Invert alone by at most one green level in dynamic pixels. Rust ControlPanel captures (1280×540) matched the no-effect control pixel for pixel at all three weights, and the combination matched Invert alone. Invert changed the control in both builds. Comparisons use each build's own controls; the original shader export is a stub.
 
 **Sound and music**
 
@@ -615,7 +614,7 @@ Build verification: `python3 tools/python/check_reproducible.py` produced identi
 
 ## P0 — Story progression and blockers
 
-**Archived: reported day-18 lock.** The player could not reproduce it again. At the project owner's request, the player-specific save check was removed from the desktop total without counting it as passed. Legacy save recovery tests remain active.
+**Archived: day 18.** The player could not reproduce the lock again. At the project owner's request, both the player-specific save check and the separate slow-frame reward timing comparison are excluded from the desktop total. Neither counts as passed. Existing recovery tests remain intact.
 
 - [x] **Happy / NetShut:** `c396eb7` tests five visits from prepared day 29 with settings reload and injected outcomes. Desktop uses `HappyProbe` and `finish_uratter`. The four-second HTTPS GET checks the complete response. `probe_requires_complete_success_before_deadline` covers local HTTP success, 503, truncation and a stalled body. External TLS and Android networking were not exercised.
 - [x] **Other eight endings:** `beae559`, `cb25858` and desktop integration. Ideon opens Broadcast in the runner, Completed uses shared day dispatch, and Meta uses the desktop award handler. See prepared states below.
