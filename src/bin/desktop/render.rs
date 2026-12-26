@@ -65,9 +65,8 @@ fn draw_items_clipped(
         match &it.kind {
             Kind::Image { sprite, color, sliced } => {
                 let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
-                if let Some(s) = sprite.as_ref().filter(|s| s.png == "__solid") {
-
-                    let _ = s;
+                if sprite.as_ref().is_some_and(|s| s.png == "__solid")
+                    || sprite.is_none() && it.path.ends_with("/Caution/WindowBase/Header/Icon") {
                     draw_rectangle(x, y, w, h, c);
                 } else if let Some(s) = sprite {
                     if let Some(Some(t)) = tex.get(&s.png) {
@@ -111,6 +110,10 @@ fn draw_items_clipped(
                 }
             }
             Kind::Text { text: t, size, color, align } => {
+                if it.path.contains("/Caution/WindowBase/") && needy::settings::current_lang() == needy::stream::Lang::Ru {
+                    let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                    if super::fonts::caution_text(&it.path, t, Rect::new(x, y, w, h), k, c) { continue; }
+                }
                 if let Some(frame) = title::Frame::from_path(&it.path) {
                     let sz = (*size * k).max(6.0);
                     let base = y + (h + sz * 0.7) / 2.0;

@@ -53,6 +53,12 @@ if boot_stage < 3 {
         audio.se(needy::audio::BOOT_SE_HDD).await;
     }
     let mut list_b = scene::draw_list(&roots_b, Some(only));
+    if boot_stage == 2 && matches!(boot_menu.screen, needy::boot::Screen::Caution)
+        && needy::settings::current_lang() == needy::stream::Lang::Ru {
+        panel_fonts_used();
+        ensure_font("dinkie7").await;
+        ensure_font("caution9").await;
+    }
 
     for it in list_b.iter_mut() {
         if let Kind::Text { text, .. } = &mut it.kind {

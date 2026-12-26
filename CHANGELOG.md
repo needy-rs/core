@@ -1,5 +1,7 @@
 Needy.rs - Unreleased
 
+- Restored the purple title icon, pixel fonts and line wrapping in the Russian startup warning.
+
 - Removed the extra screen distortion during Yugami while preserving its scripted weight and transitions.
 
 - Fixed the flanger pulling the left and right channels out of sync during Psyche and Weed.

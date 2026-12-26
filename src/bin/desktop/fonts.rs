@@ -428,7 +428,8 @@ pub(super) fn font_path(key: &str) -> &'static str {
     match key {
         "jp" => "assets/font/PixelMplus10-Regular.ttf",
         "zh" => "assets/font/zpix.ttf",
-        NICO_FONT => "assets/font/DinkieBitmap-9px_0.ttf",
+        "dinkie7" => "assets/font/DinkieBitmap-7px_0.ttf",
+        NICO_FONT | "caution9" => "assets/font/DinkieBitmap-9px_0.ttf",
         "ko" => "assets/font/NotoSansKR-Medium.otf",
         _ => "assets/font/LiberationSans.ttf",
     }
@@ -442,8 +443,40 @@ pub(super) async fn ensure_font(key: &'static str) {
             return;
         }
     }
-    coverage_has(key, ' ');
-    if let Ok(f) = load_ttf_font(font_path(key)).await { FONTS.with(|m| m.borrow_mut().insert(key, f)); }
+    let caution = matches!(key, "dinkie7" | "caution9");
+    if !caution { coverage_has(key, ' '); }
+    if let Ok(mut f) = load_ttf_font(font_path(key)).await {
+        if caution { f.set_filter(FilterMode::Nearest); }
+        FONTS.with(|m| m.borrow_mut().insert(key, f));
+    }
+}
+
+pub(super) fn caution_text(path: &str, value: &str, rect: Rect, k: f32, color: Color) -> bool {
+    let header = path.ends_with("/Header/Title");
+    let body = path.ends_with("/Text (TMP) (1)");
+    let button = path.ends_with("/ButtonText");
+    let key = if header { "dinkie7" } else { "caution9" };
+    let Some(font) = FONTS.with(|m| m.borrow().get(key).cloned()) else { return false };
+    let px = if header { 8 } else { 10 };
+    let size = if header { 16.0 } else if body { 18.0 } else { 20.0 } * k;
+    let scale = size / px as f32;
+    let spacing = size * if header { 0.06 } else if body { -0.01 } else { 0.0 };
+    let width = |s: &str| measure_text(s, Some(&font), px, scale).width + spacing * s.chars().count() as f32;
+    let value = value.replace("\\n", "\n");
+    let lines = if body { wrap_measured(&value, rect.w, &width) } else { vec![value] };
+    let base = rect.y + if header || button { rect.h * 0.5 + size * 0.3 } else if body { size * 0.8 } else { size * 0.75 };
+    for (i, line) in lines.iter().enumerate() {
+        let mut x = rect.x + if button { (rect.w - width(line)) * 0.5 - k } else { 0.0 };
+        let y = base + i as f32 * size * 1.35;
+        for ch in line.chars() {
+            let mut buf = [0; 4];
+            let s: &str = ch.encode_utf8(&mut buf);
+            let (dx, dy) = if body { (x, y) } else { (x.round(), y.round()) };
+            draw_text_ex(s, dx, dy, TextParams { font: Some(&font), font_size: px, font_scale: scale, color, ..Default::default() });
+            x += width(s);
+        }
+    }
+    true
 }
 
 pub(super) async fn ensure_fallback_font() {
