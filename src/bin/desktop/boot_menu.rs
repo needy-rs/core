@@ -1,4 +1,95 @@
 use needy::{game::Game, scene::Rect as SRect};
+use macroquad::prelude::*;
+
+fn login_label(value: &str, center: f32, baseline: f32, size: f32, color: Color) -> bool {
+    let Some(font) = super::fonts::FONTS.with(|m| m.borrow().get("caution9").cloned()) else { return false };
+    let scale = size / 10.0;
+    let width = measure_text(value, Some(&font), 10, scale).width;
+    draw_text_ex(value, center - width / 2.0, baseline, TextParams {
+        font: Some(&font), font_size: 10, font_scale: scale, color, ..Default::default()
+    });
+    true
+}
+
+pub(super) fn draw_login_item(item: &needy::scene::Item, r: Rect, k: f32, texture: Option<&Texture2D>) -> bool {
+    use needy::scene::Kind;
+    let path = &item.path;
+    let x = r.x + r.w * 0.5;
+    let y = r.y + r.h * 0.5;
+    if matches!(item.kind, Kind::Image { .. }) {
+        if path.ends_with("/ChooseDay/Dropdown") {
+            draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.96, 0.96, 0.96, item.alpha));
+            return true;
+        }
+        if path.ends_with("/Image") && (path.contains("/ChooseUser/data") || path.ends_with("/datachosen/Image")) {
+            let Some(tex) = texture else { return false };
+            let d = 4.0 * k;
+            let left = if path.ends_with("/data1/Image") { x - 52.0*k } else { x - 50.0*k };
+            let size = vec2(100.0*k, 100.0*k);
+            for (dx, dy) in [(-d, -d), (-d, d), (d, -d), (d, d), (0.0, 0.0)] {
+                let tint = if dx == 0.0 { Color::new(1.0, 1.0, 1.0, item.alpha) } else { Color::new(0.918, 0.627, 0.91, item.alpha) };
+                draw_texture_ex(tex, left + dx, r.y + dy, tint, DrawTextureParams {
+                    source: Some(Rect::new(0.0, 0.0, 50.0, 50.0)),
+                    dest_size: Some(size), ..Default::default()
+                });
+            }
+            return true;
+        }
+        return false;
+    }
+    let Kind::Text { text, color, .. } = &item.kind else { return false };
+    let ink = Color::new(color[0], color[1], color[2], color[3] * item.alpha);
+    if path.ends_with("/ChooseDay/Back") && text == "◀" {
+        for (row, width) in [4.0, 12.0, 20.0, 24.0, 28.0, 24.0, 20.0, 12.0, 4.0].into_iter().enumerate() {
+            draw_rectangle(r.x + (32.0 - width)*k, y + (row as f32 * 4.0 - 24.0)*k, width*k, 4.0*k, ink);
+        }
+        return true;
+    }
+    if path.ends_with("/Dropdown/Arrow") {
+        for (row, half) in [18.0, 14.0, 14.0, 10.0, 10.0, 6.0, 6.0, 2.0].into_iter().enumerate() {
+            draw_rectangle(x - (half + 2.0)*k, y + (row as f32 * 4.0 - 20.0)*k, 2.0*half*k, 4.0*k, ink);
+        }
+        return true;
+    }
+    if needy::settings::current_lang() != needy::stream::Lang::Ru { return false; }
+    if path.ends_with("/Text (TMP)") && (path.contains("/ChooseUser/data") || path.contains("/datachosen/")) {
+        login_label(text, x + k, r.y + 16.0*k, 20.0*k, ink)
+    } else if path.ends_with("/Dropdown/Label") {
+        login_label(text, x, y + 9.0*k, 30.0*k, ink)
+    } else if path.ends_with("/kettei/ButtonText") || path.ends_with("/tensei") {
+        let drawn = login_label(text, if path.ends_with("/tensei") { x - k } else { x }, y + 6.0*k, 20.0*k, ink);
+        if drawn && path.ends_with("/tensei") {
+            draw_rectangle(r.x, y + 12.0*k, r.w - 4.0*k, 2.0*k, ink);
+        }
+        drawn
+    } else { false }
+}
+
+pub(super) fn draw_day_list(r: SRect, menu: &needy::boot::DayMenu, scroll: f32, k: f32) {
+    let rows = dd_visible_rows(menu.days.len());
+    let start = dd_start(scroll, menu.days.len());
+    let bounds = dd_list_rect(r, menu.days.len());
+    let x = r.x * k;
+    let width = r.w * k;
+    let view = super::viewport();
+    let (cx, cy, cw, _) = needy::scene::clip_px_at(bounds, k, screen_dpi_scale(), view.ox, view.oy);
+    let clip = (cx, cy, cw, (bounds.h * k * screen_dpi_scale()).round() as i32);
+    unsafe { get_internal_gl().quad_gl.scissor(Some(clip)); }
+    for (row, &day) in menu.days.iter().skip(start).take(rows).enumerate() {
+        let rect = dd_row_rect(r, row);
+        let y = (needy::scene::CANVAS_H - rect.y - rect.h) * k;
+        let bg = if day == menu.chosen { 0.922 } else { 0.96 };
+        draw_rectangle(x, y, width, DD_ROW_H * k, Color::new(bg, bg, bg, 1.0));
+        let label = needy::scene::day_text(day as i32, false);
+        let ink = Color::from_rgba(226, 73, 193, 255);
+        let base = y + 38.0 * k;
+        if needy::settings::current_lang() != needy::stream::Lang::Ru || !login_label(&label, x + width * 0.5 + 4.0*k, base, 40.0*k, ink) {
+            let w = super::fonts::measure_scene_text(&label, 40.0) * k;
+            super::fonts::text(&label, x + (width - w) * 0.5, base, 40.0*k, ink);
+        }
+    }
+    super::reset_scissor();
+}
 
 fn node_at<'a>(nodes: &'a mut [needy::scene::Node], path: &str) -> Option<&'a mut needy::scene::Node> {
     let (name, rest) = path.split_once('/').unwrap_or((path, ""));
@@ -87,6 +178,17 @@ mod dropdown_tests {
     }
 
     #[test]
+    fn dropdown_clips_first_and_last_rows_to_unity_content() {
+        let r = SRect { x: 810.0, y: 453.4, w: 300.0, h: 60.0 };
+        let list = dd_list_rect(r, 2);
+        assert_eq!(list.h, 76.0);
+        assert_eq!(list.y + list.h, r.y + 2.0);
+        for (y, expected) in [(311.0, None), (312.5, Some(10)), (330.5, Some(10)), (331.5, Some(1)), (349.5, Some(1)), (350.5, None)] {
+            assert_eq!(dd_day_at(&[10, 1], 0.0, r, (960.0, 1080.0 - y * 2.0)), expected);
+        }
+    }
+
+    #[test]
     fn dropdown_swipe_then_tap_selects_visible_day_only() {
         let r = SRect { x: 100.0, y: 500.0, w: 300.0, h: 60.0 };
         let days: Vec<_> = (1..=30).rev().collect();
@@ -120,17 +222,18 @@ pub(super) fn dd_start(scroll: f32, n: usize) -> usize {
 
 
 pub(super) fn dd_row_rect(r: SRect, row: usize) -> SRect {
-    SRect { x: r.x, y: r.y - (row as f32 + 1.0) * DD_ROW_H, w: r.w, h: DD_ROW_H }
+    SRect { x: r.x, y: r.y + 12.0 - (row as f32 + 1.0) * DD_ROW_H, w: r.w, h: DD_ROW_H }
 }
 
 
 pub(super) fn dd_list_rect(r: SRect, n: usize) -> SRect {
-    let rows = dd_visible_rows(n) as f32;
-    SRect { x: r.x, y: r.y - rows * DD_ROW_H, w: r.w, h: rows * DD_ROW_H }
+    let h = (dd_visible_rows(n) as f32 * DD_ROW_H - 20.0).max(0.0);
+    SRect { x: r.x, y: r.y + 2.0 - h, w: r.w, h }
 }
 
 
 pub(super) fn dd_day_at(days: &[u32], scroll: f32, r: SRect, (cx, cy): (f32, f32)) -> Option<u32> {
+    if !dd_list_rect(r, days.len()).contains((cx, cy)) { return None; }
     let start = dd_start(scroll, days.len());
     let rows = dd_visible_rows(days.len());
     days.iter()

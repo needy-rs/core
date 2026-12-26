@@ -1339,7 +1339,7 @@ mod boot_tests {
 
         let list = dd_list_rect(r, all.len());
         assert!(list.y >= 0.0, "низ списка {} за экраном", list.y);
-        assert_eq!(list.y + list.h, r.y, "список начинается под кнопкой");
+        assert_eq!(list.y + list.h, r.y + 2.0, "смещение Template относительно кнопки");
         assert!(list.y + list.h <= CANVAS_H);
     }
 

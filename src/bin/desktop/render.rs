@@ -62,6 +62,10 @@ fn draw_items_clipped(
         }
         let r = it.rect;
         let (x, y, w, h) = (r.x * k, (CANVAS_H - (r.y + r.h)) * k, r.w * k, r.h * k);
+        if it.path.contains("/Login/Choose") {
+            let texture = it.sprite().and_then(|s| tex.get(&s.png)).and_then(Option::as_ref);
+            if super::boot_menu::draw_login_item(it, Rect::new(x, y, w, h), k, texture) { continue; }
+        }
 
 
 

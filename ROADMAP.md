@@ -604,6 +604,9 @@ The separate quad-snd test `changing_loop_preserves_position_and_finishes_curren
 `bios_english_title_covers_the_original_heading_and_shows_build_version` verifies the top-left pivot from BiosToLoad.unity:16001 and the package version. The scene exporter now reads uppercase exponents in both coordinates. The English Linux release at 960×540 shows one title above the copyright line. Older exports with a missing pivot use the same alignment.
 
 Russian Caution at 960×540: the header, square, warning heading and button text masks match the local Unity capture with the cursor excluded. Body mask differences fell from 9,496 to 112 pixels using the two Dinkie faces. Check fractional glyph placement next if revisiting the body.
+
+Russian login: isolated saves for days 1 and 10 reproduce the Unity selection screen. `dropdown_clips_first_and_last_rows_to_unity_content` checks the 38-pixel visible list at 960×540, the row boundary and rejected clicks outside it. Multi-page lists have scroll and tap tests; compare them with Unity separately.
+
 - [x] `adaptive_notifications_follow_taskbar_and_accept_edge_taps`: the notification stack follows the adaptive desktop with the original 16-unit right inset and 8-unit gap. Four viewport sizes cover edge taps and rotation geometry. The plate and click handler share the animated rectangle. Nine adaptive and 14 notification tests passed; the lower estimate reflects the corrected alignment.
 - [x] `2ac98c7` retains JINE notices after blocked restore and maximizes and locks Uratter on Uraura click — `jine_removal_requires_an_actual_window_add`, `uraura_notifier_slides_in_and_click_opens_uratter`.
 - [x] `tweet_replacement_keeps_slide_and_sibling_order_until_queue_removal` checks that Poketter updates retain position and animation time.

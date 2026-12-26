@@ -124,21 +124,13 @@ if boot_stage < 3 {
         if boot_dd_open {
 
 
-            let rows = dd_visible_rows(dm.days.len());
             let list = dd_list_rect(r, dm.days.len());
             let (mx, my) = mouse_position();
             let pt = view.to_canvas(mx, my);
             let over = pt.0 >= r.x && pt.0 <= r.x + r.w && pt.1 >= list.y && pt.1 <= r.y + r.h;
             let wheel = if over { mouse_wheel().1 } else { 0.0 };
             *boot_dd_scroll = dd_scroll(*boot_dd_scroll, pointer.delta("Dropdown"), wheel, dm.days.len());
-            let start = dd_start(*boot_dd_scroll, dm.days.len());
-            for (i, d) in dm.days.iter().enumerate().skip(start).take(rows) {
-                let rr = dd_row_rect(r, i - start);
-                let sel = *d == dm.chosen;
-                draw_rectangle(rr.x * k, (CANVAS_H - rr.y - rr.h) * k, rr.w * k, rr.h * k, if sel { Color::new(0.85, 0.75, 1.0, 1.0) } else { Color::new(0.97, 0.9, 1.0, 1.0) });
-                draw_rectangle_lines(rr.x * k, (CANVAS_H - rr.y - rr.h) * k, rr.w * k, rr.h * k, 2.0, Color::new(0.3, 0.14, 0.8, 1.0));
-                text(&scene::day_text(*d as i32, false), (rr.x + 14.0) * k, (CANVAS_H - rr.y - rr.h * 0.35) * k, 26.0 * k, Color::new(0.3, 0.14, 0.8, 1.0));
-            }
+            draw_day_list(r, dm, *boot_dd_scroll, k);
         }
     }
 
@@ -149,7 +141,7 @@ if boot_stage < 3 {
         boot_motion.sync(&boot_win, clock);
     }
     let mut boot_gal_hover = false;
-    if boot_stage == 2 && matches!(boot_menu.screen, needy::boot::Screen::ChooseUser) {
+    if boot_stage == 2 && !matches!(boot_menu.screen, needy::boot::Screen::Caution) {
         let gal = needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang());
         let strip = SRect { x: 242.0, y: 6.0, w: 1436.0, h: 124.0 };
         let lay = scene::Layout { vertical: false, pad: [0.0; 4], spacing: 8.0, align: 4, control_w: false, control_h: false, expand_w: false, expand_h: false };
@@ -159,6 +151,7 @@ if boot_stage < 3 {
         let mut tip: Option<String> = None;
         for (e, r) in gal.iter().zip(&slots) {
             let (x, y, w, h) = (r.x * k, (CANVAS_H - r.y - r.h) * k, r.w * k, r.h * k);
+            draw_rectangle(x - 2.0*k, y - 2.0*k, w + 4.0*k, h + 4.0*k, WHITE);
             draw_rectangle(x, y, w, h, if e.achieved { Color::new(1.0, 1.0, 1.0, 1.0) } else { Color::new(0.09, 0.0, 0.996, 1.0) });
             if ptx >= r.x && ptx <= r.x + r.w && pty >= r.y && pty <= r.y + r.h { tip = Some(format!("{}\n{}", e.name, e.jisseki)); boot_gal_hover = true; }
         }
