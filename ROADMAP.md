@@ -2,7 +2,7 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Desktop checklist: 368/376 (97.87%), 8 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
+**Desktop checklist: 369/376 (98.14%), 7 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
 
 ## Where to resume
 
@@ -15,7 +15,7 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration after checking separate Result cells: **1,486 passed, 0 failed, 3 ignored**. All 409 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration after the Unity Dinder comparison: **1,487 passed, 0 failed, 3 ignored**. All 410 checked rows including the 41 historical Android checks resolved to passing tests. `check_parity.py` verifies the desktop headline against the checklist and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -345,7 +345,7 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [x] TinderView: lock Nope during movement — `nope_button_locks_with_motion_and_unlocks_on_return`.
 - [x] `poketter_click_opens_before_publication_and_consumes_the_notice_once` and `poketter_refocus_between_queue_additions_starts_a_fresh_notice` (`fb8d31a`) match NotificationManager and PoketterView2D replacement, click and silent refocus behavior. `notification_click_waits_for_fast_and_publishes_one_variant_per_spawn` and `both_windows_retry_respects_result_ownership_and_minimized_poketter` separate the 1,100 ms publication wait from the 1,200 ms retry.
 - [x] `rapid_nope_taps_share_a_layer_and_unlock_on_first_completion` and `repeated_choice_lifts_from_current_height` cover repeated input before Dinder locks the card.
-- [ ] Compare rapid touch sequences on two consecutive cards with the original input order.
+- [x] `day_ten_replays_two_rapid_pairs_and_accepts_once` replays the day 10 Unity pointer trace. On an isolated 960×540 Wine/DXVK desktop, Nope releases at 512, 625, 2409 and 2517 ms produced two card transitions (camera → beetle → dog). Like at 2630 ms hid both buttons; Nope and Like at 2741 and 2848 ms left one match and one Tweet043. A 30 fps capture sampled at 10 fps and the Linux release check_dinder.py agree on the visible sequence. Times are relative to capture launch, not Unity callback timestamps.
 
 **Desktop and apps**
 - [x] `desktop_toggle_skips_locked_windows_until_controls_are_enabled` and `desktop_toggle_skips_compact_task_without_minimize_button` check F7 against ShortcutInputManager.cs:340–349. Locked windows retain maximization and compact windows without a minimize button stay visible. Neither plays the minimize sound.

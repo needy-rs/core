@@ -256,6 +256,25 @@ mod tests {
     }
 
     #[test]
+    fn day_ten_replays_two_rapid_pairs_and_accepts_once() {
+        let mut deck = Deck::new(cards(6), &mut |_| 0).unwrap();
+        assert!(deck.reject_at(512));
+        assert!(deck.frame(625, &mut |_| 0).busy);
+        assert!(!deck.reject_at(625));
+        assert_eq!(deck.frame(2409, &mut |_| 0).front, "c1");
+        assert!(deck.reject_at(2409));
+        assert!(deck.frame(2517, &mut |_| 0).busy);
+        assert!(!deck.reject_at(2517));
+        deck.choose_at(2630);
+        assert!(!deck.reject_at(2741));
+        let matched = deck.frame(2848, &mut |_| 0);
+        assert!(matched.chosen && matched.y > 0.0);
+        let end = deck.frame(4000, &mut |_| 0);
+        assert_eq!(end.front, "c2");
+        assert!(end.chosen);
+    }
+
+    #[test]
     fn like_during_nope_preserves_both_tweens_until_reentry() {
         let mut d = Deck::new(cards(4), &mut |_| 0).unwrap();
         assert!(d.reject_at(100));
