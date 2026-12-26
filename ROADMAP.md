@@ -2,11 +2,11 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Desktop checklist: 370/376 (98.40%), 6 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
+**Desktop checklist: 370/375 (98.67%), 5 open.** Each row counts once across the 11 active systems. This measures the recorded checks only. Android is excluded.
 
 ## Where to resume
 
-1. **Day 18 (highest priority):** the affected player's save is still missing. When available, reproduce the lock on a copy and check that the next command, rewards and time notification each occur once. The prepared Linux and Pixel runs below provide a comparison.
+1. **Day 18:** compare reward timing and notification order under the same frame schedule, including a slow frame. The separate player report is archived below.
 2. **Desktop:** prioritize ordinary gameplay, event timing and input handling. Use isolated settings and prepared states for focused release checks. Full graphical gallery runs from BIOS are out of scope.
 3. **Original game comparison:** match day, inputs, locale, resolution and frame rate for day 18 rewards, event selection, Yugami and the audio comparisons below.
 4. **Android (paused):** device, ADB and APK work is on hold. Gamepad and extended video testing are deferred.
@@ -430,7 +430,6 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [x] `queued_engagement_remains_aligned_after_legacy_insert_and_removal`, `queued_engagement_draws_public_constructor_even_for_private_only_variant` and `queued_publication_legacy_fallback_and_private_snapshot_stay_distinct` (`3941ce1`) cover queue metadata alignment after legacy insertion/removal, constructor RNG consumption for private-only posts and distinct legacy fallback snapshots.
 - [x] `back_preserves_dropdown_row_across_slots_when_available` (`fe04b03`) keeps the selected boot dropdown row after Back and across slot switches, falling back to the newest available day when the previous index is out of range.
 - [x] Port compatibility: recover only stale legacy morning locks — `day18_stale_morning_lock_in_legacy_slot`.
-- [ ] Load the affected day-18 save and verify that the next command and its rewards execute once.
 - [x] `horror_quickload_recovers_only_unanswered_morning_prompts` and `horror_legacy_save_recovers_cast_name_only_after_day_26` (`8503384`) check synthetic saves for missing ending names and recover pending prompts after basic window initialization without replaying morning dialogue.
 
 **Animation and visual effects**
@@ -614,7 +613,7 @@ Build verification: `python3 tools/python/check_reproducible.py` produced identi
 
 ## P0 — Story progression and blockers
 
-**Open: reported day-18 lock.** The save continuity checks below cover other inputs. Keep this report open until the affected save passes the [recovery check](#reproducible-behavior-checklist).
+**Archived: reported day-18 lock.** The player could not reproduce it again. At the project owner's request, the player-specific save check was removed from the desktop total without counting it as passed. Legacy save recovery tests remain active.
 
 - [x] **Happy / NetShut:** `c396eb7` tests five visits from prepared day 29 with settings reload and injected outcomes. Desktop uses `HappyProbe` and `finish_uratter`. The four-second HTTPS GET checks the complete response. `probe_requires_complete_success_before_deadline` covers local HTTP success, 503, truncation and a stalled body. External TLS and Android networking were not exercised.
 - [x] **Other eight endings:** `beae559`, `cb25858` and desktop integration. Ideon opens Broadcast in the runner, Completed uses shared day dispatch, and Meta uses the desktop award handler. See prepared states below.
