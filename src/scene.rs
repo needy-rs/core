@@ -2720,6 +2720,10 @@ impl<T: PartialEq> PokeQueue<T> {
     pub fn loading(&self) -> bool {
         !self.pending.is_empty()
     }
+
+    pub fn running(&self, now: f64) -> bool {
+        self.loading() || now < self.hold_until
+    }
 }
 
 type WrapKey = (String, u32, u32, usize);

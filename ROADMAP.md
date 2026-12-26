@@ -15,7 +15,7 @@ The short hashes below identify the original development checkpoints. For checkp
 
 ## Measured coverage
 
-Linux integration after staging petting rewards: **1,469 passed, 0 failed, 3 ignored**. All 394 checked rows resolved to passing tests. Eight checklist rows remain open after excluding full graphical gallery runs. `check_parity.py` also verifies the arithmetic and requires at least 15 distinct named rows in the measured coverage table.
+Linux integration after restoring Result waits: **1,472 passed, 0 failed, 3 ignored**. All 397 checked rows resolved to passing tests. Eight checklist rows remain open after excluding full graphical gallery runs. `check_parity.py` also verifies the arithmetic and requires at least 15 distinct named rows in the measured coverage table.
 
 Each percentage covers only the check named in its row. Logical routes simulate some UI handoffs. Prepared routes start from selected game states and can cover several outcomes per test.
 
@@ -292,6 +292,10 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [ ] Compare reward start, unread reaction and time notification timestamps for zero and two previews. Desktop now queues rewards with a 1 ms minimum delay and waits for the active event. Action_HaishinEnd reads childCount again after opening JINE. NotificationManager uses deferred Destroy, consistent with the port's 4,400 ms wait for two previews. Confirm the actual count and timing in Unity.
 
 **Poketter, forum and Dinder**
+- [x] `result_owns_publication_until_the_final_cell_finishes` distinguishes the loading indicator from publication ownership during the last cell animation and checks another post queued while it plays.
+- [x] `result_wait_samples_the_queue_after_opening_and_consumes_one_click_per_wait` covers EventManager.cs:452–458. The first wait lasts 2,200 ms; the second lasts 2,200 ms plus 4,400 ms per remaining post. The port also waits for pending posts to drain before stat changes, even when both waits are skipped. Unity's behavior with posts still queued after rapid clicks needs a runtime comparison.
+
+Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant still queued at 9,013 ms, then the second wait ended at 15,616 ms (due 15,613 ms). The day 2 tutorial, renewal and Otakutalk idea followed. `check_overnight.py` also passed the day 17 to 18 transition and EntameGame reward sequence with both waits enabled.
 - [x] `filtered_callbacks_expire_opened_apps_before_the_windows_close` and `staggered_poketter_retries_keep_their_own_deadlines_after_reload` (`b021d6a`) check stale notices and independent retry timers across reload. A window opened and closed between callbacks can still escape detection.
 - [x] `idle_result_allows_fast_spawn_before_retry_and_retry_does_not_skip_reading`, `result_releasing_queue_before_retry_waits_for_retry_then_fast` and `minimizing_during_fast_keeps_the_running_batch` (`9d18ee7`) distinguish idle Result, delayed retry and minimization during publication. Check concurrent playback against Unity.
 - [x] `consecutive_rapid_rejections_use_the_layer_after_all_pending_returns` (`3fd6fec`) checks rapid taps with skipped frames and odd/even return counts in the host simulation.

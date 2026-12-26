@@ -431,6 +431,60 @@ fn day22_topstreamer_recovers_unreachable_posts_after_last_line() {
     assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (23, 0));
 }
 
+pub(super) enum ResultWait {
+    Opening(u64),
+    Reading(u64),
+    Finished,
+}
+
+impl ResultWait {
+    pub(super) fn new(now: u64, has_posts: bool) -> Self {
+        if has_posts { Self::Opening(now + u64::from(needy::live::MIDDLE)) } else { Self::Finished }
+    }
+
+    pub(super) fn ready(&mut self, now: u64, click: bool, remaining: usize) -> bool {
+        use needy::live::{MIDDLE, SLOW};
+        match *self {
+            Self::Opening(due) if click || now >= due => {
+                let delay = u64::from(MIDDLE) + remaining as u64 * u64::from(SLOW);
+                *self = Self::Reading(now + delay);
+                if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                    eprintln!("RESULT reading at={now} remaining={remaining} delay={delay}");
+                }
+            }
+            Self::Reading(due) if click || now >= due => {
+                *self = Self::Finished;
+                if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+                    eprintln!("RESULT finished at={now} due={due}");
+                }
+            }
+            _ => {}
+        }
+        matches!(self, Self::Finished) && remaining == 0
+    }
+}
+
+#[test]
+fn result_wait_samples_the_queue_after_opening_and_consumes_one_click_per_wait() {
+    assert!(ResultWait::new(0, false).ready(0, false, 0));
+    for remaining in 0..=2 {
+        let mut wait = ResultWait::new(100, true);
+        assert!(!wait.ready(2299, false, 2));
+        assert!(!wait.ready(2300, false, remaining));
+        let due = 4500 + remaining as u64 * 4400;
+        assert!(!wait.ready(due - 1, false, 0));
+        assert!(wait.ready(due, false, 0));
+    }
+    let mut wait = ResultWait::new(100, true);
+    assert!(!wait.ready(110, true, 1));
+    assert!(!wait.ready(120, false, 0));
+    assert!(wait.ready(130, true, 0));
+    let mut busy = ResultWait::new(0, true);
+    assert!(!busy.ready(1, true, 1));
+    assert!(!busy.ready(2, true, 1));
+    assert!(busy.ready(3, false, 0));
+}
+
 pub(super) fn result_queue_stalled(game: &needy::game::Game, feed: Option<&super::PokeFeed>) -> bool {
     if game.tweet_queue.is_empty() { return false; }
     if !game.windows.is_app_open("Result") { return true; }

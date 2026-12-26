@@ -37,8 +37,14 @@ def check_time_notice(root, binary, skip, day=4):
     extra = ",at:40x40" * 140 if skip else ""
     log = replay(root, binary, None, "open:GoOut,click:OdekakeHospital", [
         "GOOUT skip departure OdekakeHospital", "GOOUT skip train OdekakeHospital",
-        "GOOUT back OdekakeHospital ", "ACTION time ",
-    ], frames=1000, extra=extra, day=day)
+        "GOOUT back OdekakeHospital ", "RESULT reading ", "RESULT finished ", "ACTION time ",
+    ], frames=1000 if skip else 1300, extra=extra, day=day)
+    reading = re.search(r'RESULT reading at=(\d+) remaining=(\d+) delay=(\d+)', log)
+    finished = re.search(r'RESULT finished at=(\d+) due=(\d+)', log)
+    if not reading or not finished or int(reading[3]) != 2200 + int(reading[2]) * 4400:
+        raise SystemExit('Incorrect Result reading delay')
+    if int(reading[1]) + int(reading[3]) != int(finished[2]) or (int(finished[1]) < int(finished[2])) != skip:
+        raise SystemExit(f'Incorrect Result skip: {reading[0]}, {finished[0]}')
     tip = 'TIP hide (status reveal complete)'
     if day == 2:
         show = log.find('TIP show_tutorial ', log.index('GOOUT back OdekakeHospital '))

@@ -1772,6 +1772,24 @@ fn poke_reading_click_preserves_tweens_and_next_fast_delay() {
 }
 
 #[test]
+fn result_owns_publication_until_the_final_cell_finishes() {
+    let mut queue = PokeQueue::default();
+    let show = poke_cell_show_duration(100);
+    queue.push(1, 0.0);
+    assert!(queue.running(0.5));
+    assert_eq!(queue.tick(1.101, false, show), Some(1));
+    assert!(!queue.loading());
+    assert!(queue.running(1.5));
+    assert!(queue.running(3.400));
+    assert!(!queue.running(3.402));
+    queue.push(2, 1.5);
+    assert_eq!(queue.tick(4.500, false, show), None);
+    assert_eq!(queue.tick(4.502, false, show), Some(2));
+    assert!(queue.skip_reading(6.0) > 0.0);
+    assert!(!queue.running(6.0));
+}
+
+#[test]
 fn poke_spawn_all_waits_fast_click_and_previous_animation() {
 
     let mut q: PokeQueue<&str> = PokeQueue::default();

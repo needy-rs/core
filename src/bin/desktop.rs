@@ -550,7 +550,7 @@ async fn main() {
     use outing::GoOutPost;
     enum RestStage {
         Body(needy::game::PendingRest, String),
-        Rewards(needy::game::RestRewards, String),
+        Rewards(needy::game::RestRewards, String, ResultWait),
         StatsTip(needy::game::RestRewards, String, u64),
         Reveal(status_reveal::Reveal, String),
         Nade(needy::game::PendingRest, String, String, u64),
@@ -1166,7 +1166,7 @@ async fn main() {
 
         let result_open = g.windows.is_app_open("Result");
         if !g.windows.is_app_open("LoadData") { load_offsets = [0.0; 3]; }
-        let result_running = result_open && poke_feeds.get("Result").is_some_and(|feed| feed.queue.loading());
+        let result_running = result_open && poke_feeds.get("Result").is_some_and(|feed| feed.queue.running(clock));
         if poke_fresh.advance(
             &mut g, poke_feeds.entry("Poketter".into()).or_default(), result_running,
             now_ms, pointer_press.is_some(), &mut timeline, &result_posts,
@@ -3665,10 +3665,12 @@ async fn main() {
 
         pending_rest = match pending_rest.take() {
             Some(RestStage::Body(body, act)) if pending_goout.is_none() && pending_action_post.is_none() => {
-                g.finish_rest_body(body).map(|rewards| RestStage::Rewards(rewards, act))
+                g.finish_rest_body(body).map(|rewards| RestStage::Rewards(rewards, act, ResultWait::new(now_ms, !g.tweet_queue.is_empty())))
             }
-            Some(RestStage::Rewards(rewards, act)) if g.tweet_queue.is_empty() => {
-                if let Some(due) = status_reveal::stats_tutorial(&mut g, &mut tips, now_ms) {
+            Some(RestStage::Rewards(rewards, act, mut wait)) => {
+                if !wait.ready(now_ms, any_click, g.tweet_queue.len()) {
+                    Some(RestStage::Rewards(rewards, act, wait))
+                } else if let Some(due) = status_reveal::stats_tutorial(&mut g, &mut tips, now_ms) {
                     Some(RestStage::StatsTip(rewards, act, due))
                 } else {
                     Some(RestStage::Reveal(status_reveal::Reveal::start(&mut g, rewards, now_ms, &mut want_se), act))
