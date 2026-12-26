@@ -222,6 +222,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] `fresh_completed_to_gallery` (`6ab89e0`, `8e71464`, `1e5e3dc`) earns all 24 gallery entries from empty settings, unlocks Data0 and verifies Completed through reload and the secret file. The parity checker requires exactly one passing test for this route.
 
 **JINE, chats and stickers**
+- [x] `jine_history_fades_once_per_loaded_page_without_retiming_live_replies` checks creation times for recent and older message cells. Receipt deadlines still use message arrival times. JineCell2D.cs uses a 400 ms fade for messages and 200 ms for separators.
 - [x] `interview_waits_for_each_question_and_continuation_separately` (`e8328d4`) checks four question pauses, the twelve article branches and the final line. Each click skips one 2,200 ms wait.
 - [x] `pinojien_reply_skips_or_expires_once` checks early input and the 1,600 ms deadline. The reply updates the stored message without rebuilding an open forum thread. After reopening, a follow-up post triggered auto-scroll and `check_chat.py` (`696a757`) verified the exact Forum42 text and numbering at frame 254 in the layout dump.
 - [x] `jine_reopening_resets_scroll_but_keeps_live_read_deadlines` (`940fa4b`) keeps live receipt deadlines at 1.4, 3.4 or 300.4 seconds across reopening. Restored recent replies show receipts immediately.

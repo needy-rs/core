@@ -1,6 +1,7 @@
 Needy.rs - Unreleased
 
 - Fixed a premature Dinder reshuffle when two rapid rejections reach the last card.
+- JINE history now fades in when the chat opens or loads older messages, without delaying read receipts.
 
 - F7 now leaves locked windows and compact windows without a minimize button in place.
 - Noise fades now run for the full 200 ms during day and year transitions and when closing a poem.
