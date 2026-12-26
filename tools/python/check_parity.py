@@ -65,7 +65,7 @@ def check_routes(passed, rows):
 
 
 def check_measured_coverage(roadmap):
-    measured = roadmap.partition("\n## Measured coverage\n")[2].split("\n## System estimates\n", 1)[0]
+    measured = roadmap.partition("\n## Measured coverage\n")[2].split("\n## ", 1)[0]
     rows = [[cell.strip() for cell in line.strip("|").split("|")]
             for line in measured.splitlines() if line.startswith("|")]
     if not rows or rows[0] != ["Check", "Verified / total", "Coverage"] or any(len(row) != 3 for row in rows):
@@ -98,11 +98,12 @@ def check():
     root = Path(__file__).resolve().parents[2]
     roadmap = (root / "ROADMAP.md").read_text()
     check_measured_coverage(roadmap)
-    estimates = roadmap.partition("\n## System estimates\n")[2].split("\n#", 1)[0]
+    progress = roadmap.partition("\n## Progress by system\n")[2].split("\n#", 1)[0]
     table = [[cell.strip() for cell in line.strip("|").split("|")]
-             for line in estimates.splitlines() if line.startswith("|")]
-    if not table or table[0] != ["System", "Initial estimate", "Last planning estimate"] or any(len(row) != 3 for row in table):
-        raise SystemExit("Expected a three-column system estimates table in ROADMAP.md")
+             for line in progress.splitlines() if line.startswith("|")]
+    header = ["System", "Initial estimate", "Verified / total", "Checklist completion"]
+    if not table or table[0] != header or any(len(row) != len(header) for row in table):
+        raise SystemExit("Expected a four-column system progress table in ROADMAP.md")
     systems = [row[0] for row in table[2:]]
     checklist = roadmap.split("### Reproducible behavior checklist", 1)[1].split("\n## ", 1)[0]
     sections = re.split(r"^\*\*(.+?)\*\*$", checklist, flags=re.M)
@@ -124,7 +125,7 @@ def check():
     names = [name.split("::")[-1] for name in passed]
     errors = []
     desktop_verified = desktop_open = 0
-    for system, body in zip(systems, sections[2::2]):
+    for (system, _, fraction, completion), body in zip(table[2:], sections[2::2]):
         checks = re.findall(r"^- \[x\] (.+)$", body, re.M)
         pending = body.count("- [ ]")
         verified = 0
@@ -135,9 +136,16 @@ def check():
             else:
                 verified += 1
         print(f"{system}: {verified} verified checklist rows; {pending} open")
-        if system != 'Android stability':
+        if system == 'Android stability':
+            expected = ("—", "Paused")
+        else:
             desktop_verified += verified
             desktop_open += pending
+            total = len(checks) + pending
+            percent = f"{100 * verified / total:.2f}".rstrip("0").rstrip(".") if total else "0"
+            expected = (f"{verified}/{total}", f"**{percent}%**")
+        if (fraction, completion) != expected:
+            errors.append(f"{system}: expected {expected[0]} | {expected[1]} in ROADMAP.md")
         if not checks:
             errors.append(f"No tests for {system}")
     if errors:

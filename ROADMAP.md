@@ -37,24 +37,24 @@ Each percentage covers only the check named in its row. Logical routes simulate 
 
 The 26 named endings include the 24 ordinary gallery entries, NetShut and Completed. Megaten is a separate achievement. Healthy, Jikka and Sukisuki passed the graphical restart check with shared settings.
 
-## System estimates
+## Progress by system
 
-These historical planning ranges are retired. The headline tracks reproducible checks. A progression blocker or save loss blocks acceptance.
+Initial estimates are historical. Current percentages measure the share of agreed checklist rows verified for each system. The desktop total weights each row equally and excludes Android and archived comparisons. A progression blocker or save loss blocks acceptance.
 
-| System | Initial estimate | Last planning estimate |
-|---|---:|---:|
-| Core logic and stats | 85–90% | 90–95% |
-| Actions and day transitions | 85% | 90–95% |
-| Endings and conditions | 85–90% | 95–99% |
-| JINE, chats and stickers | 80% | 90–95% |
-| Streams and comments | 80% | 90–95% |
-| Poketter, forum and Dinder | 75–80% | 90–95% |
-| Desktop and apps | 80–85% | 90–95% |
-| Saves and loading | 80% | 90–95% |
-| Animation and visual effects | 65–75% | 80–90% |
-| Sound and music | 80–85% | 85–95% |
-| Android stability | 65–75% | 85–95% |
-| Small details and original presentation | 60–70% | 85–90% |
+| System | Initial estimate | Verified / total | Checklist completion |
+|---|---:|---:|---:|
+| Core logic and stats | 85–90% | 11/11 | **100%** |
+| Actions and day transitions | 85% | 29/29 | **100%** |
+| Endings and conditions | 85–90% | 28/28 | **100%** |
+| JINE, chats and stickers | 80% | 41/41 | **100%** |
+| Streams and comments | 80% | 28/28 | **100%** |
+| Poketter, forum and Dinder | 75–80% | 43/43 | **100%** |
+| Desktop and apps | 80–85% | 47/47 | **100%** |
+| Saves and loading | 80% | 30/30 | **100%** |
+| Animation and visual effects | 65–75% | 54/54 | **100%** |
+| Sound and music | 80–85% | 24/24 | **100%** |
+| Android stability | 65–75% | — | Paused |
+| Small details and original presentation | 60–70% | 38/38 | **100%** |
 
 ### Source inventory
 
