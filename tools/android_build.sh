@@ -53,7 +53,7 @@ cargo vendor --locked "$VENDOR" >/dev/null
 python3 tools/python/android/android_ime.py "$VENDOR"
 python3 tools/python/android/android_lifecycle.py "$VENDOR"
 python3 tools/python/android/android_assets_fix.py "$VENDOR"
-printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/root/src/target/android-vendor"\n' > "$CARGO_HOME_DIR/config.toml"
+printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/workspace/target/android-vendor"\n' > "$CARGO_HOME_DIR/config.toml"
 BUILD_MANIFEST=$(mktemp "$PWD/target/android-manifest.XXXXXXXX")
 BUILD_LOCK="$BUILD_MANIFEST.lock"
 trap 'rm -f "$BUILD_MANIFEST" "$BUILD_LOCK"' EXIT
@@ -72,14 +72,15 @@ PY
 build_one() {
     local triple="$1" name="$2"
     set_targets "$triple"
-    docker run --rm --network none \
-        -v "$PWD:/root/src" \
-        -v "$BUILD_MANIFEST:/root/src/Cargo.toml:ro" \
-        -v "$BUILD_LOCK:/root/src/Cargo.lock" \
+    docker run --rm --network none --user "$(id -u):$(id -g)" \
+        -v "$PWD:/workspace" \
+        -v "$BUILD_MANIFEST:/workspace/Cargo.toml:ro" \
+        -v "$BUILD_LOCK:/workspace/Cargo.lock" \
         -v "$HOME/.rustup:/opt/rustup" \
         -v "$HOME/.cargo/bin:/opt/cargobin:ro" \
-        -w /root/src \
-        -e CARGO_HOME=/root/src/target/android-cargo-home \
+        -w /workspace \
+        -e HOME=/tmp \
+        -e CARGO_HOME=/workspace/target/android-cargo-home \
         -e RUSTUP_HOME=/opt/rustup \
         -e RUSTUP_TOOLCHAIN=1.87.0 \
         -e RUSTUP_AUTO_INSTALL=0 \
@@ -109,7 +110,7 @@ build_one() {
     echo "APK: dist/$output"
     if [ "${NEEDY_RELEASE_CHECKSUMS:-}" = 1 ]; then
         echo "== SHA-256"
-        (cd dist && sha256sum "$output") | tee -a dist/SHA256SUMS
+        (cd dist && sha256sum "$output") | tee -a "${NEEDY_CHECKSUM_FILE:-dist/SHA256SUMS}"
     fi
 }
 

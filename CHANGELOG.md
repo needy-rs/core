@@ -1,71 +1,40 @@
-Needy.rs - Unreleased
+Needy.rs - beta 6 (27.12.2026 commit from 17eac2b6b5a280ba21a55efb5f1491895248dddf)
 
-- Restored the localized Poketter prompt, full-size account names, post spacing, reaction counters and dates. The scrollbar now reflects visible content and follows the feed.
-
-- Cache common desktop glyphs before first use and prepare mixed-font forum art together to reduce pauses when opening windows and displaying stream comments.
-
-- Use Dinkie Bitmap 9px for Russian text across apps and streams. Simplified and Traditional Chinese retain Zpix.
-
-- Corrected Russian tooltip spacing and preserved the original line breaks in the follower tutorial.
-
-- Restored the framed login portraits and ending markers. Centered the save-day list and aligned its clickable rows with the visible selection.
-
-- Matched desktop shortcut and taskbar lettering to the English and Russian game. Adjusted window frames, titles and Task Manager numbers. Restored the x1 and x2 settings labels and corrected Russian panel typography.
-
-- Preload desktop control panel fonts and window sounds to reduce stalls on first open and after idle periods.
-
-- Corrected calendar spacing, date glyphs, headings and selection arrow. Removed horizontal tearing during the transition.
-
-- Restored the purple title icon, pixel fonts and line wrapping in the Russian startup warning.
-
-- Removed the extra screen distortion during Yugami while preserving its scripted weight and transitions.
-
-- Fixed the flanger pulling the left and right channels out of sync during Psyche and Weed.
-
-- Fixed the English BIOS title overlapping the original heading and replaced the version placeholder with the port's build version.
-
-- Preload broadcast music during BANK so it starts with the live sound cue after the full intro.
-
-- Early clicks now skip BANK after its 350 ms intro. Fixed looping during the day 28 broadcast transition and delayed the music restart until the Missingwig messages finish.
-
-- Fixed a premature Dinder reshuffle when two rapid rejections reach the last card.
-- JINE history now fades in when the chat opens or loads older messages, without delaying read receipts.
-- Restored smooth horizontal flips and mirrored scaling in the Body and Kenjo side panels.
-
-- F7 now leaves locked windows and compact windows without a minimize button in place.
-- Noise fades now run for the full 200 ms during day and year transitions and when closing a poem.
-- Matched the master volume coefficient to the original mixer setting.
-- Restored a skippable 4.4-second pause after posting in six events.
-- Minimizing the results window now lets queued posts finish on schedule. Restoring it no longer replays their animations and sounds.
-- Repeated posts from the same account now appear as separate results, each with its own animation and sound.
-
-- Fixed a startup crash when loading screen effects and restored animated side panel effects.
-- Scroll each save slot’s history separately. Selecting Day 1 from the taskbar restarts the tutorial and leaves later saves intact until you advance to Day 2.
-- Quickloading an idle turn no longer repeats morning events or adds a second day marker to JINE. Switching saves also stops the previous slot’s movie and audio.
-- Open several photos from MyPicture, JINE and Poketter at once. Each has its own window you can move, resize and close independently, even on the login screen.
-- JINE restores photos in older messages and keeps each message’s read timer when you reopen the chat. You can drag through older messages and Poketter posts with the mouse.
-- After five ignored JINE messages, clicks now skip the waits before publication, the webcam departure and the ending dialog. Pending posts still publish first.
-- Poketter remembers the action and follower count associated with each queued post. Loading a save preserves the remaining wait for each retry.
-- Fixed missed taps during rapid Dinder swipes and a forum reply that could interrupt the thread you were reading. Pressing Escape no longer quits the game.
+- Open several photos at once from MyPicture, JINE or Poketter, even on the login screen. Move, resize and close each photo in its own window.
+- Click a command in a background window once to bring the window forward. Click again to run it. You’ll hear sound effects when you drag and release a window.
+- Resize a window and its contents scale with it. You can only click controls inside the visible area.
+- Press `F7` to minimize eligible windows. Press it again to restore them in order. Locked windows and windows without a minimize button stay open. `Esc` no longer quits the game.
+- Saves: scroll through each slot’s history and pick a day from the login screen. Choose Day 1 from the taskbar to replay the tutorial. You keep your later saves until you reach Day 2.
+- Quickload: resume an idle turn without repeating morning events or adding a second day marker to JINE. Switching slots stops the previous slot’s video and audio.
+- Drag with the mouse to scroll through JINE and Poketter. In JINE, older messages fade in with their photos and weekday separators. Reopening the chat preserves each message’s read timer.
+- JINE: restored two missing choices in the next-date conversation. You can reply to a call once you close the call window.
+- Poketter: restored the localized “What’s new?” prompt, full-size account names, post spacing, dates and reaction counters. The scrollbar shows your position in the feed.
+- Poketter remembers the action and follower count for each queued post. Loading a save preserves the time left before the next posting attempt.
+- Results: minimize the window while posts finish publishing. When you restore it, you won’t hear the sounds or see the animations twice. Repeat posts keep their own likes and replies.
+- Dinder: fixed missed taps during fast swipes and an early reshuffle after two quick rejections. On 2ch, you can finish reading a thread without a reply interrupting you.
+- Day 2: wait for Ame’s last reply before sending your first sticker. Early taps no longer skip the prompt. Restored the Task Manager tutorial before the first stat changes.
+- Click to skip waits during the tutorial, before time notifications and during actions such as watching YouTube or playing games. In Egosa, you can skip the wait for search results and the pause before posting with separate clicks.
+- Pills: look for `!` on the pack or the dose button to spot a new stream idea. Hover over a visible button to see its dotted border and stat changes. Fixed the dark tint on the preview panel and stray previews over empty space.
+- 2ch and Dinder: the shortcut tooltip and `!` badge now agree on whether you can unlock a stream idea.
+- Petting: wait for the webcam prompt, then pat Ame three times. You’ll see her posts before your stats change.
 - Outings: skip the wait before departure and the train ride separately. Fixed the timing of the beach trip and music video recording.
-- Restored the Task Manager tutorial before the first stat changes on day 2. Click to skip the tutorial wait or the short pause before the next time notification.
-- Petting now waits for the webcam prompt before counting three pats. The resulting posts appear before the stat changes.
-- Ordinary commands now show stat changes before awarding ideas and offering the next time slot even when all messages have been read.
-- Restored two skippable pauses in the results window. Poketter now waits for the last post animation to finish before taking over publication.
-- Fixed repeated posts inheriting an earlier post’s likes and replies when the results window closes.
-- Streams: finishing the reward sequence no longer skips the next notification’s delay. Fixed stream titles across languages and animation restarts on repeated subtitle cues.
-- Stream rewards now wait for the current event to finish. The timer for an ignored message starts as soon as the broadcast ends.
-- Fixed a one-pixel shift when dragging a window by half a pixel.
-- Manual streams: the editor keeps your scroll position and wraps mixed Japanese and Russian text consistently.
-- Settings: language labels now align to physical pixels to keep the top edges of letters consistent across launches.
-- Ideon: restored missing photos, fixed article scrolling and made all five Russian headlines fit. The ending dialog now waits until after the broadcast.
-- Kyouso: screen effects now clear before the photo appears. The ending dialog opens over the locked photo.
-- Fixed automatic broadcasts on days 25–27 of the horror route. Day 27 no longer skips the evening broadcast after loading an older save. Restored the scripted windows and corrected the timing of the day 28 broadcast intro.
-- Quickloading older saves restores the required dialog or shortcuts on horror days 27 and 28. Locked windows can no longer be minimized or maximized from the title bar.
-- Android: fixed a crash when Android recreated the game window and a black strip beside the camera cutout. Quicksaves now use the app’s private storage.
-- Android now requests Internet access for the connection check on repeat Happy runs.
-- Automated logic tests cover all 26 endings from fresh saves: 24 gallery entries plus NetShut and Completed. Megaten is a separate achievement. These tests simulate parts of the interface.
-- Desktop playthroughs from new slots confirmed that Healthy, Jikka and Sukisuki stay unlocked in the gallery after restarting.
+- Streams: click during the opening 350 ms to skip the rest of the BANK intro. Fixed music cues, translated stream titles and animation restarts on repeated subtitle lines.
+- Stream rewards wait until the current event ends. The timer for an unread JINE message starts when you finish the broadcast.
+- Manual streams: scroll through animations without losing your place in the editor. Fixed the subtitle background width and line breaks in captions that mix Japanese and Russian.
+- After the level 3 Yami stream, Ame takes a break from streaming once the broadcast ends.
+- Horror route: restored automatic broadcasts on Days 25–27 and fixed the looping intro on Day 28. Loading an older save on Days 27 or 28 restores the dialog or shortcuts you need to continue.
+- Endings: restored missing photos and article scrolling in Ideon. In Kyouso, the screen effects clear before the photo appears. In the JINE ending, click to skip the waits between Ame’s last posts, her departure and the final dialog.
+- Fixed mistimed sound and screen effects on the horror route. On Day 29, you can finish the dialogue before the ending starts.
+- Achievements: you keep four local action achievements across save slots. Megaten returns you to the BIOS and awards a separate achievement outside the ending gallery.
+- Restored the login portraits, ending markers and pixel font on the BIOS progress screen. Fixed the English BIOS heading, calendar transitions, taskbar labels and Task Manager numbers.
+- Russian: restored Dinkie Bitmap 9px in apps and streams, plus the original line breaks in the startup warning and follower tutorial. All five Ideon headlines fit the window.
+- Fixed a startup crash when loading screen effects, extra distortion during Yugami and stereo audio drifting out of sync during Psyche and Weed.
+- Reduced pauses when reopening desktop windows, loading 2ch artwork and displaying new stream comments. Reduced memory use by loading fonts on demand and reserving a second full-screen buffer for overlapping effects.
+- Android: fixed a crash when Android recreated the game window and a black strip beside the camera cutout. Quicksaves use private app storage. The game requests internet access for the connection check on repeat Happy runs.
+- Linux: look for Needy.rs in the Plasma application menu, window title and process list.
+- Release packages: removed duplicate assets and compressed scene PNGs without losing image quality. Fixed filename conflicts in Windows bundles.
+- Building from source: `bootstrap` restores missing gallery images from your local export and shows progress by stage. Use `--verbose` for details. Removed the interactive CLI. Use `autoplay` for headless runs.
+- Tests: automated runs from fresh saves reached all 26 endings with some interface steps simulated. In desktop playthroughs, we confirmed that Healthy, Jikka and Sukisuki stayed in the gallery after a restart. 1,546 tests passed, 3 skipped.
 
 Needy.rs - beta 5 (20.12.2026 commit from 7dd52fb3dee90d9536d2fdb892b2027de8a28268)
 
