@@ -180,6 +180,9 @@ pub(super) fn mem_log(tex: &TexCache, audio: &Audio, clips: usize) {
     if last.is_finite() && now - last < interval { return; }
     MEM_LAST.with(|c| c.set(now));
     let rss = read_vm_rss_kb().map(|kb| kb as f64 / 1024.0).unwrap_or(f64::NAN);
+    #[cfg(not(target_arch = "wasm32"))]
+    let audio_bytes: usize = audio.loaded.values().map(|s| s.pcm_bytes).sum();
+    #[cfg(target_arch = "wasm32")]
     let audio_bytes: usize = audio.loaded.keys().map(|k| sound_pcm_bytes(k)).sum();
     let bgm = audio.loaded.keys().filter(|k| sound_pcm_bytes(k) > 8 * 1024 * 1024).count();
     let emoji_bytes = EMOJI_TEX.with(|t| t.borrow().as_ref().map_or(0, |t| t.width() as usize * t.height() as usize * 4));

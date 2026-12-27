@@ -1,9 +1,7 @@
 // https://github.com/floooh/sokol/blob/master/sokol_audio.h
 // https://github.com/norse-rs/audir/blob/master/audir/src/wasapi/mod.rs
 
-use crate::PlaySoundParams;
 
-pub use crate::mixer::Playback;
 
 use winapi::shared::guiddef::{CLSID, IID};
 use winapi::shared::ksmedia;
@@ -205,41 +203,5 @@ impl AudioContext {
     /// Update global mixer effects (pitch / filters / echo).
     pub fn set_audio_fx(&self, fx: crate::AudioFxParams) {
         self.mixer_ctrl.set_audio_fx(fx);
-    }
-}
-
-pub struct Sound {
-    sound_id: u32,
-}
-
-impl Sound {
-    pub fn from_samples(ctx: &AudioContext, samples: Vec<f32>) -> Sound {
-        Sound { sound_id: ctx.mixer_ctrl.load_samples(samples) }
-    }
-
-    pub fn load(ctx: &AudioContext, data: &[u8]) -> Sound {
-        let sound_id = ctx.mixer_ctrl.load(data);
-
-        Sound { sound_id }
-    }
-
-    pub fn play(&self, ctx: &AudioContext, params: PlaySoundParams) -> Playback {
-        ctx.mixer_ctrl.play(self.sound_id, params)
-    }
-
-    pub fn stop(&self, ctx: &AudioContext) {
-        ctx.mixer_ctrl.stop_all(self.sound_id);
-    }
-
-    pub fn set_looped(&self, ctx: &AudioContext, looped: bool) {
-        ctx.mixer_ctrl.set_looped_all(self.sound_id, looped);
-    }
-
-    pub fn set_volume(&self, ctx: &AudioContext, volume: f32) {
-        ctx.mixer_ctrl.set_volume_all(self.sound_id, volume);
-    }
-
-    pub fn delete(&self, ctx: &AudioContext) {
-        ctx.mixer_ctrl.delete(self.sound_id);
     }
 }

@@ -1429,7 +1429,7 @@ mod mem_tests {
             }
             assert!(a.pending_bgm.is_none());
             assert!(a.channels.bgm.is_none());
-            assert!(tx.send(vec![0.5; 4]).is_err());
+            assert!(tx.send(vec![0.5; 4].into()).is_err());
             a.evict_se(0.0);
             assert!(a.loaded.is_empty());
             assert!(a.ctx.is_none());

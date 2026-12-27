@@ -2,7 +2,12 @@ use super::get_time;
 use std::collections::{HashMap, HashSet};
 use super::read_asset;
 
-type DecodeJob = (Vec<u8>, std::sync::mpsc::Sender<Vec<f32>>);
+#[cfg(not(target_arch = "wasm32"))]
+use quad_snd::{decode_samples, Samples as Decoded};
+#[cfg(target_arch = "wasm32")]
+type Decoded = Vec<f32>;
+
+type DecodeJob = (Vec<u8>, std::sync::mpsc::Sender<Decoded>);
 
 #[derive(Default)]
 struct DecodeQueue {
@@ -11,12 +16,12 @@ struct DecodeQueue {
 }
 
 pub(super) struct BgmDecoder {
-    cast: Option<(String, std::sync::mpsc::Receiver<Vec<f32>>)>,
+    cast: Option<(String, std::sync::mpsc::Receiver<Decoded>)>,
     queue: std::sync::Arc<(std::sync::Mutex<DecodeQueue>, std::sync::Condvar)>,
 }
 
 impl BgmDecoder {
-    fn new(decode: impl Fn(&[u8]) -> Result<Vec<f32>, ()> + Send + 'static) -> Self {
+    fn new(decode: impl Fn(&[u8]) -> Result<Decoded, ()> + Send + 'static) -> Self {
         let queue = std::sync::Arc::new((std::sync::Mutex::new(DecodeQueue::default()), std::sync::Condvar::new()));
         let worker = queue.clone();
         std::thread::spawn(move || loop {
@@ -38,7 +43,7 @@ impl BgmDecoder {
         Self { queue, cast: None }
     }
 
-    fn submit(&self, bytes: Vec<u8>, tx: std::sync::mpsc::Sender<Vec<f32>>) {
+    fn submit(&self, bytes: Vec<u8>, tx: std::sync::mpsc::Sender<Decoded>) {
         let (lock, wake) = &*self.queue;
         lock.lock().unwrap().latest = Some((bytes, tx));
         wake.notify_one();
@@ -63,7 +68,7 @@ pub(super) struct Audio {
     pub(super) catalog: Vec<needy::audio::Sound>,
     pub(super) loaded: HashMap<String, quad_snd::Sound>,
     pub(super) ctx: Option<quad_snd::AudioContext>,
-    pub(super) pending_bgm: Option<(String, bool, std::sync::mpsc::Receiver<Vec<f32>>)>,
+    pub(super) pending_bgm: Option<(String, bool, std::sync::mpsc::Receiver<Decoded>)>,
     pub(super) bgm_decoder: Option<BgmDecoder>,
 
     pub(super) channels: needy::audio::Channels,
@@ -127,14 +132,14 @@ mod decoder_tests {
 
     #[test]
     fn empty_music_decode_signals_failure_and_worker_accepts_retry() {
-        let decoder = BgmDecoder::new(|bytes| Ok(vec![0.5; bytes.len()]));
+        let decoder = BgmDecoder::new(|bytes| Ok(vec![0.5; bytes.len()].into()));
         let (tx, rx) = mpsc::channel();
         decoder.submit(Vec::new(), tx);
         assert_eq!(rx.recv_timeout(Duration::from_secs(2)), Err(mpsc::RecvTimeoutError::Disconnected));
 
         let (tx, rx) = mpsc::channel();
         decoder.submit(vec![1, 2], tx);
-        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), [0.5, 0.5]);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), Decoded::from(vec![0.5, 0.5]));
     }
 
     #[test]
@@ -159,8 +164,8 @@ mod decoder_tests {
         update_pending_loop(&mut pending, "BANK_bank", false);
         let (_, looped, rx) = pending.unwrap();
         assert!(!looped);
-        tx.send(vec![0.5]).unwrap();
-        assert_eq!(rx.try_recv().unwrap(), vec![0.5]);
+        tx.send(vec![0.5].into()).unwrap();
+        assert_eq!(rx.try_recv().unwrap(), Decoded::from(vec![0.5]));
     }
 
     #[test]
@@ -191,7 +196,7 @@ mod decoder_tests {
         let decoder = BgmDecoder::new(move |bytes| {
             started_tx.send(bytes[0]).unwrap();
             if bytes[0] == 0 { release_rx.recv_timeout(Duration::from_secs(5)).unwrap(); }
-            Ok(vec![bytes[0] as f32])
+            Ok(vec![bytes[0] as f32].into())
         });
         let (first_tx, first_rx) = mpsc::channel();
         decoder.submit(vec![0], first_tx);
@@ -209,7 +214,7 @@ mod decoder_tests {
         }
         release_tx.send(()).unwrap();
         assert_eq!(started_rx.recv_timeout(Duration::from_secs(5)).unwrap(), 100);
-        assert_eq!(results[99].recv_timeout(Duration::from_secs(5)).unwrap(), vec![100.0]);
+        assert_eq!(results[99].recv_timeout(Duration::from_secs(5)).unwrap(), Decoded::from(vec![100.0]));
         assert!(started_rx.try_recv().is_err());
     }
 
@@ -220,7 +225,7 @@ mod decoder_tests {
         let decoder = BgmDecoder::new(move |_| {
             started_tx.send(()).unwrap();
             release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-            Ok(vec![0.0])
+            Ok(vec![0.0].into())
         });
         let (tx, rx) = mpsc::channel();
         decoder.submit(vec![0], tx);
@@ -295,7 +300,7 @@ fn playback_route(catalog: &[needy::audio::Sound], id: &str) -> Option<needy::au
         .then(|| needy::audio::stop_target(&sound.category))
 }
 
-fn update_pending_loop(pending: &mut Option<(String, bool, std::sync::mpsc::Receiver<Vec<f32>>)>, id: &str, looped: bool) {
+fn update_pending_loop(pending: &mut Option<(String, bool, std::sync::mpsc::Receiver<Decoded>)>, id: &str, looped: bool) {
     if let Some((track, flag, _)) = pending {
         if track == id { *flag = looped; }
     }
@@ -316,7 +321,7 @@ impl Audio {
         }
     }
 
-    fn take_cast(&mut self, id: &str) -> Option<std::sync::mpsc::Receiver<Vec<f32>>> {
+    fn take_cast(&mut self, id: &str) -> Option<std::sync::mpsc::Receiver<Decoded>> {
         let (track, rx) = self.bgm_decoder.as_mut()?.cast.take()?;
         (track == id).then_some(rx)
     }
@@ -501,7 +506,7 @@ impl Audio {
         };
         self.ensure_ctx();
         let (tx, rx) = std::sync::mpsc::channel();
-        let decoder = self.bgm_decoder.get_or_insert_with(|| BgmDecoder::new(quad_snd::load_samples_from_file));
+        let decoder = self.bgm_decoder.get_or_insert_with(|| BgmDecoder::new(decode_samples));
         decoder.submit(bytes, tx);
         self.pending_bgm = Some((id.to_string(), looped, rx));
         }
@@ -525,7 +530,7 @@ impl Audio {
         if self.channels.bgm.as_deref() == Some(id.as_str()) {
             let volume = self.playback_gain(id);
             if let Some(ctx) = self.ctx.as_ref() {
-                let sound = quad_snd::Sound::from_samples(ctx, samples);
+                let sound = quad_snd::Sound::from_decoded(ctx, samples);
                 sound.play(ctx, quad_snd::PlaySoundParams { looped: *looped, volume });
                 self.loaded.insert(id.clone(), sound);
                 if std::env::var("NEEDY_AUDIO_LOG").is_ok() { eprintln!("AUDIO decoded bgm {id}"); }

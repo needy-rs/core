@@ -53,8 +53,61 @@ impl Svf {
     }
 }
 
+#[derive(Debug, PartialEq)]
+pub enum Samples {
+    Float(Box<[f32]>),
+    Vorbis(Box<[i16]>),
+}
+
+impl From<Vec<f32>> for Samples {
+    fn from(data: Vec<f32>) -> Self {
+        Self::Float(data.into_boxed_slice())
+    }
+}
+
+impl Samples {
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Float(data) => data.len(),
+            Self::Vorbis(data) => data.len(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn bytes(&self) -> usize {
+        match self {
+            Self::Float(data) => std::mem::size_of_val(&**data),
+            Self::Vorbis(data) => std::mem::size_of_val(&**data),
+        }
+    }
+
+    #[inline]
+    fn stereo(&self, frame: usize) -> [f32; 2] {
+        let i = frame * 2;
+        match self {
+            Self::Float(data) => [data[i], data[i + 1]],
+            Self::Vorbis(data) => [data[i] as f32 / 32768., data[i + 1] as f32 / 32768.],
+        }
+    }
+}
+
+pub fn decode_samples(bytes: &[u8]) -> Result<Samples, ()> {
+    if bytes.starts_with(b"OggS") {
+        let mut reader = audrey::Reader::new(std::io::Cursor::new(bytes)).map_err(|_| ())?;
+        let desc = reader.description();
+        if desc.channel_count() == 2 && desc.sample_rate() == 44100 {
+            let data = reader.samples::<i16>().collect::<Result<Vec<_>, _>>().map_err(|_| ())?;
+            return Ok(Samples::Vorbis(data.into_boxed_slice()));
+        }
+    }
+    load_samples_from_file(bytes).map(Samples::from)
+}
+
 enum AudioMessage {
-    AddSound(u32, Vec<f32>),
+    AddSound(u32, Samples),
     Play(u32, u32, bool, f32),
     Stop(u32),
     StopAll(u32),
@@ -71,7 +124,7 @@ pub struct SoundState {
     play_id: u32,
     /// Position in frames (a frame is one stereo pair).
     position: f64,
-    data: Arc<Box<[f32]>>,
+    data: Arc<Samples>,
     looped: bool,
     volume: f32,
 }
@@ -123,7 +176,7 @@ impl PitchShift {
 
 pub struct Mixer {
     rx: mpsc::Receiver<AudioMessage>,
-    sounds: HashMap<u32, Arc<Box<[f32]>>>,
+    sounds: HashMap<u32, Arc<Samples>>,
     mixer_state: Vec<SoundState>,
     fx: AudioFxParams,
     shifter: PitchShift,
@@ -148,6 +201,45 @@ pub struct MixerControl {
     play_id: Cell<u32>,
 }
 
+pub struct Sound {
+    sound_id: u32,
+    pub pcm_bytes: usize,
+}
+
+impl Sound {
+    pub fn from_samples(ctx: &AudioContext, samples: Vec<f32>) -> Sound {
+        Self::from_decoded(ctx, samples.into())
+    }
+
+    pub fn from_decoded(ctx: &AudioContext, samples: Samples) -> Sound {
+        Sound { pcm_bytes: samples.bytes(), sound_id: ctx.mixer_ctrl.load_decoded(samples) }
+    }
+
+    pub fn load(ctx: &AudioContext, data: &[u8]) -> Sound {
+        Self::from_decoded(ctx, decode_samples(data).unwrap())
+    }
+
+    pub fn play(&self, ctx: &AudioContext, params: PlaySoundParams) -> Playback {
+        ctx.mixer_ctrl.play(self.sound_id, params)
+    }
+
+    pub fn stop(&self, ctx: &AudioContext) {
+        ctx.mixer_ctrl.stop_all(self.sound_id);
+    }
+
+    pub fn set_looped(&self, ctx: &AudioContext, looped: bool) {
+        ctx.mixer_ctrl.set_looped_all(self.sound_id, looped);
+    }
+
+    pub fn set_volume(&self, ctx: &AudioContext, volume: f32) {
+        ctx.mixer_ctrl.set_volume_all(self.sound_id, volume);
+    }
+
+    pub fn delete(&self, ctx: &AudioContext) {
+        ctx.mixer_ctrl.delete(self.sound_id);
+    }
+}
+
 pub struct Playback {
     play_id: u32,
 }
@@ -165,11 +257,14 @@ impl Playback {
 
 impl MixerControl {
     pub fn load(&self, data: &[u8]) -> u32 {
-        let samples = load_samples_from_file(data).unwrap();
-        self.load_samples(samples)
+        self.load_decoded(decode_samples(data).unwrap())
     }
 
     pub fn load_samples(&self, samples: Vec<f32>) -> u32 {
+        self.load_decoded(samples.into())
+    }
+
+    pub fn load_decoded(&self, samples: Samples) -> u32 {
         let sound_id = self.sound_id.get();
 
         self.tx
@@ -307,10 +402,8 @@ impl Mixer {
                             idx
                         };
 
-                        let l0 = sound.data[idx * 2];
-                        let r0 = sound.data[idx * 2 + 1];
-                        let l1 = sound.data[next * 2];
-                        let r1 = sound.data[next * 2 + 1];
+                        let [l0, r0] = sound.data.stereo(idx);
+                        let [l1, r1] = sound.data.stereo(next);
 
                         output[f * 2] += (l0 + (l1 - l0) * frac) * volume;
                         output[f * 2 + 1] += (r0 + (r1 - r0) * frac) * volume;
@@ -426,7 +519,7 @@ impl Mixer {
         while let Ok(message) = self.rx.try_recv() {
             match message {
                 AudioMessage::AddSound(id, data) => {
-                    self.sounds.insert(id, Arc::new(data.into_boxed_slice()));
+                    self.sounds.insert(id, Arc::new(data));
                 }
                 AudioMessage::Play(sound_id, play_id, looped, volume) => {
                     if let Some(data) = self.sounds.get(&sound_id) {
@@ -568,6 +661,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn compact_vorbis_matches_float_across_loop_and_fractional_pitch() {
+        let values: Vec<_> = (i16::MIN..=i16::MAX).collect();
+        let floats: Vec<_> = values.iter().map(|&v| v as f32 / 32768.).collect();
+        let compare = |data: Samples| {
+            let (mut m, c) = mixer();
+            let id = c.load_decoded(data);
+            c.play(id, PlaySoundParams { looped: true, volume: 0.73 });
+            m.fx.pitch = 0.75;
+            let mut out = vec![0.; 100000];
+            for block in out.chunks_mut(514) {
+                m.fill_audio_buffer(block, block.len() / 2);
+            }
+            assert!(m.mixer_state[0].position < 6000.);
+            out
+        };
+        assert_eq!(compare(Samples::Vorbis(values.into_boxed_slice())), compare(floats.into()));
+    }
+
+    #[test]
+    fn local_vorbis_matches_previous_decoder_bit_for_bit() {
+        let Some(path) = std::env::var_os("NEEDY_TEST_OGG") else { return };
+        let bytes = std::fs::read(path).unwrap();
+        let old = load_samples_from_file(&bytes).unwrap();
+        let new = decode_samples(&bytes).unwrap();
+        assert_eq!(old.len(), new.len());
+        assert_eq!(new.bytes(), old.len() * 2);
+        for (frame, pair) in old.chunks_exact(2).enumerate() {
+            assert_eq!(new.stereo(frame).map(f32::to_bits), [pair[0].to_bits(), pair[1].to_bits()]);
+        }
+    }
+
+    #[test]
     fn changing_loop_preserves_position_and_finishes_current_pass() {
         let (mut m, c) = mixer();
         let id = c.load_samples(ramp(4));
@@ -609,9 +734,9 @@ mod tests {
         let (mut m, c) = mixer();
         let data = ramp(1024).into_boxed_slice().into_vec();
         let allocation = data.as_ptr();
-        c.send(AudioMessage::AddSound(0, data));
+        c.send(AudioMessage::AddSound(0, data.into()));
         m.fill_audio_buffer(&mut [], 0);
-        assert_eq!(m.sounds[&0].as_ptr(), allocation);
+        assert!(matches!(&*m.sounds[&0], Samples::Float(data) if data.as_ptr() == allocation));
     }
 
     fn mixer() -> (Mixer, MixerControl) {
@@ -662,7 +787,7 @@ mod tests {
     #[test]
     fn fractional_pitch_advances_playback_position() {
         let (mut m, c) = mixer();
-        m.sounds.insert(0, Arc::new(ramp(8).into_boxed_slice()));
+        m.sounds.insert(0, Arc::new(ramp(8).into()));
         c.play(
             0,
             PlaySoundParams {
@@ -685,7 +810,7 @@ mod tests {
     #[test]
     fn half_speed_pitch_repeats_samples() {
         let (mut m, c) = mixer();
-        m.sounds.insert(0, Arc::new(ramp(8).into_boxed_slice()));
+        m.sounds.insert(0, Arc::new(ramp(8).into()));
         c.play(
             0,
             PlaySoundParams {
@@ -779,7 +904,7 @@ mod tests {
         let mut data = vec![0.0; 1000 * 2];
         data[0] = 1.0;
         data[1] = 1.0;
-        m.sounds.insert(0, Arc::new(data.into_boxed_slice()));
+        m.sounds.insert(0, Arc::new(data.into()));
         c.play(
             0,
             PlaySoundParams {
@@ -816,7 +941,7 @@ mod tests {
             data.push(v);
             data.push(v);
         }
-        m.sounds.insert(0, Arc::new(data.into_boxed_slice()));
+        m.sounds.insert(0, Arc::new(data.into()));
         c.play(
             0,
             PlaySoundParams {

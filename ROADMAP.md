@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+Native audio memory: the shared mixer keeps 44.1 kHz stereo Vorbis samples in the decoder's original i16 representation until mixing. The previous f32 decoder and the compact path matched bit for bit on OP_PV and InternetOverdose, and synthetic loop and fractional pitch output matched. Prepared Linux login audio storage fell from 41.9 to 20.9 MiB. All 14 mixer tests passed with local audio; Windows x64, Android ARM64 and ARMv7 compile checks passed. Check playback on physical devices separately.
+
 Linux one-file identity: verified `Needy.rs` in the process name, XWayland window title and installed desktop entry. `WM_CLASS` remains `needy.rs` for icon matching. Rebuilt the KDE menu cache and verified all six release hashes. The launcher test passed. Check the visible Plasma System Monitor row separately.
 
 Linux bundle memory: traced a 256 MiB atlas allocation to `warm_text`. Linux now uses fixed common Dinkie glyphs, loads other language faces on demand and trims unused glibc pages after font changes. Prepared Russian day 10 dropped from 514 to 233 MiB RSS (154 MiB PSS); login dropped from 716 to 290 MiB RSS (211 MiB PSS). The open language panel still used 401 MiB RSS. `check_panel_locales.py` expects a different background color even on the previous build; the complete language grid matched the prior build pixel for pixel in Russian, Japanese and Korean. Check long sessions and panel reopen latency next.

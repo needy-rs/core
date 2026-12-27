@@ -33,7 +33,7 @@ fn audio() -> Audio {
     }
 }
 
-fn pending(a: &mut Audio, id: &str, looped: bool) -> mpsc::Sender<Vec<f32>> {
+fn pending(a: &mut Audio, id: &str, looped: bool) -> mpsc::Sender<Decoded> {
     let (tx, rx) = mpsc::channel();
     a.channels.switch_bgm(id);
     a.pending_bgm = Some((id.into(), looped, rx));
@@ -46,12 +46,12 @@ fn bank_preload_waits_for_bank_decode_and_survives_only_the_matching_handoff() {
     let id = needy::audio::start_cast_bgm(18, 1001);
     a.bgm_decoder = Some(BgmDecoder::new(|bytes| {
         assert!(!bytes.is_empty());
-        Ok(vec![0.25, 0.5])
+        Ok(vec![0.25, 0.5].into())
     }));
     let tx = pending(&mut a, "BANK_bank", false);
     a.preload_cast(id);
     assert!(a.bgm_decoder.as_ref().unwrap().cast.is_none());
-    tx.send(vec![0.5]).unwrap();
+    tx.send(vec![0.5].into()).unwrap();
     a.finish_bgm();
     a.preload_cast(id);
     a.evict_se(10.0);
@@ -59,7 +59,7 @@ fn bank_preload_waits_for_bank_decode_and_survives_only_the_matching_handoff() {
     assert!(a.pending_bgm.is_none());
     a.stop_before(Some(id));
     let rx = a.take_cast(id).unwrap();
-    assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap(), [0.25, 0.5]);
+    assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap(), Decoded::from(vec![0.25, 0.5]));
     assert!(a.take_cast(id).is_none());
 }
 
@@ -77,7 +77,7 @@ fn bank_preload_is_discarded_on_stop_or_replacement() {
             2 => a.stop_by_type("BANK_bank"),
             _ => a.stop_all(),
         }
-        assert!(tx.send(vec![0.5]).is_err());
+        assert!(tx.send(vec![0.5].into()).is_err());
         a.stop();
     }
 }
@@ -106,7 +106,7 @@ fn stopping_a_mixer_source_cancels_only_its_pending_music() {
     a.stop_by_type("BGM_Train");
     assert!(a.channels.bgm.is_none());
     assert!(a.pending_bgm.is_none());
-    assert!(tx.send(vec![0.5; 2]).is_err());
+    assert!(tx.send(vec![0.5; 2].into()).is_err());
     let _next = pending(&mut a, "BANK_bank", false);
     a.stop_by_type("BGM_Train");
     assert_eq!(a.channels.bgm.as_deref(), Some("BANK_bank"));

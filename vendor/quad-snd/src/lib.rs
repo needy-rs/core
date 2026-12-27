@@ -29,10 +29,12 @@ mod snd;
 #[cfg(not(target_arch = "wasm32"))]
 mod mixer;
 
-pub use snd::{AudioContext, Playback, Sound};
+pub use snd::AudioContext;
+#[cfg(target_arch = "wasm32")]
+pub use snd::{Playback, Sound};
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use mixer::{load_samples_from_file, Mixer};
+pub use mixer::{decode_samples, load_samples_from_file, Mixer, Playback, Samples, Sound};
 
 pub struct PlaySoundParams {
     pub looped: bool,
