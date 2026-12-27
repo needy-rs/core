@@ -19,6 +19,11 @@ import os
 import re
 import sys
 
+if __package__:
+    from .event_report import save_report
+else:
+    from event_report import save_report
+
 OUT = 'data/event_ops.json'
 REPORT = 'tools/event_ops_report.txt'
 
@@ -79,11 +84,7 @@ class Report:
         self.lines.append((cls, reason))
 
     def save(self):
-        with open(REPORT, 'w', encoding='utf-8') as f:
-            f.write('Действия, которые линейный экстрактор не развернул автоматически. Проверьте ветки event_branches.json и обработчики Rust.\n\n')
-            for cls, reason in self.lines:
-                f.write(f'{cls}: {reason}\n')
-        return len(self.lines)
+        return save_report(REPORT, 'ops', self.lines)
 
 
 def match_brace(src, i):
@@ -218,7 +219,7 @@ def parse(src, i, end, out, cls, report, cond=None):
                 block, after = src[body:send], min(send + 1, end)
             if ctext is None:
                 if any(ops_of(s) for s in block.split(';')):
-                    report.add(cls, f'условие не распознано: if ({src[i + m.end():p - 1].strip()[:80]})')
+                    report.add(cls, f'условие не распознано: if ({src[i + m.end():p - 1].strip()})')
             else:
                 parse(block, 0, len(block), out, cls, report, cond=combine(cond, ctext))
             i = after
@@ -236,7 +237,7 @@ def parse(src, i, end, out, cls, report, cond=None):
                 send = statement_end(src, body)
                 block, after = src[body:send], min(send + 1, end)
             if any(x[0] in FX_KINDS for x in ops_of_safe(block)):
-                report.add(cls, f'{m.group(0).split("(")[0].strip()} с действиями пропущен: {block.strip().splitlines()[0][:80] if block.strip() else ""}')
+                report.add(cls, f'{m.group(0).split("(")[0].strip()} с действиями пропущен: {" ".join(block.split())}')
             i = after
             continue
         m = re.match(r'StartOption\s*\(', src[i:])
@@ -294,7 +295,7 @@ def collect(src, cls, report, seen=()):
     out = []
     parse(body, 0, len(body), out, cls, report)
 
-    for name in set(re.findall(r'\b(\w+)\(\)', src)):
+    for name in sorted(set(re.findall(r'\b(\w+)\(\)', src))):
         if name in {'startEvent'}:
             continue
         mb = method_body(src, name)
@@ -382,7 +383,7 @@ def main():
         event_ops[cls] = ops
     n_new = sum(1 for c in changed if c not in old_simple)
     for cls, lost in kept:
-        report.add(cls, 'fx из подписок/циклов: ' + ', '.join(f'{k}:{v}' for k, v in lost) +
+        report.add(cls, 'fx из подписок/циклов: ' + ', '.join(':'.join(map(str, op)) for op in lost) +
                    ('' if cls in branched else ' (оставлен старый дамп целиком)'))
     if apply:
         json.dump(event_ops, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)

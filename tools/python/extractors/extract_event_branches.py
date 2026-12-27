@@ -20,6 +20,11 @@ import json
 import os
 import re
 
+if __package__:
+    from .event_report import save_report
+else:
+    from event_report import save_report
+
 OUT = 'data/event_branches.json'
 REPORT = 'tools/event_branches_report.txt'
 
@@ -105,13 +110,10 @@ class Report:
         self.lines = []
 
     def add(self, cls, opt, text):
-        self.lines.append(f'{cls} {opt}: {text}')
+        self.lines.append((cls, f'{opt}: {text}'))
 
     def save(self):
-        with open(REPORT, 'w', encoding='utf-8') as f:
-            f.write('Нераспознанное в ветвях JINE (в JSON не попало):\n\n')
-            f.write('\n'.join(self.lines) + '\n')
-        return len(self.lines)
+        return save_report(REPORT, 'branches', self.lines)
 
 
 def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
@@ -142,7 +144,7 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
             b = body.find('{', j) if j >= 0 else -1
             sub, end = lambda_body(body, b) if b >= 0 else (None, None)
             if sub is None:
-                report.add(cls, opt, f'не найдено тело вложенной подписки: {s[:80]}')
+                report.add(cls, opt, f'не найдено тело вложенной подписки: {s}')
                 i += 1
                 continue
             if 'ObserveEveryValueChanged' in s:
@@ -152,7 +154,7 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
                     ops.append(['drain', 'tweets'])
                 ops += [o for o in parse_ops(sub, methods, cls, opt, report, method_bodies, depth)]
             elif '.Message' in s:
-                report.add(cls, opt, f'подписка Message (свободный ввод игрока) пропущена: {s[:60]}')
+                report.add(cls, opt, f'подписка Message (свободный ввод игрока) пропущена: {s}')
 
             i += 1
             while i < len(lines) and lines[i][0] < end:
@@ -167,7 +169,7 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
                     cond = fn(m)
                     break
             if cond is None:
-                report.add(cls, opt, f'условие не распознано, блок пропущен: {s[:90]}')
+                report.add(cls, opt, f'условие не распознано, блок пропущен: {s}')
                 cond = None
             b = body.find('{', lines[i][1])
             sub, end = lambda_body(body, b) if b != -1 else (None, None)
@@ -223,7 +225,7 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
                 ops.append(['call', name])
             i += 1
             continue
-        report.add(cls, opt, s[:110])
+        report.add(cls, opt, s)
         i += 1
     return ops
 
@@ -314,7 +316,7 @@ def main():
             if sm is None:
                 continue
             if ids is None:
-                report.add(cls, '?', f'условие не по id варианта, ветвь пропущена: {cond[:90]}')
+                report.add(cls, '?', f'условие не по id варианта, ветвь пропущена: {cond}')
                 continue
             b = src.find('{', i + 1 + sm.end())
             body, _ = lambda_body(src, b)
@@ -327,7 +329,7 @@ def main():
     json.dump(branches, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
     n = report.save()
     n_ops = sum(len(v) for c in branches.values() for v in c.values())
-    print(f'{len(branches)} событий, {sum(len(c) for c in branches.values())} ветвей, {n_ops} ops, {n_files} файлов; {n} нераспознанных строк → {REPORT}')
+    print(f'{len(branches)} событий, {sum(len(c) for c in branches.values())} ветвей, {n_ops} ops, {n_files} файлов; требуют проверки: {n} → {REPORT}')
 
 
 if __name__ == '__main__':

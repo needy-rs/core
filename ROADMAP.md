@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+Event extraction audit: reviewed 38 JINE branch diagnostics and 8 linear diagnostics across 12 events. Clean extraction reports 6 linear lines; a repeat also checks two retained effects against the previous dump. All three event tables matched across isolated runs. Changes to the C# source or diagnostic sequence reopen the group. Parity checks the linked Rust tests. Latest run: 1,539 Rust tests passed, 3 ignored; 13 Python tests passed. Fresh logical routes covered 26/26 entries, with 18 separate prepared route tests. Next: review any reopened group against its source before updating the fingerprint.
+
 Day 2 dispatch: the first frame and queued tutorial now suppress early stamps. Three `tutorial_day1` checks cover pending, active, prompted and reset states, including a higher-priority follower milestone. A prepared desktop replay from AfterHaisin showed one DayPassing, Day1_JINE009, a player stamp and tutorial completion in that order.
 
 Horror callbacks: day 25 keeps search and publication separate even across a slow frame, day 28 schedules chimes and publication from completed lines, and day 29 separates panel flips from noise changes. The runner now rejects attempts to finish on any day 29 dialogue line, including the first one that reproduced the premature transition. Focused checks cover the 1.2 s Hakkyo transition, fixed 16 s BANK interval and final shader reset. Next: compare the tilted view and touch coordinates on hardware.

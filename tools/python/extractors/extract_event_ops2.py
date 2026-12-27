@@ -7,7 +7,8 @@
 import glob, json, os, re
 
 try:
-    OPS = json.load(open('data/event_ops.json'))
+    with open('data/event_ops.json', encoding='utf-8') as source:
+        OPS = json.load(source)
 except FileNotFoundError:
     OPS = {}
 DE = {os.path.basename(p)[:-3]: open(p, encoding='utf-8').read() for p in glob.glob('decomp/ngov3/*.cs')}
@@ -53,5 +54,6 @@ for name, src in sorted(DE.items()):
         added[name] = ops
 
 OPS.update(added)
-json.dump(OPS, open('data/event_ops.json', 'w'), ensure_ascii=False, indent=0)
+with open('data/event_ops.json', 'w', encoding='utf-8') as out:
+    json.dump(OPS, out, ensure_ascii=False, indent=0, sort_keys=True)
 print(len(added), 'новых классов:', ', '.join(sorted(added)))

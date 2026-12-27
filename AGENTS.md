@@ -130,12 +130,18 @@ use optional `tqdm`; redirected output uses plain stage labels and milestones.
 
 ```bash
 python3 -B -m unittest discover -s tools/python
+python3 -B tools/python/checks/check_event_reports.py
 python3 -B tools/python/checks/check_parity.py
 cargo test                                  # lib + all bin tests
 cargo test --lib <substr>                   # one lib test, e.g. cargo test --lib branches_json
 cargo test --bin desktop <substr>           # desktop tests in src/bin/desktop/tests.rs
 cargo run --release --bin autoplay -- 40000 # logic-only run to an ending; SEED=<n>
 ```
+
+Event reports group reviewed diagnostics by event. A change to the C# source or
+the ordered diagnostics reopens the group. `check_event_reports.py` regenerates
+the three event tables twice in isolation. `check_parity.py` also checks that
+each referenced Rust test passed. Review behavior before changing a baseline.
 
 Tests need `decomp/` and generated `assets/`, not just the Rust code: some check
 files on disk (`anim`, `audio`, `cursor`, `stream`, `scene`), `uzagarami` reads

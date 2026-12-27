@@ -4,6 +4,11 @@ from pathlib import Path
 import re
 import subprocess
 
+if __package__:
+    from . import check_event_reports
+else:
+    import check_event_reports
+
 
 PREPARED = {
     "tests::day30_queue_to_gallery": ("Bad", "Work", "Normal", "Yarisute", "Grand", "DarkAngel", "Kyouso", "Sucide"),
@@ -123,6 +128,7 @@ def check():
     ignored = sum(int(count) for _, count in summaries)
     check_routes(passed, json.loads((root / "data/ending.json").read_text(encoding="utf-8")))
     names = [name.split("::")[-1] for name in passed]
+    check_event_reports.check(names)
     errors = []
     desktop_verified = desktop_open = 0
     for (system, _, fraction, completion), body in zip(table[2:], sections[2::2]):
