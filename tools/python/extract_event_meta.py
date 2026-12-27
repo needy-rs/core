@@ -1,4 +1,4 @@
-import glob, json, os, re
+import glob, json, re
 S = r"SingletonMonoBehaviour<EventManager>\.Instance\."
 flag_re = re.compile(S + r"(\w+) = ([^;]+);")
 
@@ -93,7 +93,6 @@ for p in sorted(glob.glob("decomp/ngov3/*.cs")):
     if any(meta.values()):
         out[name] = meta
 json.dump(out, open("data/event_meta.json", "w"))
-allc = len(glob.glob("decomp/ngov3/*.cs"))
 nev = sum(1 for p in glob.glob("decomp/ngov3/*.cs") if re.search(r"class \w+ : NgoEvent", open(p, encoding="utf-8").read()))
 print("NgoEvent classes:", nev, "| with meta:", len(out))
 import collections

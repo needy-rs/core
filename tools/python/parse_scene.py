@@ -1,4 +1,4 @@
-import re, sys, json, collections
+import re, sys, collections
 def parse(path):
     txt = open(path, encoding="utf-8").read()
     docs = re.split(r"^--- !u!(\d+) &(-?\d+)( stripped)?\n", txt, flags=re.M)
@@ -19,6 +19,4 @@ if __name__ == "__main__":
     objs = parse(sys.argv[1])
     cnt = collections.Counter(c for c,_,_ in objs.values())
     print("classes:", dict(cnt.most_common(12)))
-    gos = {fid: b for fid,(c,b,_) in objs.items() if c == 1}
-    rts = {fid: b for fid,(c,b,_) in objs.items() if c == 224}
-    print(len(gos), "GameObjects;", len(rts), "RectTransforms")
+    print(cnt[1], "GameObjects;", cnt[224], "RectTransforms")

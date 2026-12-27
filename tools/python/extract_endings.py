@@ -7,8 +7,6 @@ def wait_ms(expr):
     m = re.match(r"^(\d+)(?:,|$)", expr)
     if m:
         return int(m.group(1))
-    total = 0
-    found = False
     for k, v in CONST.items():
         mm = re.match(r"^Constants\." + k + r"(?:\s*/\s*(\d+))?(?:\s*\*\s*(\d+))?", expr)
         if mm:
@@ -16,7 +14,6 @@ def wait_ms(expr):
             if mm.group(1): val //= int(mm.group(1))
             if mm.group(2): val *= int(mm.group(2))
             return val
-    m = re.match(r"^Constants\.(\w+)\s*\*\s*(\d+)", expr)
     return None
 
 def parse_body(body):

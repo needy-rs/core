@@ -3,7 +3,7 @@
 
 
 
-import re, json, sys
+import re, json
 from export_scene import enum_names
 
 A = "assets_export/ExportedProject/Assets/GameObject/"

@@ -1,5 +1,5 @@
 
-import re, sys, json, os, shutil
+import re, json, os, shutil
 import export_scene as E
 t = open(E.A + 'Resources/StampTypeToData.asset', encoding='utf-8').read()
 spr = E.build_sprite_index()

@@ -1,4 +1,4 @@
-import glob, json, os, re
+import glob, json, re
 
 def split_args(s):
     out, depth, cur, instr = [], 0, "", False
@@ -55,14 +55,10 @@ def parse_playing(inner):
     if not jim and pos and pos[0] in ("true", "false"):
         jim = pos.pop(0)
     bad = "isBadComment" in named
-    if pos and pos[0] in ("true", "false") and "isBadComment" not in named:
-        pass
 
     nakami = pos[0] if pos else '""'
     rest = pos[1:]
     d = {"k": "jimaku" if jim == "true" else "comment", "text": text_ids(nakami), "bad": bad}
-    if bad and rest:
-        pass
     if rest and rest[0].startswith("StatusType."):
         d["stat"] = rest[0][len("StatusType."):]
         d["delta"] = int(rest[1]) if len(rest) > 1 else 1

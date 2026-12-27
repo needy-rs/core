@@ -13,16 +13,11 @@
 
 import json
 import re
-import sys
 
 import export_scene as E
 
 A = "assets_export/ExportedProject/Assets/"
 spr = E.build_sprite_index()
-
-
-def guid_of(meta_path):
-    return re.search(r"guid: (\w+)", open(meta_path, encoding="utf-8").read()).group(1)
 
 
 def category_value(blk):
@@ -34,14 +29,13 @@ cat_body = open(A + "MonoBehaviour/AnimationCategoryVODataStore.asset", encoding
 block = cat_body.split("  items:")[1].split("  animationCategoryEnum:")[0]
 cats = []
 
-cat_value = {}
+value_cat = {}
 for blk in re.split(r"\n  - id: ", block)[1:]:
     cid = re.match(r"'?([^'\n]+)'?", blk).group(1)
     sg = re.search(r"iconSprite: \{fileID: \d+, guid: (\w+)", blk)
     icon = spr.get(sg.group(1), {}).get("png") if sg else None
     cats.append({"id": cid, "icon": icon})
-    cat_value[category_value(blk)] = cid
-value_cat = cat_value
+    value_cat[category_value(blk)] = cid
 
 
 key_body = open(A + "MonoBehaviour/AnimationKeyVODataStore.asset", encoding="utf-8").read()

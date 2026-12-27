@@ -6,7 +6,7 @@
 
 
 
-import os, re, json, sys, shutil
+import os, re, json, shutil
 import export_scene as E
 names = E.enum_names("decomp/ngov3/AlphaType.cs")
 acts = E.enum_names("decomp/ngov3/ActionType.cs")

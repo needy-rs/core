@@ -1,4 +1,4 @@
-import glob, json, os, re, shutil
+import glob, json, os, re
 A = "assets_export/ExportedProject/Assets"
 guid2png = {}
 for m in glob.glob(A + "/Texture2D/*.png.meta"):

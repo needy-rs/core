@@ -141,7 +141,7 @@ def main():
     src, dst = sys.argv[1], sys.argv[2]
     if os.path.exists(dst):
         shutil.rmtree(dst)
-    for root, dirs, files in os.walk(src):
+    for root, _, files in os.walk(src):
         rel = os.path.relpath(root, src)
         os.makedirs(os.path.join(dst, rel), exist_ok=True)
         for f in files:

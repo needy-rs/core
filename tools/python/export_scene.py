@@ -1,4 +1,4 @@
-import sys, re, json, glob, collections, struct, os
+import sys, re, json, glob, os
 from parse_scene import parse, val, vec
 A = "assets_export/ExportedProject/Assets/"
 
@@ -150,7 +150,7 @@ def export(scene, out, path=None, quiet=False, spr=None):
                 g["graph"] = {"type": int(val(b, "type", "0")), "value": ref("value"), "max": ref("MaxValue"), "label": ref("label"),
                               "topic": ref("statusTopic"), "diff": ref("diffText"), "bars": [go_of(x) for x in bars]}
             if c == 114 and "m_FillCenter:" in b and "m_Sprite:" in b:
-                fid_, guid = fileref(b, "m_Sprite")
+                _, guid = fileref(b, "m_Sprite")
                 s = spr.get(guid)
                 g["image"] = {"sprite": s, "color": color(b, "m_Color"), "type": int(val(b, "m_Type", "0")),
                               "enabled": val(b, "m_Enabled", "1") == "1", "raycast": val(b, "m_RaycastTarget", "1") == "1"}
@@ -166,7 +166,7 @@ def export(scene, out, path=None, quiet=False, spr=None):
                 mg = re.search(r"m_margin: \{x: ([-\d.e]+), y: ([-\d.e]+), z: ([-\d.e]+), w: ([-\d.e]+)\}", b)
                 if mg and any(float(v) != 0 for v in mg.groups()): g["tmp"]["margin"] = [float(v) for v in mg.groups()]
             elif c == 212:
-                fid_, guid = fileref(b, "m_Sprite")
+                _, guid = fileref(b, "m_Sprite")
                 g["sprite_renderer"] = {"sprite": spr.get(guid), "color": color(b, "m_Color"), "order": int(val(b, "m_SortingOrder", "0")),
                                          "flip_x": val(b, "m_FlipX", "0") == "1", "flip_y": val(b, "m_FlipY", "0") == "1",
                                          "draw_mode": int(val(b, "m_DrawMode", "0")), "enabled": val(b, "m_Enabled", "1") == "1"}

@@ -47,8 +47,6 @@ def parse_file(text):
     i = 0
     while i < len(lines):
         line = lines[i]
-        stripped = line.strip()
-
 
         if loop_total and "currentTime < totalTime" in line and "for" in line:
             now += loop_total * 1000.0

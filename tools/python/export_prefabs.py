@@ -1,4 +1,4 @@
-import sys, re, json, glob, os
+import re, json, glob, os
 import shutil
 from pathlib import Path
 import export_scene as E

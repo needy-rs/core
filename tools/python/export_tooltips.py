@@ -8,7 +8,6 @@
 
 import json
 import re
-import sys
 
 import export_scene as E
 
@@ -22,7 +21,7 @@ def tooltip_type_names():
 def export_prefab(path, type_names):
     objs = E.parse(path)
     out = {}
-    for fid, (cls, body, _) in objs.items():
+    for cls, body, _ in objs.values():
         if cls != 114:
             continue
         if "m_Script: {fileID: 11500000, guid: %s" % TOOLTIP_GUID not in body:

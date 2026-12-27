@@ -23,7 +23,6 @@ OUT = 'data/event_ops.json'
 REPORT = 'tools/event_ops_report.txt'
 
 RE_CLASS = re.compile(r'public\s+(?:sealed\s+|abstract\s+|partial\s+)*class\s+(\w+)\s*:\s*NgoEvent')
-RE_METHOD = re.compile(r'\b(?:private|public|protected)\s+(?:async\s+)?(?:void|UniTask)\s+(\w+)\s*\(')
 
 
 OPS = [
@@ -236,7 +235,7 @@ def parse(src, i, end, out, cls, report, cond=None):
             else:
                 send = statement_end(src, body)
                 block, after = src[body:send], min(send + 1, end)
-            if any(x[0] in FX_KINDS for x in ops_of_safe(block, cls)):
+            if any(x[0] in FX_KINDS for x in ops_of_safe(block)):
                 report.add(cls, f'{m.group(0).split("(")[0].strip()} с действиями пропущен: {block.strip().splitlines()[0][:80] if block.strip() else ""}')
             i = after
             continue
@@ -257,7 +256,7 @@ def combine(a, b):
     return b if not a else f'{a} && {b}'
 
 
-def ops_of_safe(block, cls):
+def ops_of_safe(block):
     return [op for stmt in block.split(';') for op in ops_of(stmt)]
 
 
@@ -301,7 +300,7 @@ def collect(src, cls, report, seen=()):
         mb = method_body(src, name)
         if mb is None or 'StartOption' in mb or 'OnChangeHistory' in mb:
             continue
-        fx = [op for op in ops_of_safe(strip_subscriptions(mb), cls) if op[0] in FX_KINDS]
+        fx = [op for op in ops_of_safe(strip_subscriptions(mb)) if op[0] in FX_KINDS]
         if fx:
             report.add(cls, f'метод {name}() не разворачивается: ' + ', '.join(f'{o[0]}:{o[1]}' for o in fx))
 
