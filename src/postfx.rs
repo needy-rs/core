@@ -574,6 +574,9 @@ gl_FragColor = vec4(mix(base, col, clamp(weight, 0.0, 1.0)), 1.0);\n\
 
 
 pub fn fragment_source(effect: &str) -> Option<String> {
+    if effect == "OpaqueCopy" {
+        return Some(format!("{FRAG_HEADER}void main() {{ gl_FragColor = vec4(texture2D(Texture, uv).rgb, 1.0); }}"));
+    }
     if effect == "Yugami" { return None; }
     if effect == "NetShut" {
         return Some(format!("{FRAG_HEADER}{NETSHUT_FRAG}"));

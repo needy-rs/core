@@ -383,6 +383,10 @@ pub(super) fn composite(
         let (fx, w) = fx_list[0];
         fx.apply_to(&main.texture, w, tilt);
     } else if fx_list.is_empty() {
+        if let Some(copy) = post_fx.get("OpaqueCopy") {
+            copy.apply_to(&main.texture, 1.0, tilt);
+            return;
+        }
         draw_texture_ex(&main.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), rotation: -tilt, flip_y: RT_PLAIN_FLIP, ..Default::default() });
     } else {
         let (second, last) = scratch.get_or_insert_with(|| (post_target(sw, sh), now));

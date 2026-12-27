@@ -53,6 +53,59 @@ pub(super) fn apply_sidebar_hints(list: &mut Vec<scene::Item>, hints: &[String],
 
 
 
+#[test]
+fn pill_hover_tracks_the_visible_button_at_each_dose() {
+    let p = scene::prefabs();
+    let rect = scene::Rect { x: 268.0, y: 192.0, w: 810.0, h: 400.0 };
+    for (app, normal, extra) in [
+        ("PillDypass", "OkusuriDaypassModerate", "OkusuriDaypassOverdose"),
+        ("PillPuron", "OkusuriPuronModerate", "OkusuriPuronOverdose"),
+        ("PillHipron", "OkusuriHipuronModerate", "OkusuriHiPuronOverdose"),
+    ] {
+        let tekiryou = super::pill_tekiryou(app).unwrap();
+        let hinted = [extra.to_string()];
+        let layout = |dose| {
+            let sheet = scene::PillSheetView { app, dose, tekiryou, shake: 0.0 };
+            scene::window_layout_dyn(&p, app, "", rect, &|_| None, &scene::Dyn {
+                pill_sheet: Some(&sheet), hinted: Some(&hinted), ..Default::default()
+            }).1
+        };
+        let button = layout(tekiryou + 1).into_iter().find(|h| h.action == extra).unwrap().rect;
+        let point = (button.x + button.w / 2.0, button.y + button.h / 2.0);
+        for (dose, expected) in [(0, None), (tekiryou, Some(normal)), (tekiryou + 1, Some(extra))] {
+            let hits = layout(dose);
+            let (tip, action) = pill_hover(&p, app, rect, point, dose, &hits);
+            assert_eq!(action.as_deref(), expected, "{app} {dose}");
+            assert!(tip.is_none());
+            let sheet = scene::PillSheetView { app, dose, tekiryou, shake: 0.0 };
+            let (mut items, _) = scene::window_layout_dyn(&p, app, "", rect, &|_| None, &scene::Dyn {
+                pill_sheet: Some(&sheet), ..Default::default()
+            });
+            highlight_pill_button(&mut items, point, action.as_deref());
+            assert_eq!(items.iter().filter_map(|i| i.sprite()).filter(|s| s.png == "BaseButtonHovered_0.png").count(), usize::from(expected.is_some()));
+        }
+    }
+}
+
+pub(super) fn highlight_pill_button(items: &mut [scene::Item], point: (f32, f32), action: Option<&str>) {
+    if !action.is_some_and(|a| a.starts_with("Okusuri")) { return; }
+    for item in items.iter_mut().filter(|i| i.rect.contains(point)) {
+        if let scene::Kind::Image { sprite: Some(sprite), .. } = &mut item.kind {
+            if sprite.png == "BaseButton_0.png" { sprite.png = "BaseButtonHovered_0.png".into(); }
+        }
+    }
+}
+
+pub(super) fn pill_hover(p: &scene::Prefabs, app: &str, rect: scene::Rect, point: (f32, f32), dose: i32, hits: &[scene::ActionHit]) -> (Option<scene::HoverTip>, Option<String>) {
+    let Some(hit) = hits.iter().rev().find(|h| h.rect.contains(point)) else { return (None, None) };
+    if hit.action.starts_with("pill:dose:") {
+        let tip = super::pill_tekiryou(app).and_then(|n| scene::pill_sheet_tip(p, app, rect, dose, n));
+        (tip, None)
+    } else {
+        (None, hit.action.starts_with("Okusuri").then(|| hit.action.clone()))
+    }
+}
+
 pub(super) fn action_tooltip(g: &Game, action: &str) -> Option<scene::StatusTooltipView> {
     let cmd_id = choose_command(action, &g.status, g.status.is_today_gangimari)?;
     status_tooltip(g, action, &cmd_id)

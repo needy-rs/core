@@ -6,9 +6,15 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+Status preview: compared the day 2 recommended dose in Wine and the desktop replay at 960×540. The panel over pink sampled RGB (208, 235, 252) in Wine and (208, 235, 253) after correcting opacity and compositing. Visible pill buttons use the hovered sprite. Parity: 1,546 passed, 3 ignored; 374/374 checklist rows. Next: check the composite on Android hardware.
+
+Window drag audio: a local Wine day 2 recording captured a sustained movement cue and a distinct release on Hang Out, plus a movement cue on Task Manager. Ordinary movable windows now use the same drag sounds as pill windows. Tests cover stationary clicks, additional moves, locked windows and the separate 2D window path. Next: verify touch interruption on hardware.
+
+Window focus: on a copied day 2 save under Wine, clicking Play Game behind Webcam raised Hang Out; a second click started the game action. At the same screen coordinates a prepared day 4 desktop replay previously started it on the first click. It now raises Asobu first and dispatches EntameGame once on the second click. The gate covers action table entries and preserves title controls. Next: check touch focus and non-command buttons separately.
+
 BIOS: Booting Windose20 now uses the Press Start 2P atlas. At 960×540 the static label matches the local Wine capture in size and position (203×12, zero mask differences, maximum brightness delta 1). The growing dots were excluded. Next: compare other scales.
 
-Shortcut hints: Keijiban and Dinder now use the same topic condition for the badge and tooltip. Hipron retains button hints but has no sheet tooltip in the Steam prefab. Layout tests cover both hint states and the three pill sheets. Parity: 1,543 passed, 3 ignored. Next: check hover targets when dose changes hide a button.
+Shortcut hints: Keijiban and Dinder use the same topic condition for the badge and tooltip. Pill previews use the current frame's button hits. A Russian desktop replay at (400, 280) previously showed an overdose preview before any button appeared. The same point now shows nothing initially and previews the normal action after two Dypass clicks. Tests cover three dose states on each of Dypass, Puron and Hipron. Next: verify touch previews on hardware.
 
 Single action waits: 15 commands now accept an early click at the sole DelaySkippable call. EntameGame also stops its own sound. A prepared desktop YouTube replay reached Result at 24.5 s before the 27.19 s deadline. Tests cover each command, fixed waits and the separate Egosa stages. Next: check multi-stage actions individually.
 

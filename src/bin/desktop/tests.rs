@@ -746,12 +746,21 @@ mod manual_tests {
     }
 
     #[test]
-    fn pill_windows_use_movable_object_drag_sfx() {
-        for app in ["Pills", "PillDypass", "PillPuron", "PillHipron", "PillHappa", "PillPsyche", "PillPuron_Horror"] {
-            assert_eq!(pill_drag_cues(app), Some(("SE_pill_guiiin", "SE_poko")), "{app}");
-        }
-        for app in ["Webcam", "TaskManager", "TimePassDialog", "Pill", "Pillow"] {
-            assert_eq!(pill_drag_cues(app), None, "{app}");
+    fn ordinary_windows_use_movable_object_drag_sfx() {
+        let titles = needy::windows::app_data();
+        assert_eq!((DRAG_START, DRAG_RELEASE), ("SE_pill_guiiin", "SE_poko"));
+        for app in ["Asobu", "Internet", "Webcam", "TaskManager", "PillDypass", "PillPuron", "PillHipron", "PillHappa", "PillPsyche", "PillPuron_Horror", "Jine", "Poketter", "EgosaResult"] {
+            let mut windows = needy::windows::Windows::new();
+            windows.new_window(app, false).unwrap();
+            let audible = !matches!(app, "Jine" | "Poketter" | "EgosaResult");
+            let mut drag = WindowDrag { app: app.into(), x: 10.0, y: 10.0, guiiin: false };
+            assert!(!drag.update(&mut windows, &titles, (10.0, 10.0)));
+            assert_eq!(drag.update(&mut windows, &titles, (21.0, 15.0)), audible, "{app}");
+            assert!(!drag.update(&mut windows, &titles, (31.0, 24.0)));
+            assert_eq!(drag.guiiin, audible);
+            windows.unmovable(app);
+            drag.guiiin = false;
+            assert!(!drag.update(&mut windows, &titles, (41.0, 32.0)));
         }
     }
 

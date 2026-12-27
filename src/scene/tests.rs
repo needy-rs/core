@@ -1028,6 +1028,14 @@ fn status_tooltip_draws_prefab_panel_rows_and_hides_empty() {
     let root = items.iter().find(|i| i.path == "/StatusTooltip2D").expect("корень подсказки");
     assert!((root.rect.w - 600.0).abs() < 0.5 && (root.rect.h - 826.35).abs() < 0.5, "{:?}", root.rect);
     assert!(matches!(&root.kind, Kind::Image { sprite: Some(s), .. } if s.png == "tuuti.png"));
+    let Kind::Image { color, .. } = &root.kind else { unreachable!() };
+    let alpha = color[3] * root.alpha;
+    for (behind, expected) in [([249, 227, 255], [208, 235, 252]), ([77, 35, 207], [196, 226, 248])] {
+        for (i, base) in [205, 236, 253].into_iter().enumerate() {
+            let value = base as f32 * alpha + behind[i] as f32 * (1.0 - alpha);
+            assert!((value - expected[i] as f32).abs() <= 3.0, "{behind:?}: {i} {value}");
+        }
+    }
     assert!(!has_text("あそぶ"), "ActionName: m_IsActive 0 и код не включает");
     assert!(has_text("Поболтаем?!!") && has_text("Можно обсудить со зрителями любую тему."));
     assert!(has_text("Подписчики") && has_text("↑") && has_text("Прилежный стример: бонус") && has_text("×2"));

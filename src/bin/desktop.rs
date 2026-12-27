@@ -640,7 +640,7 @@ async fn main() {
     let mut frame_t0 = get_time();
     let trace_frames = std::env::var_os("NEEDY_FRAME_LOG").is_some();
     let mut peak_ms = 0.0_f32;
-    let mut post_fx: HashMap<&'static str, PostFx> = ["OD", "OD2", "OD3", "Psyche", "Weed", "GoCrazy", "Kyouizon", "Bleeding", "SatujinNoise", "SatujinGata", "Anmaku", "Otona", "Noisy", "Invert", "horror", "Yugami", "BloomLight", "Kakusei", "Powapowa", "NetShut", "DayPassingNoise", "PoemNoise"]
+    let mut post_fx: HashMap<&'static str, PostFx> = ["OpaqueCopy", "OD", "OD2", "OD3", "Psyche", "Weed", "GoCrazy", "Kyouizon", "Bleeding", "SatujinNoise", "SatujinGata", "Anmaku", "Otona", "Noisy", "Invert", "horror", "Yugami", "BloomLight", "Kakusei", "Powapowa", "NetShut", "DayPassingNoise", "PoemNoise"]
         .into_iter()
         .filter_map(|k| PostFx::new(k).map(|p| (k, p)))
         .collect();
@@ -1577,47 +1577,8 @@ async fn main() {
 
             let tooltips_off = *win_kind == needy::windows::WinKind::NoInteractive
                 || app == "TaskManager" && g.flags.now_ending_name.as_deref() == Some("Ideon");
-            if topmost_hover == Some(wi) && !tooltips_off && hover_point.0 >= rect.x && hover_point.0 <= rect.x + rect.w && hover_point.1 >= rect.y && hover_point.1 <= rect.y + rect.h {
-                let hovers_here = scene::window_hovers(&prefabs, app, rect, &hinted_acts);
-                if std::env::var("NEEDY_TIP_DEBUG").is_ok() {
-                    for t in &hovers_here {
-                        eprintln!("TIP target {app} {:?} rect={:?}", t.body.chars().take(16).collect::<String>(), t.rect);
-                    }
-                }
-                hover_tip = scene::hover_tip_at(hovers_here, hover_point);
-
-
-
-                if let Some(tekiryou) = pill_tekiryou(app) {
-                    if scene::pill_sheet_rect(&prefabs, app, rect).is_some_and(|r| {
-                        hover_point.0 >= r.x && hover_point.0 <= r.x + r.w && hover_point.1 >= r.y && hover_point.1 <= r.y + r.h
-                    }) {
-                        let dose = *pill_dose.get(app).unwrap_or(&0);
-                        hover_tip = scene::pill_sheet_tip(&prefabs, app, rect, dose, tekiryou);
-                    }
-                }
-
-
-                if let Some(a) = scene::action_at_dyn(&prefabs, app, rect, hover_point, Some(&goout_view)) {
-                    if let Some(v) = action_tooltip(&g, &a) {
-                        if hinted_acts.iter().any(|h| h == &a) {
-                            if let Some(t) = scene::sys_text("System_NewNeta") {
-                                hover_tip = Some(scene::HoverTip {
-                                    rect: scene::Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 },
-                                    speaker: scene::sys_text("Tooltip_Ame").unwrap_or_default(),
-                                    body: t,
-                                    icon: Some(scene::TIP_ICON_AME),
-                                    tutorial: false,
-                                });
-                            }
-                        }
-                        hover_status = Some(v);
-                        hover_status_right = hover_point.0 > CANVAS_W / 2.0;
-                    }
-                }
-
-
-
+            let hovered = topmost_hover == Some(wi) && !tooltips_off && rect.contains(hover_point);
+            if hovered {
                 if let Some((_, hs)) = prev_win_hits.iter().find(|(r, _)| (r.x - rect.x).abs() < 0.5 && (r.y - rect.y).abs() < 0.5 && (r.w - rect.w).abs() < 0.5 && (r.h - rect.h).abs() < 0.5) {
                     if let Some(h) = hs.iter().rev().find(|h| h.action.starts_with("chipstatus:") && hover_point.0 >= h.rect.x && hover_point.0 <= h.rect.x + h.rect.w && hover_point.1 >= h.rect.y && hover_point.1 <= h.rect.y + h.rect.h) {
                         let mut it = h.action.split(':').skip(1);
@@ -1947,6 +1908,40 @@ async fn main() {
                     let (hx, hy) = (h.rect.x + h.rect.w / 2.0, h.rect.y + h.rect.h / 2.0);
                     for o in hits_w.iter().filter(|o| hx >= o.rect.x && hx <= o.rect.x + o.rect.w && hy >= o.rect.y && hy <= o.rect.y + o.rect.h) {
                         eprintln!("NADE over head: {} {:?}", o.action, o.rect);
+                    }
+                }
+            }
+            focus_actions(&mut hits_w, *active);
+            if hovered && hover_status.is_none() {
+                let (tip, action) = if let Some(sheet) = &pill_sheet {
+                    let result = pill_hover(&prefabs, app, rect, hover_point, sheet.dose, &hits_w);
+                    highlight_pill_button(&mut items, hover_point, result.1.as_deref());
+                    result
+                } else {
+                    let hovers = scene::window_hovers(&prefabs, app, rect, &hinted_acts);
+                    if std::env::var_os("NEEDY_TIP_DEBUG").is_some() {
+                        for t in &hovers {
+                            eprintln!("TIP target {app} {:?} rect={:?}", t.body.chars().take(16).collect::<String>(), t.rect);
+                        }
+                    }
+                    (scene::hover_tip_at(hovers, hover_point), scene::action_at_dyn(&prefabs, app, rect, hover_point, Some(&goout_view)))
+                };
+                hover_tip = tip;
+                if let Some(a) = action.filter(|_| *active) {
+                    if let Some(v) = action_tooltip(&g, &a) {
+                        if hinted_acts.contains(&a) {
+                            if let Some(t) = scene::sys_text("System_NewNeta") {
+                                hover_tip = Some(scene::HoverTip {
+                                    rect: scene::Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 },
+                                    speaker: scene::sys_text("Tooltip_Ame").unwrap_or_default(),
+                                    body: t,
+                                    icon: Some(scene::TIP_ICON_AME),
+                                    tutorial: false,
+                                });
+                            }
+                        }
+                        hover_status = Some(v);
+                        hover_status_right = hover_point.0 > CANVAS_W / 2.0;
                     }
                 }
             }
@@ -2751,7 +2746,7 @@ async fn main() {
                 }
             } else if let Some(app) = act.strip_prefix("win:grab:") {
                 do_action = None;
-                drag = click.map(|(cx, cy)| WindowDrag { app: app.to_string(), x: cx, y: cy, moved: false, guiiin: false });
+                drag = click.map(|(cx, cy)| WindowDrag { app: app.to_string(), x: cx, y: cy, guiiin: false });
             } else if let Some(app) = act.strip_prefix("win:close:") {
                 do_action = None;
 
@@ -4603,29 +4598,13 @@ async fn main() {
             }
         } }
 
-        if let Some(mut d) = drag.clone() {
-            if let Some((cx, cy)) = drag_point {
-                let sc = window_scale(&d.app, titles.get(&d.app).is_some_and(|a| a.is2d));
-                g.windows.move_window(&d.app, (cx - d.x) / sc, (cy - d.y) / sc);
-
-                if !d.moved && (cx != d.x || cy != d.y) {
-                    d.moved = true;
-                    if let Some((start, _)) = pill_drag_cues(&d.app) {
-                        want_se.push(start.into());
-                        d.guiiin = true;
-                    }
-                }
-                d.x = cx;
-                d.y = cy;
-                drag = Some(d);
-            } else {
-
-                if let Some((start, release)) = pill_drag_cues(&d.app) {
-                    if d.guiiin { want_stop_type.push(start.into()); }
-                    if d.moved { want_se.push(release.into()); }
-                }
-                drag = None;
+        if let Some(point) = drag_point {
+            if drag.as_mut().is_some_and(|d| d.update(&mut g.windows, &titles, point)) {
+                want_se.push(DRAG_START.into());
             }
+        } else if drag.take().is_some_and(|d| d.guiiin) {
+            want_stop_type.push(DRAG_START.into());
+            want_se.push(DRAG_RELEASE.into());
         }
         if let Ok(v) = std::env::var("NEEDY_DRAG") {
 

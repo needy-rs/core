@@ -322,7 +322,7 @@ if boot_stage < 3 {
             click_b = None;
         } else if let Some((_, Some(h), _)) = front {
             if let Some(key) = h.action.strip_prefix("win:grab:") {
-                drag = Some(WindowDrag { app: key.into(), x: cx, y: cy, moved: false, guiiin: false });
+                drag = Some(WindowDrag { app: key.into(), x: cx, y: cy, guiiin: false });
             } else if let Some(app) = h.action.strip_prefix("win:close:") {
                 boot_win.close_app(app);
                 if app == "ManualHaishin" { audio.bgm("BGM_OP_PV", false).await; }
@@ -534,16 +534,17 @@ if boot_stage < 3 {
     }
     if let Some((cx, cy)) = drag_point.filter(|_| boot_stage == 2 && !boot_dd_open && welcome.is_none()) {
         if let Some(d) = drag.as_mut().filter(|d| boot_win.is_app_active(&d.app)) {
-            let sc = if boot_win.get(&d.app).and_then(|w| titles.get(&w.app)).is_some_and(|a| a.is2d) { 0.926 } else { 1.0 };
-            boot_win.move_window(&d.app, (cx - d.x) / sc, (cy - d.y) / sc);
-            (d.x, d.y) = (cx, cy);
+            if d.update(&mut boot_win, &titles, (cx, cy)) { audio.se(DRAG_START).await; }
         }
         if let Some((key, edge, (sx, sy), orig, is2d)) = resize.as_ref().filter(|r| boot_win.is_app_active(&r.0)) {
             let sc = if *is2d { 0.926 } else { 1.0 };
             boot_win.resize_window(key, *orig, *edge, (cx - sx) / sc, (cy - sy) / sc, *is2d);
         }
     } else {
-        drag = None;
+        if drag.take().is_some_and(|d| d.guiiin) {
+            audio.stop_by_type(DRAG_START);
+            audio.se(DRAG_RELEASE).await;
+        }
         resize = None;
     }
 

@@ -658,6 +658,9 @@ pub fn status_tooltip_layout(v: &StatusTooltipView, screen: Rect, cursor_on_righ
     }
     let mut hits = vec![];
     collect_window(root, screen, Some(rect), &[], "", 1.0, "", &mut out, &mut hits, &over, &over);
+    if let Some(Item { kind: Kind::Image { color, .. }, .. }) = out.first_mut().filter(|item| item.path == "/StatusTooltip2D") {
+        color[3] = 0.94;
+    }
     let Some(dp) = find_by_name(root, "DiffParent").map(|n| layout(&n.xf, rect)) else { return out };
     let mut top = dp.y + dp.h;
     

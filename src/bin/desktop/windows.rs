@@ -61,6 +61,29 @@ fn crash_wallpaper_uses_burakura_sprite_without_changing_shell_geometry() {
     assert_eq!(before, list.iter().map(|item| item.rect).collect::<Vec<_>>());
 }
 
+pub(super) fn focus_actions(hits: &mut Vec<scene::ActionHit>, active: bool) {
+    if !active {
+        hits.retain(|h| h.action.contains(':') || needy::master::act_cached().find(&h.action).is_none());
+    }
+}
+
+#[test]
+fn background_game_click_only_raises_asobu_before_the_command() {
+    let mut windows = Windows::new();
+    windows.new_window("Asobu", false).unwrap();
+    windows.new_window("Webcam", false).unwrap();
+    let rect = SRect { x: 560.0, y: 346.0, w: 578.0, h: 321.0 };
+    let rects = [("Asobu".into(), rect, needy::windows::WinKind::Normal)];
+    for expected in [false, true] {
+        let mut hits = ["EntameGame", "win:close:Asobu"].map(|action| scene::ActionHit { action: action.into(), rect }).to_vec();
+        focus_actions(&mut hits, windows.is_app_active("Asobu"));
+        raise_clicked_window(&mut windows, Some((720.0, 482.0)), &rects);
+        assert!(windows.is_app_active("Asobu"));
+        assert_eq!(hits.iter().any(|h| h.action == "EntameGame"), expected);
+        assert!(hits.iter().any(|h| h.action == "win:close:Asobu"));
+    }
+}
+
 pub(super) fn focus_frame(items: &mut [scene::Item], active: bool) {
     if !active { return; }
     let Some(frame) = items.first_mut() else { return };
@@ -171,13 +194,8 @@ pub(super) fn pill_tekiryou(app: &str) -> Option<i32> {
 
 
 
-pub(super) fn pill_drag_cues(app: &str) -> Option<(&'static str, &'static str)> {
-    matches!(
-        app,
-        "Pills" | "PillDypass" | "PillPuron" | "PillHipron" | "PillHappa" | "PillPsyche" | "PillPuron_Horror"
-    )
-    .then_some(("SE_pill_guiiin", "SE_poko"))
-}
+pub(super) const DRAG_START: &str = "SE_pill_guiiin";
+pub(super) const DRAG_RELEASE: &str = "SE_poko";
 
 
 pub(super) fn pill_shake_offset(t: f32) -> f32 {
@@ -382,9 +400,20 @@ pub(super) struct WindowDrag {
     pub(super) x: f32,
     pub(super) y: f32,
 
-    pub(super) moved: bool,
-
     pub(super) guiiin: bool,
+}
+
+impl WindowDrag {
+    pub(super) fn update(&mut self, windows: &mut Windows, titles: &HashMap<String, needy::windows::AppData>, point: (f32, f32)) -> bool {
+        if point == (self.x, self.y) { return false; }
+        let Some(app) = windows.get(&self.app).and_then(|w| titles.get(&w.app)) else { return false };
+        let scale = window_scale(&app.app, app.is2d);
+        let moved = windows.move_window(&self.app, (point.0 - self.x) / scale, (point.1 - self.y) / scale);
+        (self.x, self.y) = point;
+        if !moved || app.is2d || self.guiiin { return false; }
+        self.guiiin = true;
+        true
+    }
 }
 
 pub(super) fn click_on_window(click: Option<(f32, f32)>, rects: &[(String, SRect, needy::windows::WinKind)]) -> bool {
