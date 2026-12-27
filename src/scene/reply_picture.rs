@@ -40,7 +40,7 @@ pub(super) fn size(name: &str, width: f32) -> (f32, f32) {
         if let Some(&ratio) = cache.get(name) {
             return ratio;
         }
-        let ratio = load_ratio(&format!("assets/scene/pics/{name}.png")).unwrap_or(1.0);
+        let ratio = load_ratio(crate::assets::resolve(&format!("assets/scene/pics/{name}.png"))).unwrap_or(1.0);
         cache.insert(name.to_owned(), ratio);
         ratio
     });

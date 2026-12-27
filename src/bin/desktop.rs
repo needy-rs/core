@@ -19,6 +19,7 @@ use needy::status::StatusType;
 use needy::windows::State;
 use needy::boot::Action;
 use needy::cursor;
+use needy::assets::resolve;
 use std::collections::{HashMap, HashSet};
 
 #[path = "desktop/viewport.rs"]
@@ -142,7 +143,7 @@ fn conf() -> Conf {
 fn read_asset(path: &str) -> std::io::Result<Vec<u8>> {
     let out = std::sync::Arc::new(std::sync::Mutex::new(None));
     let slot = out.clone();
-    macroquad::miniquad::fs::load_file(path, move |r| {
+    macroquad::miniquad::fs::load_file(resolve(path), move |r| {
         *slot.lock().unwrap() = Some(r.map_err(|e| std::io::Error::new(std::io::ErrorKind::NotFound, e.to_string())));
     });
     let res = match out.lock().unwrap().take() {
@@ -260,6 +261,9 @@ async fn main() {
 
 
 
+    if let Ok(bytes) = read_asset("assets/aliases.json") {
+        needy::assets::install(&bytes);
+    }
     apply_font(needy::settings::current_lang()).await;
     ensure_emoji_tex().await;
     let mut roots = scene::main_scene();
@@ -286,7 +290,7 @@ async fn main() {
 
     let mut cursor_tex: HashMap<cursor::Kind, Texture2D> = HashMap::new();
     for kind in cursor::Kind::ALL {
-        if let Ok(t) = load_texture(&kind.path()).await {
+        if let Ok(t) = load_texture(resolve(&kind.path())).await {
             t.set_filter(FilterMode::Nearest);
             cursor_tex.insert(kind, t);
         }
@@ -296,7 +300,7 @@ async fn main() {
     for it in &list {
         if let Kind::Image { sprite: Some(s), .. } = &it.kind {
             if !tex.contains_key(&s.png) {
-                let t = load_texture(&scene_asset_path(&s.png)).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
+                let t = load_texture(resolve(&scene_asset_path(&s.png))).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
                 tex.put(s.png.clone(), t);
             }
         }
@@ -304,7 +308,7 @@ async fn main() {
 
     for png in needy::notifications::TEXTURES {
         if !tex.contains_key(png) {
-            let t = load_texture(&format!("assets/scene/{png}")).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
+            let t = load_texture(resolve(&format!("assets/scene/{png}"))).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
             tex.put(png.to_string(), t);
         }
     }

@@ -22,15 +22,12 @@ EOF
 python3 - "$out" <<'PY'
 from pathlib import Path
 import sys
-from tools.python.release_windows import bundle, copy_pe, windows_assets
+from tools.python.release_windows import bundle, copy_pe, stage_assets
 
 out = Path(sys.argv[1])
 release = Path('target/x86_64-pc-windows-msvc/release')
 binary = out / 'needy.exe'
 copy_pe(release / 'desktop.exe', binary)
-for path in windows_assets(p for p in Path('assets').rglob('*') if p.is_file()):
-    target = out / path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.hardlink_to(path)
-bundle(binary, release / 'launcher_win.exe', out.parent, readme=out / 'README.txt')
+stage_assets(out)
+bundle(binary, release / 'launcher_win.exe', out.parent, readme=out / 'README.txt', staged=out)
 PY

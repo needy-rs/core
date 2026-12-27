@@ -536,7 +536,7 @@ async fn load_face(key: &'static str) {
     if FONTS.with(|m| m.borrow().contains_key(key)) { return; }
     let caution = matches!(key, "dinkie7" | "caution9");
     if key != "dinkie7" { coverage_has(key, ' '); }
-    if let Ok(mut f) = load_ttf_font(font_path(key)).await {
+    if let Ok(mut f) = load_ttf_font(needy::assets::resolve(font_path(key))).await {
         if caution { f.set_filter(FilterMode::Nearest); }
         FONTS.with(|m| m.borrow_mut().insert(key, f));
     }
@@ -623,7 +623,7 @@ pub(super) fn downscale_image_to_cap(mut img: Image, cap: u16) -> Image {
 
 pub(super) async fn ensure_emoji_tex() {
     if EMOJI_TEX.with(|t| t.borrow().is_some()) { return; }
-    let Ok(img) = load_image(&format!("assets/scene/{EMOJI_PNG}")).await else { return };
+    let Ok(img) = load_image(needy::assets::resolve(&format!("assets/scene/{EMOJI_PNG}"))).await else { return };
     let (ow, oh) = (img.width, img.height);
     let img = downscale_image_to_cap(img, emoji_atlas_max());
     if std::env::var("NEEDY_TEX_LOG").is_ok() {

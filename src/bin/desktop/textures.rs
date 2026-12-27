@@ -129,7 +129,7 @@ pub(super) async fn ensure_tex(tex: &mut TexCache, png: &str) {
         return;
     }
     if std::env::var("NEEDY_TEX_LOG").is_ok() { eprintln!("TEX load {png} t={:.3}", get_time()); }
-    let t = load_texture(&scene_asset_path(png)).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
+    let t = load_texture(needy::assets::resolve(&scene_asset_path(png))).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
     tex.put(png.to_string(), t);
 }
 

@@ -110,6 +110,13 @@ cargo run --release --bin desktop
 `bootstrap.sh` generates `data/*.json` and `assets/{scene,tex,audio,font,cursor,videos,tinder}`
 from local game inputs. The legacy `tools/data_src/` directory is ignored.
 
+Keep the development `assets/` tree complete. Release scripts run
+`tools/python/compact_assets.py` on a staging copy only. Its `assets/aliases.json`
+maps duplicate paths directly to the retained files. Resolve runtime asset paths
+through `needy::assets::resolve` before opening them, including direct texture
+and font loads. Video streams keep their original paths. Replace staged files
+atomically when recompressing: Windows and Android may hard-link source files.
+
 ## Commands
 
 ```bash

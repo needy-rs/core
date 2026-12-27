@@ -1,4 +1,5 @@
 pub mod video;
+pub mod assets;
 pub mod cmd;
 pub mod status;
 pub mod game;

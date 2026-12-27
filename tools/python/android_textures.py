@@ -43,8 +43,6 @@ def prepare(root):
         else:
             raise SystemExit(f'Conflicting Android texture: {path.name}')
     print(f'Removed {saved / 1e6:.1f} MB of duplicate textures')
-    saved = sum(optimize(path) for path in scene.glob('*.png'))
-    print(f'Saved {saved / 1e6:.1f} MB with lossless PNG compression')
 
 
 if __name__ == '__main__':

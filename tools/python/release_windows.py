@@ -10,6 +10,11 @@ import tarfile
 import tempfile
 import zipfile
 
+if __package__:
+    from .compact_assets import compact
+else:
+    from compact_assets import compact
+
 
 def report(path, manifest):
     print(path, flush=True)
@@ -98,9 +103,25 @@ def windows_assets(paths):
     return sorted(files.values(), key=Path.as_posix)
 
 
-def bundle(binary, launcher, dist, manifest=None, readme=None):
-    assets = windows_assets(path for path in Path('assets').rglob('*') if path.is_file())
+def stage_assets(root):
+    for path in windows_assets(p for p in Path('assets').rglob('*') if p.is_file()):
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            target.hardlink_to(path)
+        except FileExistsError:
+            raise
+        except OSError:
+            shutil.copyfile(path, target)
+    compact(root / 'assets')
+
+
+def bundle(binary, launcher, dist, manifest=None, readme=None, staged=None):
     with tempfile.TemporaryDirectory(dir=dist) as temp:
+        if staged is None:
+            staged = Path(temp)
+            stage_assets(staged)
+        assets = sorted((staged / 'assets').rglob('*'), key=Path.as_posix)
         archive = Path(temp, 'needy-win64.zip')
         one = Path(temp, 'needy-win64-one.exe')
         copy_pe(launcher, one)
@@ -113,7 +134,8 @@ def bundle(binary, launcher, dist, manifest=None, readme=None):
                 if readme is not None:
                     add_file(portable, readme, 'README.txt')
                 for path in assets:
-                    add_file(portable, path, path.as_posix(), tar)
+                    if path.is_file():
+                        add_file(portable, path, path.relative_to(staged).as_posix(), tar)
             output.seek(offset)
             digest = hashlib.sha256()
             for chunk in iter(lambda: output.read(1024 * 1024), b''):
