@@ -25,18 +25,13 @@
 
 ## 平台与本地测试
 
-Needy.rs 支持 Linux、Windows 和 Android，尚未在 macOS 上验证。
-
-**磁盘空间（Linux x86-64）。** 单文件版 `needy-one` 占 **1.13 GiB**。首次启动会解压出可执行文件（20.1 MiB）和资源，另占 **1.43 GiB**。同时保留两者时，每个版本共占 **2.56 GiB**。以上为文件逻辑大小之和，不含存档和构建中间文件。本机 Steam 原版安装目录为 1.26 GiB。
-
-| 场景 | PSS (MiB) | RSS (MiB) |
+| 指标 | Steam 原版 | Needy.rs |
 | :--- | ---: | ---: |
-| 登录界面 | 153 | 231 |
-| 第 10 天的桌面 | 121 | 200 |
-| 设置 | 218 | 297 |
-| 切换音乐后 | 158 | 236 |
+| 未压缩文件大小 | 1.352 GB | 1.343 GB |
+| 启动后常驻内存（RSS） | 第 22 秒约 1,161 MiB | 第 3 秒约 260 MiB |
+| 平台 | Windows、macOS | Windows、Linux、Android、macOS（未经验证） |
 
-PSS 按比例分摊共享内存页，RSS 则计入全部共享页。以上数据为 Linux 下单个进程在预设场景中的快照，分辨率为 960×540，界面语言为俄语。内存占用随场景、语言和分辨率变化。此前通过 Steam 启动 `Windose.exe` 22 秒后测得 RSS 为 1,161 MiB，场景和采样时间不同，仅供参考。
+文件大小按逻辑大小合计，1 GB 为十亿字节。移植版统计了 `assets/` 和内嵌生成数据的发行版可执行文件。RSS 为 Linux 下的单进程采样值，分别取自通过 Steam 启动的 `Windose.exe` 和启动中的 `desktop`。两次采样时间不同，均不计入辅助进程。
 
 ## 构建
 
@@ -65,8 +60,6 @@ PSS 按比例分摊共享内存页，RSS 则计入全部共享页。以上数据
 
 桌面版先在工作目录查找 `assets/`，找不到时再到可执行文件所在目录查找。设置 `settings.json` 和存档 `saves/` 保存在工作目录中。
 
-**单文件版。** 每个构建版本都有独立的工作目录，Linux 默认为 `~/.local/share/needy-bundle/<id>/`，Windows 默认为 `%LOCALAPPDATA%\needy-bundle\<id>\`。更新或删除旧目录前，请备份已有的 `saves/`、`save.json`（快速存档）和 `settings.json`。首次启动新版并退出后，将备份复制到新目录。
-
 ### Windows x64 （无需 WSL）
 
 - Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
@@ -87,13 +80,11 @@ dist\needy.exe
 
 ### 在 Linux 上打包
 
-- Linux → `tar`, `zstd`
-- Linux → Windows x64 → `cargo-xwin`, Python 3.14+ / `zstd`
+- Linux → `zstd`, `7z`
+- Linux → Windows x64 → `cargo-xwin`, `7z`
 
 ```bash
-./tools/release.sh      # Linux — dist/needy
-./tools/bundle.sh       # Linux — dist/needy-one
-./dist/needy-one --install-desktop  # Linux — Needy.rs (.desktop)
+./tools/bundle.sh       # Linux — dist/needy + dist/needy-one
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + 单文件 EXE
 ```
 

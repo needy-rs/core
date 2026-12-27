@@ -25,18 +25,13 @@
 
 ## 対応環境と測定結果
 
-Needy.rs は Linux、Windows、Android に対応しています。macOS は未検証です。
-
-**ディスク容量（Linux x86-64）。** `needy-one` は **1.13 GiB** です。初回起動時に実行ファイル（20.1 MiB）と素材を展開するため、さらに **1.43 GiB** が必要です。両方を残すとビルドごとに計 **2.56 GiB** になります。セーブデータやビルド中間ファイルを除いた論理サイズの合計です。手元の Steam 版は 1.26 GiB でした。
-
-| 場面 | PSS (MiB) | RSS (MiB) |
+| 項目 | オリジナル版（Steam） | Needy.rs |
 | :--- | ---: | ---: |
-| ログイン | 153 | 231 |
-| デスクトップ（10 日目） | 121 | 200 |
-| 設定 | 218 | 297 |
-| BGM 切り替え後 | 158 | 236 |
+| 非圧縮時のファイルサイズ | 1.352 GB | 1.343 GB |
+| 起動後の常駐メモリ使用量（RSS） | 22 秒後に約 1,161 MiB | 3 秒後に約 260 MiB |
+| 対応環境 | Windows、macOS | Windows、Linux、Android、macOS（未検証） |
 
-PSS は共有ページをプロセス間で按分し、RSS は全量を計上します。Linux（960×540、ロシア語表示）で各場面を用意し、単一プロセスを測定しました。使用量は場面、言語、解像度によって変わります。参考までに、以前 Steam から起動した `Windose.exe` は 22 秒後に RSS が 1,161 MiB でした。場面と測定時点は異なります。
+サイズは各ファイルの論理サイズの合計です（1 GB は 10 億バイト）。移植版では `assets/` と、生成データを組み込んだリリース版の実行ファイルを集計しました。RSS は Linux 上で、Steam から起動した `Windose.exe` と起動中の `desktop` をそれぞれ 1 回測定した値です。測定時点は異なり、補助プロセスは含みません。
 
 ## ビルド
 
@@ -65,8 +60,6 @@ PSS は共有ページをプロセス間で按分し、RSS は全量を計上し
 
 デスクトップ版は作業ディレクトリで `assets/` を探し、見つからなければ実行ファイルと同じ場所を探します。設定 `settings.json` とセーブデータ `saves/` は作業ディレクトリに保存されます。
 
-**単一ファイル版。** ビルドごとに作業ディレクトリが異なります。既定の場所は Linux では `~/.local/share/needy-bundle/<id>/`、Windows では `%LOCALAPPDATA%\needy-bundle\<id>\` です。更新や古いディレクトリの削除前に `saves/`、`save.json`（クイックセーブ）、`settings.json` があればバックアップしてください。新版を一度起動して終了し、新しいディレクトリにコピーしてください。
-
 ### Windows x64 （WSL 不要）
 
 - Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
@@ -87,13 +80,11 @@ dist\needy.exe
 
 ### Linux でのパッケージ作成
 
-- Linux → `tar`, `zstd`
-- Linux → Windows x64 → `cargo-xwin`, Python 3.14+ / `zstd`
+- Linux → `zstd`, `7z`
+- Linux → Windows x64 → `cargo-xwin`, `7z`
 
 ```bash
-./tools/release.sh      # Linux — dist/needy
-./tools/bundle.sh       # Linux — dist/needy-one
-./dist/needy-one --install-desktop  # Linux — Needy.rs (.desktop)
+./tools/bundle.sh       # Linux — dist/needy + dist/needy-one
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + 単一の EXE ファイル
 ```
 
