@@ -210,6 +210,28 @@ mod tests {
     }
 
     #[test]
+    fn crasher_randomizes_each_new_popup_inside_the_window_parent() {
+        let mut g = Game::new();
+        g.rng = 12345;
+        let mut burst = PopupBurst::new(&mut g);
+        let mut previous = Vec::new();
+        for i in 0..30 {
+            assert!(!burst.tick(&mut g, i * 4));
+            let windows: Vec<_> = g.windows.list().iter().filter(|w| w.app == "CrashNakami").collect();
+            assert_eq!(windows.len(), i as usize + 1);
+            for &(id, x, y) in &previous {
+                assert!(windows.iter().any(|w| (w.id, w.x, w.y) == (id, x, y)));
+            }
+            let w = windows.iter().find(|w| !previous.iter().any(|&(id, _, _)| id == w.id)).unwrap();
+            assert!(w.x >= 0.0 && w.x + w.w <= crate::windows::CANVAS.0 - 2.0 * crate::scene::SIDE_BAR_W);
+            assert!((w.h..=crate::windows::CANVAS.1).contains(&w.y));
+            previous.push((w.id, w.x, w.y));
+        }
+        assert!(previous.iter().any(|&(_, x, _)| x != previous[0].1));
+        assert!(previous.iter().any(|&(_, _, y)| y != previous[0].2));
+    }
+
+    #[test]
     fn spam_mail_then_crasher_floods_screen() {
         let mut g = Game::new();
         assert!(window_event(&mut g, "Event_AyasiiSystem_GotMail"));

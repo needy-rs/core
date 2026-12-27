@@ -97,6 +97,14 @@ pub(super) fn travel_tick(active: &mut needy::runner::Active, queue: &mut Vec<(u
 }
 
 pub(super) fn skip_reply_wait(runner: &needy::runner::Runner, queue: &mut [(u64, Fx)], hold: &mut u64, now: u64) {
+    if runner.current.as_ref().is_some_and(|a| a.event == "Event_Dialog" && a.finished()) {
+        if let Some((at, _)) = queue.iter_mut().find(|(_, fx)| matches!(fx, Fx::Drain(needy::actionfx::DrainKind::Tweets))) {
+            let slow = u64::from(needy::live::SLOW);
+            *at = if *at > now + slow { now + slow } else { now };
+            *hold = *at + slow;
+            return;
+        }
+    }
     if runner.current.as_ref().is_some_and(|a| a.event == "Scenario_jikka") {
         if let Some((at, _)) = queue.iter_mut().find(|(at, fx)| *at > now && *at <= *hold && matches!(fx, Fx::Anim(name) if name == "positive")) {
             *hold -= *at - now;
@@ -374,6 +382,25 @@ mod tests {
         }
         assert!(queue.contains(&(30100, Fx::Se("SE_takepill_lv1".into()))));
         assert!(queue.contains(&(30200, Fx::ShootTweets)));
+    }
+
+    #[test]
+    fn dialog_skips_one_wait_at_a_time_around_tweet_drain() {
+        let mut game = needy::game::Game::new();
+        let mut runner = needy::runner::Runner::new();
+        runner.enqueue("Event_Dialog");
+        runner.start_next_pc(&mut game).unwrap();
+        while !runner.current.as_ref().unwrap().finished() {
+            if !runner.advance() { runner.choose(&mut game, 0).unwrap(); }
+        }
+        let mut hold = 13200;
+        let mut queue = [(8800, Fx::Drain(needy::actionfx::DrainKind::Tweets))];
+        skip_reply_wait(&runner, &mut queue, &mut hold, 100);
+        assert_eq!((queue[0].0, hold), (4500, 8900));
+        skip_reply_wait(&runner, &mut queue, &mut hold, 200);
+        assert_eq!((queue[0].0, hold), (200, 4600));
+        skip_reply_wait(&runner, &mut [], &mut hold, 300);
+        assert_eq!(hold, 300);
     }
 
     #[test]

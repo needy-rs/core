@@ -58,6 +58,12 @@ pub struct Dialogue {
 
 impl Dialogue {
     pub(crate) fn pc_chat(event: &str, lines: &Table, en: bool) -> Option<Self> {
+        if event.starts_with("LineWeekDay") {
+            let mut d = Self::single(event, lines, en)?;
+            d.steps.insert(0, Step::Say(line_of(lines.find("Jine_Label_days")?, en)));
+            return Some(d);
+        }
+        if event == "Event_Dialog" { return Self::start(event, lines, en); }
         if matches!(event, "Event_Suki10" | "Event_Pinojien") {
             let mut d = Self::start(event, lines, en)?;
             if event == "Event_Suki10" { d.steps.pop(); }

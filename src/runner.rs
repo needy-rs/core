@@ -117,6 +117,7 @@ pub struct Active {
 
     sea_trip: bool,
     dialog_points: i32,
+    dialog_reply: Option<DialogReply>,
     pending_action: Option<String>,
     pending_unclose: Option<String>,
     pending_state: Vec<Value>,
@@ -124,7 +125,51 @@ pub struct Active {
     drain: Option<actionfx::DrainKind>,
 }
 
+enum DialogReply { Next(u32), Publish }
+
 impl Active {
+    fn publish_dialog(&mut self, at: u32) {
+        let result = match self.dialog_points { 7.. => "Good", 3..=6 => "Normal", _ => "Bad" };
+        self.branch_fx.push((at, Fx::Tweet(format!("Event_Dialog_Tweet_{result}"))));
+        self.branch_fx.push((at, Fx::Window("Poketter".into())));
+        self.branch_fx.push((at, Fx::ShootTweets));
+        self.branch_fx.push((at + 2 * crate::live::SLOW, Fx::Drain(actionfx::DrainKind::Tweets)));
+        self.branch_duration_ms = at + 3 * crate::live::SLOW;
+    }
+
+    fn choose_dialog(&mut self, g: &mut Game, ops: &BranchOps) {
+        let mut delayed = false;
+        let mut replied = false;
+        for op in ops {
+            match op[0].as_str() {
+                Some("point") => self.dialog_points += op[1].as_i64().unwrap_or_default() as i32,
+                Some("wait") => delayed = true,
+                Some("jine") => replied = true,
+                Some("stat") if op[1] == "Stress" => {
+                    let delta = op[2].as_i64().unwrap_or_default() as i32;
+                    if !self.pc_chat || !delayed {
+                        g.status.update(crate::status::StatusType::Stress, delta);
+                    } else if replied {
+                        self.pc_stress += delta;
+                    } else if let Some(id) = jine_ids(ops).next() {
+                        self.pc_before_line = Some((id.into(), delta));
+                    }
+                }
+                Some("call") => self.dialog_reply = Some(match op[1].as_str() {
+                    Some("lastTweet") => DialogReply::Publish,
+                    Some("eventContinue3") => DialogReply::Next(0),
+                    Some("eventContinue4" | "eventContinue5") => DialogReply::Next(crate::live::MIDDLE),
+                    _ => DialogReply::Next(crate::live::FAST),
+                }),
+                _ => {}
+            }
+        }
+        self.branch_duration_ms = branch_elapsed(ops, Some("jine"));
+        if !self.pc_chat && matches!(self.dialog_reply.take(), Some(DialogReply::Publish)) {
+            self.publish_dialog(branch_elapsed(ops, None));
+        }
+    }
+
     pub fn overnight_prompt(&self) -> bool {
         matches!(self.event.as_str(), "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeike" | "Scenario_topstreamer_trakenjoikeikeatonobi")
     }
@@ -339,7 +384,9 @@ impl Runner {
             }
             apply_flag(g, k, v);
         }
-        g.events_history.push(name.clone());
+        let reserved = (name.starts_with("LineWeekDay") || name == "Event_tekiTalk")
+            && g.events_history.last() == Some(&name);
+        if !reserved { g.events_history.push(name.clone()); }
         if name == "Event_Rentan_Comeback" {
             g.shortcuts_enabled = false;
             g.windows.new_window("Webcam", true);
@@ -435,6 +482,7 @@ impl Runner {
             fired_lines: vec![],
             sea_trip: false,
             dialog_points: 0,
+            dialog_reply: None,
             pending_action: None,
             pending_unclose: None,
             pending_state: vec![],
@@ -445,11 +493,24 @@ impl Runner {
     }
 
     pub fn advance(&mut self) -> bool {
-        self.current.as_mut().filter(|a| a.rent.is_none()).and_then(|a| a.dialogue.as_mut()).is_some_and(Dialogue::advance)
+        let Some(a) = self.current.as_mut().filter(|a| a.rent.is_none()) else { return false };
+        if a.pc_chat && a.dialogue.as_ref().is_some_and(Dialogue::finished) { return false; }
+        a.dialogue.as_mut().is_some_and(Dialogue::advance)
     }
 
     pub fn advance_with_reply(&mut self, g: &mut Game) -> u32 {
         if !self.advance() { return 0; }
+        if let Some(a) = self.current.as_mut() {
+            if a.event.starts_with("LineWeekDay") && a.finished() { return crate::live::MIDDLE; }
+            if let Some(reply) = a.dialog_reply.take() {
+                if a.pc_stress != 0 { g.status.update(crate::status::StatusType::Stress, std::mem::take(&mut a.pc_stress)); }
+                match reply {
+                    DialogReply::Next(delay) => return delay,
+                    DialogReply::Publish => a.publish_dialog(0),
+                }
+                return a.branch_duration_ms;
+            }
+        }
         let Some(a) = self.current.as_mut().filter(|a| a.event == "Scenario_jikka" && a.finished()) else { return 0 };
         if a.pending_state.is_empty() { return 0; }
         apply_branch_state(&std::mem::take(&mut a.pending_state), g, &mut self.queue);
@@ -464,6 +525,13 @@ impl Runner {
         let d = a.dialogue.as_mut()?;
         let group = d.choice_ids();
         let picked = d.choose(idx)?;
+        if a.event == "Event_Dialog" {
+            let branches = self.branches.get(&a.event)?;
+            let ops = branches.get(&picked.id)?;
+            d.set_skip_ids(other_branch_lines(branches, group.as_deref().unwrap_or_default(), &picked.id, ops));
+            a.choose_dialog(g, ops);
+            return Some(picked);
+        }
         if a.pc_chat {
             if let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(&picked.id)) {
                 for op in ops.iter().filter(|op| op[0] == "stat" && op[1] == "Stress") {
@@ -497,7 +565,6 @@ impl Runner {
         }
         for op in ops {
             match op.get(0).and_then(Value::as_str) {
-                Some("point") if a.event == "Event_Dialog" => a.dialog_points += op.get(1).and_then(Value::as_i64).unwrap_or(0) as i32,
                 Some("action") => a.pending_action = op.get(1).and_then(Value::as_str).map(str::to_owned),
                 Some("unclose") => a.pending_unclose = op.get(1).and_then(Value::as_str).map(str::to_owned),
                 _ => {}
@@ -519,15 +586,6 @@ impl Runner {
             }
             let stop = (a.overnight_prompt() || matches!(a.event.as_str(), "Event_Pudding" | "Scenario_loop1_day0_night_AfterHaisin")).then_some("jine");
             a.branch_duration_ms = branch_elapsed(ops, stop);
-            if a.event == "Event_Dialog" && ops.iter().any(|op| op.get(0).and_then(Value::as_str) == Some("call") && op.get(1).and_then(Value::as_str) == Some("lastTweet")) {
-                let result = if a.dialog_points > 6 { "Good" } else if a.dialog_points >= 3 { "Normal" } else { "Bad" };
-                let t = branch_elapsed(ops, None);
-                a.branch_fx.push((t, Fx::Tweet(format!("Event_Dialog_Tweet_{result}"))));
-                a.branch_fx.push((t, Fx::Window("Poketter".into())));
-                a.branch_fx.push((t, Fx::ShootTweets));
-                a.branch_fx.push((t + 2 * wait_ms("Constants.SLOW"), Fx::Drain(actionfx::DrainKind::Tweets)));
-                a.branch_duration_ms = t + 3 * wait_ms("Constants.SLOW");
-            }
             if let Some(id) = &a.pending_action {
                 let t = branch_elapsed(ops, Some("action"));
                 a.branch_fx.extend(actionfx::effects(id, &g.status, g.flags.is_horror, &mut |_| 0).into_iter().map(|(at, fx)| (t + at, fx)));
@@ -682,7 +740,7 @@ impl Runner {
         if a.pc_stress != 0 { g.status.update(crate::status::StatusType::Stress, a.pc_stress); }
         apply_branch_state(&a.pending_state, g, &mut self.queue);
         if let Some(app) = &a.pending_unclose {
-            g.windows.new_window(app, false);
+            g.windows.new_window(app, a.event == "Event_DateHolic");
             g.windows.uncloseable(app);
         }
         if let Some(id) = &a.pending_action {

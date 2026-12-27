@@ -3569,7 +3569,8 @@ async fn main() {
 
                         g.windows.touched("Die");
                     } else {
-                        g.windows.new_window(&app, false);
+                        let play_se = app == "Poketter" && runner.current.as_ref().is_some_and(|a| a.event == "Event_Dialog");
+                        g.windows.new_window(&app, play_se);
                         if matches!(app.as_str(), "Darkness" | "Train_Ginga" | "LiveDark" | "Die") { g.windows.uncloseable(&app); }
                         if app == "LiveDark" { g.windows.unmovable(&app); }
                     }
@@ -4105,8 +4106,11 @@ async fn main() {
         let tutorial_reply_wait = runner.current.as_ref().is_some_and(|a| {
             (a.overnight_prompt() || matches!(a.event.as_str(), "Scenario_loop1_day0_night_AfterHaisin" | "Event_Pudding") || a.is_pc_chat()) && now_ms < event_hold_until
         });
-        if tutorial_reply_wait && (any_click || forced_adv) {
-            fx_timing::skip_reply_wait(&runner, &mut fx_queue, &mut event_hold_until, now_ms);
+        if tutorial_reply_wait {
+            if fx_drain_gate.is_none() && (any_click || forced_adv) {
+                fx_timing::skip_reply_wait(&runner, &mut fx_queue, &mut event_hold_until, now_ms);
+            }
+            pick = None;
             click = None;
             adv = false;
         }
@@ -4415,6 +4419,7 @@ async fn main() {
             let picked = runner.choose(&mut g, i);
             if day28 && picked.is_some() { horror_wait_until = now_ms + u64::from(live::FAST); }
             if let Some(a) = runner.current.as_mut().filter(|_| picked.is_some()) {
+                if a.is_pc_chat() { opts_now.clear(); }
                 if let Some(deadline) = fx_timing::travel_choice(a, &mut fx_queue, now_ms) {
                     event_hold_until = deadline;
                 } else if a.event == "Event_MailInterview" {
@@ -4487,6 +4492,9 @@ async fn main() {
                 event_hold_until = fx_timing::horror_day25(&line.id, now_ms, &mut fx_queue);
             }
             let pause = runner.advance_with_reply(&mut g);
+            if runner.current.as_ref().is_some_and(|a| a.event == "Event_Dialog") {
+                for (ms, fx) in runner.take_branch_fx() { fx_queue.push((now_ms + u64::from(ms), fx)); }
+            }
             if let Some(a) = runner.current.as_mut() {
                 fx_timing::recording_departure(a, &mut fx_queue, &mut event_hold_until, now_ms);
             }

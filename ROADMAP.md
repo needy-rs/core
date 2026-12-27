@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+Ordinary events: the desktop day 15 dialogue publishes after the selected reply, with stress changes before or after the line as scripted. A prepared debug replay with eight second choices showed the last reply at stress 11, one Bad tweet, queue drain and one finish at stress 12. Tests cover all 24 choices, DateHolic's GoOut sound, single history registration for weekday messages and the 30 crash popups. The headless runner still uses estimated reply durations.
+
 JINE audit: the branch extractor now keeps adjacent subscriptions separate. Three Kurorekishi choices lost five spurious operations each (179 branches, 888 operations). PC input and static playback are checked separately for Kurorekishi and Pinojien. Nine focused tests passed after regeneration. The PC master lacks the nine early consumer buttons; their extracted branches are checked as data only.
 
 Fresh scene export: the correct exponent in Broadcast's `tenBg` position removed a 1.5-unit offset that the previous subtitle layout assumed. The subtitle plate and progress track now align with the regenerated video frame. All five `stream_jimaku` tests pass, including the Russian reference crop.
