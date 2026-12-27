@@ -32,16 +32,18 @@
 
 ## Local comparison
 
-| Metric | Needy Girl Overdose | Needy.rs |
+Needy.rs runs on Linux, Windows and Android. macOS is unverified.
+
+**Disk space on Linux x86-64.** The single-file `needy-one` takes **1.13 GiB**. First launch extracts another **1.43 GiB** (20.1 MiB executable plus assets). Keeping both takes **2.56 GiB** per build. These are logical file sizes, excluding saves and build files. The local Steam installation totals 1.26 GiB.
+
+| Scene | PSS (MiB) | RSS (MiB) |
 | :--- | ---: | ---: |
-| Uncompressed files | 1.352 GB | 1.343 GB |
-| Resident memory (RSS) after launch | ~1,161 MiB at 22 s | ~260 MiB at 3 s |
-| Platforms | Windows, macOS | Windows, Linux, Android, macOS (unverified) |
+| Login | 153 | 231 |
+| Desktop, day 10 | 121 | 200 |
+| Settings | 218 | 297 |
+| After switching music | 158 | 236 |
 
-
-Disk sizes are apparent file sizes (1 GB = 1 billion bytes). The port figure includes `assets/` and the release executable; the build embeds its generated data. The memory figures are single-process RSS snapshots on Linux: `Windose.exe` launched through Steam and `desktop` sampled during boot. The samples were taken at different times and exclude helper processes.
-
-
+PSS counts each shared page proportionally. RSS counts it in full. These are single-process snapshots from prepared scenes on Linux at 960×540 with Russian text. Usage varies with the scene, language and resolution. For context, an earlier Steam run of `Windose.exe` reached 1,161 MiB RSS at 22 seconds. The scenes and sample times differ.
 
 ## Build from your copy
 
@@ -80,6 +82,8 @@ For an existing export that predates `data/calendar_fonts.json`, run `python3 to
 
 On desktop, the game uses `assets/` in the working directory if present and otherwise checks next to the executable. It writes `settings.json` and `saves/` in its working directory.
 
+**Single-file builds.** The launcher uses a separate working directory for each build: `~/.local/share/needy-bundle/<id>/` on Linux or `%LOCALAPPDATA%\needy-bundle\<id>\` on Windows by default. Before updating or deleting an old directory, back up `saves/`, `save.json` (quick save) and `settings.json` if present. Launch the new build once, close it, then copy your backup into its directory.
+
 ### Windows x64 without WSL
 
 - Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
@@ -104,7 +108,7 @@ The one-file Windows launcher includes its own Zstandard decoder. Players do not
 
 ### Packaging on Linux
 
-- Linux → `zstd`, `7z`
+- Linux → `tar`, `zstd`
 - Linux → Windows x64 → `cargo-xwin`, Python 3.14+ or `zstd`
 
 ```bash
@@ -117,7 +121,9 @@ The one-file Windows launcher includes its own Zstandard decoder. Players do not
 
 On Linux, put `needy-one` in its final location and run `./needy-one --install-desktop` once as your normal user. This registers `Needy.rs` and its icon in the application menu. Repeat after moving the bundle. With a systemd user session and `busctl`, direct launches also request a separate application scope for KDE System Monitor. The game still runs without systemd or a menu entry.
 
-`all.sh` starts a fresh `dist/SHA256SUMS` on each run. If a build fails, it stops and keeps only checksums from completed steps.
+Check `dist/SHA256SUMS` after `all.sh` finishes successfully. An interrupted build can leave a mix of old and new artifacts.
+
+To check memory on Linux, find the game's PID in your system monitor and run `grep -E '^(Pss|Rss):' /proc/<PID>/smaps_rollup` with `<PID>` replaced by the number. Divide the values by 1024 for MiB. KDE System Monitor 6.8.4 prefers PSS for its Memory column and estimates usage between detailed samples.
 
 ### Keyboard shortcuts
 

@@ -25,13 +25,18 @@
 
 ## Plataformas y mediciones
 
-| Métrica | Needy Girl Overdose | Needy.rs |
-| :--- | ---: | ---: |
-| Tamaño sin comprimir | 1,352 GB | 1,343 GB |
-| Memoria residente (RSS) tras el inicio | ~1161 MiB a los 22 s | ~260 MiB a los 3 s |
-| Plataformas | Windows, macOS | Windows, Linux, Android, macOS (sin verificar) |
+Needy.rs funciona en Linux, Windows y Android. Aún no se ha probado en macOS.
 
-El tamaño es la suma de los tamaños lógicos de los archivos (1 GB equivale a mil millones de bytes). En Needy.rs se incluyen `assets/` y el ejecutable de producción con los datos generados integrados. En Linux se midió el RSS de un solo proceso en cada caso, sin procesos auxiliares. Las mediciones de `Windose.exe`, iniciado desde Steam, y de `desktop` se tomaron en momentos distintos del arranque.
+**Espacio en disco (Linux x86-64).** `needy-one` ocupa **1,13 GiB**. El primer inicio extrae **1,43 GiB** adicionales (el ejecutable de 20,1 MiB y los recursos). Conservar ambos requiere **2,56 GiB** por versión. Son tamaños lógicos sin las partidas ni los archivos intermedios de compilación. La instalación local de Steam ocupa 1,26 GiB.
+
+| Escena | PSS (MiB) | RSS (MiB) |
+| :--- | ---: | ---: |
+| Inicio de sesión | 153 | 231 |
+| Escritorio, día 10 | 121 | 200 |
+| Ajustes | 218 | 297 |
+| Tras cambiar la música | 158 | 236 |
+
+PSS reparte las páginas compartidas entre procesos y RSS las cuenta por completo. Las cifras corresponden a un proceso en escenas preparadas en Linux a 960×540 con la interfaz en ruso. El consumo varía según la escena, el idioma y la resolución. Como referencia, en una medición anterior `Windose.exe` registró 1161 MiB de RSS a los 22 segundos de iniciarse desde Steam. Las escenas y los tiempos de medición eran distintos.
 
 ## Compilación
 
@@ -60,6 +65,8 @@ El script genera `data/*.json` y los recursos necesarios para ejecutar el juego.
 
 La versión de escritorio busca `assets/` en el directorio de trabajo y, si no lo encuentra, junto al ejecutable. Guarda los ajustes en `settings.json` y las partidas en `saves/` dentro del directorio de trabajo.
 
+**Versiones de un solo archivo.** Cada compilación tiene su propio directorio de trabajo: por defecto, `~/.local/share/needy-bundle/<id>/` en Linux y `%LOCALAPPDATA%\needy-bundle\<id>\` en Windows. Antes de actualizar o borrar el directorio anterior, haz una copia de `saves/`, `save.json` (guardado rápido) y `settings.json` si existen. Inicia la nueva versión una vez, ciérrala y copia los datos al nuevo directorio.
+
 ### Windows x64 sin WSL
 
 - Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
@@ -80,11 +87,13 @@ Ejecuta el EXE desde la raíz o coloca `assets` a su lado. No publiques los paqu
 
 ### Empaquetado en Linux
 
-- Linux → `zstd`, `7z`
-- Linux → Windows x64 → `cargo-xwin`, `7z`
+- Linux → `tar`, `zstd`
+- Linux → Windows x64 → `cargo-xwin`, Python 3.14+ / `zstd`
 
 ```bash
-./tools/bundle.sh       # Linux — dist/needy + dist/needy-one
+./tools/release.sh      # Linux — dist/needy
+./tools/bundle.sh       # Linux — dist/needy-one
+./dist/needy-one --install-desktop  # Linux — Needy.rs (.desktop)
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + un único archivo EXE
 ```
 
