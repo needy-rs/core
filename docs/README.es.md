@@ -41,7 +41,7 @@ Ambos juegos se ejecutaron por separado en el mismo equipo Linux: `Windose.exe` 
 ### Requisitos
 
 - Rust estable y Cargo
-- Python 3 y PyYAML
+- Python 3, PyYAML y Pillow
 - Una copia propia de **NEEDY GIRL OVERDOSE** para extraer recursos y textos
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper) para exportar los recursos
 - ILSpy (`ilspycmd`) para descompilar `Assembly-CSharp.dll` y `NGO.dll`
@@ -54,12 +54,12 @@ Ambos juegos se ejecutaron por separado en el mismo equipo Linux: `Windose.exe` 
 3. Desde la raíz del repositorio, genera los datos y recursos e inicia la versión de escritorio.
 
    ```bash
-   python3 -m pip install pyyaml
+   python3 -m pip install pyyaml pillow
    ./tools/bootstrap.sh
    cargo run --release --bin desktop
    ```
 
-El script genera `data/*.json` y los recursos necesarios para ejecutar el juego. La galería MyPicture requiere una [exportación aparte](../AGENTS.md#2-assetripper-export---assets_export).
+El script genera `data/*.json` y los recursos necesarios para ejecutar el juego. Incluye las carpetas `_NGO/` en la exportación de AssetRipper para recuperar las imágenes de MyPicture que falten en `assets/scene/pics/`.
 
 La versión de escritorio busca `assets/` en el directorio de trabajo y, si no lo encuentra, junto al ejecutable. Guarda los ajustes en `settings.json` y las partidas en `saves/` dentro del directorio de trabajo.
 
@@ -71,7 +71,7 @@ La versión de escritorio busca `assets/` en el directorio de trabajo y, si no l
 Tras los pasos 1 y 2, ejecuta estos comandos en cmd desde la raíz del proyecto.
 
 ```bat
-py -3 -m pip install pyyaml
+py -3 -m pip install pyyaml pillow
 tools\bootstrap.bat
 tools\release.bat
 dist\needy.exe

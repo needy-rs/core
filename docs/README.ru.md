@@ -41,7 +41,7 @@
 ### Что понадобится
 
 - Стабильная версия Rust и Cargo
-- Python 3 и PyYAML
+- Python 3, PyYAML и Pillow
 - Своя копия **NEEDY GIRL OVERDOSE** для извлечения ресурсов и текстов
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper) для экспорта ресурсов
 - ILSpy (`ilspycmd`) для декомпиляции `Assembly-CSharp.dll` и `NGO.dll`
@@ -54,12 +54,12 @@
 3. В корне репозитория выполните команды для подготовки данных и запуска игры на ПК.
 
    ```bash
-   python3 -m pip install pyyaml
+   python3 -m pip install pyyaml pillow
    ./tools/bootstrap.sh
    cargo run --release --bin desktop
    ```
 
-Скрипт создаст `data/*.json` и подготовит игровые ресурсы. Для галереи MyPicture нужен [отдельный экспорт](../AGENTS.md#2-assetripper-export---assets_export).
+Скрипт создаст `data/*.json` и подготовит игровые ресурсы. Включите папки `_NGO/` в экспорт AssetRipper: из них скрипт восстановит недостающие картинки MyPicture в `assets/scene/pics/`.
 
 На ПК игра сначала ищет `assets/` в рабочем каталоге, затем рядом с исполняемым файлом. Настройки `settings.json` и сохранения `saves/` записываются в рабочий каталог.
 
@@ -71,7 +71,7 @@
 После шагов 1 и 2 выполните эти команды в cmd из корня проекта.
 
 ```bat
-py -3 -m pip install pyyaml
+py -3 -m pip install pyyaml pillow
 tools\bootstrap.bat
 tools\release.bat
 dist\needy.exe

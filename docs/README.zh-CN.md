@@ -41,7 +41,7 @@
 ### 准备工作
 
 - 稳定版 Rust 和 Cargo
-- Python 3 和 PyYAML
+- Python 3、PyYAML 和 Pillow
 - 自己的 **NEEDY GIRL OVERDOSE** 游戏副本，用于提取资源和文本
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper)，用于导出资源
 - ILSpy（`ilspycmd`），用于反编译 `Assembly-CSharp.dll` 和 `NGO.dll`
@@ -54,12 +54,12 @@
 3. 在仓库根目录运行以下命令，生成数据和资源并启动桌面版。
 
    ```bash
-   python3 -m pip install pyyaml
+   python3 -m pip install pyyaml pillow
    ./tools/bootstrap.sh
    cargo run --release --bin desktop
    ```
 
-脚本会生成 `data/*.json` 和运行时资源。要使用 MyPicture 图库，请按[单独导出说明](../AGENTS.md#2-assetripper-export---assets_export)操作。
+脚本会生成 `data/*.json` 和运行时资源。请在 AssetRipper 导出时包含 `_NGO/` 目录，脚本会自动补齐 `assets/scene/pics/` 中缺失的 MyPicture 图片。
 
 桌面版先在工作目录查找 `assets/`，找不到时再到可执行文件所在目录查找。设置 `settings.json` 和存档 `saves/` 保存在工作目录中。
 
@@ -71,7 +71,7 @@
 完成步骤 1 和 2 后，在项目根目录打开 cmd 并运行以下命令。
 
 ```bat
-py -3 -m pip install pyyaml
+py -3 -m pip install pyyaml pillow
 tools\bootstrap.bat
 tools\release.bat
 dist\needy.exe

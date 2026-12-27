@@ -89,9 +89,10 @@ Export the game with AssetRipper as an `ExportedProject`; the scripts hardcode
 - `Resources/localmaster/ResourceLocalMaster.asset`, `Resources_moved/Apps.asset`, `Resources/statuses.asset`, `Resources/AlphaNetas.asset`
 - `Resources/cursor/`, `Resources/videos/`, `**/*.anim`
 
-`assets/scene/pics` (MyPicture images) is **not** produced by `bootstrap.sh`: those
-PNGs live in `StreamingAssets/aa/...` bundles. Export them separately, copy them
-into `assets/scene/pics`. Bootstrap generates the `data/pictures.json` mapping.
+Include the `_NGO/` image folders referenced by `ResourceLocalMaster.asset`.
+Bootstrap generates `data/pictures.json` and fills missing `assets/scene/pics`
+files from the local export. Existing PNGs are preserved. For incomplete exports,
+supply the missing PNGs separately before rerunning bootstrap.
 
 The game version must match the sources the data was generated from: tests assert
 exact table sizes, sprite names and scenario parity.
@@ -102,7 +103,7 @@ exact table sizes, sprite names and scenario parity.
 not even `cargo check`, until `data/` exists.
 
 ```bash
-python3 -m pip install pyyaml          # also required: ffmpeg/ffprobe
+python3 -m pip install pyyaml pillow   # also required: ffmpeg/ffprobe
 ./tools/bootstrap.sh                   # reads assets_export/ and decomp/
 cargo run --release --bin desktop
 ```

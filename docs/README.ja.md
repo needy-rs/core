@@ -41,7 +41,7 @@ Linux ポータブル版（`./tools/release.sh --bundle`）の `needy` と `asse
 ### 必要なもの
 
 - 安定版の Rust と Cargo
-- Python 3 と PyYAML
+- Python 3、PyYAML、Pillow
 - 素材とテキストを取り出すための、お手持ちの **NEEDY GIRL OVERDOSE**
 - 素材の書き出しに使う [AssetRipper](https://github.com/AssetRipper/AssetRipper)
 - `Assembly-CSharp.dll` と `NGO.dll` の逆コンパイルに使う ILSpy（`ilspycmd`）
@@ -54,12 +54,12 @@ Linux ポータブル版（`./tools/release.sh --bundle`）の `needy` と `asse
 3. リポジトリのルートで次のコマンドを実行し、データと素材を生成してデスクトップ版を起動します。
 
    ```bash
-   python3 -m pip install pyyaml
+   python3 -m pip install pyyaml pillow
    ./tools/bootstrap.sh
    cargo run --release --bin desktop
    ```
 
-スクリプトが `data/*.json` と実行時に必要な素材を生成します。MyPicture の画像は[別途書き出してください](../AGENTS.md#2-assetripper-export---assets_export)。
+スクリプトが `data/*.json` と実行時に必要な素材を生成します。AssetRipper で `_NGO/` も書き出すと、`assets/scene/pics/` に足りない MyPicture の画像を復元できます。
 
 デスクトップ版は作業ディレクトリで `assets/` を探し、見つからなければ実行ファイルと同じ場所を探します。設定 `settings.json` とセーブデータ `saves/` は作業ディレクトリに保存されます。
 
@@ -71,7 +71,7 @@ Linux ポータブル版（`./tools/release.sh --bundle`）の `needy` と `asse
 手順 1、2 の後、プロジェクトのルートで cmd から次のコマンドを実行します。
 
 ```bat
-py -3 -m pip install pyyaml
+py -3 -m pip install pyyaml pillow
 tools\bootstrap.bat
 tools\release.bat
 dist\needy.exe

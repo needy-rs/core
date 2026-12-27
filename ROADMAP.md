@@ -6,7 +6,9 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
-Fresh scene export: the correct exponent in Broadcast's `tenBg` position removed a 1.5-unit offset that the previous subtitle layout assumed. Reposition the subtitle plate and progress track relative to the regenerated video frame. All five `stream_jimaku` tests pass, including the Russian reference crop. Check the full release after picture generation finishes.
+Fresh scene export: the correct exponent in Broadcast's `tenBg` position removed a 1.5-unit offset that the previous subtitle layout assumed. The subtitle plate and progress track now align with the regenerated video frame. All five `stream_jimaku` tests pass, including the Russian reference crop.
+
+Clean bootstrap produced 6,643 asset files without a prefilled gallery. All 555 gallery PNGs matched the previous pixels. Linux release desktop built; the photo viewer replay passed on retry after an extra JINE click. Seven Python tests and 1,512 Rust tests passed (3 ignored). Next packaging check: verify gallery access in staged releases.
 
 Linux release check: `tools/release.sh --bundle` produced 1,166,310,920 bytes for the executable and assets versus 1,533,553,916 before. `needy-one` shrank from 1,218,065,046 to 1,107,379,122 bytes. A fresh extraction booted and matched every portable asset byte for byte. A separate 22-second portable launch measured 231 MiB RSS and 150 MiB PSS. Keep the paired Wine comparison distinct from this follow-up sample.
 

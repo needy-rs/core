@@ -51,7 +51,7 @@ Both games ran separately on the same Linux machine: `Windose.exe` under Wine an
 ### Prerequisites
 
 - Rust (stable) and Cargo;
-- Python 3 + PyYAML;
+- Python 3 + PyYAML and Pillow;
 - a copy of **NEEDY GIRL OVERDOSE** (for assets and text);
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper) for asset export;
 - ILSpy (`ilspycmd`) for decompiling `Assembly-CSharp.dll` and `NGO.dll`;
@@ -72,12 +72,12 @@ For a byte comparison keep the source revision, Rust toolchain, linker, build pa
 3. Generate the data and assets, then run the desktop build from the repository root:
 
    ```bash
-   python3 -m pip install pyyaml
+   python3 -m pip install pyyaml pillow
    ./tools/bootstrap.sh
    cargo run --release --bin desktop
    ```
 
-Bootstrap generates `data/*.json` and the runtime assets. It extracts action events, action tweets, scenario messages, picture mappings, reply groups and reading animations locally. Older `tools/data_src/` copies are ignored. To include the MyPicture gallery images, follow the separate export instructions in [`AGENTS.md`](AGENTS.md#2-assetripper-export---assets_export).
+Bootstrap generates `data/*.json` and the runtime assets. It extracts action events, action tweets, scenario messages, picture mappings, reply groups and reading animations locally. Older `tools/data_src/` copies are ignored. Include the `_NGO/` folders in the AssetRipper export so bootstrap can restore missing MyPicture images in `assets/scene/pics/`.
 
 For an existing export that predates `data/calendar_fonts.json`, run `python3 tools/python/extractors/extract_calendar_fonts.py` from the repository root. The calendar uses the PressStart2P and PixelMplus10-Regular atlases already copied to `assets/scene/` by bootstrap.
 
@@ -91,7 +91,7 @@ On desktop, the game uses `assets/` in the working directory if present and othe
 After steps 1 and 2, run these commands in cmd from the project root.
 
 ```bat
-py -3 -m pip install pyyaml
+py -3 -m pip install pyyaml pillow
 tools\bootstrap.bat
 tools\release.bat
 dist\needy.exe

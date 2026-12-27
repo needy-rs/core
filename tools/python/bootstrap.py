@@ -25,6 +25,9 @@ def poketter_icons():
 
 
 def bootstrap():
+    for scene in ('Scenes/WindowUITestScene.unity', 'Scenes/BiosToLoad.unity', 'Scenes/Window2DTestScene.unity', 'ChooseZip.unity'):
+        if not (EXPORT / scene).is_file():
+            raise SystemExit(f'Missing {EXPORT / scene}. Restore the AssetRipper export before running bootstrap.')
     for directory in (EXPORT, Path('decomp/ngov3'), Path('decomp/NGO')):
         if not directory.is_dir():
             raise SystemExit(f'Missing {directory}. See README.md for local game inputs.')
@@ -33,8 +36,9 @@ def bootstrap():
             raise SystemExit(f'Add {command} to PATH first.')
     try:
         import yaml
+        from PIL import Image
     except ImportError:
-        raise SystemExit(f'Install PyYAML with "{sys.executable}" -m pip install pyyaml')
+        raise SystemExit(f'Install dependencies with "{sys.executable}" -m pip install pyyaml pillow')
     for directory in ('data', 'assets/audio', 'assets/scene/pics', 'assets/tex', 'assets/cursor', 'assets/videos', 'assets/font', 'assets/tinder'):
         Path(directory).mkdir(parents=True, exist_ok=True)
     steps = (
@@ -72,8 +76,6 @@ def bootstrap():
     flipped = balloon.with_name('tooltip_balloon_l.png')
     if balloon.is_file() and not flipped.exists():
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', balloon, '-vf', 'hflip', flipped], check=True)
-    if not Path('assets/scene/pics/Ngocredits_1.png').is_file():
-        print('Export MyPicture images separately into assets/scene/pics. See AGENTS.md.', file=sys.stderr)
     print(f'Prepared {len(list(Path("data").glob("*.json")))} JSON files and assets/.')
 
 
