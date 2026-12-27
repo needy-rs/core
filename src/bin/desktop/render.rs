@@ -35,6 +35,22 @@ fn target_clip_tracks_an_off_center_window_with_letterboxing() {
     assert_eq!(target_clip(rect, view, 600), (60, 370, 200, 110));
 }
 
+fn uses_press_start(path: &str) -> bool {
+    matches!(path, "poke/rt" | "poke/fav") || path.ends_with("/Bios/booting")
+}
+
+#[test]
+fn bios_booting_uses_press_start_at_twelve_pixels_on_half_scale() {
+    let items = scene::draw_list(&scene::bios_scene(), Some("Bios"));
+    let label = items.iter().find(|it| it.path.ends_with("/booting")).unwrap();
+    assert!(uses_press_start(&label.path), "{}", label.path);
+    let Kind::Text { size, .. } = &label.kind else { panic!() };
+    assert_eq!((*size * 0.5).round(), 12.0);
+    assert_eq!((label.rect.x * 0.5).round(), 137.0);
+    assert_eq!(((CANVAS_H - label.rect.y - label.rect.h) * 0.5).round(), 515.0);
+    assert!(!items.iter().any(|it| it.path.ends_with("/version") && uses_press_start(&it.path)));
+}
+
 fn draw_items_clipped(
     list: &[scene::Item],
     tex: &HashMap<String, Option<Texture2D>>,
@@ -142,7 +158,7 @@ fn draw_items_clipped(
                     let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
                     if window::label(t, x, y + h * 0.5 - 2.0 * k, *size * k, false, c) { continue; }
                 }
-                if matches!(it.path.as_str(), "poke/rt" | "poke/fav") {
+                if uses_press_start(&it.path) {
                     let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
                     let px = *size * k;
                     if super::calendar::draw_digits(t, x + px * t.chars().count() as f32 * 0.5, y + px, px, c) { continue; }

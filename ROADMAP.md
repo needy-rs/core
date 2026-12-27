@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+BIOS: Booting Windose20 now uses the Press Start 2P atlas. At 960×540 the static label matches the local Wine capture in size and position (203×12, zero mask differences, maximum brightness delta 1). The growing dots were excluded. Next: compare other scales.
+
 Shortcut hints: Keijiban and Dinder now use the same topic condition for the badge and tooltip. Hipron retains button hints but has no sheet tooltip in the Steam prefab. Layout tests cover both hint states and the three pill sheets. Parity: 1,543 passed, 3 ignored. Next: check hover targets when dose changes hide a button.
 
 Single action waits: 15 commands now accept an early click at the sole DelaySkippable call. EntameGame also stops its own sound. A prepared desktop YouTube replay reached Result at 24.5 s before the 27.19 s deadline. Tests cover each command, fixed waits and the separate Egosa stages. Next: check multi-stage actions individually.
