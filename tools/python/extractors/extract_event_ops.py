@@ -80,7 +80,7 @@ class Report:
 
     def save(self):
         with open(REPORT, 'w', encoding='utf-8') as f:
-            f.write('События с неавтоматизируемыми действиями (в event_ops.json не попали):\n\n')
+            f.write('Действия, которые линейный экстрактор не развернул автоматически. Проверьте ветки event_branches.json и обработчики Rust.\n\n')
             for cls, reason in self.lines:
                 f.write(f'{cls}: {reason}\n')
         return len(self.lines)
