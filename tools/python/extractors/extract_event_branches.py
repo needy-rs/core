@@ -138,9 +138,9 @@ def parse_ops(body, methods, cls, opt, report, method_bodies=None, depth=0):
 
         is_nested = ('ObserveEveryValueChanged' in s) or ('.Subscribe(' in s and ('OnChangeHistory' in s or '.Message' in s))
         if is_nested:
-            j = body.find('.Subscribe(', lines[i][1])
-            b = body.find('{', j)
-            sub, end = lambda_body(body, b)
+            j = body.find('.Subscribe(', lines[i][0])
+            b = body.find('{', j) if j >= 0 else -1
+            sub, end = lambda_body(body, b) if b >= 0 else (None, None)
             if sub is None:
                 report.add(cls, opt, f'не найдено тело вложенной подписки: {s[:80]}')
                 i += 1

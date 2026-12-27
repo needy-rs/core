@@ -58,9 +58,9 @@ pub struct Dialogue {
 
 impl Dialogue {
     pub(crate) fn pc_chat(event: &str, lines: &Table, en: bool) -> Option<Self> {
-        if event == "Event_Suki10" {
+        if matches!(event, "Event_Suki10" | "Event_Pinojien") {
             let mut d = Self::start(event, lines, en)?;
-            d.steps.pop();
+            if event == "Event_Suki10" { d.steps.pop(); }
             d.steps.push(Step::Choice(vec![]));
             return Some(d);
         }
@@ -103,12 +103,16 @@ impl Dialogue {
         if event == "Event_Pudding" {
             ids.retain(|id| !id.starts_with("Event_Sea_"));
         }
+        if event == "Event_Kurorekishi" {
+            let consumer = ids.iter().rposition(|id| id == "Jine_Label_days")?;
+            ids.drain(..consumer);
+        }
         if event == "Event_Suki10" {
             ids.truncate(ids.iter().position(|id| id == "Event_Suki10_JINE002")? + 1);
         }
         let steps = if event == "Event_Pinojien" {
             let row = lines.find("Event_Pinojien_JINE001")?;
-            vec![Step::Say(line_of(row, en)), Step::Choice(vec![])]
+            vec![Step::Say(line_of(row, en))]
         } else {
             build_steps(&ids, lines, en)
         };
@@ -265,8 +269,151 @@ mod tests {
     use super::*;
 
     #[test]
+    fn kurorekishi_pc_consumes_each_message_once_and_defers_stress() {
+        check_kurorekishi(true);
+    }
+
+    #[test]
+    fn kurorekishi_static_dialogue_plays_only_one_version() {
+        check_kurorekishi(false);
+    }
+
+    fn check_kurorekishi(pc: bool) {
+        use crate::jine::FreeformPrompt::{KuroFirst, KuroSecond};
+        use crate::status::StatusType::Stress;
+        let mut r = crate::runner::Runner::new();
+        let mut g = crate::game::Game::new();
+        let event = "Event_Kurorekishi";
+        for (index, tail, delta) in [(0, 10..=10, -1), (1, 11..=12, -2), (2, 13..=14, -2)] {
+            g.status.set(Stress, 40);
+            r.enqueue(event);
+            let active = if pc { r.start_next_pc(&mut g) } else { r.start_next(&mut g) }.unwrap();
+            assert_eq!(active.is_pc_chat(), pc);
+            let say = |r: &mut crate::runner::Runner, expected: &str| {
+                let d = r.current.as_ref().unwrap().dialogue.as_ref().unwrap();
+                assert!(matches!(d.current(), Some(Step::Say(line)) if line.id == expected), "{expected}: {:?}", d.current());
+                assert!(r.advance());
+            };
+            say(&mut r, "Jine_Label_days");
+            say(&mut r, "Event_Kurorekisi001");
+            for (prompt, first) in [(KuroFirst, 2), (KuroSecond, 6)] {
+                if pc {
+                    assert_eq!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().pc_prompt(), Some(prompt));
+                    assert!(!r.advance());
+                    assert!(r.choose(&mut g, 0).is_none());
+                    assert!(r.finish(&mut g).is_none());
+                    assert!(r.resolve_pc(60000, None).is_none());
+                    assert!(r.resolve_pc(60000, Some("")).is_none());
+                    assert_eq!(r.resolve_pc(60000, Some("reply")).unwrap().delay_ms, 1100);
+                    assert!(r.resolve_pc(0, Some("duplicate")).is_none());
+                }
+                for n in first..first + 4 {
+                    say(&mut r, &format!("Event_Kurorekisi{n:03}"));
+                }
+            }
+            assert_eq!(g.status.get(Stress), 40);
+            assert!(r.resolve_pc(0, Some("late")).is_none());
+            assert!(r.choose(&mut g, 3).is_none());
+            let choice = r.choose(&mut g, index).unwrap();
+            assert_eq!(choice.id, format!("Event_Kurorekisi009_Option00{}", index + 1));
+            assert!(r.choose(&mut g, index).is_none());
+            if pc {
+                assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), 1100);
+                assert!(r.finish(&mut g).is_none());
+            }
+            for n in tail {
+                r.begin_pc_line(&mut g);
+                assert_eq!(g.status.get(Stress), if pc { 40 } else { 40 + delta });
+                say(&mut r, &format!("Event_Kurorekisi{n:03}"));
+            }
+            assert!(r.current.as_ref().unwrap().finished());
+            assert_eq!(r.finish(&mut g).as_deref(), Some(event));
+            assert!(r.finish(&mut g).is_none());
+            assert_eq!(g.status.get(Stress), 40 + delta);
+        }
+    }
+
+    #[test]
+    fn pinojien_pc_runner_waits_for_one_custom_message() {
+        let mut r = crate::runner::Runner::new();
+        let mut g = crate::game::Game::new();
+        r.enqueue("Event_Pinojien");
+        let active = r.start_next_pc(&mut g).unwrap();
+        assert!(active.is_pc_chat());
+        assert!(matches!(active.dialogue.as_ref().unwrap().current(),
+            Some(Step::Say(line)) if line.id == "Event_Pinojien_JINE001"));
+        assert!(r.advance());
+        assert!(!r.advance());
+        assert!(r.finish(&mut g).is_none());
+        assert!(r.choose(&mut g, 0).is_none());
+        assert!(r.resolve_pc(1600, Some("unrelated")).is_none());
+        let d = r.current.as_mut().unwrap().dialogue.as_mut().unwrap();
+        assert_eq!(d.pc_prompt(), None);
+        let body = "  あめ\r\nПривет  ";
+        let pi = d.submit_freeform(body).unwrap();
+        assert!(d.submit_freeform("again").is_none());
+        assert!(d.finished());
+        assert_eq!(pinojien_reply(&pi.text).text, body);
+        assert!(g.kitune_jien.is_empty());
+    }
+
+    #[test]
+    fn pinojien_static_plays_intro_once_without_blocking_on_input() {
+        let mut r = crate::runner::Runner::new();
+        let mut g = crate::game::Game::new();
+        g.kitune_jien = "previous".into();
+        r.enqueue("Event_Pinojien");
+        let active = r.start_next(&mut g).unwrap();
+        assert!(!active.is_pc_chat());
+        assert!(matches!(active.dialogue.as_ref().unwrap().current(),
+            Some(Step::Say(line)) if line.id == "Event_Pinojien_JINE001"));
+        assert!(r.advance());
+        assert!(r.current.as_ref().unwrap().finished());
+        assert_eq!(r.finish(&mut g).as_deref(), Some("Event_Pinojien"));
+        assert_eq!(g.kitune_jien, "previous");
+    }
+
+    #[test]
+    fn pinojien_and_kurorekishi_consumer_buttons_are_absent_from_pc_master() {
+        let lines = load_lines();
+        let branches = crate::runner::load_branches();
+        for (event, prompts) in [
+            ("Event_Pinojien", &["Event_Pinojien_JINE001"][..]),
+            ("Event_Kurorekishi", &["Event_Kurorekisi001", "Event_Kurorekisi005"][..]),
+        ] {
+            let source = std::fs::read_to_string(format!("decomp/ngov3/{event}.cs")).unwrap();
+            let consumer = source.split_once("private async UniTask ConsumerStartEvent()").unwrap().1;
+            let mut options = consumer.split(".StartOption(").skip(1);
+            for prompt in prompts {
+                let buttons = option_ids(options.next().unwrap());
+                assert_eq!(buttons.len(), 3);
+                for (i, id) in buttons.into_iter().enumerate() {
+                    assert_eq!(id, format!("{prompt}_Option00{}", i + 1));
+                    assert!(lines.find(id).is_none(), "{id}");
+                    let ops = &branches[event][id];
+                    assert_eq!(ops[0][0], "wait");
+                    if event == "Event_Pinojien" {
+                        assert_eq!(ops.len(), 3);
+                        assert_eq!(ops[0][1], "1600");
+                        assert_eq!(ops[1][0], "stamp");
+                        assert_eq!(ops[2][0], "end");
+                    } else {
+                        assert_eq!(ops.len(), 5, "nested callback leaked into {id}");
+                        assert_eq!(ops[0][1], "Constants.FAST");
+                        let first = if *prompt == "Event_Kurorekisi001" { 2 } else { 6 };
+                        for n in 0..4 {
+                            assert_eq!(ops[n + 1][0], "jine");
+                            assert_eq!(ops[n + 1][1], format!("Event_Kurorekisi{:03}", first + n));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn pinojien_pc_freeform_echoes_exact_custom_body() {
-        let mut d = Dialogue::start("Event_Pinojien", &load_lines(), true).unwrap();
+        let mut d = Dialogue::pc_chat("Event_Pinojien", &load_lines(), true).unwrap();
         assert!(!d.awaiting_freeform());
         assert!(d.submit_freeform("too early").is_none());
         while matches!(d.current(), Some(Step::Say(_))) { d.advance(); }
@@ -346,11 +493,7 @@ mod tests {
                     counts[0] += 1;
                 }
             }
-            let mut d = if event == "Event_Pinojien" {
-                Dialogue::start(event, &lines, true)
-            } else {
-                Dialogue::pc_chat(event, &lines, true)
-            }.expect(event);
+            let mut d = Dialogue::pc_chat(event, &lines, true).expect(event);
             let mut actual = Vec::new();
             let mut alternatives = consumer.split(".StartOption(").skip(1);
             while !d.finished() {
@@ -501,7 +644,7 @@ mod tests {
     #[test]
     fn pinojien_whitespace_and_unicode_are_not_normalized() {
         for body in [" ", "\t\n", "あめ💜𐐀", "e\u{301}", "\u{200b}", "  text  "] {
-            let mut d = Dialogue::start("Event_Pinojien", &load_lines(), true).unwrap();
+            let mut d = Dialogue::pc_chat("Event_Pinojien", &load_lines(), true).unwrap();
             d.advance();
             let pi = d.submit_freeform(body).unwrap();
             assert_eq!(pi.text.as_bytes(), body.as_bytes());

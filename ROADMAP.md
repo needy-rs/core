@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+JINE audit: the branch extractor now keeps adjacent subscriptions separate. Three Kurorekishi choices lost five spurious operations each (179 branches, 888 operations). PC input and static playback are checked separately for Kurorekishi and Pinojien. Nine focused tests passed after regeneration. The PC master lacks the nine early consumer buttons; their extracted branches are checked as data only.
+
 Fresh scene export: the correct exponent in Broadcast's `tenBg` position removed a 1.5-unit offset that the previous subtitle layout assumed. The subtitle plate and progress track now align with the regenerated video frame. All five `stream_jimaku` tests pass, including the Russian reference crop.
 
 Clean bootstrap produced 6,643 asset files without a prefilled gallery. All 555 gallery PNGs matched the previous pixels. Linux release desktop built; the photo viewer replay passed on retry after an extra JINE click. Seven Python tests and 1,512 Rust tests passed (3 ignored). Next packaging check: verify gallery access in staged releases.
