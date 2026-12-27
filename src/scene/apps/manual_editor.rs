@@ -73,9 +73,9 @@ impl ManualEditor {
             let target = visible_overlap(Rect { x: cx - 24.47, y: cy - 15.0, w: 48.94, h: 30.0 }, area);
             if target.w > 0.0 && target.h > 0.0 { hits.push(ActionHit { action: format!("mh:cat:{i}"), rect: target }); }
             if text_area.w <= 0.0 { continue; }
-            let hint = !selected && text.is_empty();
+            let hint = text.is_empty() && (!selected || v.pane != ManualPane::Choten);
             if hint { lines[0].clone_from(&placeholder); }
-            if selected { lines.last_mut().unwrap().push('_'); }
+            if selected && v.pane == ManualPane::Choten { lines.last_mut().unwrap().push('_'); }
             let size = if hint { 25.5 } else { 20.0 };
             let color = [0.19607843, 0.19607843, 0.19607843, if hint { 0.5 } else { 1.0 }];
             let first = cy + (lines.len() - 1) as f32 * 10.0;

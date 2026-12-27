@@ -103,7 +103,7 @@ fn manual_category_cards_follow_prefab_grid() {
     let [w, h] = scroll.xf.size.unwrap();
     let area = Rect { x: 10.0, y: 20.0, w, h };
     let grid = find_by_name(scroll, "CategoryParent").unwrap().grid.as_ref().unwrap();
-    let expected = grid_slots(grid, area, 8);
+    let expected = grid_slots(grid, Rect { x: area.x + (w - 680.) / 2., y: area.y + (h - 438.) / 2., w: 680., h: 438. }, 8);
     let view = ManualView { categories: vec![("name".into(), "icon.png".into()); 6], ..Default::default() };
     let (mut items, mut hits) = (vec![], vec![]);
     manual_categories(&view, area, &mut items, &mut hits);
@@ -120,6 +120,32 @@ fn manual_category_cards_follow_prefab_grid() {
     }
     assert_eq!(hits[6].action, "mh:hist");
     assert_eq!(hits[7].action, "mh:ret");
+}
+
+#[test]
+fn manual_shell_keeps_native_controls_and_scrollable_keys() {
+    let p = prefabs();
+    let rect = Rect { x: 240., y: -50., w: 1440., h: 1130. };
+    let mut view = ManualView { fields: vec![Default::default()], ..Default::default() };
+    let layout = |v: &ManualView| window_layout_dyn(&p, "ManualHaishin", "", rect, &|_| None, &Dyn { manual: Some(v), ..Default::default() });
+    let (_, hits) = layout(&view);
+    let button = hits.iter().find(|h| h.action == "mh:next").unwrap().rect;
+    assert!((button.w - 380.).abs() < 1. && (button.y - 172.).abs() < 2., "{button:?}");
+    let editor = hits.iter().find(|h| h.action == "mh:scroll").unwrap().rect;
+    assert!((editor.x - 1028.).abs() < 2. && (editor.h - 441.23).abs() < 0.1, "{editor:?}");
+    view.pane = ManualPane::Keys;
+    view.keys = (0..20).map(|i| i.to_string()).collect();
+    for (offset, first, last) in [(0., 0, 9), (1000., 10, 19)] {
+        view.key_scroll = offset;
+        let (_, hits) = layout(&view);
+        let area = hits.iter().find(|h| h.action == "mh:keyscroll").unwrap().rect;
+        let close = hits.iter().find(|h| h.action == "mh:close").unwrap().rect;
+        assert_eq!(hits.iter().rfind(|h| h.rect.contains((close.x + 5., close.y + 5.))).unwrap().action, "mh:close");
+        let rows: Vec<_> = hits.iter().filter(|h| h.action.starts_with("mh:key:")).collect();
+        assert_eq!(rows.first().unwrap().action, format!("mh:key:{first}"));
+        assert_eq!(rows.last().unwrap().action, format!("mh:key:{last}"));
+        assert!(rows.iter().all(|h| h.rect.y >= area.y && h.rect.y + h.rect.h <= area.y + area.h + 0.001));
+    }
 }
 
 #[test]

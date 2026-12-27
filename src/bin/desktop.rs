@@ -1830,6 +1830,7 @@ async fn main() {
             let pnl = (app == "ControlPanel").then(|| cp.as_ref().map(|c| scene::PanelView { bgm: c.bgm, se: c.se, lang: c.lang, res: c.res })).flatten();
             if app == "MyPicture" { pic_scroll = (pic_scroll - scroll_delta(app, rect)).max(0.0); }
             let pcv = (app == "MyPicture").then(|| pic_view(&settings, pic_open, pic_scroll));
+            if app == "ManualHaishin" { mh.scroll_keys(&pointer); }
             let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
             if mhv.as_ref().is_some_and(|v| mh.typing_sound(&v.subtitle)) { want_se.push("SE_per".into()); }
             let ldv = (app == "LoadData").then(|| scene::LoadView { slots: [1u32, 2, 3].map(|n| { let d: Vec<u32> = (1..=30).rev().filter(|d| boot_slots.exists(n, *d)).collect(); let has1 = d.contains(&1); (d, has1) }) });

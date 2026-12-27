@@ -25,7 +25,7 @@ def capture(binary, work, name, actions, locale='ru_RU.UTF-8'):
 
 def selection(image, name, top, bottom, x=592):
     rows = []
-    for y in range(95, 390):
+    for y in range(90, 313):
         r, g, b = image.getpixel((x, y))
         if r >= 245 and 210 <= g <= 230 and 155 <= b <= 180:
             rows.append(y)
@@ -43,31 +43,31 @@ def check():
     with tempfile.TemporaryDirectory(prefix='manual-') as directory:
         work = Path(directory).resolve()
         (work / 'assets').symlink_to(assets, target_is_directory=True)
-        covered = ['open:TaskManager'] + [''] * 5 + ['at:1240x798']
+        covered = ['open:TaskManager'] + [''] * 5 + ['at:1240x828']
         blocked = capture(binary, work, 'covered', covered)
-        selection(blocked, 'covered', 150, 167)
-        r, g, b = blocked.getpixel((599, 141))
+        selection(blocked, 'covered', 136, 153)
+        r, g, b = blocked.getpixel((600, 126))
         if not (r < 100 and g < 60 and b > 190):
             raise SystemExit('Resized TaskManager did not cover the click column')
-        actions = covered + ['at:1160x798']
+        actions = covered + ['at:1160x828']
         exposed = capture(binary, work, 'exposed', actions)
-        selection(exposed, 'exposed', 122, 150, 740)
-        for y in (113, 131, 141):
-            if not any(max(exposed.getpixel((x, y))) < 160 for x in range(562, 573)):
+        selection(exposed, 'exposed', 108, 136, 533)
+        for y in (99, 117, 127):
+            if not any(max(exposed.getpixel((x, y))) < 160 for x in range(535, 547)):
                 raise SystemExit(f'Missing rendered glyphs at y={y}')
         japanese = work / 'ja'
         japanese.mkdir()
         (japanese / 'assets').symlink_to(assets, target_is_directory=True)
         jp = capture(binary, japanese, 'ja', actions, 'ja_JP.UTF-8')
-        selection(jp, 'ja', 122, 150, 740)
-        rows = (562, 105, 742, 150)
+        selection(jp, 'ja', 108, 136, 533)
+        rows = (535, 91, 715, 136)
         if exposed.crop(rows).tobytes() != jp.crop(rows).tobytes():
             raise SystemExit('Russian and Japanese editor glyphs differ')
         overflow = ['click:mh:enter', 'click:mh:t=abc'] * 13
         bottom = capture(binary, work, 'bottom', overflow)
-        selection(bottom, 'bottom', 352, 370)
+        selection(bottom, 'bottom', 294, 312)
         top = capture(binary, work, 'top', overflow + ['click:mh:up'] * 15)
-        selection(top, 'top', 105, 122, 560)
+        selection(top, 'top', 91, 108, 534)
 
 
 if __name__ == '__main__':

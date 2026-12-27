@@ -174,6 +174,19 @@ fn draw_items_clipped(
                 let label_key = super::fonts::text_font_key(label_font_key(&it.path), t);
                 let _font = label_key.and_then(override_font);
 
+                if it.path.contains("/App_Live_gen/") && it.path.ends_with("/Text (TMP)") && !it.path.contains("/Body/") {
+                    let size = (*size * k).max(6.0);
+                    let measure = |s: &str| FONT.with(|f| measure_advance(s, f.borrow().as_ref(), size));
+                    let lines = wrap_measured(t, w, &measure);
+                    let step = size * 1.05;
+                    let base = y + h * 0.5 + size * 0.35 - lines.len().saturating_sub(1) as f32 * step * 0.5;
+                    let c = Color::new(color[0], color[1], color[2], color[3] * it.alpha);
+                    for (i, line) in lines.iter().enumerate() {
+                        text(line, (x + (w - measure(line)) * 0.5).round(), (base + i as f32 * step).round(), size, c);
+                    }
+                    continue;
+                }
+
 
                 let jimaku = it.path.contains("/jimaku/");
                 let wrap = align & 16 != 0 && matches!(label_key, None | Some(super::fonts::NICO_FONT)) && !jimaku;

@@ -192,6 +192,7 @@ if boot_stage < 3 {
             if app == "MyPicture" { pic_scroll = (pic_scroll - scroll_delta(&key, rect)).max(0.0); }
             let pcv = (app == "MyPicture").then(|| pic_view(&settings, pic_open, pic_scroll));
             if app == "ManualHaishin" && win.active && !boot_dd_open { input::manual_keys(&mut mh, anim_tick); }
+            if app == "ManualHaishin" && !boot_dd_open { mh.scroll_keys(&pointer); }
             let mhv = (app == "ManualHaishin").then(|| mh.view(anim_tick, &clips));
             if mhv.as_ref().is_some_and(|v| mh.typing_sound(&v.subtitle)) { audio.se("SE_per").await; }
             let scroll = if app == "HintTextAfterEnding" {

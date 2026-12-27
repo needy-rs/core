@@ -278,6 +278,7 @@ pub(super) struct Manual {
     picker_row: Option<usize>,
 
     pub(super) keys: Vec<String>,
+    key_scroll: f32,
 
     pub(super) history: Vec<String>,
 
@@ -308,6 +309,7 @@ impl Default for Manual {
             pane: scene::ManualPane::Choten,
             picker_row: None,
             keys: vec![],
+            key_scroll: 0.,
             history: vec![],
             playing_anim: String::new(),
             anim_t0: 0.0,
@@ -479,6 +481,7 @@ impl Manual {
     }
 
     pub(super) fn show_categories(&mut self) {
+        self.key_scroll = 0.;
         self.picker_row = Some(self.selected);
         self.pane = scene::ManualPane::Categories;
         self.keys.clear();
@@ -581,6 +584,14 @@ impl Manual {
         }).collect()
     }
 
+    pub(super) fn scroll_keys(&mut self, pointer: &super::input::Frame) {
+        if self.pane != scene::ManualPane::Keys { return; }
+        let mut delta = pointer.delta("mh:keyscroll");
+        if pointer.wheel_target.as_deref() == Some("mh:keyscroll") { delta += macroquad::prelude::mouse_wheel().1 * 40.; }
+        let max = (self.keys.len() as f32 * scene::MANUAL_KEY_HEIGHT - 454.).max(0.);
+        self.key_scroll = (self.key_scroll - delta).clamp(0., max);
+    }
+
     pub(super) fn view(&mut self, frame: u64, clips: &HashMap<String, needy::anim::Clip>) -> scene::ManualView {
         let focused = self.editor_ready(frame);
         let now = frame as f64 / 60.0;
@@ -604,6 +615,7 @@ impl Manual {
                 (label, c.icon.as_ref().map(|i| format!("../tex/{i}")).unwrap_or_default())
             }).collect(),
             keys: self.keys.clone(),
+            key_scroll: self.key_scroll,
             anim_frame,
         }
     }

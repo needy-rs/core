@@ -321,7 +321,7 @@ impl PointerInput {
         if let Some(is2d) = resize { self.regions.push((r, Target::Edge(is2d, app.into()))); }
         for h in hits {
             if matches!(h.action.as_str(), "live:scroll" | "mh:scroll") { self.list(h.rect, app); }
-            if h.action.starts_with("ld:scroll:") { self.list(h.rect, &h.action); }
+            if h.action.starts_with("ld:scroll:") || h.action == "mh:keyscroll" { self.list(h.rect, &h.action); }
         }
         for h in hits {
             if !list && !h.action.contains(':') && needy::master::act_cached().find(&h.action).is_some() {
@@ -838,6 +838,23 @@ mod tests {
             assert_eq!(frame.delta(name), -60.);
             assert_eq!(frame.delta("ld:scroll:0"), 0.);
         }
+    }
+
+    #[test]
+    fn manual_key_list_scroll_does_not_move_the_editor() {
+        let mut input = PointerInput::default();
+        let area = SRect { x: 0., y: 0., w: 200., h: 100. };
+        input.window("ManualHaishin", area, &[
+            scene::ActionHit { action: "mh:keyscroll".into(), rect: SRect { w: 100., ..area } },
+            scene::ActionHit { action: "mh:scroll".into(), rect: SRect { x: 100., w: 100., ..area } },
+        ], None);
+        assert_eq!(input.wheel_target((50., 20.)).as_deref(), Some("mh:keyscroll"));
+        input.touch_event(TouchPhase::Started, 1, 50., 20.);
+        input.touch_event(TouchPhase::Ended, 1, 50., 80.);
+        let frame = input.consume(|p| p);
+        assert_eq!(frame.delta("mh:keyscroll"), -60.);
+        assert_eq!(frame.delta("ManualHaishin"), 0.);
+        assert!(frame.press.is_none());
     }
 
     #[test]

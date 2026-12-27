@@ -147,6 +147,7 @@ pub struct ManualView {
     pub categories: Vec<(String, String)>,
 
     pub keys: Vec<String>,
+    pub key_scroll: f32,
 
     pub anim_frame: Option<String>,
 }
@@ -169,6 +170,7 @@ pub(super) fn manual_overrides(root: &Node, v: &ManualView, o: &mut Over) {
         if let Some(b) = find_by_name(root, name) {
 
             if v.pane == ManualPane::Choten { o.hit.insert(b.id.clone(), action.into()); }
+            else { o.img.insert(b.id.clone(), "BaseButtonDisabled_0.png".into()); }
             if let Some(t) = b.children.iter().find(|c| c.name.starts_with("Text")) { o.text.insert(t.id.clone(), text); }
         }
     }
@@ -272,16 +274,19 @@ fn manual_measured_rows_reposition_hits_after_viewport_resize() {
 
 
 pub(super) fn manual_categories(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
-    let mut rows: Vec<(String, Option<String>, String)> = v.categories.iter().map(|(label, icon)| (label.clone(), Some(icon.clone()), String::new())).collect();
-    rows.push((sys_text("live_gen_history").unwrap_or_default(), None, "mh:hist".into()));
-    rows.push((sys_text("live_gen_unlock").unwrap_or_default(), None, "mh:ret".into()));
+    let mut rows: Vec<_> = v.categories.iter().enumerate().map(|(i, (label, icon))| (label.clone(), icon.as_str(), format!("mh:catid:{i}"))).collect();
+    rows.push((sys_text("live_gen_history").unwrap_or_default(), "history.png", "mh:hist".into()));
+    rows.push((sys_text("live_gen_unlock").unwrap_or_default(), "return.png", "mh:ret".into()));
     let columns = 4;
     let lines = rows.len().div_ceil(columns);
     let scale = (area.w / 680.0).min(area.h / (lines as f32 * 223.0 - 8.0)).clamp(0.0, 1.0);
+    let dx = (area.w - 680.0 * scale) * 0.5;
+    let dy = (area.h - (lines as f32 * 223.0 - 8.0) * scale) * 0.5;
+    out.push(Item { path: "manual/grid".into(), rect: area, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: [0.984, 0.839, 0.596, 1.0], sliced: false } });
     for (i, (label, icon, action)) in rows.into_iter().enumerate() {
         let row = Rect {
-            x: area.x + (i % columns) as f32 * 172.0 * scale,
-            y: area.y + area.h - ((i / columns) as f32 * 223.0 + 215.0) * scale,
+            x: area.x + dx + (i % columns) as f32 * 172.0 * scale,
+            y: area.y + area.h - dy - ((i / columns) as f32 * 223.0 + 215.0) * scale,
             w: 164.0 * scale,
             h: 215.0 * scale,
         };
@@ -291,28 +296,44 @@ pub(super) fn manual_categories(v: &ManualView, area: Rect, out: &mut Vec<Item>,
             w: w * scale,
             h: h * scale,
         };
-        out.push(Item { path: format!("manual/cat/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: [0.97, 0.94, 1.0, 1.0], sliced: false } });
-        if let Some(icon) = icon {
-            out.push(Item { path: format!("manual/caticon/{i}"), rect: centered(100.0, 100.0, 0.0), alpha: 1.0, kind: Kind::Image { sprite: Some(solid(&icon)), color: [1.0; 4], sliced: false } });
-        }
-        let offset = if i < v.categories.len() { 75.0 } else { 0.0 };
-        out.push(Item { path: format!("manual/cattext/{i}"), rect: centered(164.0, 48.0, offset), alpha: 1.0, kind: Kind::Text { text: label, size: 20.0 * scale, color: [0.3, 0.14, 0.8, 1.0], align: 4 } });
-        hits.push(ActionHit { action: if action.is_empty() { format!("mh:catid:{i}") } else { action }, rect: row });
+        out.push(Item { path: format!("manual/cat/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: [1.0, 0.9765, 0.863, 1.0], sliced: false } });
+        out.push(Item { path: format!("manual/caticon/{i}"), rect: centered(100.0, 100.0, 0.0), alpha: 1.0, kind: Kind::Image { sprite: Some(solid(icon)), color: [1.0; 4], sliced: false } });
+        out.push(Item { path: format!("manual/cattext/{i}"), rect: centered(164.0, 48.0, 75.0), alpha: 1.0, kind: Kind::Text { text: label, size: 20.0 * scale, color: [0.984, 0.839, 0.596, 1.0], align: 4 } });
+        hits.push(ActionHit { action, rect: row });
     }
 }
 
 
 pub(super) fn manual_keys(v: &ManualView, area: Rect, out: &mut Vec<Item>, hits: &mut Vec<ActionHit>) {
-    let h = 26.0;
-    let keep = ((area.h / h) as usize).max(1);
-    for (i, key) in v.keys.iter().enumerate().take(keep) {
-        let row = Rect { x: area.x + 6.0, y: area.y + area.h - 4.0 - (i + 1) as f32 * h, w: area.w - 32.0, h: h - 2.0 };
-        let bg = if i % 2 == 0 { [0.97, 0.94, 1.0, 1.0] } else { [1.0, 0.98, 1.0, 1.0] };
-        out.push(Item { path: format!("manual/keyrow/{i}"), rect: row, alpha: 1.0, kind: Kind::Image { sprite: Some(solid("__solid")), color: bg, sliced: false } });
-        out.push(Item { path: format!("manual/keyname/{i}"), rect: Rect { x: row.x + 4.0, y: row.y + row.h - 17.0, w: row.w - 8.0, h: 18.0 }, alpha: 1.0, kind: Kind::Text { text: key.clone(), size: 15.0, color: [0.3, 0.14, 0.8, 1.0], align: 0 } });
-        hits.push(ActionHit { action: format!("mh:key:{i}"), rect: row });
+    let total = v.keys.len() as f32 * MANUAL_KEY_HEIGHT;
+    let offset = v.key_scroll.clamp(0.0, (total - area.h).max(0.0));
+    let track = Rect { x: area.x + area.w - 20., w: 20., ..area };
+    let background = |path: &str, rect, color| Item { path: path.into(), rect, alpha: 1., kind: Kind::Image { sprite: Some(solid("__solid")), color, sliced: false } };
+    let start = out.len();
+    out.push(background("manual/keyborder", area, [1., 0.831, 0.71, 1.]));
+    out.push(background("manual/keybg", Rect { x: area.x + 10., w: area.w - 30., h: area.h - 10., ..area }, [1., 0.9765, 0.875, 1.]));
+    out.push(background("manual/keyname/rectclip", area, [0.; 4]));
+    if total > area.h {
+        let h = area.h * area.h / total;
+        out.push(background("manual/keytrack", track, [0.67, 0.776, 0.831, 1.]));
+        out.push(background("manual/keythumb", Rect { y: area.y + area.h - h - offset * area.h / total, h, ..track }, [0.882, 0.604, 0.875, 1.]));
+    }
+    let hit_start = hits.iter().rposition(|h| h.action == "mh:close").unwrap_or(hits.len());
+    hits.insert(hit_start, ActionHit { action: "mh:keyscroll".into(), rect: area });
+    for (i, key) in v.keys.iter().enumerate() {
+        let row = Rect { x: area.x + (area.w - 17. - 380.8) * 0.5, y: area.y + area.h + offset - (i + 1) as f32 * MANUAL_KEY_HEIGHT, w: 380.8, h: MANUAL_KEY_HEIGHT };
+        let visible = visible_overlap(row, area);
+        if visible.h <= 0.0 { continue; }
+        out.push(Item { path: format!("manual/keyname/{i}"), rect: row, alpha: 1.0, kind: Kind::Text { text: key.clone(), size: 24.0, color: [0.984, 0.839, 0.596, 1.0], align: 3 | TEXT_NO_SHRINK } });
+        hits.push(ActionHit { action: format!("mh:key:{i}"), rect: visible });
+    }
+    if let Some(close) = out[..start].iter().rposition(|i| i.path.ends_with("/AnimationKeyScrollView/Close")) {
+        let icon = out.remove(close);
+        out.push(icon);
     }
 }
+
+pub const MANUAL_KEY_HEIGHT: f32 = 46.0;
 
 
 #[derive(Clone, Default)]

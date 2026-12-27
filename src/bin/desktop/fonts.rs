@@ -192,6 +192,10 @@ pub(super) fn label_font_key(path: &str) -> Option<&'static str> {
 
 fn label_font_for_language(path: &str, lang: needy::stream::Lang) -> Option<&'static str> {
     if path.starts_with("manual/text/") { return Some(MANUAL_FONT); }
+    if path.starts_with("manual/cattext/") || path.starts_with("manual/keyname/") { return Some("zh"); }
+    if path.contains("/App_Live_gen/") {
+        return Some(if path.contains("/HaishinTitleInputField (TMP)/") || path.contains("/jimaku/") { "zh" } else { MANUAL_FONT });
+    }
     if lang == needy::stream::Lang::Ru && path.ends_with("/Text (TMP)")
         && path.contains("/App_ideonNico/Scroll View/Viewport/Content/rank") {
         return Some(NICO_FONT);

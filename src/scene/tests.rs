@@ -2421,6 +2421,7 @@ fn manual_window_shows_rows_anim_frame_and_panes() {
         pane: ManualPane::Choten,
         categories: vec![("Normal".into(), "../tex/normal.png".into())],
         keys: vec![],
+        key_scroll: 0.,
         anim_frame: Some("stream_cho_su_000.png".into()),
     };
     let (items, hits) = window_layout_dyn(&p, "ManualHaishin", "M", r, &|_| None, &Dyn { manual: Some(&v), ..Default::default() });
