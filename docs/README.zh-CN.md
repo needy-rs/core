@@ -27,12 +27,12 @@
 
 | 指标 | Steam 原版 | Needy.rs |
 | :--- | ---: | ---: |
-| 未压缩文件大小 | 1.352 GB | 1.534 GB |
+| 未压缩文件大小 | 1.352 GB | 1.166 GB |
 | 启动 22 秒后的常驻内存（RSS） | 约 861 MiB | 约 233 MiB |
 | 启动 22 秒后的内存占用（PSS） | 约 709 MiB | 约 152 MiB |
 | 平台 | Windows、macOS | Windows、Linux、Android、macOS（未经验证） |
 
-表中按文件路径统计大小（1 GB 为十亿字节）。如果同一文件的多个硬链接只计一次，`dist/needy` 和 `assets/` 合计 1.345 GB。压缩后的 `needy-one` 占 1.218 GB，首次启动时会另行解压一份游戏文件。
+表中统计 Linux 便携版（`./tools/release.sh --bundle`）的 `needy` 和 `assets/`。打包时相同文件仅保留一份，场景 PNG 采用无损压缩。请保留 `assets/aliases.json`。单文件版 `needy-one` 占 1.107 GB，首次启动时会另行解压一份游戏文件。1 GB 为十亿字节。
 
 在同一台 Linux 电脑上依次运行两个版本：通过 Wine 启动 `Windose.exe`，直接启动 `dist/needy`。启动后不做操作，在第 22 秒仅测量主进程。两个版本可能处于不同场景。RSS 计入全部共享页，PSS 按比例分摊共享页。
 

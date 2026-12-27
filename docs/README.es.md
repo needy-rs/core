@@ -27,12 +27,12 @@
 
 | Métrica | Needy Girl Overdose | Needy.rs |
 | :--- | ---: | ---: |
-| Tamaño sin comprimir | 1,352 GB | 1,534 GB |
+| Tamaño sin comprimir | 1,352 GB | 1,166 GB |
 | Memoria residente (RSS) a los 22 s del inicio | ~861 MiB | ~233 MiB |
 | Memoria proporcional (PSS) a los 22 s del inicio | ~709 MiB | ~152 MiB |
 | Plataformas | Windows, macOS | Windows, Linux, Android, macOS (sin verificar) |
 
-La tabla cuenta cada ruta de archivo (1 GB = mil millones de bytes). Si se cuenta una sola vez cada archivo con varios enlaces físicos, `dist/needy` y `assets/` suman 1,345 GB. El archivo comprimido `needy-one` ocupa 1,218 GB y extrae una copia aparte al iniciarse por primera vez.
+La versión portátil para Linux (`./tools/release.sh --bundle`) incluye `needy` y `assets/`. El empaquetado guarda una sola copia de cada archivo idéntico y comprime los PNG de las escenas sin pérdidas. Conserva `assets/aliases.json`. El archivo `needy-one` ocupa 1,107 GB y extrae una copia aparte al iniciarse por primera vez. 1 GB = mil millones de bytes.
 
 Ambos juegos se ejecutaron por separado en el mismo equipo Linux: `Windose.exe` con Wine y `dist/needy` de forma nativa. Se midió solo el proceso principal a los 22 segundos, sin intervención. Las escenas pueden diferir. El RSS cuenta las páginas compartidas completas y el PSS las reparte entre procesos.
 
