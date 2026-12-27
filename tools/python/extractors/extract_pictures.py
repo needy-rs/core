@@ -1,6 +1,8 @@
 import json
 import re
 import shutil
+import sys
+from time import monotonic
 from pathlib import Path
 from PIL import Image
 
@@ -28,15 +30,38 @@ def extract(text):
     return pictures, sources
 
 
+def progress(done, total, started):
+    final = done == total
+    interactive = sys.stderr.isatty()
+    if not interactive and not final and done % max(1, total // 10):
+        return
+    filled = 20 * done // total
+    bar = '#' * filled + '-' * (20 - filled)
+    eta = '--:--'
+    if done:
+        seconds = round((monotonic() - started) * (total - done) / done)
+        eta = f'{seconds // 60:02}:{seconds % 60:02}'
+    line = f'MyPicture [{bar}] {done}/{total} {100 * done // total:3}%  ETA {eta}'
+    print(line, file=sys.stderr, end='\r' if interactive and not final else '\n', flush=True)
+
+
 def export_images(pictures, sources):
     PICS.mkdir(parents=True, exist_ok=True)
-    for name in sorted({row['file'] for row in pictures}):
+    names = sorted({row['file'] for row in pictures})
+    pending = []
+    for name in names:
         dest = PICS / f'{name}.png'
         if dest.is_file() and dest.stat().st_size:
             continue
         if name not in sources:
             raise SystemExit(f'Missing MyPicture image {name}. Export the referenced Assets/_NGO folders or supply {dest}.')
-        source = sources[name]
+        pending.append((sources[name], dest))
+    if not pending:
+        print(f'MyPicture: {len(names)} already present', file=sys.stderr)
+        return
+    started = monotonic()
+    progress(0, len(pending), started)
+    for done, (source, dest) in enumerate(pending, 1):
         temp = dest.with_suffix('.png.tmp')
         if source.suffix.lower() == '.png':
             shutil.copyfile(source, temp)
@@ -44,6 +69,7 @@ def export_images(pictures, sources):
             with Image.open(source) as image:
                 image.save(temp, 'PNG')
         temp.replace(dest)
+        progress(done, len(pending), started)
 
 
 if __name__ == "__main__":

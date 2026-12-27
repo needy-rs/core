@@ -36,8 +36,15 @@ class PictureExportTest(unittest.TestCase):
             Image.new('RGB', (2, 1), 'blue').save(assets / 'photo.jpg')
             script = Path(__file__).resolve().parents[1] / 'extractors/extract_pictures.py'
             pics = root / 'assets/scene/pics'
-            for _ in range(2):
-                subprocess.run([sys.executable, script], cwd=root, check=True)
+            for pending in (2, 0):
+                run = subprocess.run([sys.executable, script], cwd=root, check=True, capture_output=True, text=True)
+                if pending:
+                    self.assertIn('0/2', run.stderr)
+                    self.assertIn('1/2', run.stderr)
+                    self.assertIn('ETA', run.stderr)
+                    self.assertIn('2/2 100%', run.stderr)
+                else:
+                    self.assertIn('MyPicture: 2 already present', run.stderr)
                 self.assertEqual((pics / 'photo.png').read_bytes(), (assets / 'photo.png').read_bytes())
                 with Image.open(pics / "'@art'.png") as png, Image.open(assets / '@art.jpeg') as jpg:
                     self.assertEqual(png.format, 'PNG')
