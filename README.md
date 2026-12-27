@@ -115,6 +115,8 @@ The one-file Windows launcher includes its own Zstandard decoder. Players do not
 (cd dist && sha256sum -c SHA256SUMS)
 ```
 
+On Linux, put `needy-one` in its final location and run `./needy-one --install-desktop` once as your normal user. This registers `needy.rs` and its icon in the application menu. Repeat after moving the bundle. With a systemd user session and `busctl`, direct launches also request a separate application scope for KDE System Monitor. The game still runs without systemd or a menu entry.
+
 `all.sh` starts a fresh `dist/SHA256SUMS` on each run. If a build fails, it stops and keeps only checksums from completed steps.
 
 ### Keyboard shortcuts

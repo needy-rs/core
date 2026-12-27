@@ -134,7 +134,10 @@ fn app_icon() -> Option<miniquad::conf::Icon> {
 }
 
 fn conf() -> Conf {
-    Conf { window_title: "Needy.rs".into(), window_width: 1280, window_height: 720, icon: app_icon(), ..Default::default() }
+    let mut platform = miniquad::conf::Platform::default();
+    if cfg!(target_os = "linux") { platform.linux_wm_class = "needy.rs"; }
+    let title = if cfg!(target_os = "linux") { "needy.rs" } else { "Needy.rs" };
+    Conf { window_title: title.into(), platform, window_width: 1280, window_height: 720, icon: app_icon(), ..Default::default() }
 }
 
 fn read_asset(path: &str) -> std::io::Result<Vec<u8>> {

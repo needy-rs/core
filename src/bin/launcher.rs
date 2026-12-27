@@ -17,6 +17,67 @@ use std::process::{Command, Stdio};
 
 const MAGIC: [u8; 16] = *b"NEEDY_PKG_V1\0\0\0\0";
 
+#[cfg(target_os = "linux")]
+fn desktop_path(path: &std::path::Path, executable: bool) -> std::io::Result<String> {
+    let value = path.to_str().filter(|s| !s.contains(['\n', '\r'])).ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid desktop path")
+    })?;
+    let mut result = String::new();
+    for ch in value.chars() {
+        if executable {
+            match ch {
+                '"' | '`' | '$' | '\\' => result.push_str("\\\\"),
+                '%' => result.push('%'),
+                _ => {}
+            }
+        }
+        if ch == '\\' { result.push('\\'); }
+        result.push(ch);
+    }
+    Ok(result)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn desktop_paths_escape_exec_fields_and_reject_line_breaks() {
+    let path = std::path::Path::new("/Games 100%/$test");
+    assert_eq!(desktop_path(path, true).unwrap(), r"/Games 100%%/\\$test");
+    assert_eq!(desktop_path(path, false).unwrap(), "/Games 100%/$test");
+    assert!(desktop_path(std::path::Path::new("/x\nExec=other"), true).is_err());
+}
+
+#[cfg(target_os = "linux")]
+fn install_desktop(exe: &std::path::Path) -> std::io::Result<()> {
+    let data = env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute())
+        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "HOME"))?;
+    let apps = data.join("applications");
+    let icons = data.join("icons/hicolor/192x192/apps");
+    let icon = icons.join("needy.rs.png");
+    let entry = apps.join("needy.rs.desktop");
+    let exec = desktop_path(exe, true)?;
+    let image = desktop_path(&icon, false)?;
+    fs::create_dir_all(icons)?;
+    fs::create_dir_all(apps)?;
+    fs::write(icon, include_bytes!("../../android_res/mipmap-xxxhdpi/ic_launcher.png"))?;
+    fs::write(&entry, format!("[Desktop Entry]\nType=Application\nName=needy.rs\nExec=\"{exec}\"\nIcon={image}\nStartupWMClass=needy.rs\nCategories=Game;\nTerminal=false\n"))?;
+    println!("{}", entry.display());
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn application_scope() {
+    let Ok(group) = fs::read_to_string("/proc/self/cgroup") else { return };
+    if !group.contains("/user.slice/") || group.contains("/app-needy.rs-") || group.contains("/app-needy.rs@") { return; }
+    let pid = std::process::id().to_string();
+    let unit = format!("app-needy.rs-{pid}.scope");
+    let _ = Command::new("busctl").args([
+        "--user", "--timeout=1s", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+        "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))", &unit, "fail",
+        "3", "Slice", "s", "app.slice", "Description", "s", "needy.rs", "PIDs", "au", "1", &pid, "0",
+    ]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+
 fn cache_root() -> PathBuf {
     if let Ok(p) = env::var("NEEDY_BUNDLE_DIR") {
         return PathBuf::from(p);
@@ -54,10 +115,15 @@ fn main() {
     }
     let archive_len = len - 32 - offset;
 
+    #[cfg(target_os = "linux")]
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--install-desktop")) {
+        return install_desktop(&exe).unwrap_or_else(|e| die(&format!("desktop: {e}")));
+    }
+
     
     let id = format!("{version:016x}-{archive_len:x}");
     let dir = cache_root().join(&id);
-    let game = dir.join("needy");
+    let game = dir.join("needy.rs");
 
     if !game.exists() {
         let tmp = cache_root().join(format!("{id}.tmp-{}", std::process::id()));
@@ -100,6 +166,8 @@ fn main() {
     
     #[cfg(unix)]
     {
+        #[cfg(target_os = "linux")]
+        application_scope();
         let err = Command::new(&game)
             .current_dir(&dir)
             .args(env::args_os().skip(1))

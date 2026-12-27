@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+Linux one-file identity: verified the extracted `needy.rs` process, `app-needy.rs-<pid>.scope`, XWayland `WM_CLASS` and `WM_NAME`, validated the installed desktop file and compared the installed icon bytes. All six release hashes verified. Full suite: 1,509 passed, 3 ignored. Check the visible Plasma System Monitor row separately.
+
 Linux bundle memory: traced a 256 MiB atlas allocation to `warm_text`. Linux now uses fixed common Dinkie glyphs, loads other language faces on demand and trims unused glibc pages after font changes. Prepared Russian day 10 dropped from 514 to 233 MiB RSS (154 MiB PSS); login dropped from 716 to 290 MiB RSS (211 MiB PSS). The open language panel still used 401 MiB RSS. `check_panel_locales.py` expects a different background color even on the previous build; the complete language grid matched the prior build pixel for pixel in Russian, Japanese and Korean. Check long sessions and panel reopen latency next.
 
 1. **Desktop:** the agreed checklist is complete. Use isolated settings and prepared states for regression checks. Full graphical gallery runs from BIOS are out of scope.
