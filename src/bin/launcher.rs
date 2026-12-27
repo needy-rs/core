@@ -60,7 +60,7 @@ fn install_desktop(exe: &std::path::Path) -> std::io::Result<()> {
     fs::create_dir_all(icons)?;
     fs::create_dir_all(apps)?;
     fs::write(icon, include_bytes!("../../android_res/mipmap-xxxhdpi/ic_launcher.png"))?;
-    fs::write(&entry, format!("[Desktop Entry]\nType=Application\nName=needy.rs\nExec=\"{exec}\"\nIcon={image}\nStartupWMClass=needy.rs\nCategories=Game;\nTerminal=false\n"))?;
+    fs::write(&entry, format!("[Desktop Entry]\nType=Application\nName=Needy.rs\nExec=\"{exec}\"\nIcon={image}\nStartupWMClass=needy.rs\nCategories=Game;\nTerminal=false\n"))?;
     println!("{}", entry.display());
     Ok(())
 }
@@ -74,7 +74,7 @@ fn application_scope() {
     let _ = Command::new("busctl").args([
         "--user", "--timeout=1s", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
         "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))", &unit, "fail",
-        "3", "Slice", "s", "app.slice", "Description", "s", "needy.rs", "PIDs", "au", "1", &pid, "0",
+        "3", "Slice", "s", "app.slice", "Description", "s", "Needy.rs", "PIDs", "au", "1", &pid, "0",
     ]).stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
@@ -123,7 +123,7 @@ fn main() {
     
     let id = format!("{version:016x}-{archive_len:x}");
     let dir = cache_root().join(&id);
-    let game = dir.join("needy.rs");
+    let game = dir.join("Needy.rs");
 
     if !game.exists() {
         let tmp = cache_root().join(format!("{id}.tmp-{}", std::process::id()));

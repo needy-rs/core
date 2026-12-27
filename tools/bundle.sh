@@ -11,14 +11,14 @@ mkdir -p dist
 stage="$(mktemp -d dist/.stage.XXXXXX)"
 payload="$stage/payload.zst"
 trap 'rm -rf "$stage"' EXIT
-install -m 755 target/release/desktop "$stage/needy.rs"
+install -m 755 target/release/desktop "$stage/Needy.rs"
 cp -R --reflink=auto assets "$stage/assets"
 find "$stage/assets" -type f -exec chmod 644 {} +
 find "$stage/assets" -type d -exec chmod 755 {} +
 
 echo "== tar.zst (assets $(du -sh assets | cut -f1))"
 tar --format=gnu --sort=name --mtime="@$SOURCE_DATE_EPOCH" \
-  --owner=0 --group=0 --numeric-owner -C "$stage" -cf - needy.rs assets \
+  --owner=0 --group=0 --numeric-owner -C "$stage" -cf - Needy.rs assets \
   | zstd -3 --single-thread -o "$payload"
 
 out="dist/needy-one"
