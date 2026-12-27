@@ -1729,7 +1729,8 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
     if let Some(j) = &over.jimaku {
         if n.name == "jimaku" {
             
-            let cy = parent.y + j.y.max(54.5 + j.h / 2.0);
+            let bottom = if over.manual.is_some() { 0.0 } else { 54.5 };
+            let cy = parent.y + j.y.max(bottom + j.h / 2.0);
             rect = Rect { x: parent.x + ((parent.w - j.w) / 2.0).max(0.0), y: cy - j.h / 2.0, w: j.w, h: j.h };
         } else if n.tmp.is_some() && path.ends_with("/eizo/jimaku") {
             

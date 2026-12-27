@@ -2408,6 +2408,25 @@ fn dinder_window_shows_card_and_buttons() {
 }
 
 #[test]
+fn manual_subtitle_plate_tracks_visible_lines_and_disappears_on_rewind() {
+    let p = prefabs();
+    let r = Rect { x: 240., y: -50., w: 1440., h: 1130. };
+    for (text, ended, rows) in [("", false, 0), ("Привет!", false, 1), ("один\nдва\nтри", false, 3), ("конец", true, 0)] {
+        let view = ManualView { subtitle: text.into(), ended, ..Default::default() };
+        let items = window_layout_dyn(&p, "ManualHaishin", "", r, &|_| None, &Dyn { manual: Some(&view), ..Default::default() }).0;
+        let plate = items.iter().find(|i| i.path.ends_with("/eizo/jimaku"));
+        assert_eq!(plate.is_some(), rows != 0);
+        let Some(plate) = plate else { continue };
+        assert_eq!(plate.sprite().unwrap().png, "__solid");
+        let video = items.iter().find(|i| i.path.ends_with("/eizo/tenArea")).unwrap().rect;
+        let label = items.iter().find(|i| i.path.ends_with("/jimaku/Text (TMP)")).unwrap().rect;
+        assert_eq!(plate.rect.h, 30. * rows as f32 + 20.);
+        assert!(plate.rect.w <= video.w && plate.rect.y >= video.y - 2.);
+        assert!(label.w > 0. && label.x == plate.rect.x + 30. && label.w == plate.rect.w - 60.);
+    }
+}
+
+#[test]
 fn manual_window_shows_rows_anim_frame_and_panes() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 680.0, h: 720.0 };
@@ -2415,6 +2434,7 @@ fn manual_window_shows_rows_anim_frame_and_panes() {
         fields: vec![("hi".into(), "stream_cho_su".into()), (String::new(), String::new())],
         selected: 0,
         subtitle: "hi".into(),
+        subtitle_measure: None,
         speed: 1,
         gb: false,
         ended: false,

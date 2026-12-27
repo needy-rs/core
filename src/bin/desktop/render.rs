@@ -228,7 +228,11 @@ fn draw_items_clipped(
                         let dpi = screen_dpi_scale();
                         (base * dpi).round() / dpi
                     } else { base };
-                    text(l, lx, baseline, sz, c);
+                    if jimaku && it.path.contains("/App_Live_gen/") {
+                        text(l, lx.round(), (baseline + 2.5 * k).round(), sz, c);
+                    } else {
+                        text(l, lx, baseline, sz, c);
+                    }
                 }
             }
         }

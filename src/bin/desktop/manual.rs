@@ -606,6 +606,10 @@ impl Manual {
             fields: self.fields.iter().map(|f| (f.text.clone(), f.anim.clone())).collect(),
             selected: if focused { self.selected } else { usize::MAX },
             subtitle: self.subtitle(frame),
+            subtitle_measure: Some(|text, size| {
+                let _font = super::fonts::override_font("zh");
+                super::fonts::measure_scene_text(text, size)
+            }),
             speed: self.speed,
             gb: self.gb,
             ended: self.ended,

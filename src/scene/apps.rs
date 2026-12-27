@@ -138,6 +138,7 @@ pub struct ManualView {
     pub fields: Vec<(String, String)>,
     pub selected: usize,
     pub subtitle: String,
+    pub subtitle_measure: Option<fn(&str, f32) -> f32>,
     pub speed: i32,
     pub gb: bool,
     pub ended: bool,
@@ -188,7 +189,21 @@ pub(super) fn manual_overrides(root: &Node, v: &ManualView, o: &mut Over) {
     if let Some(t) = find_by_name(root, "HaisinTitle") {
         o.text.insert(t.id.clone(), st("LiveTitle"));
     }
-    if let Some(j) = find_by_name(root, "jimaku").and_then(|j| j.children.first()) { o.text.insert(j.id.clone(), v.subtitle.clone()); }
+    if let Some(j) = find_by_name(root, "jimaku") {
+        let text = jimaku_display(&v.subtitle);
+        if text.trim().is_empty() || v.ended {
+            o.off.insert(j.id.clone());
+        } else if let Some(label) = j.children.first() {
+            let measure = v.subtitle_measure.unwrap_or(crate::ui::text_width);
+            let lines = wrap_measure(&text, JIMAKU_TEXT_W, 24., &measure);
+            let width = lines.iter().map(|line| measure(line, 24.)).fold(0., f32::max);
+            let h = 30. * lines.len() as f32 + 20.;
+            o.jimaku = Some(JimakuPlate { w: width.ceil().min(JIMAKU_TEXT_W) + 60., h, y: 55. });
+            o.solid.insert(j.id.clone());
+            o.no_shrink.insert(label.id.clone());
+            o.text.insert(label.id.clone(), lines.join("\n"));
+        }
+    }
 
     let cat = find_by_name(root, "AnimationCategoryScrollView");
     let key = find_by_name(root, "AnimationKeyScrollView");
