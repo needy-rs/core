@@ -193,7 +193,7 @@ NEEDY_FONT_SKIP=en NEEDY_TEX_LOG=1
 - `src/bin/desktop.rs` — main loop. `src/bin/desktop/` holds input, rendering and
   asset loading. `boot_frame.rs`, `gallery_frame.rs` and `ending_frame.rs` are
   included inside the loop to share its state and frame control flow.
-- `src/bin/cli.rs` and `src/bin/autoplay.rs` — windowless logic runs. `launcher.rs`
+- `src/bin/autoplay.rs` — windowless logic runs. `launcher.rs`
   (`launcher_win.rs` on Windows) unpacks the one-file `NEEDY_PKG_V1` bundle; keep it
   in sync with `tools/bundle*.sh` if you touch the format.
 - Fix table generation in `tools/python/` and regenerate `data/*.json` locally.
