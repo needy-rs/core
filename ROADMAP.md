@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+Fresh scene export: the correct exponent in Broadcast's `tenBg` position removed a 1.5-unit offset that the previous subtitle layout assumed. Reposition the subtitle plate and progress track relative to the regenerated video frame. All five `stream_jimaku` tests pass, including the Russian reference crop. Check the full release after picture generation finishes.
+
 Linux release check: `tools/release.sh --bundle` produced 1,166,310,920 bytes for the executable and assets versus 1,533,553,916 before. `needy-one` shrank from 1,218,065,046 to 1,107,379,122 bytes. A fresh extraction booted and matched every portable asset byte for byte. A separate 22-second portable launch measured 231 MiB RSS and 150 MiB PSS. Keep the paired Wine comparison distinct from this follow-up sample.
 
 Release assets: resolve duplicate paths through a staged manifest and recompress scene PNGs without changing the image data. The initial deduplication pass preserved all 6,643 Linux paths byte for byte before recompression. Windows staging removed 288.5 MB of duplicates and saved 79.0 MB on PNGs. Android staging removed another 99.6 MB after the existing texture merge, before recompression. Windows x64, Android ARM64 and ARMv7 compile checks passed. Rust: 1,512 passed, 3 ignored. Python: 5 passed. Check installed Windows and Android packages separately.

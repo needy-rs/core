@@ -1757,7 +1757,7 @@ fn collect_window(n: &Node, parent: Rect, own: Option<Rect>, content: &[Node], t
     if let Some(j) = &over.jimaku {
         if n.name == "jimaku" {
             
-            let bottom = if over.manual.is_some() { 0.0 } else { 54.5 };
+            let bottom = if over.manual.is_some() { 0.0 } else { 53.0 };
             let cy = parent.y + j.y.max(bottom + j.h / 2.0);
             rect = Rect { x: parent.x + ((parent.w - j.w) / 2.0).max(0.0), y: cy - j.h / 2.0, w: j.w, h: j.h };
         } else if n.tmp.is_some() && path.ends_with("/eizo/jimaku") {
@@ -3810,6 +3810,7 @@ fn stream_overrides(root: &Node, v: &StreamView, o: &mut Over) {
     }
     
     if let Some(slider) = find_by_name(root, "Slider") {
+        o.shift.insert(slider.id.clone(), (0.0, -1.5));
         let ew = find_by_name(root, "eizo").and_then(|e| e.xf.size).map_or(696.0, |s| s[0]);
         let ss = slider.xf.size.unwrap_or([-40.0, 4.0]);
         let sw = ew + ss[0];
