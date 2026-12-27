@@ -1,5 +1,5 @@
 use macroquad::prelude::*;
-use super::super::{calendar, fonts::FONTS};
+use super::super::{calendar, fonts};
 use needy::stream::Lang;
 
 pub(super) fn label(value: &str, x: f32, baseline: f32, size: f32, small: bool, color: Color) -> bool {
@@ -8,9 +8,9 @@ pub(super) fn label(value: &str, x: f32, baseline: f32, size: f32, small: bool, 
         return false;
     }
     let (key, px) = if small { ("dinkie7", 8) } else { ("caution9", 10) };
-    let Some(font) = FONTS.with(|m| m.borrow().get(key).cloned()) else { return false };
-    super::super::fonts::draw_label(key, value, x.round(), baseline.round(), TextParams {
-        font: Some(&font), font_size: px, font_scale: size / px as f32, color, ..Default::default()
+    let Some(font) = fonts::caution_font(key, value) else { return false };
+    fonts::draw_label(key, value, x.round(), baseline.round(), TextParams {
+        font: font.as_ref(), font_size: px, font_scale: size / px as f32, color, ..Default::default()
     });
     true
 }

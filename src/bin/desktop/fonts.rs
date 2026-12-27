@@ -93,7 +93,7 @@ pub(super) fn calendar_width(t: &str, _: Option<&Font>, size: f32) -> f32 {
     let t = needy::scene::normalize_spaces(t);
     let dpi = screen_dpi_scale();
     text_runs(&t, FONT_KEY.get()).into_iter().map(|(key, run)| {
-        COVERAGE.with(|fonts| fonts.borrow().get(key).map_or(0.0, |font| {
+        COVERAGE.with(|fonts| fonts.borrow().get(face_key(key)).map_or(0.0, |font| {
             font.width(run, emoji_px(size) as u16, dpi)
         }))
     }).sum()
@@ -108,15 +108,16 @@ pub(super) fn calendar_text(t: &str, x: f32, y: f32, size: f32, c: Color) {
     for (key, run) in text_runs(&t, FONT_KEY.get()) {
         COVERAGE.with(|fonts| {
             let mut fonts = fonts.borrow_mut();
-            let Some(font) = fonts.get_mut(key) else { return };
+            let Some(font) = fonts.get_mut(face_key(key)) else { return };
             for ch in run.chars() {
                 if let Some(glyph) = font.calendar.get_mut(&ch) {
                     let m = &glyph.metrics;
-                    if !glyph.alpha.is_empty() {
+                    if glyph.texture.is_some() || !glyph.alpha.is_empty() {
                         let tex = glyph.texture.get_or_insert_with(|| {
                             let rgba: Vec<_> = glyph.alpha.iter().flat_map(|&a| [255, 255, 255, a]).collect();
                             let tex = Texture2D::from_rgba8(m.width as u16, m.height as u16, &rgba);
                             tex.set_filter(FilterMode::Linear);
+                            glyph.alpha = Vec::new();
                             tex
                         });
                         draw_texture_ex(tex, cx + m.xmin as f32 * scale, y - (m.height as f32 + m.ymin as f32) * scale, c, DrawTextureParams {
@@ -136,7 +137,6 @@ thread_local! {
     pub(super) static FONTS: std::cell::RefCell<HashMap<&'static str, Font>> = std::cell::RefCell::new(HashMap::new());
     pub(super) static FONT_KEY: std::cell::Cell<&'static str> = const { std::cell::Cell::new("jp") };
     static LOCALE_FALLBACK: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
-    pub(super) static FALLBACK_FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
     pub(super) static COVERAGE: std::cell::RefCell<HashMap<&'static str, FontCoverage>> = std::cell::RefCell::new(HashMap::new());
     pub(super) static EMOJI_TEX: std::cell::RefCell<Option<Texture2D>> = const { std::cell::RefCell::new(None) };
 }
@@ -176,8 +176,7 @@ impl Drop for FontOverride {
 
 pub(super) fn override_font(key: &'static str) -> Option<FontOverride> {
     if key == FONT_KEY.get() { return None; }
-    let font = FONTS.with(|m| m.borrow().get(key).cloned())
-        .or_else(|| if key == "jp" { fallback_font() } else { None })?;
+    let font = cached_font(key)?;
     let previous = FONT_KEY.replace(key);
     Some(FontOverride {
         key: previous,
@@ -218,48 +217,17 @@ pub(super) async fn apply_font(l: needy::stream::Lang) {
     needy::scene::clear_poke_wraps();
     let key = font_key(l);
     if !std::env::var("NEEDY_FONT_SKIP").is_ok_and(|v| v.split(',').any(|k| k == key)) {
-        ensure_font(key).await;
+        load_face(key).await;
     }
     let used = if FONTS.with(|m| m.borrow().contains_key(key)) {
         key
     } else {
-        if key != "jp" { ensure_font("jp").await; }
+        if key != "jp" { load_face("jp").await; }
         "jp"
     };
-    if used == "jp" { ensure_font("latin").await; }
     let f = FONTS.with(|m| m.borrow().get(used).cloned());
     FONT.with(|c| *c.borrow_mut() = f);
     FONT_KEY.set(used);
-    #[cfg(not(any(target_os = "android", target_os = "linux")))]
-    if let Some(font) = FONTS.with(|m| m.borrow().get(used).cloned()) {
-        warm_text(&font, l, super::viewport::viewport_for(screen_width(), screen_height()).k);
-    }
-}
-
-#[cfg(not(any(target_os = "android", target_os = "linux")))]
-fn warm_sizes(k: f32, dpi: f32) -> Vec<u16> {
-    let mut sizes = vec![8, 10];
-    for scale in [0.5, k.min(1.0)] {
-        for size in [16.0, 18.0, 20.0, 24.0] {
-            sizes.push((size * scale).max(6.0) as u16);
-        }
-    }
-    for px in &mut sizes { *px = (*px as f32 * dpi).ceil() as u16; }
-    sizes.sort_unstable();
-    sizes.dedup();
-    sizes
-}
-
-#[cfg(not(any(target_os = "android", target_os = "linux")))]
-fn warm_text(font: &Font, lang: needy::stream::Lang, k: f32) {
-    let mut chars: Vec<_> = (' '..='~').collect();
-    if lang == needy::stream::Lang::Ru {
-        chars.extend('А'..='я');
-        chars.extend("Ёё—…«»".chars());
-    }
-    for px in warm_sizes(k, screen_dpi_scale()) {
-        font.populate_font_cache(&chars, px);
-    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -291,7 +259,12 @@ pub(super) fn emoji_px(size: f32) -> f32 {
 
 
 
+fn face_key(key: &'static str) -> &'static str {
+    if key == NICO_FONT { "caution9" } else { key }
+}
+
 pub(super) fn coverage_has(key: &'static str, ch: char) -> bool {
+    let key = face_key(key);
     let loaded = COVERAGE.with(|m| m.borrow().contains_key(key));
     if !loaded {
         if let Ok(bytes) = read_asset(font_path(key)) {
@@ -309,7 +282,7 @@ pub(super) fn coverage_has(key: &'static str, ch: char) -> bool {
 pub(super) fn measure_font_advance(t: &str, font: Option<&Font>, key: &'static str, size: f32) -> f32 {
     if font.is_some() {
         coverage_has(key, ' ');
-        if let Some(width) = COVERAGE.with(|m| m.borrow().get(key).map(|coverage| {
+        if let Some(width) = COVERAGE.with(|m| m.borrow().get(face_key(key)).map(|coverage| {
             coverage.width(t, size as u16, screen_dpi_scale())
         })) {
             return width;
@@ -334,17 +307,22 @@ pub(super) fn char_font_key(ch: char, primary: &'static str) -> &'static str {
     }
 }
 
-pub(super) fn fallback_font() -> Option<Font> {
-    FALLBACK_FONT.with(|f| f.borrow().clone())
+fn cached_font(key: &'static str) -> Option<Font> {
+    if key == "jp" { FALLBACK_GRACE.set(PANEL_GRACE_FRAMES); }
+    if let Some(font) = FONTS.with(|m| m.borrow().get(key).cloned()) { return Some(font); }
+    coverage_has(key, ' ');
+    let bytes = read_asset(font_path(key)).ok()?;
+    let mut font = load_ttf_font_from_bytes(&bytes).ok()?;
+    if matches!(key, "caution9" | "dinkie7") { font.set_filter(FilterMode::Nearest); }
+    FONTS.with(|m| m.borrow_mut().insert(key, font.clone()));
+    Some(font)
 }
 
 pub(super) fn font_for_char_key(key: &'static str, primary: Option<&Font>, primary_key: &'static str) -> Option<Font> {
     if key == primary_key {
         primary.cloned()
-    } else if key == "jp" {
-        fallback_font()
     } else {
-        FONTS.with(|m| m.borrow().get(key).cloned())
+        cached_font(key)
     }
 }
 
@@ -496,9 +474,28 @@ pub(super) fn label_width(key: &'static str, value: &str, font: &Font, px: u16, 
     measure_text(value, Some(font), px, scale).width
 }
 
+fn fixed_width(key: &'static str, value: &str, px: u16, scale: f32) -> Option<f32> {
+    #[cfg(any(target_os = "android", target_os = "linux", test))]
+    return dinkie::render(key, value, px, scale, None);
+    #[cfg(not(any(target_os = "android", target_os = "linux", test)))]
+    {
+        let _ = (key, value, px, scale);
+        None
+    }
+}
+
+pub(super) fn caution_font(key: &'static str, value: &str) -> Option<Option<Font>> {
+    #[cfg(target_os = "android")]
+    if key == "dinkie7" {
+        if !COVERAGE.with(|m| m.borrow().contains_key(key)) { return None; }
+    } else if !FONTS.with(|m| m.borrow().contains_key(key)) { return None; }
+    if key == "dinkie7" && fixed_width(key, value, 8, 1.0).is_some() { return Some(None); }
+    cached_font(key).map(Some)
+}
+
 pub(super) fn draw_label(key: &'static str, value: &str, x: f32, y: f32, params: TextParams<'_>) -> f32 {
     #[cfg(any(target_os = "android", target_os = "linux", test))]
-    if params.font.is_some() {
+    if params.font.is_some() || key == "dinkie7" {
         if let Some(width) = dinkie::render(key, value, params.font_size, params.font_scale, Some((x, y, params.color))) {
             return width;
         }
@@ -526,13 +523,17 @@ pub(super) fn font_path(key: &str) -> &'static str {
 }
 
 pub(super) async fn ensure_font(key: &'static str) {
-    if FONTS.with(|m| m.borrow().contains_key(key)) { return; }
-    if key == "jp" {
-        if let Some(f) = fallback_font() {
-            FONTS.with(|m| m.borrow_mut().insert(key, f));
-            return;
-        }
+    if matches!(key, "jp" | "zh" | "ko" | "latin" | NICO_FONT) { return; }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    if key == "dinkie7" {
+        coverage_has(key, ' ');
+        return;
     }
+    load_face(key).await;
+}
+
+async fn load_face(key: &'static str) {
+    if FONTS.with(|m| m.borrow().contains_key(key)) { return; }
     let caution = matches!(key, "dinkie7" | "caution9");
     if key != "dinkie7" { coverage_has(key, ' '); }
     if let Ok(mut f) = load_ttf_font(font_path(key)).await {
@@ -546,13 +547,19 @@ pub(super) fn caution_text(path: &str, value: &str, rect: Rect, k: f32, color: C
     let body = path.ends_with("/Text (TMP) (1)");
     let button = path.ends_with("/ButtonText");
     let key = if header { "dinkie7" } else { "caution9" };
-    let Some(font) = FONTS.with(|m| m.borrow().get(key).cloned()) else { return false };
     let px = if header { 8 } else { 10 };
     let size = if header { 16.0 } else if body { 18.0 } else { 20.0 } * k;
     let scale = size / px as f32;
     let spacing = size * if header { 0.06 } else if body { -0.01 } else { 0.0 };
-    let width = |s: &str| label_width(key, s, &font, px, scale) + spacing * s.chars().count() as f32;
     let value = value.replace("\\n", "\n");
+    let Some(font) = caution_font(key, &value) else { return false };
+    let width = |s: &str| {
+        let advance = match &font {
+            Some(f) => label_width(key, s, f, px, scale),
+            None => fixed_width(key, s, px, scale).unwrap_or_default(),
+        };
+        advance + spacing * s.chars().count() as f32
+    };
     let lines = if body { wrap_measured(&value, rect.w, &width) } else { vec![value] };
     let base = rect.y + if header || button { rect.h * 0.5 + size * 0.3 } else if body { size * 0.8 } else { size * 0.75 };
     for (i, line) in lines.iter().enumerate() {
@@ -562,21 +569,11 @@ pub(super) fn caution_text(path: &str, value: &str, rect: Rect, k: f32, color: C
             let mut buf = [0; 4];
             let s: &str = ch.encode_utf8(&mut buf);
             let (dx, dy) = if body { (x, y) } else { (x.round(), y.round()) };
-            draw_label(key, s, dx, dy, TextParams { font: Some(&font), font_size: px, font_scale: scale, color, ..Default::default() });
+            draw_label(key, s, dx, dy, TextParams { font: font.as_ref(), font_size: px, font_scale: scale, color, ..Default::default() });
             x += width(s);
         }
     }
     true
-}
-
-pub(super) async fn ensure_fallback_font() {
-    if FALLBACK_FONT.with(|f| f.borrow().is_some()) { return; }
-    if let Some(f) = FONTS.with(|m| m.borrow().get("jp").cloned()) {
-        FALLBACK_FONT.with(|c| *c.borrow_mut() = Some(f));
-        return;
-    }
-    coverage_has("jp", ' ');
-    if let Ok(f) = load_ttf_font(font_path("jp")).await { FALLBACK_FONT.with(|c| *c.borrow_mut() = Some(f)); }
 }
 
 pub(super) fn emoji_atlas_max() -> u16 {
@@ -643,26 +640,17 @@ pub(super) async fn ensure_emoji_tex() {
 const PANEL_GRACE_FRAMES: u16 = 600;
 
 thread_local! {
+    static FALLBACK_GRACE: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
     static PANEL_GRACE: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
     static PANEL_PRELOADED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-#[cfg(any(test, not(target_os = "linux")))]
+#[cfg(test)]
 const PANEL_KEYS: [&str; 5] = ["jp", "latin", "zh", "ko", "caution9"];
 
 #[cfg(not(target_os = "android"))]
 pub(super) async fn preload_panel_fonts() {
-    #[cfg(target_os = "linux")]
     for key in ["caution9", "dinkie7"] { ensure_font(key).await; }
-    #[cfg(not(target_os = "linux"))]
-    for key in PANEL_KEYS.into_iter().chain(["dinkie7"]) { ensure_font(key).await; }
-    #[cfg(not(target_os = "linux"))]
-    FONTS.with(|m| {
-        if let Some(font) = m.borrow().get("dinkie7") {
-            let chars: Vec<_> = ('A'..='z').chain('А'..='я').chain(" Ёё".chars()).collect();
-            font.populate_font_cache(&chars, (8.0 * screen_dpi_scale()).ceil() as u16);
-        }
-    });
     PANEL_PRELOADED.set(true);
 }
 
@@ -678,17 +666,16 @@ fn panel_fonts_warm() -> bool {
 }
 
 fn active_font(key: &str, primary: &str) -> bool {
-    #[cfg(target_os = "linux")]
     let pinned = matches!(key, "caution9" | "dinkie7");
-    #[cfg(not(target_os = "linux"))]
-    let pinned = PANEL_KEYS.contains(&key) || key == "dinkie7";
     key == primary || (primary == "jp" && key == "latin") || (PANEL_PRELOADED.get() && pinned)
 }
 
 pub(super) fn retain_current_font() {
     if panel_fonts_warm() { return; }
     let keep = FONT_KEY.get();
-    FONTS.with(|m| m.borrow_mut().retain(|k, _| active_font(k, keep)));
+    let fallback = FALLBACK_GRACE.get();
+    FALLBACK_GRACE.set(fallback.saturating_sub(1));
+    FONTS.with(|m| m.borrow_mut().retain(|k, _| (*k == "jp" && fallback > 0) || active_font(k, keep)));
     COVERAGE.with(|m| m.borrow_mut().retain(|k, _| *k == "jp" || active_font(k, keep)));
 }
 
@@ -696,12 +683,16 @@ pub(super) fn retain_current_font() {
 mod tests {
     use super::*;
 
-    #[cfg(not(any(target_os = "android", target_os = "linux")))]
     #[test]
-    fn warm_sizes_follow_physical_glyph_rounding_without_duplicates() {
-        assert_eq!(warm_sizes(0.5, 1.0), [8, 9, 10, 12]);
-        assert_eq!(warm_sizes(1.0, 1.25), [10, 12, 13, 15, 20, 23, 25, 30]);
-        assert_eq!(warm_sizes(2.0, 1.0), warm_sizes(1.0, 1.0));
+    fn nico_and_caution_share_metrics_in_both_load_orders() {
+        for keys in [[NICO_FONT, "caution9"], ["caution9", NICO_FONT]] {
+            COVERAGE.with(|m| m.borrow_mut().clear());
+            for key in keys { assert!(coverage_has(key, 'Я')); }
+            COVERAGE.with(|m| {
+                assert_eq!(m.borrow().len(), 1);
+                assert!(m.borrow()["caution9"].fixed.is_some());
+            });
+        }
     }
 
     #[test]
@@ -749,7 +740,7 @@ mod tests {
             assert!(item.rect.x >= clip.x);
             let visible = item.rect.w.min(clip.x + clip.w - item.rect.x);
             for px in [18, 36] {
-                let width = COVERAGE.with(|m| m.borrow()[NICO_FONT].width(&ru, px, 1.0));
+                let width = COVERAGE.with(|m| m.borrow()[face_key(NICO_FONT)].width(&ru, px, 1.0));
                 let scale = px as f32 / size;
                 assert!((width - expected[count] * scale).abs() < 0.01, "{id}: {width}");
                 assert!(width <= visible * scale, "{id}: {width}");
@@ -874,7 +865,7 @@ mod tests {
         panel_fonts_used();
         for _ in 0..=PANEL_GRACE_FRAMES { retain_current_font(); }
         for key in ["jp", "ko", "latin"] {
-            assert_eq!(active_font(key, "zh"), !cfg!(target_os = "linux"));
+            assert!(!active_font(key, "zh"));
         }
         assert!(active_font("zh", "zh"));
         assert!(active_font("dinkie7", "zh"));

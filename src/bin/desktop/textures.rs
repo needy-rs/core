@@ -200,7 +200,7 @@ pub(super) fn mem_log(tex: &TexCache, audio: &Audio, clips: usize) {
 pub(super) fn finish_frame(tex: &mut TexCache, audio: &Audio, clips: usize) {
     super::input::discard_text();
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
-    trim_after_loading(tex.frame);
+    trim_after_loading(tex.frame, audio.pending_bgm.is_some());
     let used = USED_TEX.with(|u| u.take());
 
     if std::env::var("NEEDY_TEX_KEEP").is_ok() {
@@ -217,15 +217,15 @@ pub(super) fn finish_frame(tex: &mut TexCache, audio: &Audio, clips: usize) {
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn trim_after_loading(frame: u64) {
+fn trim_after_loading(frame: u64, decoding: bool) {
     thread_local! {
-        static LAST: std::cell::Cell<(usize, u64)> = const { std::cell::Cell::new((0, 0)) };
+        static LAST: std::cell::Cell<(usize, bool, u64)> = const { std::cell::Cell::new((0, false, 0)) };
     }
     let count = FONTS.with(|m| m.borrow().len());
-    let (previous, changed) = LAST.get();
-    if count != previous {
-        LAST.set((count, frame));
-    } else if frame == changed + 8 {
+    let (previous, pending, changed) = LAST.get();
+    if count != previous || pending != decoding {
+        LAST.set((count, decoding, frame));
+    } else if !decoding && frame == changed + 8 {
         extern "C" { fn malloc_trim(pad: usize) -> i32; }
         unsafe { malloc_trim(0); }
     }

@@ -261,7 +261,6 @@ async fn main() {
 
 
     apply_font(needy::settings::current_lang()).await;
-    ensure_fallback_font().await;
     ensure_emoji_tex().await;
     let mut roots = scene::main_scene();
     let mut crash_wallpaper = false;
@@ -4958,7 +4957,6 @@ async fn main() {
 
     FONT.with(|c| { if let Some(f) = c.borrow_mut().take() { std::mem::forget(f); } });
     FONTS.with(|m| { for (_, f) in m.borrow_mut().drain() { std::mem::forget(f); } });
-    FALLBACK_FONT.with(|c| { if let Some(f) = c.borrow_mut().take() { std::mem::forget(f); } });
     EMOJI_TEX.with(|c| { if let Some(t) = c.borrow_mut().take() { std::mem::forget(t); } });
     #[cfg(target_os = "android")]
     std::process::exit(0);
