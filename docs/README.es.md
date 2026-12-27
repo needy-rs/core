@@ -54,7 +54,7 @@ Ambos juegos se ejecutaron por separado en el mismo equipo Linux: `Windose.exe` 
 3. Desde la raíz del repositorio, genera los datos y recursos e inicia la versión de escritorio.
 
    ```bash
-   python3 -m pip install pyyaml pillow
+   python3 -m pip install pyyaml pillow tqdm
    ./tools/bootstrap.sh
    cargo run --release --bin desktop
    ```
@@ -71,7 +71,7 @@ La versión de escritorio busca `assets/` en el directorio de trabajo y, si no l
 Tras los pasos 1 y 2, ejecuta estos comandos en cmd desde la raíz del proyecto.
 
 ```bat
-py -3 -m pip install pyyaml pillow
+py -3 -m pip install pyyaml pillow tqdm
 tools\bootstrap.bat
 tools\release.bat
 dist\needy.exe

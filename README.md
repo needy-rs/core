@@ -72,7 +72,7 @@ For a byte comparison keep the source revision, Rust toolchain, linker, build pa
 3. Generate the data and assets, then run the desktop build from the repository root:
 
    ```bash
-   python3 -m pip install pyyaml pillow
+   python3 -m pip install pyyaml pillow tqdm
    ./tools/bootstrap.sh
    cargo run --release --bin desktop
    ```
@@ -91,7 +91,7 @@ On desktop, the game uses `assets/` in the working directory if present and othe
 After steps 1 and 2, run these commands in cmd from the project root.
 
 ```bat
-py -3 -m pip install pyyaml pillow
+py -3 -m pip install pyyaml pillow tqdm
 tools\bootstrap.bat
 tools\release.bat
 dist\needy.exe

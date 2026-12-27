@@ -54,7 +54,7 @@ Linux ポータブル版（`./tools/release.sh --bundle`）の `needy` と `asse
 3. リポジトリのルートで次のコマンドを実行し、データと素材を生成してデスクトップ版を起動します。
 
    ```bash
-   python3 -m pip install pyyaml pillow
+   python3 -m pip install pyyaml pillow tqdm
    ./tools/bootstrap.sh
    cargo run --release --bin desktop
    ```
@@ -71,7 +71,7 @@ Linux ポータブル版（`./tools/release.sh --bundle`）の `needy` と `asse
 手順 1、2 の後、プロジェクトのルートで cmd から次のコマンドを実行します。
 
 ```bat
-py -3 -m pip install pyyaml pillow
+py -3 -m pip install pyyaml pillow tqdm
 tools\bootstrap.bat
 tools\release.bat
 dist\needy.exe

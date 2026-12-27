@@ -54,7 +54,7 @@
 3. В корне репозитория выполните команды для подготовки данных и запуска игры на ПК.
 
    ```bash
-   python3 -m pip install pyyaml pillow
+   python3 -m pip install pyyaml pillow tqdm
    ./tools/bootstrap.sh
    cargo run --release --bin desktop
    ```
@@ -71,7 +71,7 @@
 После шагов 1 и 2 выполните эти команды в cmd из корня проекта.
 
 ```bat
-py -3 -m pip install pyyaml pillow
+py -3 -m pip install pyyaml pillow tqdm
 tools\bootstrap.bat
 tools\release.bat
 dist\needy.exe

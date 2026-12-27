@@ -8,6 +8,11 @@ from PIL import Image
 
 
 class PictureExportTest(unittest.TestCase):
+    def test_bootstrap_verbose_help(self):
+        script = Path(__file__).resolve().parents[1] / 'bootstrap.py'
+        run = subprocess.run([sys.executable, script, '--help'], capture_output=True, text=True, check=True)
+        self.assertIn('--verbose', run.stdout)
+
     def test_incomplete_export_stops_before_writing_tables(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

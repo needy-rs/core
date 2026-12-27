@@ -54,7 +54,7 @@
 3. 在仓库根目录运行以下命令，生成数据和资源并启动桌面版。
 
    ```bash
-   python3 -m pip install pyyaml pillow
+   python3 -m pip install pyyaml pillow tqdm
    ./tools/bootstrap.sh
    cargo run --release --bin desktop
    ```
@@ -71,7 +71,7 @@
 完成步骤 1 和 2 后，在项目根目录打开 cmd 并运行以下命令。
 
 ```bat
-py -3 -m pip install pyyaml pillow
+py -3 -m pip install pyyaml pillow tqdm
 tools\bootstrap.bat
 tools\release.bat
 dist\needy.exe

@@ -1,4 +1,4 @@
-import glob, json, os, re, shutil
+import glob, json, os, re, shutil, sys
 A = "assets_export/ExportedProject/Assets"
 guid2file = {}
 for m in glob.glob(A + "/AudioClip/*.meta"):
@@ -19,4 +19,5 @@ files = sorted({o["file"] for o in out if o.get("file")})
 os.makedirs("assets/audio", exist_ok=True)
 for f in files:
     shutil.copy(A + "/AudioClip/" + f, "assets/audio/" + f)
-print(len(out), "sounds,", len(files), "files,", sum(1 for o in out if not o.get("file")), "unresolved")
+unresolved = sum(1 for o in out if not o.get("file"))
+print(len(out), "sounds,", len(files), "files,", unresolved, "unresolved", file=sys.stderr if unresolved else sys.stdout)

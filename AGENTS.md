@@ -103,7 +103,7 @@ exact table sizes, sprite names and scenario parity.
 not even `cargo check`, until `data/` exists.
 
 ```bash
-python3 -m pip install pyyaml pillow   # also required: ffmpeg/ffprobe
+python3 -m pip install pyyaml pillow tqdm   # also required: ffmpeg/ffprobe
 ./tools/bootstrap.sh                   # reads assets_export/ and decomp/
 cargo run --release --bin desktop
 ```
@@ -125,7 +125,8 @@ ordered steps in `exporters/` and `extractors/`. Desktop replays and source
 inventories live in `checks/`, Android patches in `android/`, and release
 helpers in `packaging/`. Use `tools\release.bat --bundle` on Windows. To refresh
 only Poketter icons, pass `--poketter-icons` to `tools/bootstrap.sh` or
-`tools\bootstrap.bat`.
+`tools\bootstrap.bat`. Use `--verbose` for generator output. Interactive bars
+use optional `tqdm`; redirected output uses plain stage labels and milestones.
 
 ```bash
 python3 -B -m unittest discover -s tools/python

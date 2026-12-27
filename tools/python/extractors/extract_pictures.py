@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import sys
@@ -45,6 +46,23 @@ def progress(done, total, started):
     print(line, file=sys.stderr, end='\r' if interactive and not final else '\n', flush=True)
 
 
+def track(pending):
+    if sys.stderr.isatty() and os.getenv('TERM') != 'dumb':
+        try:
+            from tqdm import tqdm
+        except ImportError:
+            pass
+        else:
+            yield from tqdm(pending, desc='  Pictures', unit='img', miniters=1, dynamic_ncols=True,
+                            colour=None if 'NO_COLOR' in os.environ else 'magenta')
+            return
+    started = monotonic()
+    progress(0, len(pending), started)
+    for done, pair in enumerate(pending, 1):
+        yield pair
+        progress(done, len(pending), started)
+
+
 def export_images(pictures, sources):
     PICS.mkdir(parents=True, exist_ok=True)
     names = sorted({row['file'] for row in pictures})
@@ -59,9 +77,7 @@ def export_images(pictures, sources):
     if not pending:
         print(f'MyPicture: {len(names)} already present', file=sys.stderr)
         return
-    started = monotonic()
-    progress(0, len(pending), started)
-    for done, (source, dest) in enumerate(pending, 1):
+    for source, dest in track(pending):
         temp = dest.with_suffix('.png.tmp')
         if source.suffix.lower() == '.png':
             shutil.copyfile(source, temp)
@@ -69,7 +85,6 @@ def export_images(pictures, sources):
             with Image.open(source) as image:
                 image.save(temp, 'PNG')
         temp.replace(dest)
-        progress(done, len(pending), started)
 
 
 if __name__ == "__main__":
