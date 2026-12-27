@@ -2,7 +2,7 @@
 
 Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, exported scenes and animations in `assets_export/`, and generated tables in `data/`. Keep game content out of Git.
 
-**Desktop checklist: 373/373 (100.00%), 0 open.** Each row counts once across the 11 active systems. This measures the agreed checks only. Android and archived comparisons are excluded.
+**Desktop checklist: 374/374 (100.00%), 0 open.** Each row counts once across the 11 active systems. This measures the agreed checks only. Android and archived comparisons are excluded.
 
 ## Where to resume
 
@@ -84,7 +84,7 @@ Initial estimates are historical. Current percentages measure the share of agree
 | Poketter, forum and Dinder | 75–80% | 43/43 | **100%** |
 | Desktop and apps | 80–85% | 47/47 | **100%** |
 | Saves and loading | 80% | 30/30 | **100%** |
-| Animation and visual effects | 65–75% | 54/54 | **100%** |
+| Animation and visual effects | 65–75% | 55/55 | **100%** |
 | Sound and music | 80–85% | 24/24 | **100%** |
 | Android stability | 65–75% | — | Paused |
 | Small details and original presentation | 60–70% | 38/38 | **100%** |
@@ -141,7 +141,7 @@ Linux release, prepared states:
 
 The prepared day 10 interview selected articles 003, 004, 008 and 012, then reduced stress from 5 to 4 once. Pinojien (`4b05f7f`, `e57119a`) finished 100 ms after its input closed on a skip. Two replays preserved posts 1–10 and the input until reopening the forum. The scroll range then grew by 79 units and a visual check confirmed Forum42 as reply 11. At stream exit (`daa8613`), the reward completion click previously skipped a new notification delay. The regression failed before the fix and passed afterward.
 
-After `f95a5c0`, `python3 tools/python/check_outing.py` passed all three prepared Linux release replays. Shibuya opened and closed the train on separate clicks and queued one post. Event_Sea opened the train at frame 30 and delivered the reply after returning at frame 60. The recording replay reached the last chat line, departed, returned, queued both posts, notified time passing and finished once. This resolves the reproduced failure below and raises the actions estimate. BIOS, Angel, Yachin and Vaporwave startup captures and the offline ARM64 compile check passed. Hardware input remains unverified.
+After `f95a5c0`, `python3 tools/python/checks/check_outing.py` passed all three prepared Linux release replays. Shibuya opened and closed the train on separate clicks and queued one post. Event_Sea opened the train at frame 30 and delivered the reply after returning at frame 60. The recording replay reached the last chat line, departed, returned, queued both posts, notified time passing and finished once. This resolves the reproduced failure below and raises the actions estimate. BIOS, Angel, Yachin and Vaporwave startup captures and the offline ARM64 compile check passed. Hardware input remains unverified.
 
 Review at `cc0f333`: Linux release captured BIOS, Angel, Yachin and Vaporwave at frame 10. In isolated day-4 morning runs, two early clicks opened and closed the Shibuya train with one message and one queued post. After accepting Event_Sea, both clicks left Webcam open and five effects pending at frame 90. The ordinary skip handler requires pending_goout; scripted travel checks for an already open train. Reproduce with `adv,adv,adv,adv,pick:0,at:500x340,,,,,at:500x340` in Event_Sea.
 
@@ -155,7 +155,7 @@ Android ARM64: Rust 1.87.0 and NDK r25 passed `cargo check --locked --offline --
 
 Day-one restart (`87a8752`): scripted Linux release runs from LoadData showed JINE alone before login and both reply options after login. The five copied saves were byte-identical through this point. Normal autosave pruning resumes on day two.
 
-Linux release startup (`b0c87e5`): eager panel material loading exhausted Macroquad pipelines despite passing unit tests. Load only the current panel's profiles and release obsolete ones before allocating replacements. Run `python3 tools/python/check_desktop_start.py` alongside the parity suite on a graphical host. BIOS, Angel, Yachin and Vaporwave each captured frame 10 and exited successfully. A separate release run showed BIOS at frame 40. This does not verify long sessions or Android rendering.
+Linux release startup (`b0c87e5`): eager panel material loading exhausted Macroquad pipelines despite passing unit tests. Load only the current panel's profiles and release obsolete ones before allocating replacements. Run `python3 tools/python/checks/check_desktop_start.py` alongside the parity suite on a graphical host. BIOS, Angel, Yachin and Vaporwave each captured frame 10 and exited successfully. A separate release run showed BIOS at frame 40. This does not verify long sessions or Android rendering.
 
 Cleanup: `9db891a` removed redundant event extraction with 15 identical output comparisons. `a8bcc3a` and `bb2aced` removed separate Egosa generation paths and the unconditional Escape exit. Movie skipping and save compatibility remain intact.
 
@@ -165,7 +165,7 @@ Android reproducibility, 2026-12-20: separate build directories with original an
 
 ### Reproducible behavior checklist
 
-Run `python3 tools/python/check_parity.py` to execute the suite and validate each checked row against uniquely named passing tests. Reference names refer to local C# classes or exported prefabs. Unchecked lines require runtime comparisons. This is a starting sample, not the full denominator for any system.
+Run `python3 tools/python/checks/check_parity.py` to execute the suite and validate each checked row against uniquely named passing tests. Reference names refer to local C# classes or exported prefabs. Unchecked lines require runtime comparisons. This is a starting sample, not the full denominator for any system.
 
 Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 distinct fresh logical routes were covered. `fresh_dark_angel_to_gallery` passed ten isolated runs with both tutorial branches and no stat overrides. The separate `node --test vendor/quad-snd/js/audio.test.cjs` suite passed five tests with mocked audio nodes. See the current integration results above and the per-system checks below.
 
@@ -227,7 +227,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] `ideon_compact_windows_are_generated_and_popped_back` and `ideon_milestone_and_broadcast_to_gallery` (`7916ac6`) check reveal order, in-memory photo registration, protected launch, three four-second outro waits and the final dialog. A separate test process loaded the saved ending and six images. A fresh-slot graphical restart remains open.
 - [x] `fresh_grand_to_gallery` (`243327f`): both tutorial choices reach Angel 5 on day 26 and Grand on day 30, including gallery registration. Logical simulation only.
 - [x] `fresh_dark_angel_to_gallery` (`864da55`): both tutorial choices reach day 29 with 1,126,509 followers, the is_hakkyo flag, Angel 6 used and Angel 5 unused, then Ending_DarkAngel, Bank handoff, final cast, direct gallery registration and settings reload without stat overrides. Intermediate casts are simulated.
-- [x] `imbouron_six_keeps_the_unnamed_psyche_hint` and `fresh_kyouso_to_gallery` (`c5a74f2`, `ceb0682`): regenerate neta.json with tools/python/export_neta.py to retain the unnamed 65th entry. Both tutorial branches reach Gedatsu on day 26 and the gallery on day 30 with simulated streams.
+- [x] `imbouron_six_keeps_the_unnamed_psyche_hint` and `fresh_kyouso_to_gallery` (`c5a74f2`, `ceb0682`): regenerate neta.json with tools/python/exporters/export_neta.py to retain the unnamed 65th entry. Both tutorial branches reach Gedatsu on day 26 and the gallery on day 30 with simulated streams.
 - [x] `fresh_ginga_to_gallery` (`55c6cf7`) rests on days 21–23 and reaches day 29 with 464,680 followers on both tutorial branches. Five simulated Kaidan streams unlock the station; the desktop handoff leads to the train, LiveDark and gallery. Both Ginga and Kyouso now avoid the mandatory day 25 horror branch through earlier actions.
 - [x] `fresh_normal_to_gallery` and `fresh_yarisute_to_gallery` (`501e8d6`) reach day 30 with 672,958 followers on both tutorial branches. Love separates the two outcomes. Intermediate streams are simulated.
 - [x] `fresh_megaten_to_achievement` (`b40eb95`, `ee04f8d`): both tutorial choices reach day 25, three Psyche commands, maximum Yami, controlled roll 66, 30 JINE messages, achievement and BIOS return cue. Count separately from gallery routes.
@@ -271,7 +271,7 @@ Earlier checkpoint, 2026-12-23: 1,256 tests passed, three were ignored and 22 di
 - [x] `message_previews_normalize_line_breaks_before_window_sync` and `notifier_text_resolves_line_tokens_and_skips_stamps` (`7b62ea2`, `87182d7`) check Notification.SetData carriage return replacement.
 - [x] `wishlist_commits_each_gift_only_after_the_shared_reply` (`ea0d61d`) checks all four day-six follow-ups after Wishlist JINE003.
 - [x] `horror_day28_requires_seven_player_replies_before_publication` (`ed7162a`) checks one prompt before Hakkyo and six after it. A prepared Linux run stopped at LINE015 with the Russian reply visible despite repeated advance commands. Verify all seven clicks and timing against Unity separately.
-- [x] `localized_no_choices_remain_text` (`46cd559`) covers five English, Spanish and Italian labels across Sea, Sumabura and Dialog. Regenerate line.json using tools/python/convert_all.py before testing older exports.
+- [x] `localized_no_choices_remain_text` (`46cd559`) covers five English, Spanish and Italian labels across Sea, Sumabura and Dialog. Regenerate line.json using tools/python/exporters/convert_all.py before testing older exports.
 - [x] `lovejine_event_command_uses_explicit_command_and_counter_threshold` (`bbf5478`) checks that the command cannot complete before JINE002.
 - [x] `sea_decline_restores_shortcuts_without_trip` (`af632f8`) checks the FAST delay before JINE004 on refusal.
 - [x] `short_jine_events_apply_stress_only_after_the_last_message` and `suki10_accepts_messages_until_timeout_or_skip_and_finishes_once` (`f6369f0`) check 19 events and the six-second input window. Suki10 runs once despite duplicate platform scripts.
@@ -463,7 +463,7 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [x] `horror_quickload_recovers_only_unanswered_morning_prompts` and `horror_legacy_save_recovers_cast_name_only_after_day_26` (`8503384`) check synthetic saves for missing ending names and recover pending prompts after basic window initialization without replaying morning dialogue.
 
 **Animation and visual effects**
-- [x] `body_win_lights_interpolate_across_the_flip_on_each_loop`, `body_entry_uses_cho_tangents_and_settles_at_idle` and `kenjo_exit_shrinks_both_sides_without_losing_the_mirror` verify the regenerated panel curves. Body light scale now reaches 0.296 and −0.296 on frames 67 and 68. Regenerate local chance_panels.json with tools/python/extract_gothic_panels.py before rebuilding.
+- [x] `body_win_lights_interpolate_across_the_flip_on_each_loop`, `body_entry_uses_cho_tangents_and_settles_at_idle` and `kenjo_exit_shrinks_both_sides_without_losing_the_mirror` verify the regenerated panel curves. Body light scale now reaches 0.296 and −0.296 on frames 67 and 68. Regenerate local chance_panels.json with tools/python/extractors/extract_gothic_panels.py before rebuilding.
 - [x] `noise_passes_keep_the_last_twenty_ms_of_out_expo` verifies positive weights through the end of day, year and poem noise fades. At 180 ms the compositor retains 1/512; at 200 ms it omits the pass. This checks pass selection, not GPU output.
 - [x] `horror_puron_sheet_follows_scripted_doses_without_pill_input` and `wristcut_window_colors_bar_and_scars` check scripted visibility, positioning and disabled input separately from the ordinary interactive windows.
 - [x] `panel_default_weights_match_scene_volumes_between_fades` (`f72fc98`) checks exported default volume weights between keyed intervals. Shader comparisons remain open.
@@ -476,7 +476,7 @@ Prepared Linux release: `check_command_rewards.py` saw one Tweet180 variant stil
 - [x] `kenjo_win_restores_image_alpha_missing_from_the_clip`, `kenjo_idle_resets_win_only_global_volume_activation`, `missing_transition_channels_blend_against_scene_defaults_in_both_directions` and `gothic_entry_restores_idle_only_color_channels_before_the_blend` (`555c78c`) check controller Write Defaults behavior using immutable scene defaults.
 - [x] `gothic_entry_blends_both_backgrounds_before_clip_end` (`a32666e`) checks the controller's 0.2435 s exit time and 0.25 s blend. Missing-channel blending and matched GPU captures remain open.
 - [x] `replacing_base_during_interrupt_discards_old_spinner_transition` and `repeated_talk_restarts_and_holds_until_explicit_reset` (`ca5abdc`) extend interruption coverage without changing runtime behavior.
-- [x] `duplicate_panel_states_keep_their_controller_tracks` and `poketter_spinner_uses_prefab_motion_and_keeps_scene_variant` (`2d57a11`) resolve five conflicting clip names. Regenerate older tables with `python3 tools/python/extract_anims.py`. The local export now has 400 clips, 7,285 keyframes and all 2,305 referenced textures. The two spinner variants have identical pixels.
+- [x] `duplicate_panel_states_keep_their_controller_tracks` and `poketter_spinner_uses_prefab_motion_and_keeps_scene_variant` (`2d57a11`) resolve five conflicting clip names. Regenerate older tables with `python3 tools/python/extractors/extract_anims.py`. The local export now has 400 clips, 7,285 keyframes and all 2,305 referenced textures. The two spinner variants have identical pixels.
 - [x] `fanservice_holds_each_sprite_for_one_12_hz_sample_across_loops` (`ae679ec`) checks 21 boundaries against a seven-frame Unity clip.
 - [x] `ginga_uses_the_departure_clip_without_returning_home` (`c99b9f7`) checks the Ginga webcam mapping. The scheduler already played the departure clip.
 - [x] `horizontal_shift_preserves_active_chromatic_aberration` (`763e18c`) checks combined offsets in generated GoCrazy and SatujinNoise shaders. GPU comparison remains open.
@@ -603,7 +603,7 @@ The separate quad-snd test `changing_loop_preserves_position_and_finishes_curren
 - [x] `only_default_arrow_uses_project_hotspot`, `sliders_follow_rendered_handles_and_floor_fractional_values` and `live_tutorial_is_shown_once_and_pointer_exit_cancels_it` check cursor placement, volume slider input and tooltip cancellation.
 - [x] `start_menu_awake_restores_visible_rows_and_taskbar_actions` (`1ca2258`) checks 12 px left padding and matching hit rectangles on all six rows against WindowUITestScene.
 - [x] `matching_hover_restarts_pending_homing_pop` (`d99e445`) checks the new 100 ms delay on tooltip replacement.
-- [x] `numeric_and_boolean_localizations_preserve_their_spelling` (`dbf89ee`) checks text retained through master export. Regenerating systemtext, cmd, kitune, mobcomment and kusocomment restored 27 local values; line was unchanged. Regenerate older tables with tools/python/convert_all.py.
+- [x] `numeric_and_boolean_localizations_preserve_their_spelling` (`dbf89ee`) checks text retained through master export. Regenerating systemtext, cmd, kitune, mobcomment and kusocomment restored 27 local values; line was unchanged. Regenerate older tables with tools/python/exporters/convert_all.py.
 - [x] `paging_waits_then_preserves_the_visible_post_in_both_directions`, `poke_paging_renders_first_page_then_loads_ten` and `poke_loading_indicator_shows_with_pending_queue_and_shifts_cells` (`209c330`) check the 20 ms delay, 50-post window, ten-post steps, partial last step and loader placement. Scroll correction uses measured cell heights instead of Unity's normalized offsets.
 - [x] `hairstyle_waits_for_the_reply_on_all_four_branches` (`a475306`) checks completion after JINE002.
 - [x] `ending_first_click_starts_one_delay_and_counts_distinct_zips` (`a5b1c9d`) checks the first click, 1.4 s delay, duplicate ZIPs and Jisatu exception. Both achievement block prefabs disable tooltips.
@@ -645,7 +645,7 @@ Russian login: isolated saves for days 1 and 10 reproduce the Unity selection sc
 
 Earlier checkpoint (`abf492b`): 1,191 tests passed with two opt-in movie tests and one Windows bundle test ignored. The desktop binary passed the Rust 1.87 ARM64 compile check. Linux captures of the Normal ending showed the fourth slot highlighted and the Russian title visible. An equivalent Unity capture remains open. The separate quad-snd library suite passed 11 tests. Prepared states covered all 26 endings, while fresh logical routes covered 20 gallery outcomes and Megaten at that point.
 
-Build verification: `python3 tools/python/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Signed APK comparisons used the same host; independent toolchains remain unverified.
+Build verification: `python3 tools/python/checks/check_reproducible.py` produced identical Linux release SHA-256 values before and after reformatting all JSON, and a different value after editing a text field. Packaging metadata checks used synthetic Linux and Windows inputs. Signed APK comparisons used the same host; independent toolchains remain unverified.
 
 - **Through gallery:** the test starts from a prepared state, exercises the event queue, checks completion, records the ending and checks gallery output. Input and time are simulated. This does not certify a fresh-slot playthrough or device rendering.
 - **Partial:** individual stages have tests, but the full transition chain is unverified.
@@ -760,7 +760,7 @@ Manual streams: `Live_gen.cs` shares the stream speed setting, preserves the cur
 | Queues and streams | Separate ending Bank dispatch, DarkAngel no longer redirects to Yami, ordinary events deferred during endings | `src/runner.rs`, `src/live.rs`, `src/bin/desktop/endings.rs`, `1dcd6b1`, `cc68f77` |
 | JINE | Language groups for delays, 25 newest entries on open, older history on demand, 150 ms scroll animation | `src/bin/desktop/jine.rs`, `7c52876`, `45805be` |
 | Poketter | Reply probability, deduplicated post candidates, distinct blocked and deleted account states | `src/poketter.rs`, `src/tweetfetch.rs`, `src/scene.rs`, `e84ed91`, `503cb30` |
-| Egosa and forum | Search ranks and results, replies by ID, Jien text art | `src/egosa.rs`, `src/keijiban.rs`, `tools/python/extract_jien.py`, `749a55c`, `c536a79` |
+| Egosa and forum | Search ranks and results, replies by ID, Jien text art | `src/egosa.rs`, `src/keijiban.rs`, `tools/python/extractors/extract_jien.py`, `749a55c`, `c536a79` |
 | Dinder | Card order before shuffle, two-card layout, swipe timing, sound and repeated Nope prevention | `src/dinder.rs`, `src/scene/apps.rs`, `02df793`, `45224d0` |
 | Outings, sleep and webcam | Travel window order, six sleep variants, Idle, WatchSp, GoOut and petting reactions | `src/goout.rs`, `src/actionfx.rs`, `src/webcam.rs`, `b919fb3`, `2783356`. See P1 for timing. |
 | Android layout | Adaptive sidebar coordinates at four screen sizes and Gothic animation export | `src/bin/desktop/viewport.rs`, `src/scene/gothic.rs`, `bc308db`. Device checks remain in P2. |

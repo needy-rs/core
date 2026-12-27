@@ -79,7 +79,7 @@ dist\needy.exe
 
 从根目录运行 EXE，或把 `assets` 放在 EXE 旁边。请勿发布包含游戏资源的安装包。
 
-`tools\bundle.bat` = `tools\bundle-win.bat` = `tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
+`tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
 
 ### 在 Linux 上打包
 
@@ -113,7 +113,7 @@ adb install -r dist/needy-arm64.apk
 
 应用包名为 `com.needy.desktop`，设置和存档保存在 `/data/data/com.needy.desktop/files`。
 
-上下滑动即可滚动列表。关闭键盘后，点按 Login 输入框、ManualHaishin 文本行或 JINE 输入框即可重新打开。为支持一次输入多个字符，`tools/android_build.sh` 会在 `cargo vendor` 后运行 `tools/python/android_ime.py`，修改 Android 构建用的 miniquad 副本。
+上下滑动即可滚动列表。关闭键盘后，点按 Login 输入框、ManualHaishin 文本行或 JINE 输入框即可重新打开。为支持一次输入多个字符，`tools/android_build.sh` 会在 `cargo vendor` 后运行 `tools/python/android/android_ime.py`，修改 Android 构建用的 miniquad 副本。
 
 ## 开发
 

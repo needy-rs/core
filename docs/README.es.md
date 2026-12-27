@@ -79,7 +79,7 @@ dist\needy.exe
 
 Ejecuta el EXE desde la raíz o coloca `assets` a su lado. No publiques los paquetes con recursos del juego.
 
-`tools\bundle.bat` = `tools\bundle-win.bat` = `tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
+`tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
 
 ### Empaquetado en Linux
 
@@ -113,7 +113,7 @@ adb install -r dist/needy-arm64.apk
 
 El paquete `com.needy.desktop` guarda los ajustes y las partidas en `/data/data/com.needy.desktop/files`.
 
-Desliza el dedo hacia arriba o abajo para recorrer las listas. Para volver a abrir el teclado, toca el campo de Login, una línea de texto de ManualHaishin o el campo de entrada de JINE. Para admitir varios caracteres a la vez, `tools/android_build.sh` ejecuta `tools/python/android_ime.py` después de `cargo vendor` y modifica la copia de miniquad para Android.
+Desliza el dedo hacia arriba o abajo para recorrer las listas. Para volver a abrir el teclado, toca el campo de Login, una línea de texto de ManualHaishin o el campo de entrada de JINE. Para admitir varios caracteres a la vez, `tools/android_build.sh` ejecuta `tools/python/android/android_ime.py` después de `cargo vendor` y modifica la copia de miniquad para Android.
 
 ## Desarrollo
 

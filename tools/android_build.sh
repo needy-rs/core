@@ -50,9 +50,9 @@ if [[ ! -f "$KEY" && ${NEEDY_ANDROID_UNSIGNED:-0} != 1 ]]; then
         bash -ec 'umask 077; keytool -genkeypair -keystore /keys/android-debug.keystore -storepass android -alias androidebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000'
 fi
 cargo vendor --locked "$VENDOR" >/dev/null
-python3 tools/python/android_ime.py "$VENDOR"
-python3 tools/python/android_lifecycle.py "$VENDOR"
-python3 tools/python/android_assets_fix.py "$VENDOR"
+python3 tools/python/android/android_ime.py "$VENDOR"
+python3 tools/python/android/android_lifecycle.py "$VENDOR"
+python3 tools/python/android/android_assets_fix.py "$VENDOR"
 printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/root/src/target/android-vendor"\n' > "$CARGO_HOME_DIR/config.toml"
 BUILD_MANIFEST=$(mktemp "$PWD/target/android-manifest.XXXXXXXX")
 BUILD_LOCK="$BUILD_MANIFEST.lock"

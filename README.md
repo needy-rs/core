@@ -61,7 +61,7 @@ Both games ran separately on the same Linux machine: `Windose.exe` under Wine an
 
 Cargo normalizes generated JSON in its private build directory before embedding it. Whitespace, object key order, line endings and equivalent Unicode escapes do not affect the embedded tables. Array order and string contents remain significant. Use valid JSON with unique keys. The original files in `data/` stay untouched.
 
-After bootstrap, run `python3 tools/python/check_reproducible.py` from a Linux checkout to compare the SHA-256 of three local desktop builds. The first uses the original tables, the second reformats them and reverses object keys, and the third changes a text value as a negative control. The script uses a temporary copy under `target/` and leaves `dist/` alone.
+After bootstrap, run `python3 tools/python/checks/check_reproducible.py` from a Linux checkout to compare the SHA-256 of three local desktop builds. The first uses the original tables, the second reformats them and reverses object keys, and the third changes a text value as a negative control. The script uses a temporary copy under `target/` and leaves `dist/` alone.
 
 For a byte comparison keep the source revision, Rust toolchain, linker, build paths, dependency lock, assets and packaging tools identical. Linux packaging defaults `SOURCE_DATE_EPOCH` to zero. Windows packaging normalizes the COFF timestamp before signing. Different compilers, asset encoders, signing keys and APK packaging may still change the result.
 
@@ -79,7 +79,7 @@ For a byte comparison keep the source revision, Rust toolchain, linker, build pa
 
 Bootstrap generates `data/*.json` and the runtime assets. It extracts action events, action tweets, scenario messages, picture mappings, reply groups and reading animations locally. Older `tools/data_src/` copies are ignored. To include the MyPicture gallery images, follow the separate export instructions in [`AGENTS.md`](AGENTS.md#2-assetripper-export---assets_export).
 
-For an existing export that predates `data/calendar_fonts.json`, run `python3 tools/python/extract_calendar_fonts.py` from the repository root. The calendar uses the PressStart2P and PixelMplus10-Regular atlases already copied to `assets/scene/` by bootstrap.
+For an existing export that predates `data/calendar_fonts.json`, run `python3 tools/python/extractors/extract_calendar_fonts.py` from the repository root. The calendar uses the PressStart2P and PixelMplus10-Regular atlases already copied to `assets/scene/` by bootstrap.
 
 On desktop, the game uses `assets/` in the working directory if present and otherwise checks next to the executable. It writes `settings.json` and `saves/` in its working directory.
 
@@ -99,7 +99,7 @@ dist\needy.exe
 
 Run the EXE from the root or place `assets` beside it. Keep bundled files private.
 
-`tools\bundle.bat` = `tools\bundle-win.bat` = `tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
+`tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
 
 `tools\all.bat` builds `needy.exe`, `needy-win64.zip` and `needy-win64-one.exe` on Windows, prints each SHA-256 and writes `dist\SHA256SUMS`.
 
@@ -152,7 +152,7 @@ read-only and verifies the APK. For matching signed APKs use the same key.
 For independent comparisons without sharing keys, use the unsigned mode above
 and compare `dist/needy-arm64-unsigned.apk` and `dist/needy-armv7-unsigned.apk`
 with `sha256sum`. Unsigned APKs cannot be installed directly. To diagnose a
-mismatch, run `python3 tools/python/compare_apks.py first.apk second.apk`.
+mismatch, run `python3 tools/python/android/compare_apks.py first.apk second.apk`.
 The comparison reports mismatched entries and returns a nonzero exit code
 when the APK bytes differ. Keep the FFmpeg version, encoder settings, zlib,
 source assets and video cache inputs identical between builds.
@@ -176,7 +176,7 @@ save data. Set `NEEDY_NO_INTERNET=1` on desktop to take the offline path.
 
 Swipe vertically to scroll lists. If you dismiss the keyboard, tap the Login
 field, a ManualHaishin text row or a JINE text prompt to reopen it.
-`tools/android_build.sh` runs `tools/python/android_ime.py` after `cargo vendor` to
+`tools/android_build.sh` runs `tools/python/android/android_ime.py` after `cargo vendor` to
 enable multi-character input in the Android build copy of miniquad.
 
 ## Development

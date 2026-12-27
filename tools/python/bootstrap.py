@@ -38,15 +38,15 @@ def bootstrap():
     for directory in ('data', 'assets/audio', 'assets/scene/pics', 'assets/tex', 'assets/cursor', 'assets/videos', 'assets/font', 'assets/tinder'):
         Path(directory).mkdir(parents=True, exist_ok=True)
     steps = (
-        'convert_all', 'export_scene WindowUITestScene data/scene_main.json',
-        'export_scene BiosToLoad data/scene_bios.json', 'export_prefabs', 'extract_apps',
-        'extract_jien', 'convert_sounds', 'export_neta', 'export_stamps', 'export_tooltips',
-        'export_tooltip_prefabs', 'extract_anims', 'extract_gothic_panels', 'extract_manual_anims',
-        'extract_effects', 'extract_endings', 'extract_ending_bgm', 'extract_ending_reps',
-        'extract_event_branches', 'extract_event_ops --write', 'extract_event_meta',
-        'extract_event_ops2', 'extract_live', 'extract_profiles', 'extract_shaders',
-        'sound_pcm', 'export_emoji', 'extract_actions', 'extract_scenarios',
-        'extract_pictures', 'extract_reactions', 'extract_calendar_fonts',
+        'exporters/convert_all', 'exporters/export_scene WindowUITestScene data/scene_main.json',
+        'exporters/export_scene BiosToLoad data/scene_bios.json', 'exporters/export_prefabs', 'extractors/extract_apps',
+        'extractors/extract_jien', 'exporters/convert_sounds', 'exporters/export_neta', 'exporters/export_stamps', 'exporters/export_tooltips',
+        'exporters/export_tooltip_prefabs', 'extractors/extract_anims', 'extractors/extract_gothic_panels', 'extractors/extract_manual_anims',
+        'extractors/extract_effects', 'extractors/extract_endings', 'extractors/extract_ending_bgm', 'extractors/extract_ending_reps',
+        'extractors/extract_event_branches', 'extractors/extract_event_ops --write', 'extractors/extract_event_meta',
+        'extractors/extract_event_ops2', 'extractors/extract_live', 'extractors/extract_profiles', 'extractors/extract_shaders',
+        'exporters/sound_pcm', 'exporters/export_emoji', 'extractors/extract_actions', 'extractors/extract_scenarios',
+        'extractors/extract_pictures', 'extractors/extract_reactions', 'extractors/extract_calendar_fonts',
     )
     for step in steps:
         script, *args = step.split()

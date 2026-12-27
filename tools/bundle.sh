@@ -13,7 +13,7 @@ payload="$stage/payload.zst"
 trap 'rm -rf "$stage"' EXIT
 install -m 755 target/release/desktop "$stage/Needy.rs"
 cp -R --reflink=auto assets "$stage/assets"
-python3 tools/python/compact_assets.py "$stage/assets"
+python3 tools/python/packaging/compact_assets.py "$stage/assets"
 find "$stage/assets" -type f -exec chmod 644 {} +
 find "$stage/assets" -type d -exec chmod 755 {} +
 

@@ -53,7 +53,7 @@ to meet the limit. Generated data, local game exports and vendored code are exem
 
 Do not write comments in code at all: no `//`, `/* */`, `///` or `//!`, including
 Python scripts in `tools/`. If something needs explaining, put it in `AGENTS.md`,
-`README.md` or the commit message. `tools/python/strip_comments.py <src> <dst>` strips
+`README.md` or the commit message. `tools/python/maintenance/strip_comments.py <src> <dst>` strips
 comments from a copied tree.
 
 ## Setup: what to take from the game
@@ -111,7 +111,7 @@ cargo run --release --bin desktop
 from local game inputs. The legacy `tools/data_src/` directory is ignored.
 
 Keep the development `assets/` tree complete. Release scripts run
-`tools/python/compact_assets.py` on a staging copy only. Its `assets/aliases.json`
+`tools/python/packaging/compact_assets.py` on a staging copy only. Its `assets/aliases.json`
 maps duplicate paths directly to the retained files. Resolve runtime asset paths
 through `needy::assets::resolve` before opening them, including direct texture
 and font loads. Video streams keep their original paths. Replace staged files
@@ -119,7 +119,16 @@ atomically when recompressing: Windows and Android may hard-link source files.
 
 ## Commands
 
+Run scripts from the repository root. `tools/python/bootstrap.py` lists the
+ordered steps in `exporters/` and `extractors/`. Desktop replays and source
+inventories live in `checks/`, Android patches in `android/`, and release
+helpers in `packaging/`. Use `tools\release.bat --bundle` on Windows. To refresh
+only Poketter icons, pass `--poketter-icons` to `tools/bootstrap.sh` or
+`tools\bootstrap.bat`.
+
 ```bash
+python3 -B -m unittest discover -s tools/python
+python3 -B tools/python/checks/check_parity.py
 cargo test                                  # lib + all bin tests
 cargo test --lib <substr>                   # one lib test, e.g. cargo test --lib branches_json
 cargo test --bin desktop <substr>           # desktop tests in src/bin/desktop/tests.rs

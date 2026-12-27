@@ -16,7 +16,7 @@ if [[ "${1:-}" == "--bundle" ]]; then
   mkdir -p "$out"
   cp dist/needy "$out/needy"
   cp -R --reflink=auto assets "$out/assets"
-  python3 tools/python/compact_assets.py "$out/assets"
+  python3 tools/python/packaging/compact_assets.py "$out/assets"
   find "$out/assets" -type f -exec chmod 644 {} +
   find "$out" -type d -exec chmod 755 {} +
   cat > "$out/README.txt" <<'EOF'
