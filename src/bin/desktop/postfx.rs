@@ -256,9 +256,16 @@ fn noise_passes_keep_the_last_twenty_ms_of_out_expo() {
     }
 }
 
+pub(super) fn post_target(sw: f32, sh: f32) -> RenderTarget {
+    let target = render_target(sw.max(1.0) as u32, sh.max(1.0) as u32);
+    target.texture.set_filter(FilterMode::Nearest);
+    target
+}
+
 pub(super) fn composite(
     post_fx: &HashMap<&str, PostFx>,
-    targets: [&RenderTarget; 2],
+    main: &RenderTarget,
+    scratch: &mut Option<(RenderTarget, f64)>,
     (sw, sh): (f32, f32),
     shader_active: &[&str],
     shader_w: f32,
@@ -283,13 +290,19 @@ pub(super) fn composite(
     for (name, weight) in noise_passes(daypass_noise, poem_noise) {
         if let Some(fx) = post_fx.get(name) { fx_list.push((fx, weight)); }
     }
+    if fx_list.len() < 2 && scratch.as_ref().is_some_and(|(_, last)| now - last > 10.) {
+        *scratch = None;
+    }
     if fx_list.len() == 1 {
         let (fx, w) = fx_list[0];
-        fx.apply_to(&targets[0].texture, w, false);
+        fx.apply_to(&main.texture, w, false);
     } else if fx_list.is_empty() {
-        draw_texture_ex(&targets[0].texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: RT_PLAIN_FLIP, ..Default::default() });
+        draw_texture_ex(&main.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: RT_PLAIN_FLIP, ..Default::default() });
     } else {
-        let mut src = targets[0].texture.clone();
+        let (second, last) = scratch.get_or_insert_with(|| (post_target(sw, sh), now));
+        *last = now;
+        let targets = [main, &*second];
+        let mut src = main.texture.clone();
         let mut dst_first = true;
         for (fx, w) in fx_list {
             let dst = targets[usize::from(dst_first)].clone();

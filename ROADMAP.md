@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+PostFX memory: the second full-screen render target is allocated only for multiple passes and released after ten idle seconds or a resize. Prepared day 10 RGB captures at 960×540 matched the previous release pixel for pixel for no effects, Invert, and Invert + Anmaku. Managed texture counts were 62, 62 and 63 respectively. Check the first multi-pass transition on hardware next. The native audio comparison also passed for every one of the 125 local stereo 44.1 kHz Ogg files.
+
 Scene memory: release unused child vector capacity after loading prefab, BIOS and main scene trees. At 864 bytes per node on x86_64, 4,089 unused slots accounted for 3.37 MiB of reserved capacity across these trees. `scene_children_release_spare_capacity` and all 281 scene tests passed. Measure resident memory separately from reserved capacity.
 
 Native audio memory: the shared mixer keeps 44.1 kHz stereo Vorbis samples in the decoder's original i16 representation until mixing. The previous f32 decoder and the compact path matched bit for bit on OP_PV and InternetOverdose, and synthetic loop and fractional pitch output matched. Prepared Linux login audio storage fell from 41.9 to 20.9 MiB. All 14 mixer tests passed with local audio; Windows x64, Android ARM64 and ARMv7 compile checks passed. Check playback on physical devices separately.

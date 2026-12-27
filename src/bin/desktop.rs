@@ -729,7 +729,7 @@ async fn main() {
 
     let mut daypass: Option<(i32, i32, i32, f32, bool)> = None;
     let mut post_rt: Option<RenderTarget> = None;
-    let mut post_rt2: Option<RenderTarget> = None;
+    let mut post_rt2 = None;
 
 
     let mut yearspass: Option<(i32, f32, bool)> = std::env::var("NEEDY_YEARS").ok().map(|v| (g.status.get(StatusType::DayIndex) - 1, get_time() as f32, v != "0"));
@@ -914,9 +914,8 @@ async fn main() {
         }
         if !post_rt.as_ref().is_some_and(|r| r.texture.width() == sw && r.texture.height() == sh) {
             scene::clear_poke_wraps();
-            post_rt = Some(render_target(sw.max(1.0) as u32, sh.max(1.0) as u32));
-            post_rt2 = Some(render_target(sw.max(1.0) as u32, sh.max(1.0) as u32));
-            for r in [post_rt.as_ref(), post_rt2.as_ref()].into_iter().flatten() { r.texture.set_filter(FilterMode::Nearest); }
+            post_rt = Some(post_target(sw, sh));
+            post_rt2 = None;
         }
         let rt = post_rt.clone().unwrap();
         let horror_dialogue = runner.current.as_ref().is_some_and(|a| a.event == "Scenario_horror_day5_day");
@@ -4882,7 +4881,7 @@ async fn main() {
         panel_fades.effects = panel_effects;
         panel_fades.sync_materials(&mut post_fx);
         let darkness = anmaku.sample(&shader_active, get_time());
-        composite(&post_fx, [&rt, post_rt2.as_ref().unwrap()], (sw, sh), &shader_active, shader_w, darkness, &panel_fades, daypass_noise, poem_noise);
+        composite(&post_fx, &rt, &mut post_rt2, (sw, sh), &shader_active, shader_w, darkness, &panel_fades, daypass_noise, poem_noise);
 
         {
             let keep_sides = g.flags.now_ending_name.as_deref() == Some("Meta");
