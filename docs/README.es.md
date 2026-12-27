@@ -27,11 +27,14 @@
 
 | Métrica | Needy Girl Overdose | Needy.rs |
 | :--- | ---: | ---: |
-| Tamaño sin comprimir | 1,352 GB | 1,343 GB |
-| Memoria residente (RSS) tras el inicio | ~1161 MiB a los 22 s | ~260 MiB a los 3 s |
+| Tamaño sin comprimir | 1,352 GB | 1,534 GB |
+| Memoria residente (RSS) a los 22 s del inicio | ~861 MiB | ~233 MiB |
+| Memoria proporcional (PSS) a los 22 s del inicio | ~709 MiB | ~152 MiB |
 | Plataformas | Windows, macOS | Windows, Linux, Android, macOS (sin verificar) |
 
-El tamaño es la suma de los tamaños lógicos de los archivos (1 GB equivale a mil millones de bytes). En Needy.rs se incluyen `assets/` y el ejecutable de producción con los datos generados integrados. En Linux se midió el RSS de un solo proceso en cada caso, sin procesos auxiliares. Las mediciones de `Windose.exe`, iniciado desde Steam, y de `desktop` se tomaron en momentos distintos del arranque.
+La tabla cuenta cada ruta de archivo (1 GB = mil millones de bytes). Si se cuenta una sola vez cada archivo con varios enlaces físicos, `dist/needy` y `assets/` suman 1,345 GB. El archivo comprimido `needy-one` ocupa 1,218 GB y extrae una copia aparte al iniciarse por primera vez.
+
+Ambos juegos se ejecutaron por separado en el mismo equipo Linux: `Windose.exe` con Wine y `dist/needy` de forma nativa. Se midió solo el proceso principal a los 22 segundos, sin intervención. Las escenas pueden diferir. El RSS cuenta las páginas compartidas completas y el PSS las reparte entre procesos.
 
 ## Compilación
 
@@ -80,11 +83,12 @@ Ejecuta el EXE desde la raíz o coloca `assets` a su lado. No publiques los paqu
 
 ### Empaquetado en Linux
 
-- Linux → `zstd`, `7z`
-- Linux → Windows x64 → `cargo-xwin`, `7z`
+- Linux → `tar`, `zstd`
+- Linux → Windows x64 → `cargo-xwin`, Python 3.14+ o `zstd` con versiones anteriores de Python
 
 ```bash
-./tools/bundle.sh       # Linux — dist/needy + dist/needy-one
+./tools/release.sh      # Linux — dist/needy
+./tools/bundle.sh       # Linux — dist/needy-one
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + un único archivo EXE
 ```
 

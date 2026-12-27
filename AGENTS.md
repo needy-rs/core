@@ -5,6 +5,36 @@ port and its tooling. Game assets, decompiled code and almost all `data/*.json`
 are generated from a **local copy of the game** (see `README.md`). Never download,
 redistribute or commit game content.
 
+## Working style (ub-mode)
+
+### First make it work
+
+- Define the observable result. Reproduce the problem in isolation and write a
+  failing behavior test when practical. Check that it fails for the expected reason.
+- Choose the data model first. Parse and validate inputs at the boundary, encode
+  valid states in types and keep game rules in pure functions where practical.
+- Give each decision one home and each mutable resource one writer. Prefer
+  removing unnecessary work. Make the smallest change that passes the test.
+
+### Then make it right
+
+- Fix the cause. If two attempts fail the same check, state their shared
+  assumption and verify who owns the state before trying another change.
+- Pin behavior before refactoring. Check one small change at a time. Make scripts
+  safe to rerun after interruption. Keep compiler diagnostics visible.
+- When available for the changed code, use `crapper` (CRAP below 10), `dryer`
+  (review duplication scores of 0.8 or higher) and `mutator` (test surviving
+  mutations). Remove dead code and verify the result with the relevant suite.
+
+### Follow practice
+
+- Record what changed, why and how you checked it. Report skipped checks and
+  remaining risks. Keep commits small and exclude unrelated local edits.
+- For README comparisons, keep the same units, sampling time and process scope
+  across columns. State how hard links are counted. Update all translations.
+- Preserve other people's worktrees and pending changes. Check the outgoing
+  commit range before pushing; get confirmation for unrelated commits.
+
 ## Porting progress
 
 Read `ROADMAP.md` before starting a porting task. Keep it in English. Update the relevant status,

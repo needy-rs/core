@@ -27,11 +27,14 @@
 
 | 項目 | オリジナル版（Steam） | Needy.rs |
 | :--- | ---: | ---: |
-| 非圧縮時のファイルサイズ | 1.352 GB | 1.343 GB |
-| 起動後の常駐メモリ使用量（RSS） | 22 秒後に約 1,161 MiB | 3 秒後に約 260 MiB |
+| 非圧縮時のファイルサイズ | 1.352 GB | 1.534 GB |
+| 起動 22 秒後の常駐メモリ使用量（RSS） | 約 861 MiB | 約 233 MiB |
+| 起動 22 秒後のメモリ使用量（PSS） | 約 709 MiB | 約 152 MiB |
 | 対応環境 | Windows、macOS | Windows、Linux、Android、macOS（未検証） |
 
-サイズは各ファイルの論理サイズの合計です（1 GB は 10 億バイト）。移植版では `assets/` と、生成データを組み込んだリリース版の実行ファイルを集計しました。RSS は Linux 上で、Steam から起動した `Windose.exe` と起動中の `desktop` をそれぞれ 1 回測定した値です。測定時点は異なり、補助プロセスは含みません。
+表ではパスごとにファイルサイズを集計しました（1 GB は 10 億バイト）。ハードリンク先が同じファイルを一度だけ数えると、`dist/needy` と `assets/` は計 1.345 GB です。圧縮した `needy-one` は 1.218 GB で、初回起動時に別の場所に展開されます。
+
+同じ Linux PC で `Windose.exe` は Wine 経由、`dist/needy` はネイティブで順に起動しました。操作せずに起動 22 秒後のメインプロセスだけを測定しました。場面は異なる場合があります。RSS は共有ページを全量計上し、PSS はプロセス間で按分します。
 
 ## ビルド
 
@@ -80,11 +83,12 @@ dist\needy.exe
 
 ### Linux でのパッケージ作成
 
-- Linux → `zstd`, `7z`
-- Linux → Windows x64 → `cargo-xwin`, `7z`
+- Linux → `tar`, `zstd`
+- Linux → Windows x64 → `cargo-xwin`、Python 3.14 未満の場合は `zstd` も必要
 
 ```bash
-./tools/bundle.sh       # Linux — dist/needy + dist/needy-one
+./tools/release.sh      # Linux — dist/needy
+./tools/bundle.sh       # Linux — dist/needy-one
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + 単一の EXE ファイル
 ```
 

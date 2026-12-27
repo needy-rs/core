@@ -34,12 +34,15 @@
 
 | Metric | Needy Girl Overdose | Needy.rs |
 | :--- | ---: | ---: |
-| Uncompressed files | 1.352 GB | 1.343 GB |
-| Resident memory (RSS) after launch | ~1,161 MiB at 22 s | ~260 MiB at 3 s |
+| Uncompressed files | 1.352 GB | 1.534 GB |
+| Resident memory (RSS) 22 s after launch | ~861 MiB | ~233 MiB |
+| PSS 22 s after launch | ~709 MiB | ~152 MiB |
 | Platforms | Windows, macOS | Windows, Linux, Android, macOS (unverified) |
 
 
-Disk sizes are apparent file sizes (1 GB = 1 billion bytes). The port figure includes `assets/` and the release executable; the build embeds its generated data. The memory figures are single-process RSS snapshots on Linux: `Windose.exe` launched through Steam and `desktop` sampled during boot. The samples were taken at different times and exclude helper processes.
+File sizes count each path once (1 GB = 1 billion bytes). `dist/needy` and `assets/` total 1.345 GB when hard links are counted only once. The compressed `needy-one` is 1.218 GB and extracts a separate copy on first launch.
+
+Both games ran separately on the same Linux machine: `Windose.exe` under Wine and `dist/needy` natively. Each sample covers the main process only, 22 seconds after launch, without input. The games may be in different scenes. RSS counts shared pages in full; PSS counts each process’s share.
 
 
 
@@ -104,7 +107,7 @@ The one-file Windows launcher includes its own Zstandard decoder. Players do not
 
 ### Packaging on Linux
 
-- Linux → `zstd`, `7z`
+- Linux → `tar`, `zstd`
 - Linux → Windows x64 → `cargo-xwin`, Python 3.14+ or `zstd`
 
 ```bash
@@ -117,7 +120,7 @@ The one-file Windows launcher includes its own Zstandard decoder. Players do not
 
 On Linux, put `needy-one` in its final location and run `./needy-one --install-desktop` once as your normal user. This registers `Needy.rs` and its icon in the application menu. Repeat after moving the bundle. With a systemd user session and `busctl`, direct launches also request a separate application scope for KDE System Monitor. The game still runs without systemd or a menu entry.
 
-`all.sh` starts a fresh `dist/SHA256SUMS` on each run. If a build fails, it stops and keeps only checksums from completed steps.
+Verify `dist/SHA256SUMS` after `all.sh` finishes successfully. An interrupted build can leave a mix of old and new artifacts.
 
 ### Keyboard shortcuts
 

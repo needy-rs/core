@@ -27,11 +27,14 @@
 
 | 指标 | Steam 原版 | Needy.rs |
 | :--- | ---: | ---: |
-| 未压缩文件大小 | 1.352 GB | 1.343 GB |
-| 启动后常驻内存（RSS） | 第 22 秒约 1,161 MiB | 第 3 秒约 260 MiB |
+| 未压缩文件大小 | 1.352 GB | 1.534 GB |
+| 启动 22 秒后的常驻内存（RSS） | 约 861 MiB | 约 233 MiB |
+| 启动 22 秒后的内存占用（PSS） | 约 709 MiB | 约 152 MiB |
 | 平台 | Windows、macOS | Windows、Linux、Android、macOS（未经验证） |
 
-文件大小按逻辑大小合计，1 GB 为十亿字节。移植版统计了 `assets/` 和内嵌生成数据的发行版可执行文件。RSS 为 Linux 下的单进程采样值，分别取自通过 Steam 启动的 `Windose.exe` 和启动中的 `desktop`。两次采样时间不同，均不计入辅助进程。
+表中按文件路径统计大小（1 GB 为十亿字节）。如果同一文件的多个硬链接只计一次，`dist/needy` 和 `assets/` 合计 1.345 GB。压缩后的 `needy-one` 占 1.218 GB，首次启动时会另行解压一份游戏文件。
+
+在同一台 Linux 电脑上依次运行两个版本：通过 Wine 启动 `Windose.exe`，直接启动 `dist/needy`。启动后不做操作，在第 22 秒仅测量主进程。两个版本可能处于不同场景。RSS 计入全部共享页，PSS 按比例分摊共享页。
 
 ## 构建
 
@@ -80,11 +83,12 @@ dist\needy.exe
 
 ### 在 Linux 上打包
 
-- Linux → `zstd`, `7z`
-- Linux → Windows x64 → `cargo-xwin`, `7z`
+- Linux → `tar`, `zstd`
+- Linux → Windows x64 → `cargo-xwin`，Python 版本低于 3.14 时还需要 `zstd`
 
 ```bash
-./tools/bundle.sh       # Linux — dist/needy + dist/needy-one
+./tools/release.sh      # Linux — dist/needy
+./tools/bundle.sh       # Linux — dist/needy-one
 ./tools/bundle-win.sh   # Windows — dist/needy-win64 + 单文件 EXE
 ```
 
