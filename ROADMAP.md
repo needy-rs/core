@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+Tutorial: desktop playback waits for publication and the result reveal before JINE. Both replies queue one DayPassing even when Result is closed early. On day 2, the last reply and its delay precede the first stamp prompt. Only a player stamp completes that prompt. Headless runs skip the interactive stamp gate. Covered by runner tests; verify touch input separately on hardware.
+
 Ordinary events: the desktop day 15 dialogue publishes after the selected reply, with stress changes before or after the line as scripted. A prepared debug replay with eight second choices showed the last reply at stress 11, one Bad tweet, queue drain and one finish at stress 12. Tests cover all 24 choices, DateHolic's GoOut sound, single history registration for weekday messages and the 30 crash popups. The headless runner still uses estimated reply durations.
 
 JINE audit: the branch extractor now keeps adjacent subscriptions separate. Three Kurorekishi choices lost five spurious operations each (179 branches, 888 operations). PC input and static playback are checked separately for Kurorekishi and Pinojien. Nine focused tests passed after regeneration. The PC master lacks the nine early consumer buttons; their extracted branches are checked as data only.

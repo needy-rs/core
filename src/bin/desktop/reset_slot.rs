@@ -21,7 +21,6 @@
     webcam_angry_reset.take();
     graph_hist.clear();
     graph_tick = 0.0;
-    day1_wait_stamp = false;
     intro_tip_pending = false;
     login_text.clear();
     scene::set_alpha(&mut roots, "LoginShortCut", 0.0);

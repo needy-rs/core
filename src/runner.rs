@@ -12,6 +12,8 @@ mod ordinary;
 
 pub const SEA_DECLINE_WAIT_MS: u32 = 1100;
 pub const SEA_REPLY_WAIT_MS: u32 = 2400;
+const AFTER_TUTORIAL_STREAM: &str = "Scenario_loop1_day0_night_AfterHaisin";
+const FIRST_STAMP_DAY: &str = "Scenario_loop1_day1_day";
 
 const META_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/event_meta.json"));
 const BRANCHES_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/event_branches.json"));
@@ -123,9 +125,25 @@ pub struct Active {
     pending_state: Vec<Value>,
     branch_duration_ms: u32,
     drain: Option<actionfx::DrainKind>,
+    first_stamp: Option<FirstStamp>,
+    tutorial_result: Option<TutorialResult>,
 }
 
 enum DialogReply { Next(u32), Publish }
+
+#[derive(Clone, Copy)]
+enum TutorialResult {
+    Start,
+    Opening(u64),
+    Publishing(u64),
+    Reading(u64),
+    Reveal(u64),
+    Webcam(u64),
+    BeforeChat(u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FirstStamp { Locked, Waiting, Sent }
 
 impl Active {
     fn publish_dialog(&mut self, at: u32) {
@@ -170,6 +188,37 @@ impl Active {
         }
     }
 
+    pub fn tutorial_chat(&self) -> bool { matches!(self.event.as_str(), AFTER_TUTORIAL_STREAM | FIRST_STAMP_DAY) }
+
+    pub fn tutorial_result_opening(&self) -> bool {
+        matches!(self.tutorial_result, Some(TutorialResult::Start | TutorialResult::Opening(_)))
+    }
+
+    pub fn restore_tutorial_choice(&self, g: &mut Game) {
+        if self.tutorial_chat() && !g.windows.is_app_open("Jine")
+            && matches!(self.dialogue.as_ref().and_then(Dialogue::current), Some(crate::dialogue::Step::Choice(_)))
+            && !g.notifications.list().iter().any(|n| n.app == "Jine") {
+            g.windows.new_window("Jine", false);
+        }
+    }
+
+    pub fn stamps_locked(&self) -> bool { self.first_stamp == Some(FirstStamp::Locked) }
+
+    pub fn waiting_for_first_stamp(&self) -> bool { self.first_stamp == Some(FirstStamp::Waiting) }
+
+    pub fn prompt_first_stamp(&mut self, g: &mut Game) -> bool {
+        if !self.stamps_locked() || !self.dialogue.as_ref().is_some_and(Dialogue::finished) { return false; }
+        self.first_stamp = Some(FirstStamp::Waiting);
+        g.moved = false;
+        g.shortcuts_enabled = true;
+        if !g.windows.is_app_open("Jine") { g.windows.new_window("Jine", false); }
+        true
+    }
+
+    pub fn player_sent_stamp(&mut self) {
+        if self.waiting_for_first_stamp() { self.first_stamp = Some(FirstStamp::Sent); }
+    }
+
     pub fn overnight_prompt(&self) -> bool {
         matches!(self.event.as_str(), "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeike" | "Scenario_topstreamer_trakenjoikeikeatonobi")
     }
@@ -184,7 +233,9 @@ impl Active {
     pub fn is_pc_chat(&self) -> bool { self.pc_chat }
 
     pub fn finished(&self) -> bool {
-        self.rent.is_none() && self.popups.is_none() && self.dialogue.as_ref().is_none_or(Dialogue::finished)
+        self.rent.is_none() && self.popups.is_none() && self.tutorial_result.is_none()
+            && !self.stamps_locked() && !self.waiting_for_first_stamp()
+            && self.dialogue.as_ref().is_none_or(Dialogue::finished)
     }
 }
 
@@ -366,7 +417,12 @@ impl Runner {
         let love_action = matches!(name.as_str(), "Action_PlayMakeLove" | "Action_PlayKimeLove");
         let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
         let chat = pc.then(|| Dialogue::pc_chat(&name, &self.lines, self.en)).flatten();
-        if chat.is_none() && !after_message(&name) { effects::on_event_start(&self.effects, &name, &mut g.status); }
+        let tutorial = name == AFTER_TUTORIAL_STREAM;
+        if tutorial { g.executing_action = None; }
+        let tutorial_result = (pc && tutorial).then_some(TutorialResult::Start);
+        if tutorial_result.is_none() && chat.is_none() && !after_message(&name) {
+            effects::on_event_start(&self.effects, &name, &mut g.status);
+        }
         let mut meta = self.meta.get(&name).cloned().unwrap_or_default();
         if name == "Event_CheckBGM" {
             use crate::status::StatusType;
@@ -453,13 +509,14 @@ impl Runner {
             .map(|r| r.str(if self.en { "BodyEn" } else { "BodyJp" }).split_whitespace().collect::<Vec<_>>().join(" "));
         let cast = name == "Action_HaishinStart";
         let yami_final = g.flags.alpha.as_deref() == Some("Yamihaishin") && g.flags.alpha_level == 5 && !g.flags.now_ending;
-        let tutorial = name == "Scenario_loop1_day0_night_AfterHaisin";
         let next: Vec<String> = meta.next.iter()
             .chain(meta.love_ending_next.iter().filter(|_| love_action && love_ending))
             .filter(|n| (tutorial || *n != "DayPassing") && (!love_action || love_ending || *n != "Ending_Lust"))
             .filter(|n| !cast || *n != "Ending_Yami" || yami_final)
             .cloned().collect();
         self.current = Some(Active {
+            tutorial_result,
+            first_stamp: (pc && name == FIRST_STAMP_DAY).then_some(FirstStamp::Locked),
             rent,
             popups,
             pc_chat: chat.is_some(),
@@ -492,14 +549,59 @@ impl Runner {
         self.current.as_ref()
     }
 
+    pub fn wait_for_tutorial_result(&mut self, g: &mut Game, now: u64, skip: bool, queue: &mut Vec<(u64, Fx)>) -> bool {
+        use TutorialResult::*;
+        let Some(a) = self.current.as_mut() else { return false };
+        let Some(stage) = a.tutorial_result else { return false };
+        let middle = u64::from(crate::live::MIDDLE);
+        let next = match stage {
+            Start => Opening(now + middle),
+            Opening(due) if skip || now >= due => Publishing(now + middle),
+            Publishing(due) if now >= due => {
+                Reading(now + middle + g.tweet_queue.len() as u64 * u64::from(crate::live::SLOW))
+            }
+            Reading(due) if skip || now >= due => {
+                if !g.tweet_queue.is_empty() {
+                    queue.push((now, Fx::ShootTweets));
+                    a.tutorial_result = Some(Reading(now));
+                    return true;
+                }
+                g.windows.new_window("TaskManager", true);
+                effects::on_event_start(&self.effects, &a.event, &mut g.status);
+                queue.push((now, Fx::Se("SE_renewal".into())));
+                queue.push((now + 1250, Fx::Se("SE_status_up".into())));
+                queue.push((now + 1250, Fx::Se("SE_stress_up_lv1".into())));
+                Reveal(now + 1250)
+            }
+            Reveal(due) if now >= due => {
+                g.status.delta_to_status();
+                for (ms, fx) in actionfx::event_effects(&a.event, &g.status, g.flags.is_horror) {
+                    if ms > 0 { queue.push((now, fx)); }
+                }
+                Webcam(now + middle)
+            }
+            Webcam(due) if skip || now >= due => BeforeChat(now + middle),
+            BeforeChat(due) if skip || now >= due => {
+                a.tutorial_result = None;
+                return skip;
+            }
+            _ => return true,
+        };
+        a.tutorial_result = Some(next);
+        true
+    }
+
     pub fn advance(&mut self) -> bool {
-        let Some(a) = self.current.as_mut().filter(|a| a.rent.is_none()) else { return false };
-        if a.pc_chat && a.dialogue.as_ref().is_some_and(Dialogue::finished) { return false; }
+        let Some(a) = self.current.as_mut().filter(|a| a.rent.is_none() && a.tutorial_result.is_none()) else { return false };
+        if (a.tutorial_chat() || a.pc_chat) && a.dialogue.as_ref().is_some_and(Dialogue::finished) { return false; }
         a.dialogue.as_mut().is_some_and(Dialogue::advance)
     }
 
     pub fn advance_with_reply(&mut self, g: &mut Game) -> u32 {
+        let last_tutorial_line = self.current.as_ref().is_some_and(|a| a.event == FIRST_STAMP_DAY
+            && matches!(a.dialogue.as_ref().and_then(|d| d.current()), Some(crate::dialogue::Step::Say(line)) if line.id == "Day1_JINE009"));
         if !self.advance() { return 0; }
+        if last_tutorial_line { return wait_ms("Constants.MIDDLE"); }
         if let Some(a) = self.current.as_mut() {
             if a.event.starts_with("LineWeekDay") && a.finished() { return crate::live::MIDDLE; }
             if let Some(reply) = a.dialog_reply.take() {
@@ -556,7 +658,7 @@ impl Runner {
         let Some(branches) = self.branches.get(&a.event) else { return Some(picked) };
         let Some(ops) = branches.get(&picked.id) else { return Some(picked) };
         d.set_skip_ids(other_branch_lines(branches, group.as_deref().unwrap_or_default(), &picked.id, ops));
-        if a.pc_chat {
+        if a.pc_chat || a.tutorial_chat() {
             a.branch_duration_ms = branch_elapsed(ops, Some("jine"));
             return Some(picked);
         }
@@ -584,7 +686,7 @@ impl Runner {
             if a.overnight_prompt() {
                 a.branch_fx.retain(|(_, fx)| !matches!(fx, Fx::BranchState(_)));
             }
-            let stop = (a.overnight_prompt() || matches!(a.event.as_str(), "Event_Pudding" | "Scenario_loop1_day0_night_AfterHaisin")).then_some("jine");
+            let stop = (a.overnight_prompt() || a.event == "Event_Pudding").then_some("jine");
             a.branch_duration_ms = branch_elapsed(ops, stop);
             if let Some(id) = &a.pending_action {
                 let t = branch_elapsed(ops, Some("action"));
@@ -712,7 +814,7 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.overnight_prompt() || a.pc_chat || after_message(&a.event) || matches!(a.event.as_str(),
+        if self.current.as_ref().is_some_and(|a| (a.overnight_prompt() || a.pc_chat || a.tutorial_chat() || after_message(&a.event) || matches!(a.event.as_str(),
             "Event_Pudding" | "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night"
             | "Event_Okusan" | "Event_LoveJINE" | "Event_Hairstyle" | "Event_Wishlist_day1" | "Scenario_horror_day1_day"
             | "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed")) && !a.finished()) {

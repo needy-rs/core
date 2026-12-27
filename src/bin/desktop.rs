@@ -588,7 +588,6 @@ async fn main() {
     let mut tip_log = String::new();
 
 
-    let mut day1_wait_stamp = false;
     let mut intro_tip_pending = false;
     let sys_text = needy::master::system_text_cached();
     let titles = needy::windows::app_data();
@@ -1208,7 +1207,8 @@ async fn main() {
         }
 
         motion.sync(&g.windows, clock);
-        if result_running || result_open && g.windows.get("Result").is_some_and(|w| motion.visible(w.id)) {
+        let tutorial_opening = runner.current.as_ref().is_some_and(|a| a.tutorial_result_opening());
+        if !tutorial_opening && (result_running || result_open && g.windows.get("Result").is_some_and(|w| motion.visible(w.id))) {
             let feed = poke_feeds.entry("Result".into()).or_default();
             result_view.reconcile(&g, feed);
             result_view.prepare(&g, |index, posts| {
@@ -1761,7 +1761,7 @@ async fn main() {
                 };
                 scene::PokeView { tweets, day: g.status.get(StatusType::DayIndex), scroll: e.scroll, extra: e.page, clip_bottom: 0.0, anims, loading, loading_bottom: paging == Some(true) }
             });
-            let stamps_hidden = g.status.get(StatusType::DayIndex) == 1 || pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| a.event == "Event_DateHolic"
+            let stamps_hidden = g.status.get(StatusType::DayIndex) == 1 || pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| a.stamps_locked() || a.event == "Event_DateHolic"
                 || (a.event == "Event_Yutabon" && a.finished() && now_ms < event_hold_until));
             let jv = (app == "Jine").then(|| {
                 if jine_msgs.len() < jine_len { chat_history = ChatHistory::default(); }
@@ -2141,7 +2141,9 @@ async fn main() {
 
         let live_tip = live_tutorial_tip.as_ref().map(|(tip, _, _)| tip)
             .filter(|_| live_s.is_some() && g.windows.is_app_open("Broadcast"));
-        let active_tip = tips.frame(clock, hover_tip.as_ref(), live_tip, &mut want_se);
+        let waiting_stamp = runner.current.as_ref().is_some_and(|a| a.waiting_for_first_stamp());
+        let stamp_tutorial = runner.current.as_ref().is_some_and(|a| a.stamps_locked()) || waiting_stamp;
+        let active_tip = tips.frame(clock, hover_tip.as_ref().filter(|_| !stamp_tutorial), live_tip, &mut want_se);
 
         if std::env::var("NEEDY_TIP_LOG").is_ok() {
             let now = if let Some(t) = active_tip {
@@ -2457,7 +2459,7 @@ async fn main() {
 
 
 
-        if click_on_window(click.filter(|p| !shell_overlay(*p)), &win_rects) {
+        if !waiting_stamp && click_on_window(click.filter(|p| !shell_overlay(*p)), &win_rects) {
             tips.hide_tutorial("click on window");
         }
         if std::mem::take(&mut return_to_bios) {
@@ -2676,17 +2678,14 @@ async fn main() {
                 if let Some(t) = jine_opts.get(i).cloned() { let jine_day = g.status.get(StatusType::DayPart); push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, t); want_se.push("SE_jine_send_stamp".into()); forced_pick = Some(i); }
             } else if let Some(i) = act.strip_prefix("jine:stamp:").and_then(|i| i.parse::<usize>().ok()) {
                 do_action = None;
-                if g.status.get(StatusType::DayIndex) != 1 && pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| a.event == "Event_Sea") {
+                if g.status.get(StatusType::DayIndex) != 1 && pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| a.stamps_locked() || a.event == "Event_Sea") {
                     if let Some(f) = scene::stamp_file(i, needy::settings::current_lang()).filter(|_| tekitou.try_stamp(i, now_ms, get_time())) {
                         let jine_day = g.status.get(StatusType::DayPart);
                         push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, format!("\u{1}stamp:{f}"));
                         want_se.push("SE_jine_send_stamp".into());
 
 
-                        if day1_wait_stamp && day <= 2 {
-                            day1_wait_stamp = false;
-                            tips.show_tutorial(scene::tutorial_by_id("tooltip_day2"));
-                        }
+                        if let Some(a) = runner.current.as_mut() { a.player_sent_stamp(); }
                     }
                 }
             } else if act == "jine:bottom" {
@@ -2857,7 +2856,7 @@ async fn main() {
                 if app == "CrashMail" { enq(&mut runner, &mut ending_q, needy::mail::crash_mail_submit()); }
             } else if act == "haishin_start" {
                 do_action = None;
-                if let Some((alpha, level)) = neta_chosen.take().filter(|_| !stream_exit.busy() && !g.awaiting_notification()) {
+                if let Some((alpha, level)) = neta_chosen.take().filter(|_| !waiting_stamp && !stream_exit.busy() && !g.awaiting_notification()) {
                     match g.start_haishin(alpha, level) {
                         Some(q) if q.iter().any(|n| n.starts_with("Ending_")) => { for n in &q { enq(&mut runner, &mut ending_q, n); } status_line = format!("стрим {alpha}_{level}: концовка"); }
                         Some(_) => {
@@ -3269,7 +3268,7 @@ async fn main() {
             do_action = Some("Darkness".into());
         }
         let mut interrupt_dialogue = false;
-        if let Some(act) = do_action {
+        if let Some(act) = do_action.filter(|_| !waiting_stamp) {
 
             if act != "timepass:ok" { tips.hide("action"); }
             match choose_command(&act, &g.status, g.status.is_today_gangimari) {
@@ -3997,7 +3996,7 @@ async fn main() {
                     }
                     interview = fx_timing::InterviewWait::default();
                     if ev == "Scenario_loop1_day0_night" { event_hold_until = now_ms + 2700; }
-                    if matches!(ev.as_str(), "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeikeatonobi") {
+                    if a.stamps_locked() || matches!(ev.as_str(), "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeikeatonobi") {
                         event_hold_until = now_ms + u64::from(live::MIDDLE);
                     }
 
@@ -4019,15 +4018,12 @@ async fn main() {
                         event_hold_until = u64::MAX;
                     } else {
                         for (ms, fx) in needy::actionfx::event_effects(&ev, &g.status, g.flags.is_horror).into_iter().chain(needy::actionfx::shader_ops(&ev)) {
+                            if a.tutorial_result_opening() && ms > 0 { continue; }
                             if ev == "Scenario_horror_day1_day" && ms > 0 { continue; }
                             if ev == "Scenario_horror_day5_day" && ms > 0 { continue; }
                             if ev == "Status_Stress1_Day" && matches!(&fx, needy::actionfx::Fx::Window(app) if app == "Darkness") { continue; }
                             fx_queue.push((now_ms + u64::from(ms), fx));
                         }
-                    }
-                    if ev == "Scenario_loop1_day0_night_AfterHaisin" {
-
-                        g.executing_action = None;
                     }
                     if ev != "Scenario_loop1_day0_night_AfterLogin" {
                         if let Some(b) = a.bgm.first() { want_bgm = Some((b.clone(), true)); }
@@ -4103,8 +4099,10 @@ async fn main() {
             a.event == "Scenario_horror_day1_day" && (now_ms < event_hold_until || fx_drain_gate.is_some()));
         if day28 && horror_wait && (any_click || forced_adv) { horror_wait_until = now_ms; }
         if horror_wait { pick = None; }
+        let result_wait = runner.wait_for_tutorial_result(&mut g, now_ms, any_click || forced_adv, &mut fx_queue);
+        if result_wait { adv = false; pick = None; }
         let tutorial_reply_wait = runner.current.as_ref().is_some_and(|a| {
-            (a.overnight_prompt() || matches!(a.event.as_str(), "Scenario_loop1_day0_night_AfterHaisin" | "Event_Pudding") || a.is_pc_chat()) && now_ms < event_hold_until
+            (a.overnight_prompt() || a.tutorial_chat() || a.event == "Event_Pudding" || a.is_pc_chat()) && now_ms < event_hold_until
         });
         if tutorial_reply_wait {
             if fx_drain_gate.is_none() && (any_click || forced_adv) {
@@ -4133,7 +4131,7 @@ async fn main() {
             _ => false,
         });
         if rent_wait || call_wait || intro_wait { adv = false; }
-        let dialogue_ready = !interview_wait && !intro_wait && !rent_wait && !call_wait && !travel_wait && !horror_wait && !tutorial_reply_wait && !pc_wait;
+        let dialogue_ready = !result_wait && !interview_wait && !intro_wait && !rent_wait && !call_wait && !travel_wait && !horror_wait && !tutorial_reply_wait && !pc_wait;
         if dialogue_ready { runner.begin_pc_line(&mut g); }
         if let Some(act) = runner.current.as_ref().filter(|_| dialogue_ready) {
             if let Some(d) = act.dialogue.as_ref() {
@@ -4158,6 +4156,10 @@ async fn main() {
 
                         if jine_shown.as_deref() != Some(l.id.as_str()) {
                             jine_shown = Some(l.id.clone());
+                            if act.event == "Scenario_loop1_day0_night_AfterHaisin" && l.id == "Day0_JINE017" {
+                                jine_msgs.push((true, "\u{1}part:-1".into()));
+                                jine_births.push(get_time());
+                            }
                             let from_ame = l.speaker.to_lowercase().contains("ame");
 
                             if l.speaker.eq_ignore_ascii_case("separator") {
@@ -4194,11 +4196,12 @@ async fn main() {
                             tips.show_tutorial(scene::tutorial_by_id("tooltip_firstJine"));
                         }
 
+                        act.restore_tutorial_choice(&mut g);
                         if !jine_option_touched { g.windows.touched("Jine"); jine_option_touched = true; }
                     }
                     None => { jine_option_touched = false; }
                 }
-                if clicked { click = None; }
+                if clicked && !waiting_stamp { click = None; }
             }
         }
 
@@ -4415,11 +4418,10 @@ async fn main() {
         }
         include!("desktop/ending_playback.rs");
         if let Some(i) = pick {
-            let was_day1_tutorial = runner.current.as_ref().is_some_and(|a| a.event == "Scenario_loop1_day1_day");
             let picked = runner.choose(&mut g, i);
             if day28 && picked.is_some() { horror_wait_until = now_ms + u64::from(live::FAST); }
             if let Some(a) = runner.current.as_mut().filter(|_| picked.is_some()) {
-                if a.is_pc_chat() { opts_now.clear(); }
+                if a.tutorial_chat() || a.is_pc_chat() { opts_now.clear(); }
                 if let Some(deadline) = fx_timing::travel_choice(a, &mut fx_queue, now_ms) {
                     event_hold_until = deadline;
                 } else if a.event == "Event_MailInterview" {
@@ -4436,16 +4438,6 @@ async fn main() {
             if picked.is_some() { tips.hide("choice"); }
             if std::env::var("NEEDY_CUE_LOG").is_ok() {
                 if let Some(a) = runner.current.as_ref() { eprintln!("CUE choose {} #{}", a.event, i); }
-            }
-
-            if was_day1_tutorial && picked.as_ref().is_some_and(|l| l.id.starts_with("Day1_JINE008_Option")) {
-                g.moved = false;
-                g.shortcuts_enabled = true;
-                let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
-                ame.set_base(&clips, c, now_s);
-                tips.show_tutorial(scene::tutorial_by_id("tooltip_firstStamp"));
-                day1_wait_stamp = true;
-                if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE day1 option → Moved=false, shortcuts on"); }
             }
 
         } else if adv && !travel_wait && !horror_wait {
@@ -4519,6 +4511,12 @@ async fn main() {
             event_hold_until = now_ms + u64::from(duration);
             for (ms, fx) in runner.take_branch_fx() { fx_queue.push((now_ms + u64::from(ms), fx)); }
         }
+        if now_ms >= event_hold_until && runner.current.as_mut().is_some_and(|a| a.prompt_first_stamp(&mut g)) {
+            let c = needy::webcam::randomize(&g.status, g.flags.is_horror, &mut roll);
+            ame.set_base(&clips, c, now_s);
+            tips.show_tutorial(scene::tutorial_by_id("tooltip_firstStamp"));
+            tutorial_at_start = false;
+        }
         if now_ms >= event_hold_until
             && runner.current.as_ref().is_some_and(|a| a.finished()) { if let Some(done) = runner.finish(&mut g) {
             if std::env::var("NEEDY_CUE_LOG").is_ok() { eprintln!("CUE finish {done} at={now_ms} stress={}", g.status.get(StatusType::Stress)); }
@@ -4531,12 +4529,8 @@ async fn main() {
                 list = scene::draw_list_ex(&roots, Some(&only), start_open);
             }
             if done == "Scenario_loop1_day1_day" {
-
-                g.moved = false;
-                g.shortcuts_enabled = true;
-                if !day1_wait_stamp {
-                    tips.show_tutorial(scene::tutorial_by_id("tooltip_day2"));
-                }
+                tips.show_tutorial(scene::tutorial_by_id("tooltip_day2"));
+                tutorial_at_start = false;
             }
             if done == "Scenario_loop1_day1_night" {
                 tips.hide("event done");
@@ -4954,7 +4948,7 @@ async fn main() {
 
 
         if g.windows.events != win_events {
-            if tutorial_at_start { tips.hide_tutorial("window opened"); }
+            if tutorial_at_start && !waiting_stamp { tips.hide_tutorial("window opened"); }
             win_events = g.windows.events;
         }
         if intro_tip_pending && g.notifications.is_empty() {

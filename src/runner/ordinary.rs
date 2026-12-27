@@ -72,6 +72,107 @@ fn sleepless_night_unlocks_bonus_only_after_both_messages() {
 }
 
 #[test]
+fn tutorial_pc_defers_rewards_and_dialogue_until_result() {
+    use crate::actionfx::Fx;
+    let mut g = Game::new();
+    let mut r = Runner::new();
+    let event = "Scenario_loop1_day0_night_AfterHaisin";
+    g.executing_action = Some("Haishin".into());
+    r.enqueue(event);
+    r.start_next_pc(&mut g).unwrap();
+    assert_eq!((g.status.get(Follower), g.status.get(Stress)), (1, 5));
+    assert!(g.executing_action.is_none());
+    assert!(!r.advance());
+    assert!(r.finish(&mut g).is_none());
+    let mut fx = Vec::new();
+    assert!(r.wait_for_tutorial_result(&mut g, 0, false, &mut fx));
+    g.add_tweet(&crate::master::tweet(), "Day0_Poketter_001");
+    g.windows.new_window("Result", false);
+    assert_eq!(g.queued_tweet_followers(0), Some(1));
+    assert_eq!(g.queued_tweet_action(0), Some("None"));
+    assert!(r.wait_for_tutorial_result(&mut g, 2199, false, &mut fx));
+    assert!(r.current.as_ref().unwrap().tutorial_result_opening());
+    assert!(r.wait_for_tutorial_result(&mut g, 2200, false, &mut fx));
+    assert!(!r.current.as_ref().unwrap().tutorial_result_opening());
+    let posts = g.shoot_all_tweets();
+    assert_eq!(posts.iter().map(|p| p.1).collect::<Vec<_>>(), [true, false]);
+    assert_eq!(g.tweet_history, ["Day0_Poketter_001"]);
+    for now in [4400, 6599] {
+        assert!(r.wait_for_tutorial_result(&mut g, now, false, &mut fx));
+        assert_eq!((g.status.get(Follower), g.status.get(Stress)), (1, 5));
+        assert!(!r.advance());
+    }
+    assert!(r.wait_for_tutorial_result(&mut g, 6600, false, &mut fx));
+    assert!(g.windows.is_app_active("TaskManager"));
+    assert_eq!((g.status.get(Follower), g.status.get(Stress)), (1001, 15));
+    assert!(r.wait_for_tutorial_result(&mut g, 7849, true, &mut fx));
+    assert!(fx.iter().all(|(_, f)| matches!(f, Fx::Se(_))));
+    assert!(r.wait_for_tutorial_result(&mut g, 7850, false, &mut fx));
+    fx.retain(|(_, f)| !matches!(f, Fx::Se(_)));
+    assert_eq!(fx, [
+        (7850, Fx::Clean { all: false }),
+        (7850, Fx::Window("Webcam".into())),
+        (7850, Fx::AnimBase("stream_ame_egosearching".into())),
+    ]);
+    for now in [10050, 12249] {
+        assert!(r.wait_for_tutorial_result(&mut g, now, false, &mut fx));
+        assert!(!r.advance());
+    }
+    assert!(!r.wait_for_tutorial_result(&mut g, 12250, false, &mut fx));
+    assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+        Some(crate::dialogue::Step::Say(line)) if line.id == "Day0_JINE017"));
+    assert!(r.advance());
+}
+
+#[test]
+fn tutorial_pc_closed_result_still_publishes_once_before_both_replies() {
+    use crate::actionfx::Fx;
+    for choice in 0..2 {
+        let mut g = Game::new();
+        let mut r = Runner::new();
+        let event = "Scenario_loop1_day0_night_AfterHaisin";
+        r.enqueue(event);
+        r.start_next_pc(&mut g).unwrap();
+        let mut fx = Vec::new();
+        assert!(r.wait_for_tutorial_result(&mut g, 0, false, &mut fx));
+        g.add_tweet(&crate::master::tweet(), "Day0_Poketter_001");
+        g.windows.new_window("Result", false);
+        g.windows.close_button("Result");
+        for now in [1, 2200, 2201] {
+            assert!(r.wait_for_tutorial_result(&mut g, now, true, &mut fx));
+            assert!(!r.advance() && r.queued().is_empty());
+            assert!(fx.is_empty());
+        }
+        let at = if choice == 0 { 2202 } else { 4401 + 4400 * g.tweet_queue.len() as u64 };
+        if choice == 1 {
+            assert!(r.wait_for_tutorial_result(&mut g, at - 1, false, &mut fx));
+            assert!(fx.is_empty());
+        }
+        assert!(r.wait_for_tutorial_result(&mut g, at, choice == 0, &mut fx));
+        assert_eq!(fx, [(at, Fx::ShootTweets)]);
+        assert_eq!(g.status.get(Follower), 1);
+        g.shoot_all_tweets();
+        for now in [at + 1, at + 1251, at + 1252, at + 1253] {
+            assert!(r.wait_for_tutorial_result(&mut g, now, true, &mut fx));
+        }
+        assert!(!r.wait_for_tutorial_result(&mut g, at + 1254, false, &mut fx));
+        assert_eq!(fx.iter().filter(|(_, f)| matches!(f, Fx::ShootTweets)).count(), 1);
+        while r.advance() {}
+        r.choose(&mut g, choice).unwrap();
+        assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), crate::live::FAST);
+        for _ in 0..6 {
+            assert!(r.finish(&mut g).is_none());
+            assert!(r.advance());
+        }
+        assert!(!r.advance());
+        assert_eq!(r.finish(&mut g).as_deref(), Some(event));
+        assert_eq!(r.queued(), ["DayPassing"]);
+        assert_eq!(g.tweet_history, ["Day0_Poketter_001"]);
+        assert_eq!((g.status.get(Follower), g.status.get(Stress)), (1001, 15));
+    }
+}
+
+#[test]
 fn tutorial_reply_waits_only_for_fast_before_day_passing() {
     let event = "Scenario_loop1_day0_night_AfterHaisin";
     for choice in 0..2 {
@@ -79,22 +180,110 @@ fn tutorial_reply_waits_only_for_fast_before_day_passing() {
         let mut r = Runner::new();
         r.enqueue(event);
         r.start_next(&mut g).unwrap();
-        while !r.current.as_ref().unwrap().finished() && r.advance() {}
+        for i in 17..=23 {
+            assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+                Some(crate::dialogue::Step::Say(line)) if line.id == format!("Day0_JINE{i:03}")));
+            assert!(r.finish(&mut g).is_none());
+            assert!(r.advance());
+        }
+        assert!(!r.advance());
+        assert!(r.finish(&mut g).is_none());
+        assert!(r.choose(&mut g, 2).is_none());
         let reply = r.choose(&mut g, choice).unwrap();
+        assert!(r.choose(&mut g, choice).is_none());
         assert_eq!(reply.id, format!("Day0_JINE023_Oprtion00{}", choice + 1));
         assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), super::wait_ms("Constants.FAST"));
         let mut lines = Vec::new();
         while let Some(step) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
             let crate::dialogue::Step::Say(line) = step else { panic!() };
+            assert!(r.queued().is_empty());
             lines.push(line.id.clone());
+            assert!(r.finish(&mut g).is_none());
             assert!(r.advance());
         }
-        assert_eq!(lines.len(), 6);
-        assert_eq!(lines[5], "Day0_JINE030");
+        assert_eq!(lines, [if choice == 0 { "Day0_JINE024" } else { "Day0_JINE025" },
+            "Day0_JINE026", "Day0_JINE027", "Day0_JINE028", "Day0_JINE029", "Day0_JINE030"]);
         assert_eq!(r.finish(&mut g).as_deref(), Some(event));
+        assert!(r.finish(&mut g).is_none());
         assert_eq!(r.queued(), ["DayPassing"]);
         assert!(!g.pending_day_notifier);
     }
+}
+
+#[test]
+fn tutorial_day1_separates_fast_reply_from_middle() {
+    let mut g = Game::new();
+    let mut r = Runner::new();
+    let event = "Scenario_loop1_day1_day";
+    r.enqueue(event);
+    r.start_next(&mut g).unwrap();
+    assert!(r.finish(&mut g).is_none());
+    while r.advance() {}
+    assert!(r.finish(&mut g).is_none());
+    assert_eq!(r.choose(&mut g, 0).unwrap().id, "Day1_JINE008_Option001");
+    assert!(r.finish(&mut g).is_none());
+    assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), crate::live::FAST);
+    assert!(r.take_branch_fx().is_empty());
+    assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+        Some(crate::dialogue::Step::Say(line)) if line.id == "Day1_JINE009"));
+    assert_eq!(r.advance_with_reply(&mut g), crate::live::MIDDLE);
+    assert_eq!(r.advance_with_reply(&mut g), 0);
+    assert!(!r.current.as_mut().unwrap().prompt_first_stamp(&mut g));
+    assert_eq!(r.finish(&mut g).as_deref(), Some(event));
+}
+
+#[test]
+fn tutorial_day1_pc_requires_a_player_stamp_after_the_last_line() {
+    let mut g = Game::new();
+    g.day_passing();
+    g.moved = true;
+    g.shortcuts_enabled = false;
+    let mut r = Runner::new();
+    let event = "Scenario_loop1_day1_day";
+    r.enqueue(event);
+    r.start_next_pc(&mut g).unwrap();
+    for i in 1..=8 {
+        let a = r.current.as_mut().unwrap();
+        a.player_sent_stamp();
+        assert!(a.stamps_locked() && !a.prompt_first_stamp(&mut g));
+        assert!(matches!(a.dialogue.as_ref().unwrap().current(),
+            Some(crate::dialogue::Step::Say(line)) if line.id == format!("Day1_JINE{i:03}")));
+        assert!(r.advance());
+    }
+    assert!(!r.advance());
+    let a = r.current.as_ref().unwrap();
+    g.windows.new_window("Jine", false);
+    g.windows.close_button("Jine");
+    a.restore_tutorial_choice(&mut g);
+    assert!(g.windows.is_app_active("Jine"));
+    g.windows.minimize("Jine");
+    a.restore_tutorial_choice(&mut g);
+    assert!(g.windows.is_app_active("Jine"));
+    assert!(r.choose(&mut g, 1).is_none());
+    assert_eq!(r.choose(&mut g, 0).unwrap().id, "Day1_JINE008_Option001");
+    assert!(r.choose(&mut g, 0).is_none());
+    assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), crate::live::FAST);
+    assert!(!r.current.as_mut().unwrap().prompt_first_stamp(&mut g));
+    assert_eq!(r.advance_with_reply(&mut g), crate::live::MIDDLE);
+    assert!(r.finish(&mut g).is_none());
+    let a = r.current.as_mut().unwrap();
+    a.player_sent_stamp();
+    assert!(a.stamps_locked() && g.moved && !g.shortcuts_enabled);
+    g.windows.close_button("Jine");
+    assert!(a.prompt_first_stamp(&mut g));
+    assert!(g.windows.is_app_active("Jine"));
+    assert!(!a.prompt_first_stamp(&mut g));
+    assert!(a.waiting_for_first_stamp() && !a.finished());
+    assert!(!g.moved && g.shortcuts_enabled);
+    assert!(!r.advance());
+    assert!(r.finish(&mut g).is_none());
+    let a = r.current.as_mut().unwrap();
+    a.player_sent_stamp();
+    a.player_sent_stamp();
+    assert!(a.finished() && !a.waiting_for_first_stamp());
+    assert_eq!(r.finish(&mut g).as_deref(), Some(event));
+    assert!(r.finish(&mut g).is_none());
+    assert!(r.queued().is_empty());
 }
 
 #[test]
