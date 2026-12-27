@@ -830,7 +830,7 @@ impl Runner {
         if self.current.as_ref().is_some_and(|a| (a.overnight_prompt() || a.pc_chat || a.tutorial_chat() || after_message(&a.event) || matches!(a.event.as_str(),
             "Event_Pudding" | "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night"
             | "Event_Okusan" | "Event_LoveJINE" | "Event_Hairstyle" | "Event_Wishlist_day1" | "Scenario_horror_day1_day"
-            | "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed")) && !a.finished()) {
+            | "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed" | "Scenario_horror_day5_day")) && !a.finished()) {
             return None;
         }
         let a = self.current.take()?;
@@ -1588,6 +1588,8 @@ mod tests {
         r.start_next(&mut g).unwrap();
         let mut replies = 0;
         while let Some(crate::dialogue::Step::Say(l)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current().cloned() {
+            assert!(r.finish(&mut g).is_none(), "premature finish at {}", l.id);
+            assert!(r.queued().is_empty());
             if l.id.ends_with("_pi") { replies += 1; }
             if l.id == "Ending_KowaiInternet_Day5_LINE026" {
                 assert!(r.horror_finale(&mut g));

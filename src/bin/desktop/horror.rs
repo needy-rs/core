@@ -40,6 +40,7 @@ pub(super) struct Horror {
     pub invert_obi: bool,
     pub tilt_at: Option<u64>,
     pub morning_fx: Vec<(u32, Fx)>,
+    pub day25_fx: Vec<(u64, Fx)>,
     sheets: Vec<u64>,
     dose: i32,
     shake_start: u64,

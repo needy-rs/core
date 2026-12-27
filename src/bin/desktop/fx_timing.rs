@@ -41,10 +41,6 @@ pub(super) fn horror_tick(active: &mut needy::runner::Active, morning: &mut Vec<
         && matches!(morning.first(), Some((_, Fx::Anim(clip))) if clip == "stream_ame_vomiting1") {
         release_group(morning, queue, now);
     }
-    if active.event == DAY25 && skip && now < *hold {
-        skip_day25(active, queue, hold, now);
-        return true;
-    }
     if active.branch_fx.is_empty() || !active.finished() { return false; }
     let skippable = match active.event.as_str() {
         DAY28 => false,
@@ -172,8 +168,21 @@ pub(super) fn skip_reply_wait(runner: &needy::runner::Runner, queue: &mut [(u64,
     *hold = now;
 }
 
-pub(super) fn skip_day25(active: &needy::runner::Active, queue: &mut [(u64, Fx)], hold: &mut u64, now: u64) {
-    if active.event != "Scenario_horror_day1_day" || *hold <= now { return; }
+pub(super) fn day25_tick(active: &needy::runner::Active, pending: &mut Vec<(u64, Fx)>, queue: &mut Vec<(u64, Fx)>,
+                         hold: &mut u64, now: u64, skip: bool) -> bool {
+    let waiting = now < *hold;
+    let due = pending.first().is_some_and(|(at, _)| *at <= now);
+    if skip && waiting && !due { skip_day25(active, pending, hold, now); }
+    if let Some(&(at, _)) = pending.first().filter(|(at, _)| *at <= now) {
+        let count = pending.iter().take_while(|(t, _)| *t == at).count();
+        queue.extend(pending.drain(..count).map(|(_, fx)| (now, fx)));
+        if !pending.is_empty() { resume(pending, hold, at, now); }
+    }
+    waiting && skip
+}
+
+fn skip_day25(active: &needy::runner::Active, queue: &mut [(u64, Fx)], hold: &mut u64, now: u64) {
+    if active.event != DAY25 || *hold <= now { return; }
     let remaining = *hold - now;
     let boundaries: &[u64] = match active.dialogue.as_ref().and_then(|d| d.current()) {
         Some(needy::dialogue::Step::Say(line)) if line.id.ends_with("_LINE004") => {
@@ -283,6 +292,30 @@ pub(super) fn resume<T>(queue: &mut [(u64, T)], hold: &mut u64, gate: u64, relea
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn horror_day25_slow_frame_keeps_egosa_and_drain_separate_from_other_cues() {
+        let mut g = needy::game::Game::new();
+        let mut r = needy::runner::Runner::new();
+        r.enqueue(DAY25);
+        r.start_next_pc(&mut g).unwrap();
+        for _ in 0..3 { assert!(r.advance()); }
+        let a = r.current.as_ref().unwrap();
+        let mut pending = vec![];
+        let mut hold = horror_day25("Ending_KowaiInternet_Day1_LINE003", 0, &mut pending);
+        let unrelated = (42000, Fx::Se("other".into()));
+        let mut q = vec![unrelated.clone()];
+        assert!(day25_tick(a, &mut pending, &mut q, &mut hold, 27000, true));
+        assert_eq!(q.len(), 3);
+        assert_eq!(q.last(), Some(&(27000, Fx::Window("EgosaResult".into()))));
+        assert!(day25_tick(a, &mut pending, &mut q, &mut hold, 35799, true));
+        assert_eq!(pending[0].0, 44600);
+        assert!(day25_tick(a, &mut pending, &mut q, &mut hold, 35800, true));
+        assert_eq!(q.last(), Some(&(35800, Fx::Drain(needy::actionfx::DrainKind::Tweets))));
+        assert_eq!(q[0], unrelated);
+        assert_eq!(pending[0].0, 40200);
+        assert_eq!(hold, 77600);
+    }
 
     #[test]
     fn horror_day29_skip_waits_for_time_change_and_only_moves_the_final_reset() {

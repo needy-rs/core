@@ -1283,7 +1283,7 @@ async fn main() {
         pill_dose.retain(|a, _| g.windows.is_app_open(a));
         pill_shake.retain(|a, _| g.windows.is_app_open(a));
         let real_now = get_time();
-        if horror_water_at.is_some_and(|at| real_now >= at) {
+        if horror_water_at.is_some_and(|at| clock >= at) {
             horror_water = true;
             horror_water_at = None;
         }
@@ -3448,12 +3448,20 @@ async fn main() {
             horror::publish(&a.event, &mut g, &mut poke_fresh, now_ms));
         if let Some(gate) = fx_drain_gate {
             if runner.poll_drain(g.notifications.list().is_empty(), g.tweet_queue.is_empty()) {
-                fx_timing::resume(&mut fx_queue, &mut event_hold_until, gate, now_ms);
+                let pending = if runner.current.as_ref().is_some_and(|a| a.event == horror::DAY25) {
+                    &mut horror.day25_fx
+                } else { &mut fx_queue };
+                fx_timing::resume(pending, &mut event_hold_until, gate, now_ms);
                 fx_drain_gate = None;
             }
         }
-        let horror_skipped = draining_horror || fx_drain_gate.is_none() && runner.current.as_mut().is_some_and(|a|
-            fx_timing::horror_tick(a, &mut horror.morning_fx, &mut fx_queue, &mut event_hold_until, horror_wait_until, now_ms, any_click || forced_adv));
+        let horror_skipped = draining_horror || fx_drain_gate.is_none() && runner.current.as_mut().is_some_and(|a| {
+            if a.event == horror::DAY25 {
+                fx_timing::day25_tick(a, &mut horror.day25_fx, &mut fx_queue, &mut event_hold_until, now_ms, any_click || forced_adv)
+            } else {
+                fx_timing::horror_tick(a, &mut horror.morning_fx, &mut fx_queue, &mut event_hold_until, horror_wait_until, now_ms, any_click || forced_adv)
+            }
+        });
         fx_queue.sort_by_key(|(at, _)| *at);
         let due: Vec<_> = if fx_drain_gate.is_some() { Vec::new() } else { let (d, rest): (Vec<_>, Vec<_>) = fx_queue.drain(..).partition(|(t, _)| *t <= now_ms); fx_queue = rest; d };
         for (at, fx) in due {
@@ -4496,7 +4504,7 @@ async fn main() {
                 }
             }
             if let Some(needy::dialogue::Step::Say(line)) = runner.current.as_ref().filter(|a| a.event == "Scenario_horror_day1_day").and_then(|a| a.dialogue.as_ref()?.current()) {
-                event_hold_until = fx_timing::horror_day25(&line.id, now_ms, &mut fx_queue);
+                event_hold_until = fx_timing::horror_day25(&line.id, now_ms, &mut horror.day25_fx);
             }
             let pause = runner.advance_with_reply(&mut g);
             if runner.current.as_ref().is_some_and(|a| a.event == "Event_Dialog") {
