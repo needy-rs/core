@@ -368,11 +368,19 @@ pub(crate) fn closing_stress(event: &str) -> Option<i32> {
     i32::try_from(last[2].as_i64()?).ok()
 }
 
+pub const HAKKYO_RAMP_MS: u32 = 1200;
+
 pub fn event_effects(event: &str, st: &StatusManager, horror: bool) -> Vec<(u32, Fx)> {
     if event == after_sine::EVENT { return after_sine::effects(); }
     if event == crate::mail::crash_mail_submit() || matches!(event, "Scenario_Yachin" | "Event_DateHolic") { return vec![]; }
     let Some(ops) = event_ops(event) else { return vec![] };
     let mut fx = ops_to_fx(ops, st, horror);
+    if event == "Scenario_horror_day4_day_hakkyoed" {
+        if let Some(i) = fx.iter().position(|(_, cue)| matches!(cue, Fx::Bgm(_))) {
+            for (at, _) in &mut fx[i..] { *at += HAKKYO_RAMP_MS; }
+            fx.insert(i, (HAKKYO_RAMP_MS, Fx::Stop("BGM_chime".into())));
+        }
+    }
     if event == "Scenario_horror_day2_day" {
         use crate::status::StatusType::{Love, Yami};
         let clip = webcam::action_clip(Action::WatchSp, st.get(Yami), st.get(Love), horror);
@@ -843,6 +851,31 @@ mod shader_tests {
         assert!(shader_ops("Event_Hairstyle").is_empty());
         assert!(!shader_ops("Action_InternetDeai2").is_empty());
         assert!(shader_ops("Event_Hairstyle").is_empty());
+    }
+
+    #[test]
+    fn horror_day4_hakkyo_waits_for_go_crazy_before_switching_audio_and_pose() {
+        let fx = event_effects("Scenario_horror_day4_day_hakkyoed", &StatusManager::new(), true);
+        assert_eq!(fx, [
+            (0, Fx::Close("Hakkyo".into())),
+            (0, Fx::AnimBase("stream_ame_craziness".into())),
+            (1200, Fx::Stop("BGM_chime".into())),
+            (1200, Fx::Bgm("BGM_horrornoise_A".into())),
+            (1200, Fx::AnimBase("stream_ame_idle_happy_d".into())),
+        ]);
+    }
+
+    #[test]
+    fn horror_invert_volume_is_separate_from_the_main_camera_shader() {
+        for (day, kind, weight) in [(4, "horror", 0.13), (5, "SatujinNoise", 0.02)] {
+            let class = format!("Scenario_horror_day{day}_day");
+            let source = std::fs::read_to_string(format!("decomp/ngov3/{class}.cs")).unwrap();
+            assert!(source.contains("Find(\"InvertVolume\").GetComponent<Volume>().enabled = true"));
+            let startup: Vec<_> = shader_ops(&class).into_iter().filter(|(at, _)| *at == 0).collect();
+            assert_eq!(startup.len(), 2);
+            assert_eq!(op(&startup[0].1).1, kind);
+            assert_eq!(op(&startup[1].1).2, weight);
+        }
     }
 
     #[test]

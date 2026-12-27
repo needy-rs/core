@@ -1,4 +1,61 @@
 use needy::actionfx::Fx;
+use super::horror::{DAY25, DAY28, HAKKYO, DAY29};
+
+fn release_group(pending: &mut Vec<(u32, Fx)>, queue: &mut Vec<(u64, Fx)>, now: u64) -> u64 {
+    let Some(&(first, _)) = pending.first() else { return now };
+    let bank = matches!(pending.first(), Some((_, Fx::BranchState(op))) if op[0] == "timePassing")
+        && pending.iter().any(|(_, fx)| matches!(fx, Fx::Window(app) if app == "Bank"));
+    let n = if bank { pending.len() } else { pending.iter().take_while(|(t, _)| *t == first).count() };
+    let mut end = now;
+    for (at, fx) in pending.drain(..n) {
+        end = now + u64::from(at - first);
+        let psyche = matches!(&fx, Fx::Shader { op, kind, .. } if op == "set" && kind == "Psyche");
+        queue.push((end, fx));
+        if psyche {
+            queue.push((end, Fx::Shader { op: "weight".into(), kind: String::new(), weight: 1.0, dur: 0.0, ease: String::new(), cond: None }));
+        }
+    }
+    pending.first().map_or(end, |(next, _)| now + u64::from(next - first))
+}
+
+pub(super) fn day28_line(active: &mut needy::runner::Active, morning: &mut Vec<(u32, Fx)>, queue: &mut Vec<(u64, Fx)>, now: u64) -> Option<u64> {
+    let Some(needy::dialogue::Step::Say(line)) = active.dialogue.as_ref()?.current() else { return None };
+    match line.id.strip_prefix("Ending_KowaiInternet_Day4_LINE")? {
+        "001" | "002" | "003" => { release_group(morning, queue, now); Some(now) }
+        "004" | "005" => { release_group(&mut active.branch_fx, queue, now); Some(now) }
+        "006" | "021" => Some(release_group(&mut active.branch_fx, queue, now)),
+        _ => None,
+    }
+}
+
+pub(super) fn day28_wait(now: u64, until: &mut u64, tilt_at: Option<u64>, skip: bool) -> bool {
+    if now >= *until { return false; }
+    if skip && tilt_at.is_none_or(|at| now >= at) { *until = now; }
+    true
+}
+
+pub(super) fn horror_tick(active: &mut needy::runner::Active, morning: &mut Vec<(u32, Fx)>, queue: &mut Vec<(u64, Fx)>,
+                         hold: &mut u64, wait: u64, now: u64, skip: bool) -> bool {
+    if active.event == DAY28 && now >= wait && matches!(active.dialogue.as_ref().and_then(|d| d.current()),
+        Some(needy::dialogue::Step::Say(l)) if l.id.ends_with("_LINE001"))
+        && matches!(morning.first(), Some((_, Fx::Anim(clip))) if clip == "stream_ame_vomiting1") {
+        release_group(morning, queue, now);
+    }
+    if active.event == DAY25 && skip && now < *hold {
+        skip_day25(active, queue, hold, now);
+        return true;
+    }
+    if active.branch_fx.is_empty() || !active.finished() { return false; }
+    let skippable = match active.event.as_str() {
+        DAY28 => false,
+        HAKKYO => true,
+        DAY29 => matches!(&active.branch_fx[0].1, Fx::BranchState(op) if op[0] == "water"),
+        _ => return false,
+    };
+    if now < *hold && !(skip && skippable) { return false; }
+    *hold = release_group(&mut active.branch_fx, queue, now);
+    true
+}
 
 pub(super) fn skip_tweet_pause(event: &str, hold: &mut u64, now: u64) -> bool {
     if now >= *hold || !needy::actionfx::has_tweet_pause(event) { return false; }
@@ -226,6 +283,148 @@ pub(super) fn resume<T>(queue: &mut [(u64, T)], hold: &mut u64, gate: u64, relea
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn horror_day29_skip_waits_for_time_change_and_only_moves_the_final_reset() {
+        use needy::status::StatusType::{DayIndex, DayPart};
+        let mut g = needy::game::Game::new();
+        g.status.set(DayIndex, 29);
+        g.status.set(DayPart, 0);
+        let mut r = needy::runner::Runner::new();
+        r.enqueue(DAY29);
+        r.start_next_pc(&mut g).unwrap();
+        while let Some(needy::dialogue::Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
+            if line.id.ends_with("_LINE026") { assert!(r.horror_finale(&mut g)); }
+            assert!(r.advance());
+        }
+        let mut hold = 100 + u64::from(r.current.as_ref().unwrap().branch_fx[0].0);
+        let mut q = vec![];
+        let unrelated = (4500, Fx::Se("other".into()));
+        q.push(unrelated.clone());
+        for now in [101, 2299] {
+            assert!(!horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, now, true));
+            assert_eq!(hold, 2300);
+        }
+        assert!(horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, 2300, true));
+        assert_eq!(hold, 4500);
+        let Some((2300, Fx::BranchState(op))) = q.pop() else { panic!() };
+        r.apply_scheduled_state(&mut g, &op);
+        assert_eq!(g.status.get(DayPart), 2);
+        assert!(!g.flags.now_ending && r.queued().is_empty());
+        assert!(horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, 2301, true));
+        assert_eq!(hold, 2301);
+        assert_eq!(q.remove(0), unrelated);
+        assert!(matches!(&q[..], [(2301, Fx::BranchState(water)), (2301, Fx::Shader { op, .. })]
+            if water[0] == "water" && water[1] == false && op == "reset"));
+        r.finish(&mut g).unwrap();
+        assert_eq!(r.queued(), ["Action_HaishinDark"]);
+    }
+
+    #[test]
+    fn horror_day28_chimes_follow_completed_lines_and_end_with_six_fixed_intervals() {
+        let mut g = needy::game::Game::new();
+        let mut r = needy::runner::Runner::new();
+        r.enqueue(DAY28);
+        r.start_next_pc(&mut g).unwrap();
+        let mut morning = needy::actionfx::event_effects(DAY28, &g.status, true);
+        let mut queue = Vec::new();
+        morning.retain(|(ms, fx)| {
+            if *ms == 0 { queue.push((0, fx.clone())); }
+            *ms > 0
+        });
+        let mut until = 2200;
+        assert!(day28_wait(10, &mut until, None, true));
+        assert!(!day28_wait(11, &mut until, None, false));
+        let mut hold = 0;
+        for now in [11, 200, 12000] {
+            assert!(!horror_tick(r.current.as_mut().unwrap(), &mut morning, &mut queue, &mut hold, until, now, false));
+        }
+        assert_eq!(queue.last(), Some(&(11, Fx::Anim("stream_ame_vomiting1".into()))));
+        for (line, now) in [(1, 13000), (2, 13010), (3, 18200), (4, 30000), (5, 30200), (6, 45000)] {
+            hold = day28_line(r.current.as_mut().unwrap(), &mut morning, &mut queue, now).unwrap();
+            assert!(r.advance());
+            if line == 3 {
+                assert!(morning.is_empty());
+                assert!(r.choose(&mut g, 0).is_some());
+                assert!(!r.current.as_ref().unwrap().branch_fx.is_empty());
+            }
+        }
+        assert!(queue.contains(&(13000, Fx::Anim("stream_ame_vomiting2".into()))));
+        for now in [45014, 45028, 45042, 45056, 46000, 46014] {
+            let early = hold - 1;
+            assert!(!horror_tick(r.current.as_mut().unwrap(), &mut morning, &mut queue, &mut hold, until, early, true));
+            assert!(horror_tick(r.current.as_mut().unwrap(), &mut morning, &mut queue, &mut hold, until, now, false));
+        }
+        let bells: Vec<_> = queue.iter().filter_map(|(t, f)| (*f == Fx::Se("SE_chime".into())).then_some(*t)).collect();
+        assert_eq!(bells, [0, 13010, 13010, 18200, 30000, 30000, 30000, 30200, 45000, 45014, 45028, 45042, 45056, 46000, 46014]);
+        assert_eq!(hold, 46014);
+        assert_eq!(queue.last(), Some(&(hold, Fx::Bgm("BGM_chime".into()))));
+        assert!(!horror_tick(r.current.as_mut().unwrap(), &mut morning, &mut queue, &mut hold, until, 46015, true));
+    }
+
+    #[test]
+    fn horror_day28_waits_for_line21_and_keeps_bank_fixed_across_clicks_and_a_tweet_stall() {
+        let mut until = 4200;
+        assert!(day28_wait(1199, &mut until, Some(1200), true));
+        assert_eq!(until, 4200);
+        assert!(day28_wait(1200, &mut until, Some(1200), true));
+        assert_eq!(until, 1200);
+        let mut g = needy::game::Game::new();
+        g.status.set(needy::status::StatusType::DayIndex, 28);
+        g.status.set(needy::status::StatusType::DayPart, 0);
+        g.flags.is_horror = true;
+        let mut r = needy::runner::Runner::new();
+        r.enqueue(HAKKYO);
+        r.start_next_pc(&mut g).unwrap();
+        for n in 15..=20 {
+            while r.advance() { assert!(!r.current.as_ref().unwrap().finished()); }
+            assert!(r.choose(&mut g, 0).unwrap().id.ends_with(&format!("0{n}_pi")));
+            assert_eq!(r.current.as_ref().unwrap().branch_fx.is_empty(), n < 20);
+        }
+        let mut q = vec![];
+        let mut hold = day28_line(r.current.as_mut().unwrap(), &mut vec![], &mut q, 80000).unwrap();
+        assert!(r.advance());
+        assert_eq!(q[0], (80000, Fx::Window("Poketter".into())));
+        assert_eq!(q.len(), 1);
+        assert_eq!(hold, 81100);
+        let mut shots = 0;
+        for now in 80001..=80007 {
+            assert!(horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, now, true));
+            assert_eq!(hold - now, if now == 80007 { 2200 } else { 4400 });
+            q.retain(|(at, f)| {
+                if *at <= now && matches!(f, Fx::ShootTweets) { shots += 1; }
+                if *at <= now && matches!(f, Fx::Drain(_)) { r.begin_drain(needy::actionfx::DrainKind::Tweets); }
+                *at > now
+            });
+        }
+        assert_eq!(shots, 5);
+        assert!(!r.poll_drain(true, false));
+        assert!(r.finish(&mut g).is_none());
+        assert!(r.poll_drain(true, true));
+        resume(&mut q, &mut hold, 80007, 90000);
+        assert_eq!(hold, 92200);
+        assert!(horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, 90100, true));
+        assert_eq!(hold, 106100);
+        assert!(!horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, 90101, true));
+        let shaders: Vec<_> = q.iter().filter_map(|(at, fx)| match fx {
+            Fx::Shader { op, weight, .. } => Some((*at, op.as_str(), *weight)),
+            _ => None,
+        }).collect();
+        assert_eq!(shaders, [(90100, "set", 1.0), (90100, "weight", 1.0), (90100, "calm", 0.0)]);
+        assert!(q.contains(&(90100, Fx::Window("Bank".into()))));
+        assert!(q.contains(&(106100, Fx::Close("Bank".into()))));
+        for (_, fx) in q {
+            match fx {
+                Fx::BranchState(op) => r.apply_scheduled_state(&mut g, &op),
+                Fx::Window(app) if app == "Broadcast" => super::super::open_broadcast(&mut g),
+                _ => {}
+            }
+        }
+        assert_eq!(r.finish(&mut g).as_deref(), Some(HAKKYO));
+        assert_eq!(g.status.get(needy::status::StatusType::DayPart), 2);
+        let w = g.windows.get("Broadcast").unwrap();
+        assert!(!w.movable && !w.closeable && !g.commands_enabled);
+    }
 
     #[test]
     fn interview_waits_for_each_question_and_continuation_separately() {
@@ -470,8 +669,11 @@ mod tests {
         assert!(timeline.post_on(25, &tweets, &replies, id, &ids, true, needy::stream::Lang::Ru, 1, &mut |_| 0));
         assert_eq!(timeline.tweets[0].replies.len(), 4);
         assert_eq!(horror_day25("Ending_KowaiInternet_Day1_LINE011", 90000, &mut queue), 99800);
-        assert!(queue.iter().any(|(t, fx)| *t == 96400 && matches!(fx, Fx::Shader { kind, .. } if kind == "OD3")));
-        assert!(matches!(queue.last(), Some((99800, Fx::Shader { op, .. })) if op == "calm"));
+        assert_eq!(queue[..3], [(92000, Fx::Window("Webcam".into())), (92000, Fx::Anim("stream_ame_drag_c".into())),
+                                (92000, Fx::Se("SE_takepill_lv3".into()))]);
+        assert!(matches!(&queue[3..], [(96400, Fx::Shader { kind, .. }),
+            (96400, Fx::Shader { op, weight, dur, ease, .. }), (99800, Fx::Shader { op: reset, .. })]
+            if kind == "OD3" && op == "tween" && *weight == 0.2 && *dur == 1.2 && ease == "InExpo" && reset == "calm"));
     }
 
     #[test]

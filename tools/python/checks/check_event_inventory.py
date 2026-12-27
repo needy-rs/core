@@ -154,7 +154,8 @@ def classify(name, path, hits):
                               cite(GAME, 'fn resolve_jine_event('),
                               cite(DESKTOP, 'g.afternoon_dialog('), cite(DESKTOP, 'g.enter_night_with_history('),
                               cite(RUNNER, selection, start), cite(RUNNER, 'bgm: meta.bgm', start),
-                              cite(DESKTOP, 'a.bgm.first()'),
+                              cite(DESKTOP, 'horror::startup_bgm(a)'),
+                              cite('src/bin/desktop/horror.rs', 'a.bgm.first()'),
                               cite('src/audio.rs', 'pub fn mainloop_bgm('),
                               cite(RUNNER, 'fn check_bgm_uses_current_followers_when_stressed_dialog_starts('),
                               cite(RUNNER, 'fn check_bgm_respects_day_overrides_and_horror_cutoff(')]

@@ -11,27 +11,108 @@ pub(super) const RT_PLAIN_FLIP: bool = false;
 #[derive(Default)]
 pub(super) struct HorrorPanel {
     start: Option<u64>,
-    duration: u64,
+    waits: &'static [(bool, u64)],
+    clear_noise: bool,
 }
 
 impl HorrorPanel {
-    pub(super) fn cue(&mut self, line: &str) -> u64 {
-        let duration = match line.strip_prefix("Ending_KowaiInternet_Day5_LINE") {
-            Some("002") => 50,
-            Some("006" | "008") => 10,
-            Some("014_pi") => 300,
-            _ => return 0,
+    pub(super) fn after_line(&mut self, line: &str, active: &mut Vec<&'static str>, weight: &mut f32,
+                             tween: &mut Option<needy::postfx::Tween>, now: f64) -> bool {
+        self.cue(line);
+        match line.strip_prefix("Ending_KowaiInternet_Day5_LINE") {
+            Some("003" | "008" | "012" | "021") => *weight = 0.0,
+            Some("005" | "006_pi") => *weight = 0.05,
+            Some("011" | "020") => *weight = 0.02,
+            Some("026") => {
+                *weight = 0.02;
+                needy::postfx::switch_enable(active, "Yugami");
+                *tween = Some(needy::postfx::Tween::new(0.0, 1.0, 2.2, needy::postfx::Ease::OutExpo, now));
+                return true;
+            }
+            _ => {}
+        }
+        false
+    }
+
+    pub(super) fn cue(&mut self, line: &str) {
+        const FAST: u64 = needy::live::FAST as u64;
+        const MIDDLE: u64 = needy::live::MIDDLE as u64;
+        let id = line.strip_prefix("Ending_KowaiInternet_Day5_LINE");
+        self.waits = match id {
+            Some("002") => &[(true, 50)],
+            Some("006" | "008") => &[(true, 10)],
+            Some("006_pi" | "009_pi") => &[(false, FAST)],
+            Some("014_pi") => &[(true, 100), (false, 100), (true, 100), (false, MIDDLE), (false, FAST)],
+            Some("018" | "024") => &[(false, MIDDLE), (false, FAST)],
+            _ => &[],
         };
+        self.clear_noise = id == Some("006");
         self.start = None;
-        self.duration = duration;
-        duration
     }
 
     pub(super) fn flipped(&mut self, now: u64) -> bool {
-        if self.duration == 0 { return false; }
-        let elapsed = now.saturating_sub(*self.start.get_or_insert(now));
-        if elapsed >= self.duration { self.duration = 0; return false; }
-        !(100..200).contains(&elapsed)
+        if let Some(&(_, duration)) = self.waits.first() {
+            if now.saturating_sub(*self.start.get_or_insert(now)) >= duration {
+                self.waits = &self.waits[1..];
+                self.start = Some(now);
+            }
+        }
+        self.waits.first().is_some_and(|w| w.0)
+    }
+
+    pub(super) fn waiting(&mut self, skip: bool, weight: &mut f32) -> bool {
+        let waiting = !self.waits.is_empty();
+        if waiting && skip {
+            self.waits = &self.waits[1..];
+            self.start = None;
+        }
+        if !waiting && std::mem::take(&mut self.clear_noise) { *weight = 0.0; }
+        waiting
+    }
+}
+
+#[test]
+fn horror_day29_noise_changes_at_line_boundaries_before_yugami() {
+    let mut panel = HorrorPanel::default();
+    let mut active = vec!["SatujinNoise"];
+    let mut weight = 0.02;
+    let mut tween = None;
+    for (suffix, expected) in [("003", 0.0), ("005", 0.05), ("006", 0.05), ("006_pi", 0.05),
+                               ("008", 0.0), ("011", 0.02), ("012", 0.0), ("020", 0.02), ("021", 0.0), ("026", 0.02)] {
+        let id = format!("Ending_KowaiInternet_Day5_LINE{suffix}");
+        assert_eq!(panel.after_line(&id, &mut active, &mut weight, &mut tween, 10.0), suffix == "026");
+        assert_eq!(weight, expected);
+        if suffix == "006" {
+            assert!(panel.flipped(100) && panel.waiting(true, &mut weight));
+            assert_eq!(weight, 0.05);
+            assert!(!panel.flipped(101) && !panel.waiting(false, &mut weight));
+            assert_eq!(weight, 0.0);
+        }
+    }
+    assert_eq!(active, ["Yugami"]);
+    let tween = tween.unwrap();
+    assert_eq!(tween.sample(10.0), (0.0, false));
+    assert_eq!(tween.sample(11.1), (0.96875, false));
+    assert_eq!(tween.sample(12.2), (1.0, true));
+}
+
+#[test]
+fn horror_day29_clicks_consume_one_flip_or_delay_and_keep_noise_through_line_six() {
+    let mut p = HorrorPanel::default();
+    let mut w = 0.05;
+    p.cue("Ending_KowaiInternet_Day5_LINE006");
+    assert!(p.flipped(100) && p.waiting(false, &mut w));
+    assert_eq!(w, 0.05);
+    assert!(!p.flipped(110) && !p.waiting(false, &mut w));
+    assert_eq!(w, 0.0);
+    for (line, flips) in [("014_pi", &[true, false, true, false, false][..]), ("018", &[false, false]),
+                          ("024", &[false, false]), ("006_pi", &[false]), ("009_pi", &[false])] {
+        p.cue(&format!("Ending_KowaiInternet_Day5_LINE{line}"));
+        for (i, &flip) in flips.iter().enumerate() {
+            assert_eq!(p.flipped(i as u64), flip);
+            assert!(p.waiting(true, &mut w));
+        }
+        assert!(!p.waiting(true, &mut w));
     }
 }
 
@@ -69,7 +150,13 @@ impl PostFx {
         Some(Self { mat, panel })
     }
 
-    pub(super) fn apply_to(&self, src: &Texture2D, weight: f32, flip: bool) {
+    fn apply_to(&self, src: &Texture2D, weight: f32, tilt: f32) {
+        self.bind(weight);
+        draw_texture_ex(src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), rotation: -tilt, flip_y: false, ..Default::default() });
+        gl_use_default_material();
+    }
+
+    pub(super) fn bind(&self, weight: f32) {
         self.mat.set_uniform("weight", weight);
         self.mat.set_uniform("time", get_time() as f32);
         if self.panel {
@@ -80,8 +167,6 @@ impl PostFx {
             self.mat.set_uniform("panelExtra", view.ox.max(0.0) / view.k - extra);
         }
         gl_use_material(&self.mat);
-        draw_texture_ex(src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), flip_y: flip, ..Default::default() });
-        gl_use_default_material();
     }
 }
 
@@ -273,6 +358,7 @@ pub(super) fn composite(
     fades: &PanelFades,
     daypass_noise: f32,
     poem_noise: f32,
+    tilt: f32,
 ) {
     set_default_camera();
     reset_scissor();
@@ -295,9 +381,9 @@ pub(super) fn composite(
     }
     if fx_list.len() == 1 {
         let (fx, w) = fx_list[0];
-        fx.apply_to(&main.texture, w, false);
+        fx.apply_to(&main.texture, w, tilt);
     } else if fx_list.is_empty() {
-        draw_texture_ex(&main.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: RT_PLAIN_FLIP, ..Default::default() });
+        draw_texture_ex(&main.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), rotation: -tilt, flip_y: RT_PLAIN_FLIP, ..Default::default() });
     } else {
         let (second, last) = scratch.get_or_insert_with(|| (post_target(sw, sh), now));
         *last = now;
@@ -308,12 +394,12 @@ pub(super) fn composite(
             let dst = targets[usize::from(dst_first)].clone();
             set_camera(&camera_for_rt(sw, sh, Viewport { k: 1.0, ox: 0.0, oy: 0.0 }, dst.clone()));
             clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
-            fx.apply_to(&src, w, false);
+            fx.apply_to(&src, w, 0.0);
             set_default_camera();
             src = dst.texture.clone();
             dst_first = !dst_first;
         }
-        draw_texture_ex(&src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), flip_y: false, ..Default::default() });
+        draw_texture_ex(&src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), rotation: -tilt, flip_y: false, ..Default::default() });
     }
 }
 

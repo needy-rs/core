@@ -1,5 +1,34 @@
 use needy::{endings::{DIE_COUNT, DIE_DELAY_MS}, game::Game, live::MIDDLE, status::StatusType::{DayIndex, DayPart}};
 use needy::{actionfx::after_sine::Step, scene, windows::Windows};
+use needy::{actionfx::Fx, runner::Active};
+
+pub(super) const DAY25: &str = "Scenario_horror_day1_day";
+pub(super) const DAY28: &str = "Scenario_horror_day4_day";
+pub(super) const HAKKYO: &str = "Scenario_horror_day4_day_hakkyoed";
+pub(super) const DAY29: &str = "Scenario_horror_day5_day";
+
+pub(super) fn scripted(event: &str) -> bool {
+    matches!(event, DAY25 | DAY28 | HAKKYO | DAY29)
+}
+
+pub(super) fn startup_bgm(a: &Active) -> Option<&String> {
+    if scripted(&a.event) { None } else { a.bgm.first() }
+}
+
+pub(super) fn publish(event: &str, game: &mut Game, feed: &mut super::poketter_publication::Publication, now: u64) -> bool {
+    if !matches!(event, DAY25 | HAKKYO) { return false; }
+    if !game.tweet_queue.is_empty() && !feed.loading() {
+        if !game.windows.is_app_open("Poketter") { game.windows.new_window("Poketter", false); }
+        feed.start(game, now);
+    }
+    true
+}
+
+pub(super) fn first_frame(game: &Game, clips: &std::collections::HashMap<String, needy::anim::Clip>) -> Option<String> {
+    let clip = needy::webcam::haishin_first_animation(game.status.get(DayIndex), game.flags.now_ending_name.as_deref(),
+        game.flags.is_horror, game.flags.alpha.as_deref().unwrap_or_default(), game.flags.alpha_level);
+    Some(format!("../tex/{}", clips.get(clip)?.frame_at(0.0)))
+}
 
 const SHEET: &str = "PillPuron_Horror";
 
@@ -8,6 +37,9 @@ pub(super) struct Horror {
     pub black: bool,
     pub red: bool,
     pub hakkyo: bool,
+    pub invert_obi: bool,
+    pub tilt_at: Option<u64>,
+    pub morning_fx: Vec<(u32, Fx)>,
     sheets: Vec<u64>,
     dose: i32,
     shake_start: u64,
@@ -18,6 +50,32 @@ pub(super) struct Horror {
 }
 
 impl Horror {
+    pub fn day28_start(&mut self, now: u64, after: bool) -> u64 {
+        self.black = true;
+        self.invert_obi = true;
+        self.tilt_at = None;
+        self.morning_fx.clear();
+        if after {
+            self.hakkyo = false;
+            let at = now + u64::from(needy::actionfx::HAKKYO_RAMP_MS);
+            self.tilt_at = Some(at);
+            at + 3000
+        } else {
+            self.start(now, None);
+            now + u64::from(MIDDLE)
+        }
+    }
+
+    pub fn angle(&self, now: u64) -> f32 {
+        let Some(at) = self.tilt_at else { return 0.0 };
+        let t = (now.saturating_sub(at) as f32 / 200.0).min(1.0);
+        let (x, base) = if t < 1.0 / 2.75 { (t, 0.0) }
+            else if t < 2.0 / 2.75 { (t - 1.5 / 2.75, 0.75) }
+            else if t < 2.5 / 2.75 { (t - 2.25 / 2.75, 0.9375) }
+            else { (t - 2.625 / 2.75, 0.984375) };
+        (7.5625 * x * x + base) * 2.6_f32.to_radians()
+    }
+
     pub fn apply(&mut self, step: Step, windows: &mut Windows, roll: &mut dyn FnMut(u32) -> u32,
                  now: u64, sounds: &mut Vec<String>, marks: &mut Vec<f32>) {
         match step {
@@ -91,7 +149,97 @@ impl Horror {
             game.windows.uncloseable("Die");
         } else {
             self.black = true;
+            self.invert_obi = true;
             self.hakkyo = true;
+        }
+    }
+}
+
+pub(super) fn untilted((x, y): (f32, f32), angle: f32) -> (f32, f32) {
+    if angle == 0.0 { return (x, y); }
+    let (cx, cy) = (scene::CANVAS_W * 0.5, scene::CANVAS_H * 0.5);
+    let (s, c) = angle.sin_cos();
+    (cx + (x - cx) * c + (y - cy) * s, cy + (y - cy) * c - (x - cx) * s)
+}
+
+#[test]
+fn horror_publication_drains_one_post_at_a_time_and_recovers_a_closed_window() {
+    use needy::{master, poketter, stream::Lang};
+    let tweets = master::tweet();
+    let replies = master::krep();
+    let pools = poketter::pools();
+    for (event, day, number) in [(DAY25, 25, 1), (HAKKYO, 28, 4)] {
+        let mut game = Game::new();
+        game.flags.is_horror = true;
+        game.status.set(DayIndex, day);
+        let mut runner = needy::runner::Runner::new();
+        runner.enqueue(event);
+        runner.start_next_pc(&mut game).unwrap();
+        let mut feed = super::PokeFeed::default();
+        let mut timeline = poketter::Timeline::default();
+        let mut state = super::poketter_publication::Publication::default();
+        for i in 1..=5 { game.add_tweet(&tweets, &format!("Ending_KowaiInternet_Day{number}_Tweet{i:03}")); }
+        let count = game.tweet_queue.len();
+        assert!(count >= 5);
+        assert!(!publish("Event_Dialog", &mut game, &mut state, 0));
+        assert!(publish(event, &mut game, &mut state, 100));
+        runner.begin_drain(needy::actionfx::DrainKind::Tweets);
+        let mut step = |game: &mut Game, state: &mut super::poketter_publication::Publication, ms| {
+            state.advance(game, &mut feed, false, ms, false, &mut timeline, &Default::default(), &tweets, &replies, &pools, Lang::Ru, &mut |_| 0)
+        };
+        assert!(!step(&mut game, &mut state, 1199));
+        assert!(step(&mut game, &mut state, 1200));
+        assert_eq!(game.tweet_queue.len(), count - 1);
+        game.windows.close_app("Poketter");
+        assert!(!step(&mut game, &mut state, 1300));
+        assert!(publish(event, &mut game, &mut state, 1300));
+        for i in 1..count {
+            assert!(!runner.poll_drain(true, game.tweet_queue.is_empty()));
+            assert!(step(&mut game, &mut state, i as u64 * 60000));
+            assert_eq!(game.tweet_queue.len(), count - i - 1);
+        }
+        assert!(runner.poll_drain(true, game.tweet_queue.is_empty()));
+        assert_eq!(timeline.tweets.len(), count);
+    }
+}
+
+#[test]
+fn horror_day28_ramp_precedes_tilt_and_the_three_second_wait() {
+    let mut h = Horror::default();
+    assert_eq!(h.day28_start(0, false), 2200);
+    assert!(h.invert_obi && h.black);
+    h.hakkyo = true;
+    assert_eq!(h.day28_start(100, true), 4300);
+    assert!(!h.hakkyo && h.invert_obi);
+    assert_eq!(h.angle(1300), 0.0);
+    let angle = h.angle(1500);
+    assert!((angle.to_degrees() - 2.6).abs() < 0.001);
+    assert_eq!(angle, h.angle(8400));
+    assert!(h.angle(1400) < h.angle(1373));
+    let point = (1277.0, 167.0);
+    let (x, y) = untilted(untilted(point, -angle), angle);
+    assert!((point.0 - x).abs() < 0.001 && (point.1 - y).abs() < 0.001);
+}
+
+#[test]
+fn horror_startup_uses_only_timed_music_and_preloads_the_cast_frame() {
+    let clips = needy::anim::load();
+    for event in [DAY25, DAY28, HAKKYO, DAY29] {
+        let mut g = Game::new();
+        g.flags.is_horror = true;
+        g.status.set(DayIndex, if event == DAY29 { 29 } else { 28 });
+        let mut runner = needy::runner::Runner::new();
+        runner.enqueue(event);
+        let a = runner.start_next_pc(&mut g).unwrap();
+        assert!(!g.shortcuts_enabled && startup_bgm(a).is_none());
+        let cues = needy::actionfx::event_effects(event, &g.status, true);
+        let bgm: Vec<_> = cues.iter().filter_map(|(ms, fx)| matches!(fx, Fx::Bgm(_)).then_some(*ms)).collect();
+        assert_eq!(bgm, match event { HAKKYO => vec![1200], DAY29 => vec![0], _ => vec![] });
+        if matches!(event, HAKKYO | DAY29) {
+            let frame = first_frame(&g, &clips).unwrap();
+            assert_eq!(frame, format!("../tex/{}", clips[if event == HAKKYO { "stream_cho_horror_kashikoma" } else { "stream_cho_horror_iei" }].frame_at(0.0)));
+            g.flags.now_ending_name = Some("KowaiInternet".into());
+            assert_eq!(first_frame(&g, &clips).unwrap(), format!("../tex/{}", clips["stream_cho_horror_iei"].frame_at(0.0)));
         }
     }
 }

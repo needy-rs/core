@@ -1,5 +1,33 @@
 use needy::windows::Windows;
 
+pub(super) fn keep_accessible(game: &mut needy::game::Game) {
+    if !game.windows.is_app_open("Jine") && !game.notifications.list().iter().any(|n| n.app == "Jine") {
+        game.windows.new_window("Jine", false);
+    }
+}
+
+#[test]
+fn horror_reply_survives_a_closed_or_minimized_chat_without_stealing_focus_from_a_preview() {
+    let mut g = needy::game::Game::new();
+    let mut notes = std::mem::take(&mut g.notifications);
+    notes.on_jine_message(&mut g, false, "pending");
+    g.notifications = notes;
+    keep_accessible(&mut g);
+    assert!(!g.windows.is_app_open("Jine"));
+    g.windows.new_window("Jine", false);
+    g.notifications.sync_windows(&g.windows);
+    assert!(g.notifications.is_empty());
+    g.windows.minify_app("Jine");
+    keep_accessible(&mut g);
+    assert!(g.windows.is_app_active("Jine"));
+    g.windows.close_app("Jine");
+    keep_accessible(&mut g);
+    assert!(g.windows.is_app_active("Jine"));
+    g.windows.new_window("Webcam", false);
+    keep_accessible(&mut g);
+    assert!(g.windows.is_app_active("Webcam"));
+}
+
 pub(super) fn prompt(windows: &mut Windows, touched: &mut bool, pick: Option<usize>) -> bool {
     if !*touched {
         if windows.is_app_open("Jine") {
