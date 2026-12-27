@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+Day 2 dispatch: the first frame and queued tutorial now suppress early stamps. Three `tutorial_day1` checks cover pending, active, prompted and reset states, including a higher-priority follower milestone.
+
 Horror callbacks: day 25 waits for the tweet queue, day 28 schedules chimes and publication from completed lines, and day 29 separates panel flips from noise changes. Focused checks cover the 1.2 s Hakkyo transition, fixed 16 s BANK interval and final shader reset. Next: compare the tilted view and touch coordinates on hardware.
 
 Tutorial: desktop playback waits for publication and the result reveal before JINE. Both replies queue one DayPassing even when Result is closed early. On day 2, the last reply and its delay precede the first stamp prompt. Only a player stamp completes that prompt. Headless runs skip the interactive stamp gate. Covered by runner tests; verify touch input separately on hardware.

@@ -1548,6 +1548,10 @@ async fn main() {
             needy::windows::topmost_containing(&rects, hover_point.0, hover_point.1)
         };
 
+        let waiting_stamp = runner.current.as_ref().is_some_and(|a| a.waiting_for_first_stamp());
+        let stamp_pending = runner.stamp_tutorial_pending(&g, last_day);
+        let stamp_tutorial = stamp_pending || waiting_stamp;
+        let tutorial_hides_stamps = stamp_pending || g.status.get(StatusType::DayIndex) == 1 && !waiting_stamp;
         let mut hover_tip: Option<scene::HoverTip> = None;
 
         let mut hover_status: Option<scene::StatusTooltipView> = None;
@@ -1766,7 +1770,7 @@ async fn main() {
                 };
                 scene::PokeView { tweets, day: g.status.get(StatusType::DayIndex), scroll: e.scroll, extra: e.page, clip_bottom: 0.0, anims, loading, loading_bottom: paging == Some(true) }
             });
-            let stamps_hidden = g.status.get(StatusType::DayIndex) == 1 || pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| horror::scripted(&a.event) || a.stamps_locked() || a.event == "Event_DateHolic"
+            let stamps_hidden = tutorial_hides_stamps || pinojien_reply.is_some() || runner.current.as_ref().is_some_and(|a| horror::scripted(&a.event) || a.event == "Event_DateHolic"
                 || (a.event == "Event_Yutabon" && a.finished() && now_ms < event_hold_until));
             let jv = (app == "Jine").then(|| {
                 if jine_msgs.len() < jine_len { chat_history = ChatHistory::default(); }
@@ -2153,8 +2157,6 @@ async fn main() {
 
         let live_tip = live_tutorial_tip.as_ref().map(|(tip, _, _)| tip)
             .filter(|_| live_s.is_some() && g.windows.is_app_open("Broadcast"));
-        let waiting_stamp = runner.current.as_ref().is_some_and(|a| a.waiting_for_first_stamp());
-        let stamp_tutorial = runner.current.as_ref().is_some_and(|a| a.stamps_locked()) || waiting_stamp;
         let active_tip = tips.frame(clock, hover_tip.as_ref().filter(|_| !stamp_tutorial), live_tip, &mut want_se);
 
         if std::env::var("NEEDY_TIP_LOG").is_ok() {
@@ -2692,7 +2694,7 @@ async fn main() {
                 if let Some(t) = jine_opts.get(i).cloned() { let jine_day = g.status.get(StatusType::DayPart); push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, t); want_se.push("SE_jine_send_stamp".into()); forced_pick = Some(i); }
             } else if let Some(i) = act.strip_prefix("jine:stamp:").and_then(|i| i.parse::<usize>().ok()) {
                 do_action = None;
-                if g.status.get(StatusType::DayIndex) != 1 && pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| horror::scripted(&a.event) || a.stamps_locked() || a.event == "Event_Sea") {
+                if !tutorial_hides_stamps && pinojien_reply.is_none() && !runner.current.as_ref().is_some_and(|a| horror::scripted(&a.event) || a.event == "Event_Sea") {
                     if let Some(f) = scene::stamp_file(i, needy::settings::current_lang()).filter(|_| tekitou.try_stamp(i, now_ms, get_time())) {
                         let jine_day = g.status.get(StatusType::DayPart);
                         push_jine_msg(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, jine_day, false, format!("\u{1}stamp:{f}"));
@@ -2870,7 +2872,7 @@ async fn main() {
                 if app == "CrashMail" { enq(&mut runner, &mut ending_q, needy::mail::crash_mail_submit()); }
             } else if act == "haishin_start" {
                 do_action = None;
-                if let Some((alpha, level)) = neta_chosen.take().filter(|_| !waiting_stamp && !stream_exit.busy() && !g.awaiting_notification()) {
+                if let Some((alpha, level)) = neta_chosen.take().filter(|_| !stamp_tutorial && !stream_exit.busy() && !g.awaiting_notification()) {
                     match g.start_haishin(alpha, level) {
                         Some(q) if q.iter().any(|n| n.starts_with("Ending_")) => { for n in &q { enq(&mut runner, &mut ending_q, n); } status_line = format!("стрим {alpha}_{level}: концовка"); }
                         Some(_) => {
@@ -3283,7 +3285,7 @@ async fn main() {
         }
         if horror_locked { do_action = None; }
         let mut interrupt_dialogue = false;
-        if let Some(act) = do_action.filter(|_| !waiting_stamp) {
+        if let Some(act) = do_action.filter(|_| !stamp_tutorial) {
 
             if act != "timepass:ok" { tips.hide("action"); }
             match choose_command(&act, &g.status, g.status.is_today_gangimari) {

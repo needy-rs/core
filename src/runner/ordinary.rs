@@ -233,6 +233,34 @@ fn tutorial_day1_separates_fast_reply_from_middle() {
 }
 
 #[test]
+fn tutorial_day1_blocks_early_stamps_only_until_the_prompt_or_reset() {
+    let mut g = Game::new();
+    let mut r = Runner::new();
+    g.day_passing();
+    assert!(r.stamp_tutorial_pending(&g, 1));
+    assert!(r.stamp_tutorial_pending(&g, -1));
+    assert!(!r.stamp_tutorial_pending(&g, 2));
+    g.status.set(Follower, 10_000);
+    assert!(!r.stamp_tutorial_pending(&g, 1));
+    g.status.set(Follower, 1001);
+    let DayEvent::Event(event) = g.day_event() else { panic!() };
+    r.enqueue(&event);
+    assert!(r.stamp_tutorial_pending(&g, 2));
+    r.start_next_pc(&mut g).unwrap();
+    assert!(r.stamp_tutorial_pending(&g, 2));
+    while r.advance() {}
+    r.choose(&mut g, 0).unwrap();
+    assert_eq!(r.advance_with_reply(&mut g), crate::live::MIDDLE);
+    assert!(r.stamp_tutorial_pending(&g, 2));
+    assert!(r.current.as_mut().unwrap().prompt_first_stamp(&mut g));
+    assert!(!r.stamp_tutorial_pending(&g, 2));
+    r.clear();
+    assert!(!r.stamp_tutorial_pending(&g, 2));
+    r.enqueue(&event);
+    assert!(r.start_next_pc(&mut g).unwrap().stamps_locked());
+}
+
+#[test]
 fn tutorial_day1_pc_requires_a_player_stamp_after_the_last_line() {
     let mut g = Game::new();
     g.day_passing();

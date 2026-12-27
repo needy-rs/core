@@ -312,6 +312,19 @@ impl Runner {
         self.queue.iter().map(String::as_str).collect()
     }
 
+    pub fn stamp_tutorial_pending(&self, g: &Game, last_day: i32) -> bool {
+        if self.current.as_ref().is_some_and(Active::stamps_locked) || self.queue.iter().any(|e| e == FIRST_STAMP_DAY) {
+            return true;
+        }
+        if last_day == 2 || g.status.get(crate::status::StatusType::DayIndex) != 2 || g.flags.now_ending {
+            return false;
+        }
+        let mut flags = g.flags.clone();
+        flags.is_gedatsu = g.is_gedatsu;
+        matches!(crate::events::fetch_day_event(&mut flags, &g.status, &g.neta),
+            crate::events::DayEvent::Event(name) if name == FIRST_STAMP_DAY)
+    }
+
     
     
     pub fn remove_queued(&mut self, name: &str) {
