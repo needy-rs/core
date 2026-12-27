@@ -6,6 +6,8 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+Scene memory: release unused child vector capacity after loading prefab, BIOS and main scene trees. At 864 bytes per node on x86_64, 4,089 unused slots accounted for 3.37 MiB of reserved capacity across these trees. `scene_children_release_spare_capacity` and all 281 scene tests passed. Measure resident memory separately from reserved capacity.
+
 Native audio memory: the shared mixer keeps 44.1 kHz stereo Vorbis samples in the decoder's original i16 representation until mixing. The previous f32 decoder and the compact path matched bit for bit on OP_PV and InternetOverdose, and synthetic loop and fractional pitch output matched. Prepared Linux login audio storage fell from 41.9 to 20.9 MiB. All 14 mixer tests passed with local audio; Windows x64, Android ARM64 and ARMv7 compile checks passed. Check playback on physical devices separately.
 
 Linux one-file identity: verified `Needy.rs` in the process name, XWayland window title and installed desktop entry. `WM_CLASS` remains `needy.rs` for icon matching. Rebuilt the KDE menu cache and verified all six release hashes. The launcher test passed. Check the visible Plasma System Monitor row separately.

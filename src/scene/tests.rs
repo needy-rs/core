@@ -2,6 +2,20 @@ use super::*;
 use crate::live;
 
 #[test]
+fn scene_children_release_spare_capacity() {
+    fn spare(nodes: &[Node]) -> usize {
+        nodes.iter().map(|n| {
+            n.children.capacity() - n.children.len() + spare(&n.children)
+        }).sum()
+    }
+    let p = prefabs();
+    let apps: usize = p.apps.values().map(|a| spare(&a.tree)).sum();
+    let main = spare(&main_scene());
+    let bios = spare(&bios_scene());
+    assert_eq!(apps + main + bios, 0);
+}
+
+#[test]
 fn scene_has_desktop_structure() {
     let s = main_scene();
     assert_eq!(s.len(), 16);

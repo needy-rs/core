@@ -212,6 +212,7 @@ pub fn base_for_kind<'a>(p: &'a Prefabs, app: &str, kind: crate::windows::WinKin
 
 pub fn bios_scene() -> Vec<Node> {
     let mut roots: Vec<Node> = serde_json::from_str(BIOS_SCENE_JSON).expect("data/scene_bios.json invalid");
+    compact_tree(&mut roots);
     if let Some(bios) = find_mut(&mut roots, "Bios") {
         if let Some(nso) = find_mut(&mut bios.children, "nso") {
             nso.xf.pivot.get_or_insert([0.0, 1.0]);
@@ -262,8 +263,34 @@ pub fn set_alpha(nodes: &mut [Node], name: &str, alpha: f32) {
     }
 }
 
+fn compact_tree(nodes: &mut Vec<Node>) {
+    nodes.shrink_to_fit();
+    for node in nodes {
+        compact_tree(&mut node.children);
+    }
+}
+
 pub fn prefabs() -> Prefabs {
-    serde_json::from_str(PREFABS_JSON).expect("data/prefabs.json invalid")
+    let mut p: Prefabs = serde_json::from_str(PREFABS_JSON).expect("data/prefabs.json invalid");
+    for app in p.apps.values_mut() {
+        compact_tree(&mut app.tree);
+    }
+    for tree in p.extra.values_mut().chain(p.ending_blocks.values_mut()) {
+        compact_tree(tree);
+    }
+    for tree in [
+        &mut p.window_base,
+        &mut p.window_base3d,
+        &mut p.window_base_compact,
+        &mut p.window_base_nointeractive,
+        &mut p.ending_screen,
+        &mut p.omake_scene,
+        &mut p.omake_zip,
+        &mut p.omake_picture,
+    ] {
+        compact_tree(tree);
+    }
+    p
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -383,6 +410,7 @@ pub struct Node {
 
 pub fn main_scene() -> Vec<Node> {
     let mut roots: Vec<Node> = serde_json::from_str(MAIN_SCENE_JSON).expect("data/scene_main.json invalid");
+    compact_tree(&mut roots);
     init_start_menu(&mut roots);
     roots
 }
