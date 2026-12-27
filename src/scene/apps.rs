@@ -927,19 +927,8 @@ fn pill_tablets<'a>(n: &'a Node, out: &mut Vec<&'a Node>) {
     for c in &n.children { pill_tablets(c, out); }
 }
 
-
-
-
-fn hide_sheet_badges(n: &Node, in_action: bool, o: &mut Over) {
-    let in_action = in_action || n.action_button.is_some();
-    if !in_action && (n.name == "Badge" || n.name == "badge") { o.off.insert(n.id.clone()); }
-    for c in &n.children { hide_sheet_badges(c, in_action, o); }
-}
-
-pub(super) fn pill_sheet_overrides(root: &Node, v: &PillSheetView, o: &mut Over) {
-    let Some(sheet) = ["BronLayout", "DaypassSheet_Layout", "HiporonSheet_Layout"].iter().find_map(|n| find_by_name(root, n)) else { return };
-
-    hide_sheet_badges(root, false, o);
+pub(super) fn pill_sheet_overrides(root: &Node, v: &PillSheetView, hinted: &[String], o: &mut Over) {
+    let Some(sheet) = super::pill_sheet_node(root) else { return };
 
     let horror = v.app == "PillPuron_Horror";
     if !horror { o.hit.insert(sheet.id.clone(), format!("pill:dose:{}", v.app)); }
@@ -962,10 +951,15 @@ pub(super) fn pill_sheet_overrides(root: &Node, v: &PillSheetView, o: &mut Over)
 
     let overdose = v.dose > v.tekiryou;
     let first_visible = if horror { overdose } else { v.dose == v.tekiryou };
+    let mut sheet_hint = false;
     for (n, show) in [(find_by_name(root, "ActionButton"), first_visible), (find_by_name(root, "ActionButton (1)"), overdose)] {
         if let Some(n) = n {
+            sheet_hint |= n.action_button.as_ref().is_some_and(|ab| hinted.contains(&ab.action));
             if show { o.on.insert(n.id.clone()); } else { o.off.insert(n.id.clone()); }
         }
+    }
+    if let Some(badge) = find_by_name(sheet, "Badge") {
+        if sheet_hint { o.on.insert(badge.id.clone()); } else { o.off.insert(badge.id.clone()); }
     }
 
     if let Some(unit) = find_by_name(root, "yakjoo") {

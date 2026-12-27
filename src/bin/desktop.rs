@@ -2271,6 +2271,10 @@ async fn main() {
         }
 
         if let Some(p) = forced_point.take() { click = Some(p); }
+        if pending_action_post.as_mut().is_some_and(|p| p.tick_wait(&mut fx_queue, now_ms, pointer_press.is_some() || click.is_some() || forced_adv)) {
+            click = None;
+            forced_adv = false;
+        }
         if let Some(since) = kyouso_picture_since {
             if kyouso_picture_done(now_ms.saturating_sub(since), click.is_some()) {
                 if std::env::var_os("NEEDY_CUE_LOG").is_some() {
@@ -3397,6 +3401,7 @@ async fn main() {
                             let body = needy::actionfx::duration_ms(&id, &g.status, g.flags.is_horror);
                             let mut post = ActionPost {
                                 due: now_ms + u64::from(body),
+                                wait: ActionWait::for_command(&id),
                                 timepass: g.notifications.take_time_passing(),
                                 ..Default::default()
                             };

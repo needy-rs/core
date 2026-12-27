@@ -571,9 +571,34 @@ pub(super) fn action_block_text(b: needy::game::ActionBlock) -> String {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum ActionWait {
+    #[default]
+    Timed,
+    Single,
+    Game,
+    Egosa,
+}
+
+impl ActionWait {
+    pub(super) fn for_command(id: &str) -> Self {
+        match id {
+            "InternetPoketterF0Y3" => Self::Egosa,
+            "EntameGame" => Self::Game,
+            "InternetYoutube" | "Internet2chY12" | "Internet2chY3" | "Internet2chY45"
+            | "InternetPoketterF0Y12" | "InternetPoketterF0Y45" | "InternetPoketterF1Y12"
+            | "InternetPoketterF1Y3" | "InternetPoketterF1Y45" | "InternetPoketterPoem"
+            | "DarknessS1" | "OkusuriDaypassModerate" | "OkusuriPuronModerate"
+            | "PlayIchatukuTalk" => Self::Single,
+            _ => Self::Timed,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub(super) struct ActionPost {
     pub(super) due: u64,
+    pub(super) wait: ActionWait,
     pub(super) tweet: String,
     pub(super) hinted: Vec<String>,
     pub(super) timepass: bool,
@@ -581,6 +606,119 @@ pub(super) struct ActionPost {
     pub(super) ending: Option<String>,
 
     pub(super) love_step: bool,
+}
+
+impl ActionPost {
+    pub(super) fn tick_wait(&mut self, queue: &mut [(u64, needy::actionfx::Fx)], now: u64, click: bool) -> bool {
+        use needy::actionfx::Fx;
+        match self.wait {
+            ActionWait::Timed => return false,
+            ActionWait::Single | ActionWait::Game => {
+                if !click { return false; }
+                if self.wait == ActionWait::Game {
+                    if let Some((at, _)) = queue.iter_mut().find(|(at, fx)| {
+                        *at == self.due && matches!(fx, Fx::Stop(id) if id == "SE_gamePlay")
+                    }) {
+                        *at = now;
+                    }
+                }
+                self.due = now;
+                return true;
+            }
+            ActionWait::Egosa => {}
+        }
+        if let Some((at, _)) = queue.iter_mut().find(|(_, fx)| matches!(fx, Fx::Window(app) if app == "EgosaResult")) {
+            if !click && now < *at { return false; }
+            self.due = now + self.due.saturating_sub(*at);
+            *at = now;
+        } else if click {
+            self.due = now;
+        }
+        click
+    }
+}
+
+#[test]
+fn action_post_single_wait_skips_on_click_and_keeps_unrelated_effects() {
+    use needy::actionfx::{duration_ms, effects, Fx};
+    let st = needy::status::StatusManager::new();
+    for (duration, commands) in [
+        (4400, &["InternetYoutube", "EntameGame", "Internet2chY12", "Internet2chY3", "Internet2chY45"][..]),
+        (2200, &[
+            "InternetPoketterF0Y12", "InternetPoketterF0Y45", "InternetPoketterF1Y12",
+            "InternetPoketterF1Y3", "InternetPoketterF1Y45", "InternetPoketterPoem",
+            "DarknessS1", "OkusuriDaypassModerate", "OkusuriPuronModerate", "PlayIchatukuTalk",
+        ][..]),
+    ] {
+        for &id in commands {
+            assert_eq!(duration_ms(id, &st, false), duration, "{id}");
+            let due = 100 + u64::from(duration);
+            let mut post = ActionPost { due, wait: ActionWait::for_command(id), ..Default::default() };
+            let mut queue: Vec<_> = effects(id, &st, false, &mut |_| unreachable!()).into_iter()
+                .map(|(at, fx)| (100 + u64::from(at), fx)).collect();
+            let stop = Fx::Stop("SE_gamePlay".into());
+            if id == "EntameGame" {
+                assert!(queue.contains(&(due, stop.clone())));
+            }
+            queue.push((due + 1, stop.clone()));
+            queue.push((due, Fx::StopAll));
+            let mut expected = queue.clone();
+            if id == "EntameGame" {
+                expected.iter_mut().find(|(_, fx)| *fx == stop).unwrap().0 = 200;
+            }
+            assert!(!post.tick_wait(&mut queue, 150, false));
+            assert_eq!(post.due, due);
+            assert!(post.tick_wait(&mut queue, 200, true), "{id}");
+            assert_eq!(post.due, 200);
+            assert_eq!(queue, expected, "{id}");
+        }
+    }
+}
+
+#[test]
+fn action_post_does_not_skip_complex_actions() {
+    for id in ["InternetDeai2", "SleepToNight1", "DarknessS2", "PlayMakeLove", "OkusuriPuronOverdoseY3", "Inran"] {
+        let mut post = ActionPost { due: 5000, wait: ActionWait::for_command(id), ..Default::default() };
+        assert!(!post.tick_wait(&mut [], 200, true), "{id}");
+        assert_eq!(post.due, 5000);
+    }
+}
+
+#[test]
+fn egosa_click_skips_one_wait_even_before_search_animation_finishes() {
+    use needy::actionfx::{duration_ms, effects, Fx};
+    let id = "InternetPoketterF0Y3";
+    let st = needy::status::StatusManager::new();
+    let mut queue: Vec<_> = effects(id, &st, false, &mut |_| unreachable!()).into_iter()
+        .map(|(at, fx)| (100 + u64::from(at), fx)).collect();
+    let mut post = ActionPost { wait: ActionWait::for_command(id), due: 100 + u64::from(duration_ms(id, &st, false)), ..Default::default() };
+    assert!(!post.tick_wait(&mut queue, 150, false));
+    assert_eq!(post.due, 15500);
+    assert!(post.tick_wait(&mut queue, 200, true));
+    assert_eq!(queue[0].0, 100);
+    assert_eq!(queue[1], (200, Fx::Window("EgosaResult".into())));
+    assert_eq!(post.due, 13400);
+    queue.clear();
+    assert!(!post.tick_wait(&mut queue, 210, false));
+    assert_eq!(post.due, 13400);
+    assert!(post.tick_wait(&mut queue, 220, true));
+    assert_eq!(post.due, 220);
+}
+
+#[test]
+fn egosa_second_wait_starts_when_window_opens_even_on_slow_frames() {
+    use needy::actionfx::Fx;
+    for now in [2200, 16000] {
+        let mut queue = [(2200, Fx::Window("EgosaResult".into()))];
+        let mut post = ActionPost { due: 15400, ..Default::default() };
+        assert!(!post.tick_wait(&mut queue, 100, true));
+        assert_eq!((queue[0].0, post.due), (2200, 15400));
+        post.wait = ActionWait::Egosa;
+        assert!(post.tick_wait(&mut queue, now, true));
+        assert_eq!(post.due, now + 13200);
+        assert!(!post.tick_wait(&mut [], now + 13199, false));
+        assert_eq!(post.due, now + 13200);
+    }
 }
 
 

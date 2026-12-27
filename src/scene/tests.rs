@@ -274,7 +274,8 @@ fn internet_action_at_first_item() {
     for pt in [(560.0, 475.0), (760.0, 490.0), (880.0, 470.0)] {
         assert_eq!(action_at(&p, "Internet", r, pt).as_deref(), Some("InternetPoketter"), "{pt:?}");
     }
-    assert!(window_hovers(&p, "Internet", r, &[]).iter().any(|h| h.rect.w > 10.0), "у пункта есть TooltipCaller");
+    let tips = window_hovers(&p, "Internet", r, &["InternetPoketter".into()]);
+    assert_eq!(hover_tip_at(tips, (560.0, 475.0)).unwrap().body, sys_text("System_NewNeta").unwrap());
 }
 
 #[test]
@@ -2686,12 +2687,19 @@ fn internet_window_labels_stay_inside() {
 fn internet_nested_action_hints_show_on_shortcuts() {
     let p = prefabs();
     let r = Rect { x: 100.0, y: 50.0, w: 595.0, h: 622.0 };
-    for (action, shortcut) in [("Internet2ch", "ShortcutPrefab (3)"), ("InternetDeai", "ShortcutPrefab (4)")] {
+    for (action, shortcut, target) in [("Internet2ch", "ShortcutPrefab (3)", "open:Keijiban"), ("InternetDeai", "ShortcutPrefab (4)", "open:Dinder")] {
         let hinted = [action.to_string()];
-        let (items, _) = window_layout_dyn(&p, "Internet", "I", r, &|_| None, &Dyn { hinted: Some(&hinted), ..Default::default() });
+        let (items, hits) = window_layout_dyn(&p, "Internet", "I", r, &|_| None, &Dyn { hinted: Some(&hinted), ..Default::default() });
         let badges: Vec<_> = items.iter().filter(|i| i.path.contains("/List/") && i.path.ends_with("/Badge")).collect();
         assert_eq!(badges.len(), 1, "{action}");
         assert!(badges[0].path.contains(&format!("/{shortcut}/")), "{}", badges[0].path);
+        let hit = hits.iter().find(|h| h.action == target).unwrap().rect;
+        let tips = window_hovers(&p, "Internet", r, &hinted);
+        assert_eq!(tips.len(), 1, "{action}: {tips:?}");
+        let tip = hover_tip_at(tips, (hit.x + hit.w / 2.0, hit.y + hit.h / 2.0)).unwrap();
+        assert_eq!(tip.body, sys_text("System_NewNeta").unwrap());
+        assert_eq!(tip.icon, Some(TIP_ICON_AME));
+        assert!(window_hovers(&p, "Internet", r, &[]).is_empty());
     }
 }
 
@@ -2964,6 +2972,13 @@ fn pill_sheet_tooltip_switches_at_the_medical_dose() {
     let at = pill_sheet_tip(&p, "PillDypass", r, 2, 2).expect("Tooltip_more");
     assert_eq!(at.body, tooltip_by_id("Tooltip_more").expect("Tooltip_more").body);
     assert!(pill_sheet_tip(&p, "PillHappa", r, 0, 1).is_none(), "у PillHappa нет SheetView");
+    assert!(pill_sheet_tip(&p, "PillPuron", r, 0, 1).is_some());
+    for dose in [0, 3, 4] {
+        assert!(pill_sheet_tip(&p, "PillHipron", r, dose, 3).is_none());
+    }
+    let tips = window_hovers(&p, "PillHipron", r, &["OkusuriHiPuronOverdose".into()]);
+    assert_eq!(tips.len(), 1);
+    assert_eq!(tips[0].body, sys_text("System_NewNeta").unwrap());
 }
 
 #[test]
@@ -2971,9 +2986,6 @@ fn tooltips_follow_prefab_and_hints() {
     let p = prefabs();
     let r = Rect { x: 100.0, y: 50.0, w: 700.0, h: 500.0 };
 
-    let all = window_hovers(&p, "Internet", r, &[]);
-    let expected = sys_text("System_DoubleClickme").unwrap();
-    assert!(all.iter().any(|t| t.body == expected));
     for app in ["Internet", "Asobu", "PillPuron"] {
         let id = if app == "PillPuron" { "System_Clickme" } else { "System_DoubleClickme" };
         let jp = sys_text_lang(id, crate::stream::Lang::Jp).unwrap();

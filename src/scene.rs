@@ -1547,29 +1547,40 @@ pub fn hover_tip_at(hovers: Vec<HoverTip>, point: (f32, f32)) -> Option<HoverTip
 
 
 
-pub fn pill_sheet_rect(p: &Prefabs, app: &str, rect: Rect) -> Option<Rect> {
-    let base = p.apps.get(app)?.tree.first()?;
+fn pill_sheet_node(base: &Node) -> Option<&Node> {
     ["DaypassSheet_Layout", "BronLayout", "HiporonSheet_Layout"]
         .iter()
         .find_map(|name| find_by_name(base, name))
-        .map(|n| {
-            let area = nakami_rect(p, app, rect).unwrap_or(rect);
-            let src = resize::source(p, app, rect).unwrap_or(area);
-            let mut r = layout(&n.xf, src);
-            resize::place(&mut r, src, area);
-            r
-        })
 }
 
-
-
+pub fn pill_sheet_rect(p: &Prefabs, app: &str, rect: Rect) -> Option<Rect> {
+    let sheet = pill_sheet_node(p.apps.get(app)?.tree.first()?)?;
+    let area = nakami_rect(p, app, rect).unwrap_or(rect);
+    let src = resize::source(p, app, rect).unwrap_or(area);
+    let mut r = layout(&sheet.xf, src);
+    resize::place(&mut r, src, area);
+    Some(r)
+}
 
 pub fn pill_sheet_tip(p: &Prefabs, app: &str, rect: Rect, dose: i32, tekiryou: i32) -> Option<HoverTip> {
+    let sheet = pill_sheet_node(p.apps.get(app)?.tree.first()?)?;
+    if !tooltip_defs().get(app)?.get(&sheet.id)?.show { return None; }
     let r = pill_sheet_rect(p, app, rect)?;
     let id = if dose < tekiryou { "System_Clickme" } else { "Tooltip_more" };
     let mut tip = tooltip_by_id(id)?;
     tip.rect = r;
     Some(tip)
+}
+
+fn hint_action(n: &Node) -> Option<&str> {
+    if let Some(ab) = &n.action_button {
+        return (!matches!(ab.action.as_str(), "-1" | "None")).then_some(ab.action.as_str());
+    }
+    match n.shortcut.as_ref()?.app.as_str() {
+        "Keijiban" => Some("Internet2ch"),
+        "Dinder" => Some("InternetDeai"),
+        _ => None,
+    }
 }
 
 fn hover_walk(n: &Node, parent: Rect, own: Option<Rect>, defs: &std::collections::HashMap<String, TooltipDef>, hinted: &[String], out: &mut Vec<HoverTip>) {
@@ -1580,10 +1591,8 @@ fn hover_walk(n: &Node, parent: Rect, own: Option<Rect>, defs: &std::collections
     if let Some(d) = defs.get(&n.id) {
         
         
-        let action = n.action_button.as_ref().filter(|ab| ab.action != "-1" && ab.action != "None");
-        let content = match action {
-            
-            Some(ab) if hinted.iter().any(|h| h == &ab.action) => {
+        let content = match hint_action(n) {
+            Some(action) if hinted.iter().any(|h| h == action) => {
                 sys_text("System_NewNeta").map(|t| (sys_text("Tooltip_Ame").unwrap_or_default(), t, TIP_ICON_AME))
             }
             Some(_) => None,
@@ -4117,15 +4126,7 @@ fn internet_overrides(n: &Node, hinted: &[String], o: &mut Over) {
             (None, Some(s)) => app_title(&s.app),
             _ => None,
         };
-        let hint = n.action_button.as_ref().is_some_and(|ab| hinted.contains(&ab.action))
-            || n.shortcut.as_ref().is_some_and(|s| {
-                let action = match s.app.as_str() {
-                    "Keijiban" => "Internet2ch",
-                    "Dinder" => "InternetDeai",
-                    _ => return false,
-                };
-                hinted.iter().any(|h| h == action)
-            });
+        let hint = hint_action(n).is_some_and(|action| hinted.iter().any(|h| h == action));
         for c in &n.children {
             match c.name.as_str() {
                 "Text (TMP)" => { if let Some(t) = &label { o.text.insert(c.id.clone(), t.clone()); } }
@@ -4713,7 +4714,7 @@ pub fn window_layout_dyn(p: &Prefabs, app: &str, title: &str, rect: Rect, stat: 
             if let Some(k) = over.kthread.as_mut() { k.scroll = d.scroll; k.progress = d.thread_progress; }
         }
         if let Some(v) = d.pill { pill_overrides(n, v, &mut over); }
-        if let Some(v) = d.pill_sheet { pill_sheet_overrides(n, v, &mut over); }
+        if let Some(v) = d.pill_sheet { pill_sheet_overrides(n, v, d.hinted.unwrap_or_default(), &mut over); }
         if let Some(v) = d.wrist.filter(|_| app == "Darkness") { wrist_overrides(n, v, &mut over); }
         if let Some(f) = d.bank_frame {
             if let Some(a) = find_by_name(n, "BankAnimation") { over.img.insert(a.id.clone(), f.to_string()); }

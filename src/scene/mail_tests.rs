@@ -330,7 +330,7 @@ fn pill_sheet_hides_tablets_and_switches_buttons() {
 
 
 #[test]
-fn pill_badges_follow_hints_but_sheet_badge_stays_hidden() {
+fn pill_badges_follow_sheet_and_button_actions_independently() {
     let p = prefabs();
     let r = Rect { x: 0.0, y: 0.0, w: 810.0, h: 400.0 };
     let has = |items: &[Item], suffix: &str| items.iter().any(|i| i.path.ends_with(suffix));
@@ -339,7 +339,7 @@ fn pill_badges_follow_hints_but_sheet_badge_stays_hidden() {
     let hint = ["OkusuriDaypassOverdose".to_string()];
     let (items, _) = window_layout_dyn(&p, "PillDypass", "ディパス", r, &|_| None, &Dyn { pill_sheet: Some(&v), hinted: Some(&hint), ..Default::default() });
     assert!(has(&items, "/ActionButton (1)/badge"), "badge подсказанной таблетки: {:?}", items.iter().map(|i| &i.path).collect::<Vec<_>>());
-    assert!(!has(&items, "/DaypassSheet_Layout/Badge"), "служебный Badge листа скрыт");
+    assert!(has(&items, "/DaypassSheet_Layout/Badge"));
 
     let v = PillSheetView { app: "PillDypass", dose: 2, tekiryou: 2, shake: 0.0 };
     let hint = ["OkusuriDaypassModerate".to_string()];
@@ -354,5 +354,23 @@ fn pill_badges_follow_hints_but_sheet_badge_stays_hidden() {
     let hint = ["OkusuriPuronOverdose".to_string()];
     let (items, _) = window_layout_dyn(&p, "PillPuron", "プロン", r, &|_| None, &Dyn { pill_sheet: Some(&v), hinted: Some(&hint), ..Default::default() });
     assert!(has(&items, "/ActionButton (1)/badge"));
-    assert!(!has(&items, "/BronLayout/Badge"));
+    assert!(has(&items, "/BronLayout/Badge"));
+
+    for (app, tekiryou, total, action, sheet_badges) in [
+        ("PillDypass", 2, 6, "OkusuriDaypassOverdose", 1),
+        ("PillPuron", 1, 4, "OkusuriPuronOverdose", 1),
+        ("PillHipron", 3, 6, "OkusuriHiPuronOverdose", 0),
+    ] {
+        for dose in 0..=total + 1 {
+            let v = PillSheetView { app, dose, tekiryou, shake: 0.0 };
+            let hint = [action.to_string(), "OkusuriPsyche".to_string()];
+            let (items, _) = window_layout_dyn(&p, app, "", r, &|_| None, &Dyn {
+                pill_sheet: Some(&v), hinted: Some(&hint), ..Default::default()
+            });
+            let badges = items.iter().filter(|i| i.path.ends_with("/Badge") || i.path.ends_with("/badge")).count();
+            assert_eq!(badges, sheet_badges + usize::from(dose > tekiryou), "{app} dose {dose}");
+            let tablets = items.iter().filter(|i| i.path.contains("/Tablet")).count();
+            assert_eq!(tablets, (total - dose).max(0) as usize, "{app} dose {dose}");
+        }
+    }
 }

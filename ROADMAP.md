@@ -6,6 +6,14 @@ Baseline: 2026-12-19, beta 4 follow-up. Compare against local C# in `decomp/`, e
 
 ## Where to resume
 
+Shortcut hints: Keijiban and Dinder now use the same topic condition for the badge and tooltip. Hipron retains button hints but has no sheet tooltip in the Steam prefab. Layout tests cover both hint states and the three pill sheets. Parity: 1,543 passed, 3 ignored. Next: check hover targets when dose changes hide a button.
+
+Single action waits: 15 commands now accept an early click at the sole DelaySkippable call. EntameGame also stops its own sound. A prepared desktop YouTube replay reached Result at 24.5 s before the 27.19 s deadline. Tests cover each command, fixed waits and the separate Egosa stages. Next: check multi-stage actions individually.
+
+Self-search: separate clicks skip the 2.2 s wait before EgosaResult and the 13.2 s wait before publication. A prepared desktop replay opened the window at frame 54 and reached Result by frame 90 with one Tweet124 action completion. Tests cover slow frames and early clicks during animation. Parity: 1,541 passed, 3 ignored. Next: verify both taps on hardware.
+
+Pill hints: Dypass and Puron now show the sheet badge when either action offers a new topic. Hipron has no sheet badge in the Steam prefab. Layout tests cover dose changes on all three sheets. A prepared Russian desktop replay showed one badge on opening Dypass and a second on the action button after three clicks. Next: verify touch interaction on Android.
+
 Event extraction audit: reviewed 38 JINE branch diagnostics and 8 linear diagnostics across 12 events. Clean extraction reports 6 linear lines; a repeat also checks two retained effects against the previous dump. All three event tables matched across isolated runs. Changes to the C# source or diagnostic sequence reopen the group. Parity checks the linked Rust tests. Latest run: 1,539 Rust tests passed, 3 ignored; 13 Python tests passed. Fresh logical routes covered 26/26 entries, with 18 separate prepared route tests. Next: review any reopened group against its source before updating the fingerprint.
 
 Day 2 dispatch: the first frame and queued tutorial now suppress early stamps. Three `tutorial_day1` checks cover pending, active, prompted and reset states, including a higher-priority follower milestone. A prepared desktop replay from AfterHaisin showed one DayPassing, Day1_JINE009, a player stamp and tutorial completion in that order.

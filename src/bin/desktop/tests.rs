@@ -1842,8 +1842,9 @@ mod action_flow_tests {
 
     #[test]
     fn action_post_opens_result_after_the_action_body() {
-        let post = ActionPost { due: 270, tweet: "Amechan_game".into(), hinted: vec![], timepass: true, ending: None, love_step: false };
-        assert_eq!(post.due, 270, "4.4 с `DelaySkippable(SLOW)` у `Action_EntameGame`");
+        let mut post = ActionPost { due: 4400, tweet: "Amechan_game".into(), timepass: true, wait: ActionWait::for_command("EntameGame"), ..Default::default() };
+        assert!(!post.tick_wait(&mut [], 4399, false));
+        assert_eq!(post.due, 4400);
         assert!(!post.tweet.is_empty());
         assert!(post.ending.is_none());
 
