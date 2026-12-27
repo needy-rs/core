@@ -196,6 +196,8 @@ pub(super) fn mem_log(tex: &TexCache, audio: &Audio, clips: usize) {
 
 pub(super) fn finish_frame(tex: &mut TexCache, audio: &Audio, clips: usize) {
     super::input::discard_text();
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    trim_after_loading(tex.frame);
     let used = USED_TEX.with(|u| u.take());
 
     if std::env::var("NEEDY_TEX_KEEP").is_ok() {
@@ -209,6 +211,21 @@ pub(super) fn finish_frame(tex: &mut TexCache, audio: &Audio, clips: usize) {
         eprintln!("TEX evict {evicted} t={:.3} left={} ({:.1}MB)", get_time(), tex.len(), tex.total_bytes() as f64 / 1048576.0);
     }
     mem_log(tex, audio, clips);
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn trim_after_loading(frame: u64) {
+    thread_local! {
+        static LAST: std::cell::Cell<(usize, u64)> = const { std::cell::Cell::new((0, 0)) };
+    }
+    let count = FONTS.with(|m| m.borrow().len());
+    let (previous, changed) = LAST.get();
+    if count != previous {
+        LAST.set((count, frame));
+    } else if frame == changed + 8 {
+        extern "C" { fn malloc_trim(pad: usize) -> i32; }
+        unsafe { malloc_trim(0); }
+    }
 }
 
 thread_local! {

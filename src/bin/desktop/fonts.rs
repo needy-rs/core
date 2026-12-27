@@ -2,12 +2,12 @@ use macroquad::prelude::*;
 use std::collections::HashMap;
 use super::read_asset;
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 #[path = "fonts/dinkie.rs"]
 mod dinkie;
 
 pub(super) struct FontCoverage {
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", target_os = "linux", test))]
     fixed: Option<dinkie::Atlas>,
     advances: Vec<(char, f32)>,
     missing_advance: f32,
@@ -24,7 +24,7 @@ impl FontCoverage {
         }).collect();
         advances.sort_unstable_by_key(|&(ch, _)| ch);
         Self {
-            #[cfg(any(target_os = "android", test))]
+            #[cfg(any(target_os = "android", target_os = "linux", test))]
             fixed: None,
             advances, missing_advance: font.metrics_indexed(0, units_per_em).advance_width, units_per_em,
             #[cfg(any(target_os = "android", test))]
@@ -230,13 +230,13 @@ pub(super) async fn apply_font(l: needy::stream::Lang) {
     let f = FONTS.with(|m| m.borrow().get(used).cloned());
     FONT.with(|c| *c.borrow_mut() = f);
     FONT_KEY.set(used);
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "linux")))]
     if let Some(font) = FONTS.with(|m| m.borrow().get(used).cloned()) {
         warm_text(&font, l, super::viewport::viewport_for(screen_width(), screen_height()).k);
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
 fn warm_sizes(k: f32, dpi: f32) -> Vec<u16> {
     let mut sizes = vec![8, 10];
     for scale in [0.5, k.min(1.0)] {
@@ -250,7 +250,7 @@ fn warm_sizes(k: f32, dpi: f32) -> Vec<u16> {
     sizes
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
 fn warm_text(font: &Font, lang: needy::stream::Lang, k: f32) {
     let mut chars: Vec<_> = (' '..='~').collect();
     if lang == needy::stream::Lang::Ru {
@@ -297,7 +297,7 @@ pub(super) fn coverage_has(key: &'static str, ch: char) -> bool {
         if let Ok(bytes) = read_asset(font_path(key)) {
             if let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()) {
                 let coverage = FontCoverage::from_font(&font);
-                #[cfg(any(target_os = "android", test))]
+                #[cfg(any(target_os = "android", target_os = "linux", test))]
                 let coverage = FontCoverage { fixed: dinkie::Atlas::new(key, &font), ..coverage };
                 COVERAGE.with(|m| { m.borrow_mut().insert(key, coverage); });
             }
@@ -489,21 +489,21 @@ fn draw_run(key: &'static str, run: &str, x: f32, y: f32, font: Option<&Font>, f
 }
 
 pub(super) fn label_width(key: &'static str, value: &str, font: &Font, px: u16, scale: f32) -> f32 {
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", target_os = "linux", test))]
     if let Some(width) = dinkie::render(key, value, px, scale, None) { return width; }
-    #[cfg(not(any(target_os = "android", test)))]
+    #[cfg(not(any(target_os = "android", target_os = "linux", test)))]
     let _ = key;
     measure_text(value, Some(font), px, scale).width
 }
 
 pub(super) fn draw_label(key: &'static str, value: &str, x: f32, y: f32, params: TextParams<'_>) -> f32 {
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", target_os = "linux", test))]
     if params.font.is_some() {
         if let Some(width) = dinkie::render(key, value, params.font_size, params.font_scale, Some((x, y, params.color))) {
             return width;
         }
     }
-    #[cfg(not(any(target_os = "android", test)))]
+    #[cfg(not(any(target_os = "android", target_os = "linux", test)))]
     let _ = key;
     let advance = measure_text(value, params.font, params.font_size, params.font_scale).width;
     draw_text_ex(value, x, y, params);
@@ -647,11 +647,16 @@ thread_local! {
     static PANEL_PRELOADED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+#[cfg(any(test, not(target_os = "linux")))]
 const PANEL_KEYS: [&str; 5] = ["jp", "latin", "zh", "ko", "caution9"];
 
 #[cfg(not(target_os = "android"))]
 pub(super) async fn preload_panel_fonts() {
+    #[cfg(target_os = "linux")]
+    for key in ["caution9", "dinkie7"] { ensure_font(key).await; }
+    #[cfg(not(target_os = "linux"))]
     for key in PANEL_KEYS.into_iter().chain(["dinkie7"]) { ensure_font(key).await; }
+    #[cfg(not(target_os = "linux"))]
     FONTS.with(|m| {
         if let Some(font) = m.borrow().get("dinkie7") {
             let chars: Vec<_> = ('A'..='z').chain('А'..='я').chain(" Ёё".chars()).collect();
@@ -673,8 +678,11 @@ fn panel_fonts_warm() -> bool {
 }
 
 fn active_font(key: &str, primary: &str) -> bool {
-    key == primary || (primary == "jp" && key == "latin")
-        || (PANEL_PRELOADED.get() && (PANEL_KEYS.contains(&key) || key == "dinkie7"))
+    #[cfg(target_os = "linux")]
+    let pinned = matches!(key, "caution9" | "dinkie7");
+    #[cfg(not(target_os = "linux"))]
+    let pinned = PANEL_KEYS.contains(&key) || key == "dinkie7";
+    key == primary || (primary == "jp" && key == "latin") || (PANEL_PRELOADED.get() && pinned)
 }
 
 pub(super) fn retain_current_font() {
@@ -688,7 +696,7 @@ pub(super) fn retain_current_font() {
 mod tests {
     use super::*;
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "linux")))]
     #[test]
     fn warm_sizes_follow_physical_glyph_rounding_without_duplicates() {
         assert_eq!(warm_sizes(0.5, 1.0), [8, 9, 10, 12]);
@@ -865,9 +873,10 @@ mod tests {
         PANEL_PRELOADED.set(true);
         panel_fonts_used();
         for _ in 0..=PANEL_GRACE_FRAMES { retain_current_font(); }
-        for lang in super::super::CP_LANGS {
-            assert!(active_font(font_key(lang), "zh"));
+        for key in ["jp", "ko", "latin"] {
+            assert_eq!(active_font(key, "zh"), !cfg!(target_os = "linux"));
         }
+        assert!(active_font("zh", "zh"));
         assert!(active_font("dinkie7", "zh"));
         assert!(active_font("caution9", "zh"));
         assert!(!active_font(NICO_FONT, "zh"));
