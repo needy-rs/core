@@ -8,8 +8,13 @@ fn comment_hover_keeps_the_master_rate() {
     assert_eq!((hover.lowpass_cutoff, hover.lowpass_q), (1200.0, 1.0));
     let reset = fx_params(needy::audio::AudioFx::default());
     assert_eq!((reset.pitch, reset.pitch_shift), (1.0, 1.0));
-    for (name, rate, shift) in [("Weed", 2.0 / 3.0, 1.0), ("Psyche", 1.5, 2.0),
-        ("WristCut", 0.55, 1.5), ("GoCrazy", 1.05, 2.0), ("Kyouizon", 1.05, 2.0)] {
+    for (name, rate, shift) in [
+        ("Weed", 2.0 / 3.0, 1.0),
+        ("Psyche", 1.5, 2.0),
+        ("WristCut", 0.55, 1.5),
+        ("GoCrazy", 1.05, 2.0),
+        ("Kyouizon", 1.05, 2.0),
+    ] {
         let fx = fx_params(needy::audio::shader_fx(Some(name), 0.5));
         assert!((fx.pitch - rate).abs() < 1e-6, "{name}");
         assert_eq!(fx.pitch_shift, shift, "{name}");
@@ -59,7 +64,10 @@ fn bank_preload_waits_for_bank_decode_and_survives_only_the_matching_handoff() {
     assert!(a.pending_bgm.is_none());
     a.stop_before(Some(id));
     let rx = a.take_cast(id).unwrap();
-    assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap(), Decoded::from(vec![0.25, 0.5]));
+    assert_eq!(
+        rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap(),
+        Decoded::from(vec![0.25, 0.5])
+    );
     assert!(a.take_cast(id).is_none());
 }
 
@@ -87,7 +95,10 @@ fn failed_decode_allows_retry_without_clearing_replacement_music() {
     let mut a = audio();
     drop(pending(&mut a, "BGM_Train", true));
     a.finish_bgm();
-    assert_eq!(a.channels.switch_bgm("BGM_Train"), needy::audio::BgmUpdate::Switched { previous: None });
+    assert_eq!(
+        a.channels.switch_bgm("BGM_Train"),
+        needy::audio::BgmUpdate::Switched { previous: None }
+    );
     drop(pending(&mut a, "BGM_Train", true));
     a.channels.switch_bgm("BANK_bank");
     a.finish_bgm();
@@ -118,7 +129,13 @@ fn drag_release_stops_the_whole_regular_source_before_the_next_cue() {
         let mut a = audio();
         a.keep_audio = keep;
         a.channels.switch_bgm("BGM_mainloop_kenjo");
-        for id in ["SE_Boot", "SE_gamePlay", "SE_pill_guiiin", "CLICK_Click", "SE_zarazaranoise_lv2"] {
+        for id in [
+            "SE_Boot",
+            "SE_gamePlay",
+            "SE_pill_guiiin",
+            "CLICK_Click",
+            "SE_zarazaranoise_lv2",
+        ] {
             a.channels.play_se(id);
             a.se_last.insert(id.into(), 0.0);
         }
@@ -135,7 +152,10 @@ fn drag_release_stops_the_whole_regular_source_before_the_next_cue() {
         a.stop_all();
         assert_eq!(a.channels.bgm, None);
         assert!(a.channels.se.is_empty());
-        assert_eq!(a.channels.switch_bgm("BGM_mainloop_kenjo"), needy::audio::BgmUpdate::Unchanged);
+        assert_eq!(
+            a.channels.switch_bgm("BGM_mainloop_kenjo"),
+            needy::audio::BgmUpdate::Unchanged
+        );
         assert!(a.se_last.is_empty());
     }
 }

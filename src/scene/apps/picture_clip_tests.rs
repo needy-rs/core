@@ -6,7 +6,12 @@ fn bounds(r: Rect) -> (f32, f32, f32, f32) {
 
 fn pictures(scroll: f32) -> PicView {
     PicView {
-        open: Some(("Folder".into(), (0..11).map(|i| (format!("Title{i}"), format!("file{i}"), i != 3)).collect())),
+        open: Some((
+            "Folder".into(),
+            (0..11)
+                .map(|i| (format!("Title{i}"), format!("file{i}"), i != 3))
+                .collect(),
+        )),
         scroll,
         ..Default::default()
     }
@@ -27,12 +32,21 @@ fn picture_clip_preserves_full_image_fit_and_clips_only_hits() {
                     assert!(visible.w > 0.0 && visible.h > 0.0);
                     if matches!(&item.kind, Kind::ImageFit { .. }) {
                         assert_eq!((item.rect.w, item.rect.h), (280.0, 155.0));
-                        let file = item.sprite().unwrap().png.trim_start_matches("pics/").trim_end_matches(".png");
-                        let hit = hits.iter().find(|hit| hit.action == format!("pic:file:{file}")).unwrap();
+                        let file = item
+                            .sprite()
+                            .unwrap()
+                            .png
+                            .trim_start_matches("pics/")
+                            .trim_end_matches(".png");
+                        let hit = hits
+                            .iter()
+                            .find(|hit| hit.action == format!("pic:file:{file}"))
+                            .unwrap();
                         assert_eq!(bounds(hit.rect), bounds(visible));
                     }
                     if item.path == "pic/fallback" {
-                        assert!(items.iter().any(|image| matches!(image.kind, Kind::ImageFit { .. }) && bounds(image.rect) == bounds(item.rect)));
+                        assert!(items.iter().any(|image| matches!(image.kind, Kind::ImageFit { .. })
+                            && bounds(image.rect) == bounds(item.rect)));
                     }
                 }
                 for hit in &hits {
@@ -41,7 +55,12 @@ fn picture_clip_preserves_full_image_fit_and_clips_only_hits() {
             }
         }
     }
-    let area = Rect { x: 10.0, y: 20.0, w: 948.0, h: 480.0 };
+    let area = Rect {
+        x: 10.0,
+        y: 20.0,
+        w: 948.0,
+        h: 480.0,
+    };
     let (mut items, mut hits) = (vec![], vec![]);
     pic_items(&pictures(70.0), area, &mut items, &mut hits);
     let image = items.iter().find(|item| item.path == "pic/0").unwrap();
@@ -54,8 +73,17 @@ fn picture_clip_preserves_full_image_fit_and_clips_only_hits() {
 
 #[test]
 fn picture_folder_and_back_clip_independently_from_their_titles() {
-    let area = Rect { x: 10.0, y: 20.0, w: 948.0, h: 480.0 };
-    let mut view = PicView { folders: (0..50).map(|i| (format!("Folder{i}"), i == 1)).collect(), scroll: 100.0, ..Default::default() };
+    let area = Rect {
+        x: 10.0,
+        y: 20.0,
+        w: 948.0,
+        h: 480.0,
+    };
+    let mut view = PicView {
+        folders: (0..50).map(|i| (format!("Folder{i}"), i == 1)).collect(),
+        scroll: 100.0,
+        ..Default::default()
+    };
     let (mut items, mut hits) = (vec![], vec![]);
     pic_items(&view, area, &mut items, &mut hits);
     let hit = hits.iter().find(|hit| hit.action == "pic:folder:0").unwrap();
@@ -66,7 +94,9 @@ fn picture_folder_and_back_clip_independently_from_their_titles() {
     hits.clear();
     pic_items(&view, area, &mut items, &mut hits);
     assert!(!hits.iter().any(|hit| hit.action == "pic:folder:0"));
-    assert!(items.iter().any(|item| matches!(&item.kind, Kind::Text { text, .. } if text == "Folder0")));
+    assert!(items
+        .iter()
+        .any(|item| matches!(&item.kind, Kind::Text { text, .. } if text == "Folder0")));
     items.clear();
     hits.clear();
     pic_items(&pictures(150.0), area, &mut items, &mut hits);
@@ -76,12 +106,19 @@ fn picture_folder_and_back_clip_independently_from_their_titles() {
     hits.clear();
     pic_items(&pictures(172.0), area, &mut items, &mut hits);
     assert!(!hits.iter().any(|hit| hit.action == "pic:back"));
-    assert!(items.iter().any(|item| matches!(&item.kind, Kind::Text { text, .. } if text == "Folder")));
+    assert!(items
+        .iter()
+        .any(|item| matches!(&item.kind, Kind::Text { text, .. } if text == "Folder")));
 }
 
 #[test]
 fn picture_edges_clip_fallback_and_text_without_resizing_them() {
-    let area = Rect { x: 10.0, y: 20.0, w: 948.0, h: 400.0 };
+    let area = Rect {
+        x: 10.0,
+        y: 20.0,
+        w: 948.0,
+        h: 400.0,
+    };
     let (mut items, mut hits) = (vec![], vec![]);
     pic_items(&pictures(0.0), area, &mut items, &mut hits);
     let fallback = items.iter().find(|item| item.path == "pic/fallback").unwrap();
@@ -92,7 +129,10 @@ fn picture_edges_clip_fallback_and_text_without_resizing_them() {
     items.clear();
     hits.clear();
     pic_items(&pictures(210.0), area, &mut items, &mut hits);
-    let title = items.iter().find(|item| matches!(&item.kind, Kind::Text { text, .. } if text == "Title0")).unwrap();
+    let title = items
+        .iter()
+        .find(|item| matches!(&item.kind, Kind::Text { text, .. } if text == "Title0"))
+        .unwrap();
     assert_eq!((title.rect.y, title.rect.h), (477.5, 26.0));
     assert_eq!(visible_overlap(title.rect, area).h, 22.5);
     assert!(!hits.iter().any(|hit| hit.action == "pic:file:file0"));
@@ -102,7 +142,10 @@ fn picture_edges_clip_fallback_and_text_without_resizing_them() {
     pic_items(&pictures(0.0), area, &mut items, &mut hits);
     let back = hits.iter().find(|hit| hit.action == "pic:back").unwrap();
     assert_eq!((back.rect.x, back.rect.w), (140.0, 20.0));
-    let title = items.iter().find(|item| matches!(&item.kind, Kind::Text { text, .. } if text == "Folder")).unwrap();
+    let title = items
+        .iter()
+        .find(|item| matches!(&item.kind, Kind::Text { text, .. } if text == "Folder"))
+        .unwrap();
     assert_eq!(title.rect.w, 200.0);
     assert_eq!(visible_overlap(title.rect, area).w, 88.0);
 }
@@ -111,11 +154,33 @@ fn picture_edges_clip_fallback_and_text_without_resizing_them() {
 fn picture_window_clip_intersects_viewport_and_matches_hits() {
     let p = prefabs();
     for (open, w, h) in [
-        (false, 1000.0, 560.0), (false, 500.0, 300.0), (false, 1200.0, 700.0),
-        (true, 1000.0, 560.0), (true, 500.0, 300.0), (true, 1200.0, 700.0),
+        (false, 1000.0, 560.0),
+        (false, 500.0, 300.0),
+        (false, 1200.0, 700.0),
+        (true, 1000.0, 560.0),
+        (true, 500.0, 300.0),
+        (true, 1200.0, 700.0),
     ] {
-        let view = if open { pictures(150.0) } else { PicView { folders: vec![("Folder".into(), false); 50], scroll: 100.0, ..Default::default() } };
-        let (items, hits) = window_layout_dyn(&p, "MyPicture", "t", Rect { x: 0.0, y: 0.0, w, h }, &|_| None, &Dyn { pics: Some(&view), ..Default::default() });
+        let view = if open {
+            pictures(150.0)
+        } else {
+            PicView {
+                folders: vec![("Folder".into(), false); 50],
+                scroll: 100.0,
+                ..Default::default()
+            }
+        };
+        let (items, hits) = window_layout_dyn(
+            &p,
+            "MyPicture",
+            "t",
+            Rect { x: 0.0, y: 0.0, w, h },
+            &|_| None,
+            &Dyn {
+                pics: Some(&view),
+                ..Default::default()
+            },
+        );
         let viewport = items.iter().find(|item| item.path == "pic/clip").unwrap().rect;
         let window = items.iter().find(|item| item.path.ends_with("/winclip")).unwrap().rect;
         let expected = visible_overlap(viewport, window);

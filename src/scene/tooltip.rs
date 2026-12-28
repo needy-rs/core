@@ -73,17 +73,18 @@ pub fn tooltip_layout_with_font(
     dinkie: bool,
 ) -> Vec<Item> {
     let (padl, padt, padr, padb) = if tip.tutorial {
-        (
-            TIP_PAD_TUT[0],
-            TIP_PAD_TUT[1],
-            TIP_PAD_TUT[2],
-            TIP_PAD_TUT[3],
-        )
+        (TIP_PAD_TUT[0], TIP_PAD_TUT[1], TIP_PAD_TUT[2], TIP_PAD_TUT[3])
     } else {
         (TIP_PAD[0], TIP_PAD[1], TIP_PAD[2], TIP_PAD[3])
     };
 
-    let cap = if dinkie { screen.w } else if tip.tutorial { 500.0_f32 } else { 400.0_f32 };
+    let cap = if dinkie {
+        screen.w
+    } else if tip.tutorial {
+        500.0_f32
+    } else {
+        400.0_f32
+    };
     let max_body = cap.min(screen.w - padl - padr);
 
     let body = tip.body.replace("\\n", "\n");
@@ -91,20 +92,14 @@ pub fn tooltip_layout_with_font(
     if lines.is_empty() {
         lines.push(String::new());
     }
-    let widest = lines
-        .iter()
-        .map(|l| measure(l, TIP_FONT))
-        .fold(0.0_f32, f32::max);
+    let widest = lines.iter().map(|l| measure(l, TIP_FONT)).fold(0.0_f32, f32::max);
     if widest > max_body {
         let wrapped = wrap_measure(&body, max_body.max(160.0), TIP_FONT, measure);
         if !wrapped.is_empty() {
             lines = wrapped;
         }
     }
-    let body_w = lines
-        .iter()
-        .map(|l| measure(l, TIP_FONT))
-        .fold(0.0_f32, f32::max);
+    let body_w = lines.iter().map(|l| measure(l, TIP_FONT)).fold(0.0_f32, f32::max);
 
     let header_w = if tip.icon.is_some() {
         TIP_HEADER_PAD + TIP_ICON_W + TIP_HEADER_GAP + measure(&tip.speaker, TIP_FONT)
@@ -112,12 +107,16 @@ pub fn tooltip_layout_with_font(
         0.0
     };
     let content_w = body_w.max(header_w).max(1.0);
-    let lh = if dinkie { if tip.tutorial { 24.0 } else { 20.0 } } else { TIP_FONT * TIP_LINE };
-    let header_h = if tip.icon.is_some() {
-        TIP_ICON_H + TIP_GAP
+    let lh = if dinkie {
+        if tip.tutorial {
+            24.0
+        } else {
+            20.0
+        }
     } else {
-        0.0
+        TIP_FONT * TIP_LINE
     };
+    let header_h = if tip.icon.is_some() { TIP_ICON_H + TIP_GAP } else { 0.0 };
     let bw = (content_w + padl + padr).max(TIP_MIN_W);
     let body_h = lines.len() as f32 * lh - if dinkie && tip.tutorial { 4.0 } else { 0.0 };
     let bh = (padt + padb + header_h + body_h).max(TIP_MIN_H);
@@ -133,10 +132,7 @@ pub fn tooltip_layout_with_font(
             (cursor.1 + TUTORIAL_BASE.1).min(top_edge - bh),
         )
     } else {
-        (
-            cursor.0.min(center_x + half_span - bw),
-            cursor.1.min(top_edge - bh),
-        )
+        (cursor.0.min(center_x + half_span - bw), cursor.1.min(top_edge - bh))
     };
     let mut out = vec![if !tip.tutorial {
         tip_image(
@@ -357,11 +353,7 @@ mod tests {
                     panic!("expected tooltip text");
                 };
                 assert!(!text.is_empty(), "{lang:?} {id}");
-                assert_eq!(
-                    compact(text),
-                    compact(&tip.body.replace("\\n", "\n")),
-                    "{lang:?} {id}"
-                );
+                assert_eq!(compact(text), compact(&tip.body.replace("\\n", "\n")), "{lang:?} {id}");
                 assert!(item.rect.w <= cap + 0.01, "{lang:?} {id}");
                 assert!(
                     item.rect.x >= 0.0 && item.rect.x + item.rect.w <= SCREEN.w,
@@ -372,10 +364,7 @@ mod tests {
                     "{lang:?} {id}"
                 );
                 for line in text.lines() {
-                    assert!(
-                        text_width(line, *size) <= item.rect.w + 0.01,
-                        "{lang:?} {id}"
-                    );
+                    assert!(text_width(line, *size) <= item.rect.w + 0.01, "{lang:?} {id}");
                 }
             }
         }

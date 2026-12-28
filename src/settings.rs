@@ -2,7 +2,6 @@ use crate::stream::Lang;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum VibrationType {
     #[default]
@@ -22,32 +21,36 @@ pub struct Settings {
     pub megaten_achieved: bool,
     #[serde(default)]
     pub command_achievements: std::collections::BTreeSet<String>,
-    
+
     #[serde(default = "bgm_default")]
     pub bgm_volume: i32,
     #[serde(default = "se_default")]
     pub se_volume: i32,
-    
+
     #[serde(default)]
     pub image_history: Vec<String>,
-    
+
     #[serde(default)]
     pub unlocked_zip: Vec<i32>,
-    
+
     #[serde(default)]
     pub haishin_speed: i32,
     #[serde(default)]
     pub manual_animation_history: Vec<String>,
-    
+
     #[serde(default = "res_default")]
     pub resolution: String,
     #[serde(default)]
     pub vibration_type: VibrationType,
 }
 
-fn saved_language_default() -> String { lang_name(Lang::En).into() }
+fn saved_language_default() -> String {
+    lang_name(Lang::En).into()
+}
 
-fn res_default() -> String { "Toubai".into() }
+fn res_default() -> String {
+    "Toubai".into()
+}
 
 fn bgm_default() -> i32 {
     crate::audio::BGM_VOLUME_DEFAULT
@@ -77,7 +80,19 @@ impl Default for Settings {
     }
 }
 
-const LANGS: [Lang; 11] = [Lang::Jp, Lang::En, Lang::Cn, Lang::Ko, Lang::Tw, Lang::Vn, Lang::Fr, Lang::It, Lang::Ge, Lang::Sp, Lang::Ru];
+const LANGS: [Lang; 11] = [
+    Lang::Jp,
+    Lang::En,
+    Lang::Cn,
+    Lang::Ko,
+    Lang::Tw,
+    Lang::Vn,
+    Lang::Fr,
+    Lang::It,
+    Lang::Ge,
+    Lang::Sp,
+    Lang::Ru,
+];
 #[cfg(not(test))]
 static SELECTED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
 
@@ -85,7 +100,6 @@ static SELECTED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(
 thread_local! {
     static SELECTED: std::cell::Cell<u8> = const { std::cell::Cell::new(255) };
 }
-
 
 pub fn selected_lang() -> Option<Lang> {
     #[cfg(not(test))]
@@ -100,7 +114,6 @@ impl Settings {
         self.image_history.iter().any(|i| i == id)
     }
 
-    
     pub fn add_image(&mut self, id: &str) {
         if !self.image_history.iter().any(|i| i == id) {
             self.image_history.push(id.to_string());
@@ -116,16 +129,16 @@ pub fn select_lang(l: Lang) {
     SELECTED.set(i);
 }
 
-
 pub fn current_lang() -> Lang {
     selected_lang().unwrap_or(Lang::Jp)
 }
 
-
 pub fn system_locale() -> String {
-    ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).unwrap_or_default()
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+        .unwrap_or_default()
 }
-
 
 pub fn language_from_locale(locale: &str) -> Lang {
     let locale = locale.trim().to_ascii_lowercase();
@@ -165,17 +178,28 @@ pub fn lang_name(l: Lang) -> &'static str {
 
 impl Settings {
     pub fn lang(&self) -> Lang {
-        [Lang::Jp, Lang::En, Lang::Cn, Lang::Ko, Lang::Tw, Lang::Vn, Lang::Fr, Lang::It, Lang::Ge, Lang::Sp, Lang::Ru]
-            .into_iter()
-            .find(|l| lang_name(*l) == self.language)
-            .unwrap_or(Lang::En)
+        [
+            Lang::Jp,
+            Lang::En,
+            Lang::Cn,
+            Lang::Ko,
+            Lang::Tw,
+            Lang::Vn,
+            Lang::Fr,
+            Lang::It,
+            Lang::Ge,
+            Lang::Sp,
+            Lang::Ru,
+        ]
+        .into_iter()
+        .find(|l| lang_name(*l) == self.language)
+        .unwrap_or(Lang::En)
     }
 
     pub fn set_lang(&mut self, l: Lang) {
         self.language = lang_name(l).into();
     }
 
-    
     pub fn add_mita_end(&mut self, id: &str) {
         self.mita_end.push(id.to_string());
     }
@@ -188,19 +212,18 @@ impl Settings {
         crate::boot::ENDING_TYPES.iter().filter(|id| self.has_seen(id)).count()
     }
 
-    
     pub fn distinct_seen_without_netshut(&self) -> usize {
         self.distinct_seen() - usize::from(self.has_seen("Ending_NetShut"))
     }
 
-    
-    
     pub fn all_endings_seen(&self) -> bool {
         self.distinct_seen_without_netshut() >= 24
     }
 
     pub fn record_commands(&mut self, earned: &std::collections::BTreeSet<String>) -> bool {
-        if earned.is_subset(&self.command_achievements) { return false; }
+        if earned.is_subset(&self.command_achievements) {
+            return false;
+        }
         self.command_achievements.extend(earned.iter().cloned());
         true
     }
@@ -209,7 +232,6 @@ impl Settings {
         std::fs::write(path, serde_json::to_string_pretty(self).map_err(std::io::Error::other)?)
     }
 
-    
     pub fn load(path: &Path) -> Option<Self> {
         serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
     }
@@ -258,9 +280,7 @@ mod tests {
 
     #[test]
     fn partial_settings_keep_progress_and_default_missing_preferences() {
-        let mut saved: Settings = serde_json::from_str(
-            r#"{"mita_end":["Ending_Happy"],"bgm_volume":0}"#,
-        ).unwrap();
+        let mut saved: Settings = serde_json::from_str(r#"{"mita_end":["Ending_Happy"],"bgm_volume":0}"#).unwrap();
         assert_eq!(saved.lang(), Lang::En);
         assert!(saved.has_seen("Ending_Happy"));
         assert!(!saved.adieu);
@@ -275,7 +295,6 @@ mod tests {
 
     #[test]
     fn haishin_speed_defaults_to_zero_and_roundtrips() {
-        
         let s: Settings = serde_json::from_str(r#"{"language":"Ru","mita_end":[],"adieu":false}"#).unwrap();
         assert_eq!(s.haishin_speed, 0);
         let mut s = s;
@@ -286,12 +305,10 @@ mod tests {
 
     #[test]
     fn volume_defaults_match_settings_cs() {
-        
-        
         let s = Settings::default();
         assert_eq!(s.bgm_volume, 60);
         assert_eq!(s.se_volume, 80);
-        
+
         let old: Settings = serde_json::from_str(r#"{"language":"Ru","mita_end":[],"adieu":false}"#).unwrap();
         assert_eq!(old.bgm_volume, 60);
         assert_eq!(old.se_volume, 80);
@@ -342,7 +359,10 @@ mod tests {
         assert_eq!(s.distinct_seen_without_netshut(), 2);
         assert_eq!(s.distinct_seen(), 3);
         assert!(!s.all_endings_seen());
-        for e in crate::boot::ENDING_TYPES.iter().filter(|e| **e != "Ending_Completed" && **e != "Ending_NetShut") {
+        for e in crate::boot::ENDING_TYPES
+            .iter()
+            .filter(|e| **e != "Ending_Completed" && **e != "Ending_NetShut")
+        {
             s.add_mita_end(e);
         }
         assert!(s.all_endings_seen() && s.distinct_seen_without_netshut() == 24);

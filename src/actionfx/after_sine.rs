@@ -16,7 +16,14 @@ pub enum Step {
 }
 
 fn shader(op: &str, kind: &str, weight: f32) -> Fx {
-    Fx::Shader { op: op.into(), kind: kind.into(), weight, dur: 0.0, ease: "Linear".into(), cond: None }
+    Fx::Shader {
+        op: op.into(),
+        kind: kind.into(),
+        weight,
+        dur: 0.0,
+        ease: "Linear".into(),
+        cond: None,
+    }
 }
 
 pub(super) fn effects() -> Vec<(u32, Fx)> {
@@ -37,7 +44,9 @@ pub(super) fn effects() -> Vec<(u32, Fx)> {
         (PANEL, shader("set", "WristCut", 0.0)),
         (PANEL, Fx::Window("Darkness".into())),
     ]);
-    for offset in MARKS { cues.push((PANEL + offset, Fx::AfterSine(Step::Mark))); }
+    for offset in MARKS {
+        cues.push((PANEL + offset, Fx::AfterSine(Step::Mark)));
+    }
     cues.extend([
         (DURATION, Fx::Close("Darkness".into())),
         (DURATION, shader("set", "Invert", 0.0)),
@@ -49,7 +58,11 @@ pub(super) fn effects() -> Vec<(u32, Fx)> {
 #[test]
 fn after_sine_orders_each_sheet_and_keeps_the_clock_in_runner() {
     let cues = effects();
-    let times = |step| cues.iter().filter_map(|(at, fx)| (*fx == Fx::AfterSine(step)).then_some(*at)).collect::<Vec<_>>();
+    let times = |step| {
+        cues.iter()
+            .filter_map(|(at, fx)| (*fx == Fx::AfterSine(step)).then_some(*at))
+            .collect::<Vec<_>>()
+    };
     assert_eq!(times(Step::OpenSheet), (0..600).step_by(30).collect::<Vec<_>>());
     let updates = times(Step::UpdateSheet);
     assert_eq!(updates.len(), 80);
@@ -57,7 +70,11 @@ fn after_sine_orders_each_sheet_and_keeps_the_clock_in_runner() {
     assert_eq!(updates.last(), Some(&2430));
     assert_eq!(times(Step::Mark), [2430, 3430, 4430, 5230, 5630]);
     assert!(cues.windows(2).all(|pair| pair[0].0 <= pair[1].0));
-    assert!(cues.ends_with(&[(5630, Fx::Close("Darkness".into())), (5630, shader("set", "Invert", 0.0)), (5630, shader("weight", "", 1.0))]));
+    assert!(cues.ends_with(&[
+        (5630, Fx::Close("Darkness".into())),
+        (5630, shader("set", "Invert", 0.0)),
+        (5630, shader("weight", "", 1.0))
+    ]));
     assert!(super::shader_ops(EVENT).is_empty());
     assert!(!cues.iter().any(|(_, fx)| matches!(fx, Fx::Time(_) | Fx::Morning)));
 }

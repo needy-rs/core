@@ -35,7 +35,9 @@ impl Session {
             clock.hovering = hovering;
             self.base_speed = if hovering { 3500 } else { self.start_speed };
         }
-        if now < clock.deadline { return false; }
+        if now < clock.deadline {
+            return false;
+        }
         if std::mem::take(&mut clock.skip_after_caption) {
             self.queue.pop_front();
             clock.caption = false;
@@ -110,7 +112,15 @@ mod tests {
         let ten = master::ten_comment();
         let kuso = master::kuso_comment();
         let mobs = master::mob_comment();
-        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &live::scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        let mut s = Session::new_lang(
+            "Netatip_Zatudan_Level1",
+            &live::scenarios(),
+            &ten,
+            "Zatudan",
+            1,
+            Lang::Ru,
+        )
+        .unwrap();
         let next = |s: &mut Session| s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
         next(&mut s);
         let comment = next(&mut s);
@@ -135,7 +145,15 @@ mod tests {
         let ten = master::ten_comment();
         let kuso = master::kuso_comment();
         let mobs = master::mob_comment();
-        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &live::scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        let mut s = Session::new_lang(
+            "Netatip_Zatudan_Level1",
+            &live::scenarios(),
+            &ten,
+            "Zatudan",
+            1,
+            Lang::Ru,
+        )
+        .unwrap();
         s.queue.clear();
         s.add_mob("rainbow", 1000, &mobs, &mut |_| 0);
         let mut now = 0;
@@ -162,7 +180,15 @@ mod tests {
         let ten = master::ten_comment();
         let kuso = master::kuso_comment();
         let mobs = master::mob_comment();
-        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &live::scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        let mut s = Session::new_lang(
+            "Netatip_Zatudan_Level1",
+            &live::scenarios(),
+            &ten,
+            "Zatudan",
+            1,
+            Lang::Ru,
+        )
+        .unwrap();
         s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
         let comment = s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
         s.schedule_cue(0, &comment);
@@ -195,7 +221,9 @@ mod tests {
                 s.skip();
                 assert!(!s.cue_ready(deadline - 1, false, false));
                 assert!(s.cue_ready(deadline, false, false));
-                assert!(matches!(next(&mut s).unwrap().outs.as_slice(), [live::Out::Sound { id, looped: false }] if id == "SE_piyo"));
+                assert!(
+                    matches!(next(&mut s).unwrap().outs.as_slice(), [live::Out::Sound { id, looped: false }] if id == "SE_piyo")
+                );
             }
             assert!(s.finished());
         }
@@ -220,7 +248,15 @@ mod tests {
     #[test]
     fn empty_read_panel_clears_hover_and_blocks_new_reactions() {
         let ten = master::ten_comment();
-        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &live::scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        let mut s = Session::new_lang(
+            "Netatip_Zatudan_Level1",
+            &live::scenarios(),
+            &ten,
+            "Zatudan",
+            1,
+            Lang::Ru,
+        )
+        .unwrap();
         s.clock.deadline = 100;
         assert!(!s.cue_ready(50, true, false));
         assert!(s.clock.hovering);
@@ -263,9 +299,25 @@ mod tests {
     #[test]
     fn late_caption_completion_still_starts_a_full_inter_cue_delay() {
         let ten = master::ten_comment();
-        let mut s = Session::new_lang("Netatip_Zatudan_Level1", &live::scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
+        let mut s = Session::new_lang(
+            "Netatip_Zatudan_Level1",
+            &live::scenarios(),
+            &ten,
+            "Zatudan",
+            1,
+            Lang::Ru,
+        )
+        .unwrap();
         s.set_speed(2);
-        let caption = s.play_one(1000, &ten, &master::kusocomment_alias(), &master::mob_comment(), &mut |_| 0).unwrap();
+        let caption = s
+            .play_one(
+                1000,
+                &ten,
+                &master::kusocomment_alias(),
+                &master::mob_comment(),
+                &mut |_| 0,
+            )
+            .unwrap();
         s.schedule_cue(0, &caption);
         let resumed = u64::from(caption.typing.unwrap().duration_ms() + FAST / 8) + 500;
         assert!(!s.cue_ready(resumed, false, false));
@@ -279,7 +331,12 @@ mod tests {
         let ten = master::ten_comment();
         let kuso = master::kusocomment_alias();
         let mobs = master::mob_comment();
-        for (speed, base, typing, comment) in [(0, 3000, 3300, 3638), (1, 1000, 1320, 1207), (2, 300, 1320, 357), (3, 2728, 1320, 3298)] {
+        for (speed, base, typing, comment) in [
+            (0, 3000, 3300, 3638),
+            (1, 1000, 1320, 1207),
+            (2, 300, 1320, 357),
+            (3, 2728, 1320, 3298),
+        ] {
             let mut s = Session::new_lang("Netatip_Zatudan_Level1", &scenarios, &ten, "Zatudan", 1, Lang::Ru).unwrap();
             s.set_speed(speed);
             let next = |s: &mut Session| s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
@@ -306,7 +363,10 @@ mod tests {
             let resumed = due + 500 + base;
             assert!(!s.cue_ready(resumed - 1, false, false));
             assert!(s.cue_ready(resumed, false, false));
-            println!("speed={speed} typing={typing} first={first} second={second} pause={due} resume={} next={resumed}", due + 500);
+            println!(
+                "speed={speed} typing={typing} first={first} second={second} pause={due} resume={} next={resumed}",
+                due + 500
+            );
         }
     }
 }

@@ -12,24 +12,39 @@ if let Some(om) = omake.as_mut() {
         } else if !om.finished_open {
             om.finished_open = true;
             om.show_continue = true;
-            if !settings.unlocked_zip.contains(&(z as i32)) { settings.unlocked_zip.push(z as i32); }
-            for (_, f) in &pics { settings.add_image(f); }
+            if !settings.unlocked_zip.contains(&(z as i32)) {
+                settings.unlocked_zip.push(z as i32);
+            }
+            for (_, f) in &pics {
+                settings.add_image(f);
+            }
             let _ = settings.save(&settings_path);
         }
     }
-    let (mut items, mut hits) = scene::omake_items(&prefabs, om.open, om.revealed, om.show_continue, &settings.unlocked_zip);
+    let (mut items, mut hits) =
+        scene::omake_items(&prefabs, om.open, om.revealed, om.show_continue, &settings.unlocked_zip);
     if let Some(z) = om.open {
-        if let Some(area) = items.iter().find(|i| i.path.ends_with("/Contents/Nakami")).map(|i| i.rect) {
+        if let Some(area) = items
+            .iter()
+            .find(|i| i.path.ends_with("/Contents/Nakami"))
+            .map(|i| i.rect)
+        {
             let mut pics = scene::omake_pics(z);
             pics.truncate(om.revealed);
-            let delta = if viewer.is_none() { scroll_delta("Omake", area) } else { 0.0 };
+            let delta = if viewer.is_none() {
+                scroll_delta("Omake", area)
+            } else {
+                0.0
+            };
             pointer_input.gallery(area, delta, &pics, &mut items, &mut hits);
         }
     } else {
         pointer_input.reset_gallery();
     }
     if ADAPTIVE {
-        if let Some(panel) = items.iter_mut().find(|i| i.path == "omake/panel") { panel.rect = screen_rect(view); }
+        if let Some(panel) = items.iter_mut().find(|i| i.path == "omake/panel") {
+            panel.rect = screen_rect(view);
+        }
     }
     ensure_item_tex(&items, &mut tex).await;
     draw_items(&items, &tex, k);
@@ -38,20 +53,36 @@ if let Some(om) = omake.as_mut() {
     let mut pt = pointer_press.or(cursor_at).unwrap_or_else(|| view.to_canvas(mx, my));
     let mut clicked = pointer_press.is_some() && !stand_ui;
 
-    if (frame == 10 && std::env::var("NEEDY_OMAKE_CLICK").is_ok()) || (frame == 150 && std::env::var("NEEDY_OMAKE_CLICK2").is_ok()) {
-        let v = if frame == 10 { std::env::var("NEEDY_OMAKE_CLICK").unwrap_or_default() } else { std::env::var("NEEDY_OMAKE_CLICK2").unwrap_or_default() };
-        if let Some(p) = parse_canvas_point(&v) { pt = p; clicked = true; }
+    if (frame == 10 && std::env::var("NEEDY_OMAKE_CLICK").is_ok())
+        || (frame == 150 && std::env::var("NEEDY_OMAKE_CLICK2").is_ok())
+    {
+        let v = if frame == 10 {
+            std::env::var("NEEDY_OMAKE_CLICK").unwrap_or_default()
+        } else {
+            std::env::var("NEEDY_OMAKE_CLICK2").unwrap_or_default()
+        };
+        if let Some(p) = parse_canvas_point(&v) {
+            pt = p;
+            clicked = true;
+        }
     }
     if let Some(photo) = &viewer {
         let file = &photo.file;
         ensure_tex(&mut tex, &format!("pics/{file}.png")).await;
         draw_viewer(&tex, photo);
-        if clicked { viewer = None; }
+        if clicked {
+            viewer = None;
+        }
     } else if clicked {
-        let hit = hits.iter().rev().find(|h| pt.0 >= h.rect.x && pt.0 <= h.rect.x + h.rect.w && pt.1 >= h.rect.y && pt.1 <= h.rect.y + h.rect.h).map(|h| h.action.clone());
+        let hit = hits
+            .iter()
+            .rev()
+            .find(|h| {
+                pt.0 >= h.rect.x && pt.0 <= h.rect.x + h.rect.w && pt.1 >= h.rect.y && pt.1 <= h.rect.y + h.rect.h
+            })
+            .map(|h| h.action.clone());
         if let Some(act) = hit {
             if let Some(n) = act.strip_prefix("omake:zip:").and_then(|v| v.parse::<usize>().ok()) {
-
                 audio.se("SE_piporo").await;
                 om.open = Some(n);
                 om.revealed = 0;
@@ -68,15 +99,23 @@ if let Some(om) = omake.as_mut() {
         }
     }
 
-
     set_default_camera();
     reset_scissor();
-    if !ADAPTIVE { draw_letterbox(view); }
+    if !ADAPTIVE {
+        draw_letterbox(view);
+    }
     let kind = gallery_cursor(&hits, viewer.is_some(), pt);
-    if std::env::var("NEEDY_CURSOR_DEBUG").is_ok() { eprintln!("CURSOR {kind:?} canvas={pt:?} omake"); }
+    if std::env::var("NEEDY_CURSOR_DEBUG").is_ok() {
+        eprintln!("CURSOR {kind:?} canvas={pt:?} omake");
+    }
     draw_cursor(&cursor_tex, kind, view.to_screen(pt.0, pt.1));
     frame += 1;
-    if let Some(p) = shot.as_deref() { if frame == shot_frame { get_screen_data().export_png(p); break; } }
+    if let Some(p) = shot.as_deref() {
+        if frame == shot_frame {
+            get_screen_data().export_png(p);
+            break;
+        }
+    }
     finish_frame(&mut tex, &audio, clips.len());
     next_frame().await;
     continue;

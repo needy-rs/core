@@ -12,7 +12,9 @@ pub(super) struct Chat {
 
 impl Chat {
     pub(super) fn skip_delay(&mut self, now: u64) {
-        if self.due > now { self.due = now; }
+        if self.due > now {
+            self.due = now;
+        }
     }
 
     fn sync_prompt(&mut self, prompt: Option<FreeformPrompt>, now: u64) {
@@ -24,23 +26,40 @@ impl Chat {
     }
 
     pub(super) fn skip_suki(&mut self, runner: &mut Runner, input: &mut String) -> bool {
-        if self.prompt != Some(FreeformPrompt::Suki10) || runner.resolve_pc(FreeformPrompt::SUKI10_WINDOW_MS, None).is_none() { return false; }
+        if self.prompt != Some(FreeformPrompt::Suki10)
+            || runner.resolve_pc(FreeformPrompt::SUKI10_WINDOW_MS, None).is_none()
+        {
+            return false;
+        }
         input.clear();
         *self = Self::default();
         true
     }
 
-    pub(super) fn frame(&mut self, runner: &mut Runner, timeline: &mut Timeline, now: u64,
-        send: bool, input: &mut String, sent: &mut Option<String>) -> bool {
+    pub(super) fn frame(
+        &mut self,
+        runner: &mut Runner,
+        timeline: &mut Timeline,
+        now: u64,
+        send: bool,
+        input: &mut String,
+        sent: &mut Option<String>,
+    ) -> bool {
         let Some(active) = runner.current.as_ref() else {
             *self = Self::default();
             return false;
         };
         let prompt = active.dialogue.as_ref().and_then(|d| d.pc_prompt());
         self.sync_prompt(prompt, now);
-        if now < self.due { return true; }
+        if now < self.due {
+            return true;
+        }
         let Some(prompt) = prompt else { return false };
-        let elapsed = if self.suki_submitted { FreeformPrompt::SUKI10_WINDOW_MS } else { now - self.due };
+        let elapsed = if self.suki_submitted {
+            FreeformPrompt::SUKI10_WINDOW_MS
+        } else {
+            now - self.due
+        };
         let timeout = prompt.poll(elapsed, None).is_some();
         let body = (send && !timeout).then_some(input.as_str());
         if prompt == FreeformPrompt::Suki10 && !timeout {
@@ -51,12 +70,22 @@ impl Chat {
             }
             return self.suki_submitted;
         }
-        let Some(reply) = runner.resolve_pc(elapsed, body) else { return false };
+        let Some(reply) = runner.resolve_pc(elapsed, body) else {
+            return false;
+        };
         if let Some(text) = body {
             if reply.tweet_body {
                 timeline.publish(TweetView {
-                    id: "None".into(), day: Some(0), icon: String::new(), text: text.into(),
-                    omote: true, image: String::new(), cmd: "None".into(), rt: 1, fav: 0, replies: vec![],
+                    id: "None".into(),
+                    day: Some(0),
+                    icon: String::new(),
+                    text: text.into(),
+                    omote: true,
+                    image: String::new(),
+                    cmd: "None".into(),
+                    rt: 1,
+                    fav: 0,
+                    replies: vec![],
                 });
             }
             *sent = Some(text.into());
@@ -69,7 +98,9 @@ impl Chat {
     }
 
     pub(super) fn advanced(&mut self, runner: &Runner, now: u64, hold: &mut u64) {
-        let Some(active) = runner.current.as_ref().filter(|a| a.is_pc_chat()) else { return };
+        let Some(active) = runner.current.as_ref().filter(|a| a.is_pc_chat()) else {
+            return;
+        };
         if let Some(dialogue) = active.dialogue.as_ref() {
             self.sync_prompt(dialogue.pc_prompt(), now);
             if let Some(needy::dialogue::Step::Say(line)) = dialogue.current() {
@@ -152,7 +183,11 @@ mod tests {
 
     #[test]
     fn status_chat_waits_after_separator_and_times_input_from_line_completion() {
-        for (event, delay) in [("StressHi_FollowHi_1", 2200), ("YamiHi_SukiHi_4", 0), ("Event_Instead", 1600)] {
+        for (event, delay) in [
+            ("StressHi_FollowHi_1", 2200),
+            ("YamiHi_SukiHi_4", 0),
+            ("Event_Instead", 1600),
+        ] {
             let mut g = Game::new();
             let mut r = Runner::new();
             r.enqueue(event);
@@ -187,7 +222,12 @@ mod tests {
             assert!(r.resolve_pc(0, Some("again")).is_none());
             assert!(chat.frame(&mut r, &mut t, now + 1099, false, &mut String::new(), &mut None));
             assert!(!chat.frame(&mut r, &mut t, now + 1100, false, &mut String::new(), &mut None));
-            assert_eq!(say(&mut r), (first..first+4).map(|i| format!("Event_Kurorekisi{i:03}")).collect::<Vec<_>>());
+            assert_eq!(
+                say(&mut r),
+                (first..first + 4)
+                    .map(|i| format!("Event_Kurorekisi{i:03}"))
+                    .collect::<Vec<_>>()
+            );
         }
         r.choose(&mut g, 1).unwrap();
         assert_eq!(say(&mut r), ["Event_Kurorekisi011", "Event_Kurorekisi012"]);
@@ -205,8 +245,11 @@ mod tests {
             assert!(chat.frame(&mut r, &mut t, 100 + elapsed, true, &mut text, &mut sent));
             assert_eq!(sent.is_some(), elapsed < 6000);
             let ids = say(&mut r);
-            if elapsed < 6000 { assert_eq!(ids, ["YamiHi_SukiHi4_002", "YamiHi_SukiHi4_003", "YamiHi_SukiHi4_004"]); }
-            else { assert_eq!(ids, ["YamiHi_SukiHi4_005", "YamiHi_SukiHi4_006"]); }
+            if elapsed < 6000 {
+                assert_eq!(ids, ["YamiHi_SukiHi4_002", "YamiHi_SukiHi4_003", "YamiHi_SukiHi4_004"]);
+            } else {
+                assert_eq!(ids, ["YamiHi_SukiHi4_005", "YamiHi_SukiHi4_006"]);
+            }
             r.finish(&mut g).unwrap();
             assert_eq!(g.status.get(Stress), if elapsed < 6000 { 48 } else { 52 });
         }
@@ -223,15 +266,24 @@ mod tests {
         ] {
             let (mut g, mut r, mut chat, mut t) = start(name);
             if name == "Event_Yandeiru" {
-                for (idx, expected, trigger, before) in [(2, "004", "004", 50), (1, "007", "009", 49), (2, "012", "013", 48)] {
+                for (idx, expected, trigger, before) in
+                    [(2, "004", "004", 50), (1, "007", "009", 49), (2, "012", "013", 48)]
+                {
                     r.choose(&mut g, idx).unwrap();
                     assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), 1100);
                     assert_eq!(g.status.get(Stress), before);
                     let mut expected_stress = before;
                     for i in 0..2 {
-                        let Some(Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() else { panic!() };
-                        if i == 0 { assert!(line.id.ends_with(expected)); }
-                        if line.id.ends_with(trigger) { expected_stress -= 1; }
+                        let Some(Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current()
+                        else {
+                            panic!()
+                        };
+                        if i == 0 {
+                            assert!(line.id.ends_with(expected));
+                        }
+                        if line.id.ends_with(trigger) {
+                            expected_stress -= 1;
+                        }
                         r.begin_pc_line(&mut g);
                         r.begin_pc_line(&mut g);
                         assert_eq!(g.status.get(Stress), expected_stress);
@@ -243,7 +295,9 @@ mod tests {
             chat.frame(&mut r, &mut t, 0, false, &mut body, &mut None);
             assert!(chat.frame(&mut r, &mut t, 2200, true, &mut body, &mut None));
             r.begin_pc_line(&mut g);
-            if name == "Event_Yandeiru" { assert_eq!(g.status.get(Stress), stress); }
+            if name == "Event_Yandeiru" {
+                assert_eq!(g.status.get(Stress), stress);
+            }
             assert_eq!(say(&mut r), [id]);
             let mut hold = 0;
             chat.advanced(&r, 5000, &mut hold);

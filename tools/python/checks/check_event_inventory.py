@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 DESKTOP = "src/bin/desktop.rs"
+COMMANDS = "src/bin/desktop/command_frame.rs"
 RUNNER = "src/runner.rs"
 GAME = "src/game.rs"
 MANAGER = "decomp/ngov3/EventManager.cs"
@@ -48,6 +49,12 @@ def read(path):
 def cite(path, text, start=0):
     source = read(path)
     pos = source.find(text, start)
+    if pos < 0 and path.endswith(".rs"):
+        pattern = r"\s+".join(map(re.escape, text.split()))
+        pattern = pattern.replace(r"\(", r"\(\s*").replace(r"\.", r"\s*\.")
+        match = re.compile(pattern).search(source, start)
+        if match:
+            pos = match.start()
     if pos < 0:
         raise SystemExit(f"Missing evidence in {path}: {text}")
     return f"{path}:{1 + source.count(chr(10), 0, pos)}"
@@ -121,14 +128,14 @@ def classify(name, path, hits):
     if name.startswith("Action_Odekake") and "await GoOut(" in source:
         return "outing", [
             cite(path, "await GoOut("),
-            cite(DESKTOP, 'if id.starts_with("Odekake")'),
-            cite(DESKTOP, "outing::arrive("),
+            cite(COMMANDS, 'if id.starts_with("Odekake")'),
+            cite("src/bin/desktop/action_results.rs", "outing::arrive("),
         ]
     if name in ("Action_PlayIchatukuIchatuku", "Action_PlayIchatukuKizu"):
         return "nade", [
             cite(path, "await NadeNade("),
             cite("src/bin/desktop/actions.rs", 'matches!(id, "PlayIchatukuIchatuku"'),
-            cite(DESKTOP, "pending_rest = Some(RestStage::Nade(body, act.clone(), id.clone(),"),
+            cite(COMMANDS, "pending_rest = Some(RestStage::Nade(body, act.clone(), id.clone(),"),
         ]
     if name == "Action_WaitTimePassing1ToEndResult":
         return "no-caller", [

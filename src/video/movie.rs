@@ -12,9 +12,16 @@ struct Queue {
     target_us: i64,
 }
 
-static QUEUE: (Mutex<Queue>, Condvar) = (Mutex::new(Queue {
-    session: 0, ready: None, spare: Vec::new(), ended: false, target_us: 0,
-}), Condvar::new());
+static QUEUE: (Mutex<Queue>, Condvar) = (
+    Mutex::new(Queue {
+        session: 0,
+        ready: None,
+        spare: Vec::new(),
+        ended: false,
+        target_us: 0,
+    }),
+    Condvar::new(),
+);
 
 pub struct Movie(i32);
 
@@ -22,18 +29,30 @@ impl Movie {
     pub fn start() -> Self {
         let mut q = QUEUE.0.lock().unwrap();
         let session = q.session.wrapping_add(1);
-        *q = Queue { session, ..Default::default() };
+        *q = Queue {
+            session,
+            ..Default::default()
+        };
         QUEUE.1.notify_all();
         Self(session)
     }
 
-    pub fn id(&self) -> i32 { self.0 }
+    pub fn id(&self) -> i32 {
+        self.0
+    }
 
     pub fn take(&self, elapsed: f64, rgba: &mut Vec<u8>) -> bool {
         let mut q = QUEUE.0.lock().unwrap();
-        if q.session != self.0 { return false; }
-        if !rgba.is_empty() { q.target_us = (elapsed * 1_000_000.0) as i64; }
-        if q.ready.as_ref().is_some_and(|(pts, _)| rgba.is_empty() || *pts <= q.target_us) {
+        if q.session != self.0 {
+            return false;
+        }
+        if !rgba.is_empty() {
+            q.target_us = (elapsed * 1_000_000.0) as i64;
+        }
+        if q.ready
+            .as_ref()
+            .is_some_and(|(pts, _)| rgba.is_empty() || *pts <= q.target_us)
+        {
             let (_, frame) = q.ready.take().unwrap();
             q.spare = std::mem::replace(rgba, frame);
             QUEUE.1.notify_one();
@@ -52,7 +71,10 @@ impl Drop for Movie {
     fn drop(&mut self) {
         let mut q = QUEUE.0.lock().unwrap();
         if q.session == self.0 {
-            *q = Queue { session: self.0.wrapping_add(1), ..Default::default() };
+            *q = Queue {
+                session: self.0.wrapping_add(1),
+                ..Default::default()
+            };
             QUEUE.1.notify_all();
         }
     }
@@ -60,21 +82,33 @@ impl Drop for Movie {
 
 pub fn end(session: i32) {
     let mut q = QUEUE.0.lock().unwrap();
-    if q.session == session { q.ended = true; }
+    if q.session == session {
+        q.ended = true;
+    }
 }
 
 pub fn submit(session: i32, pts: i64, planes: [(&[u8], usize, usize); 3]) -> bool {
     let mut frame = {
         let mut q = QUEUE.0.lock().unwrap();
-        while q.session == session && q.ready.is_some() { q = QUEUE.1.wait(q).unwrap(); }
-        if q.session != session { return false; }
-        if pts.saturating_add(33_334) < q.target_us { return true; }
+        while q.session == session && q.ready.is_some() {
+            q = QUEUE.1.wait(q).unwrap();
+        }
+        if q.session != session {
+            return false;
+        }
+        if pts.saturating_add(33_334) < q.target_us {
+            return true;
+        }
         std::mem::take(&mut q.spare)
     };
     for (i, &(data, row, pixel)) in planes.iter().enumerate() {
         let scale = if i == 0 { 1 } else { 2 };
-        if !(1..=8192).contains(&row) || !(1..=4).contains(&pixel)
-            || (HEIGHT / scale - 1) * row + (WIDTH / scale - 1) * pixel >= data.len() { return false; }
+        if !(1..=8192).contains(&row)
+            || !(1..=4).contains(&pixel)
+            || (HEIGHT / scale - 1) * row + (WIDTH / scale - 1) * pixel >= data.len()
+        {
+            return false;
+        }
     }
     let [(y, ys, yp), (u, us, up), (v, vs, vp)] = planes;
     frame.resize(WIDTH * HEIGHT * 4, 0);
@@ -82,13 +116,15 @@ pub fn submit(session: i32, pts: i64, planes: [(&[u8], usize, usize); 3]) -> boo
     for (j, row) in frame.chunks_exact_mut(WIDTH * 4).enumerate() {
         for (i, rgba) in row.chunks_exact_mut(4).enumerate() {
             let l = 298 * (i32::from(y[j * ys + i * yp]) - 16);
-            let a = i32::from(u[j/2 * us + i/2 * up]) - 128;
-            let b = i32::from(v[j/2 * vs + i/2 * vp]) - 128;
-            rgba.copy_from_slice(&[byte(l + 409*b), byte(l - 100*a - 208*b), byte(l + 516*a), 255]);
+            let a = i32::from(u[j / 2 * us + i / 2 * up]) - 128;
+            let b = i32::from(v[j / 2 * vs + i / 2 * vp]) - 128;
+            rgba.copy_from_slice(&[byte(l + 409 * b), byte(l - 100 * a - 208 * b), byte(l + 516 * a), 255]);
         }
     }
     let mut q = QUEUE.0.lock().unwrap();
-    if q.session != session { return false; }
+    if q.session != session {
+        return false;
+    }
     q.ready = Some((pts, frame));
     true
 }
@@ -103,8 +139,8 @@ fn padded_planes_and_cancelled_movie() {
     assert!(submit(movie.id(), 0, planes));
     let mut frame = vec![];
     assert!(movie.take(0.0, &mut frame));
-    assert_eq!(&frame[..4], &[0,0,0,255]);
-    assert_eq!(&frame[WIDTH*4..WIDTH*4+4], &[255;4]);
+    assert_eq!(&frame[..4], &[0, 0, 0, 255]);
+    assert_eq!(&frame[WIDTH * 4..WIDTH * 4 + 4], &[255; 4]);
     assert!(submit(movie.id(), 50000, planes));
     assert!(!movie.take(0.04, &mut frame));
     assert!(movie.take(0.2, &mut frame));

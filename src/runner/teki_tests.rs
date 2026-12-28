@@ -76,8 +76,14 @@ fn idle_reload_can_reselect_after_three_milestones_and_the_last_missing_topic() 
     use crate::save::SaveData;
     use crate::status::StatusType::{DayIndex, DayPart, Love, Stress, Yami};
     let mut g = crate::game::Game::new();
-    for (kind, value) in [(DayIndex, 29), (DayPart, 0), (Follower, 100_000),
-        (Love, 40), (Stress, 30), (Yami, 40)] {
+    for (kind, value) in [
+        (DayIndex, 29),
+        (DayPart, 0),
+        (Follower, 100_000),
+        (Love, 40),
+        (Stress, 30),
+        (Yami, 40),
+    ] {
         g.status.set(kind, value);
     }
     g.day_action_history.push("Zatudan_1".into());
@@ -92,17 +98,23 @@ fn idle_reload_can_reselect_after_three_milestones_and_the_last_missing_topic() 
         assert!(!g.awaiting_notification() && !g.pending_day_notifier);
         g = SaveData::capture(&g).restore().unwrap();
     }
-    g.events_history.extend(HEIJOU.iter()
-        .filter(|&&id| id != "Event_MuchaGag")
-        .map(|&id| id.to_owned()));
+    g.events_history.extend(
+        HEIJOU
+            .iter()
+            .filter(|&&id| id != "Event_MuchaGag")
+            .map(|&id| id.to_owned()),
+    );
     let before = SaveData::capture(&g);
     for _ in 0..2 {
         g = before.restore().unwrap();
         assert_eq!(g.day_event(), DayEvent::Dialog);
-        assert_eq!(g.morning_dialog(&mut |n| {
-            assert_eq!(n, 1);
-            0
-        }), None);
+        assert_eq!(
+            g.morning_dialog(&mut |n| {
+                assert_eq!(n, 1);
+                0
+            }),
+            None
+        );
         assert_eq!(g.events_history.last().unwrap(), "Event_MuchaGag");
     }
     assert!(!g.awaiting_notification() && !g.pending_day_notifier);
@@ -137,7 +149,10 @@ fn every_wishlist_reply_reserves_day_six_after_ordinary_sleep_commands() {
             advance_slots(&mut r, &mut g, 3);
             finish_night(&mut r, &mut g, day, &["DayPassing"]);
         }
-        assert_eq!(g.day_event(), DayEvent::Event(format!("Event_Wishlist_day2_{}", choice + 1)));
+        assert_eq!(
+            g.day_event(),
+            DayEvent::Event(format!("Event_Wishlist_day2_{}", choice + 1))
+        );
     }
 }
 
@@ -168,10 +183,13 @@ fn two_weekday_draws_per_day_cannot_exhaust_dokuhaku_by_day_30() {
         assert_ne!(id, "Event_tekiTalk");
         history.push(id);
     }
-    assert_eq!(super::pick_dokuhaku(&history, &mut |n| {
-        assert_eq!(n, 90);
-        n - 1
-    }), "LineWeekDay092");
+    assert_eq!(
+        super::pick_dokuhaku(&history, &mut |n| {
+            assert_eq!(n, 90);
+            n - 1
+        }),
+        "LineWeekDay092"
+    );
 }
 
 #[test]

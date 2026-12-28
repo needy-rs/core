@@ -24,7 +24,9 @@ impl SwipeGroup {
         let mut start = self.first;
         let mut x = 0.0;
         for &tap in &self.taps {
-            if now.saturating_sub(tap) < DELAY_MS { break; }
+            if now.saturating_sub(tap) < DELAY_MS {
+                break;
+            }
             x += (-1920.0 - x) * ease(tap - start, 800.0);
             start = tap;
         }
@@ -41,16 +43,15 @@ impl SwipeGroup {
 pub struct Deck {
     pub cards: Vec<String>,
     index: usize,
-    
+
     pub shown: [String; 2],
-    
+
     pub front_is_first: bool,
     pub chosen: bool,
     swipes: VecDeque<SwipeGroup>,
     front_slot: usize,
     lift: Option<(u64, f32)>,
 }
-
 
 fn shuffle(cards: &mut [String], roll: &mut dyn FnMut(u32) -> u32) {
     let n = cards.len();
@@ -63,23 +64,40 @@ fn shuffle(cards: &mut [String], roll: &mut dyn FnMut(u32) -> u32) {
 impl Deck {
     pub fn new(mut cards: Vec<String>, roll: &mut dyn FnMut(u32) -> u32) -> Option<Self> {
         if cards.len() < 3 {
-            return None; 
+            return None;
         }
         shuffle(&mut cards, roll);
         let shown = [cards[0].clone(), cards[1].clone()];
-        Some(Self { cards, index: 0, shown, front_is_first: true, chosen: false, swipes: VecDeque::new(), front_slot: 0, lift: None })
+        Some(Self {
+            cards,
+            index: 0,
+            shown,
+            front_is_first: true,
+            chosen: false,
+            swipes: VecDeque::new(),
+            front_slot: 0,
+            lift: None,
+        })
     }
 
     pub fn reject_at(&mut self, now: u64) -> bool {
-        if self.chosen { return false; }
+        if self.chosen {
+            return false;
+        }
         if let Some(group) = self.swipes.back_mut() {
-            if group.locked(now) { return false; }
+            if group.locked(now) {
+                return false;
+            }
             if now.saturating_sub(group.first) < DELAY_MS {
                 group.taps.push_back(now);
                 return true;
             }
         }
-        self.swipes.push_back(SwipeGroup { first: now, taps: VecDeque::from([now]), slot: None });
+        self.swipes.push_back(SwipeGroup {
+            first: now,
+            taps: VecDeque::from([now]),
+            slot: None,
+        });
         true
     }
 
@@ -109,22 +127,38 @@ impl Deck {
                 self.prepare_next(roll);
                 usize::from(!self.front_is_first)
             });
-            if elapsed >= RETURN_MS { self.front_slot = 1 - slot; }
-            while group.taps.front().is_some_and(|&tap| now.saturating_sub(tap) >= SWIPE_MS) {
+            if elapsed >= RETURN_MS {
+                self.front_slot = 1 - slot;
+            }
+            while group
+                .taps
+                .front()
+                .is_some_and(|&tap| now.saturating_sub(tap) >= SWIPE_MS)
+            {
                 if self.index + 2 < self.cards.len() {
                     self.advance(slot);
                 }
                 group.taps.pop_front();
             }
-            if group.taps.is_empty() { continue; }
+            if group.taps.is_empty() {
+                continue;
+            }
             let x = group.position(now);
-            if slot == self.front_slot { front_x = x; } else { back_x = x; }
+            if slot == self.front_slot {
+                front_x = x;
+            } else {
+                back_x = x;
+            }
             self.swipes.push_front(group);
             break;
         }
         crate::scene::DinderView {
-            front: self.front().into(), back: self.shown[1 - self.front_slot].clone(),
-            chosen: self.chosen, front_x, back_x, y: self.height(now),
+            front: self.front().into(),
+            back: self.shown[1 - self.front_slot].clone(),
+            chosen: self.chosen,
+            front_x,
+            back_x,
+            y: self.height(now),
             busy: self.swipes.front().is_some_and(|group| group.locked(now))
                 || self.lift.is_some_and(|(start, _)| now.saturating_sub(start) < 500),
         }
@@ -134,7 +168,6 @@ impl Deck {
         &self.shown[self.front_slot]
     }
 
-    
     pub fn nope(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> bool {
         if self.chosen || !self.swipes.is_empty() {
             return false;
@@ -158,13 +191,11 @@ impl Deck {
         self.index += 1;
     }
 
-    
     pub fn like(&mut self) -> String {
         self.chosen = true;
         self.front().to_string()
     }
 }
-
 
 pub fn card_files() -> Vec<String> {
     ["dog", "beetle", "cameraman", "gorilla", "horse", "robot"]
@@ -193,7 +224,7 @@ mod tests {
         assert_eq!(d.cards, cards(4));
         assert_eq!(d.shown, ["c0".to_string(), "c1".to_string()]);
         assert_eq!(d.front(), "c0");
-        
+
         let d = Deck::new(cards(4), &mut |n| n - 1).unwrap();
         assert_eq!(d.cards[0], "c3");
         let mut sorted = d.cards.clone();
@@ -206,15 +237,15 @@ mod tests {
         let mut d = Deck::new(cards(5), &mut |_| 0).unwrap();
         assert_eq!(d.front(), "c0");
         assert!(d.nope(&mut |_| 0));
-        
+
         assert_eq!(d.shown, ["c2".to_string(), "c1".to_string()]);
         assert_eq!(d.front(), "c1");
         assert!(d.nope(&mut |_| 0));
         assert_eq!(d.shown, ["c2".to_string(), "c3".to_string()]);
         assert_eq!(d.front(), "c2");
-        assert!(d.nope(&mut |_| 0)); 
+        assert!(d.nope(&mut |_| 0));
         assert_eq!(d.shown[0], "c4");
-        
+
         assert!(d.nope(&mut |_| 0));
         assert_eq!(d.index, 1);
         assert_eq!(d.shown[1], "c2");
@@ -246,7 +277,9 @@ mod tests {
     fn like_picks_visible_card_during_return_on_either_layer() {
         for offset in 0..2 {
             let mut deck = Deck::new(card_files(), &mut |_| 0).unwrap();
-            if offset == 1 { assert!(deck.nope(&mut |_| 0)); }
+            if offset == 1 {
+                assert!(deck.nope(&mut |_| 0));
+            }
             assert!(deck.reject_at(0));
             assert_eq!(deck.frame(809, &mut |_| 0).front, deck.cards[offset]);
             let view = deck.frame(810, &mut |_| 0);
@@ -297,13 +330,17 @@ mod tests {
     fn finished_lift_keeps_match_without_extending_swipe_lock() {
         for swipe in [false, true] {
             let mut deck = Deck::new(cards(4), &mut |_| 0).unwrap();
-            if swipe { assert!(deck.reject_at(0)); }
+            if swipe {
+                assert!(deck.reject_at(0));
+            }
             deck.choose_at(100);
             assert!(deck.frame(599, &mut |_| 0).busy);
             let lifted = deck.frame(600, &mut |_| 0);
             assert_eq!(lifted.busy, swipe);
             assert_eq!(lifted.y, 1080.0);
-            if swipe { assert!(deck.frame(909, &mut |_| 0).busy); }
+            if swipe {
+                assert!(deck.frame(909, &mut |_| 0).busy);
+            }
             let settled = deck.frame(910, &mut |_| 0);
             assert!(settled.chosen && !settled.busy);
             assert_eq!(settled.y, 1080.0);
@@ -351,7 +388,9 @@ mod tests {
     fn rapid_nope_taps_share_a_layer_and_unlock_on_first_completion() {
         for offset in 0..2 {
             let mut deck = Deck::new(cards(6), &mut |_| 0).unwrap();
-            if offset == 1 { assert!(deck.nope(&mut |_| 0)); }
+            if offset == 1 {
+                assert!(deck.nope(&mut |_| 0));
+            }
             assert!(deck.reject_at(0));
             assert!(deck.reject_at(9));
             assert!(!deck.reject_at(10));
@@ -475,8 +514,23 @@ mod tests {
         assert!(deck.reject_at(0));
         let view = deck.frame(410, &mut |_| 0);
         assert_eq!(view.front_x, -1440.);
-        let r = Rect { x: 0., y: 0., w: 500., h: 535. };
-        let (items, _) = window_layout_dyn(&p, "Dinder", "", r, &|_| None, &Dyn { dinder: Some(&view), ..Default::default() });
+        let r = Rect {
+            x: 0.,
+            y: 0.,
+            w: 500.,
+            h: 535.,
+        };
+        let (items, _) = window_layout_dyn(
+            &p,
+            "Dinder",
+            "",
+            r,
+            &|_| None,
+            &Dyn {
+                dinder: Some(&view),
+                ..Default::default()
+            },
+        );
         let layer = |name: &str| items.iter().position(|i| i.path.ends_with(name)).unwrap();
         assert!(layer("Matching") < layer("otoko2"));
         assert!(layer("otoko2") < layer("otoko1"));
@@ -492,7 +546,7 @@ mod tests {
 
     #[test]
     fn consecutive_rejections_keep_square_cover_and_button_order() {
-        use crate::scene::{prefabs, window_layout_dyn, nakami_rect, Dyn, Rect};
+        use crate::scene::{nakami_rect, prefabs, window_layout_dyn, Dyn, Rect};
         let p = prefabs();
         for (w, h) in [(500., 535.), (1436., 535.), (500., 1030.), (1436., 1030.)] {
             let rect = Rect { x: 25., y: 30., w, h };
@@ -503,13 +557,26 @@ mod tests {
                 assert!(deck.reject_at(start));
                 for elapsed in [0, 10, 410, 810, 909, 910] {
                     let view = deck.frame(start + elapsed, &mut |_| 0);
-                    let (items, hits) = window_layout_dyn(&p, "Dinder", "", rect, &|_| None, &Dyn { dinder: Some(&view), ..Default::default() });
+                    let (items, hits) = window_layout_dyn(
+                        &p,
+                        "Dinder",
+                        "",
+                        rect,
+                        &|_| None,
+                        &Dyn {
+                            dinder: Some(&view),
+                            ..Default::default()
+                        },
+                    );
                     for (name, offset) in [("Matching", 0.), ("otoko1", view.front_x), ("otoko2", view.back_x)] {
                         let r = items.iter().find(|i| i.path.ends_with(name)).unwrap().rect;
                         assert_eq!((r.w, r.h), (side, side));
                         assert!((r.x + side / 2. - area.x - area.w / 2. - offset).abs() < 0.01);
                     }
-                    assert_eq!(hits.iter().any(|h| h.action == "dinder:nope"), !(10..910).contains(&elapsed));
+                    assert_eq!(
+                        hits.iter().any(|h| h.action == "dinder:nope"),
+                        !(10..910).contains(&elapsed)
+                    );
                     assert!(hits.iter().any(|h| h.action == "dinder:like"));
                 }
             }
@@ -523,7 +590,10 @@ mod tests {
         let f = card_files();
         assert_eq!(f.len(), 6);
         for c in f {
-            assert!(std::path::Path::new(&format!("{root}/assets/tinder/{c}")).exists(), "{c}");
+            assert!(
+                std::path::Path::new(&format!("{root}/assets/tinder/{c}")).exists(),
+                "{c}"
+            );
         }
     }
 }

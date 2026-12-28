@@ -5,12 +5,17 @@ use std::collections::{HashMap, VecDeque};
 
 const SCRIPTS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/ending_scripts.json"));
 
-
-
-const IDEON_COMPACT: [&str; 7] = ["Ideon_taiki", "KeijibanMini", "Ideon_hutaba", "Ideon_nico", "Ideon_news", "Ideon_Insta", "Ideon_wiki"];
+const IDEON_COMPACT: [&str; 7] = [
+    "Ideon_taiki",
+    "KeijibanMini",
+    "Ideon_hutaba",
+    "Ideon_nico",
+    "Ideon_news",
+    "Ideon_Insta",
+    "Ideon_wiki",
+];
 
 const IDEON_TAG: &str = "ideon";
-
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
@@ -23,7 +28,7 @@ struct Raw {
     looped: bool,
     stop_audio: bool,
     stop_all: bool,
-    
+
     stop_se: Option<String>,
     se: Option<String>,
     wait: Option<serde_json::Value>,
@@ -46,61 +51,75 @@ struct Raw {
     time_passing: Option<i32>,
     queue_event: Option<String>,
     years_pass: Option<bool>,
-    
+
     poem: Option<String>,
-    
+
     poem_clean: bool,
-    
+
     jine_raw: Option<String>,
     jine_raw_count: Option<u32>,
     end: bool,
 }
 
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cue {
     Jine(String),
-    Tweet { id: String, kuso: Vec<String> },
-    Bgm { id: String, looped: bool },
-    
+    Tweet {
+        id: String,
+        kuso: Vec<String>,
+    },
+    Bgm {
+        id: String,
+        looped: bool,
+    },
+
     StopAudio,
-    
+
     StopAll,
-    
+
     StopSe(String),
     Se(String),
-    
+
     Wait(u32),
     Shader(String),
     Window(String),
     Close(String),
-    
+
     Prompt(Vec<String>),
     Achievement(String),
     NowEnding(String),
     Alpha(String),
     AlphaLevel(i32),
     Anim(String),
-    SetStat { stat: String, range: Option<(i32, i32)>, value: Option<i32> },
+    SetStat {
+        stat: String,
+        range: Option<(i32, i32)>,
+        value: Option<i32>,
+    },
     Call(String),
-    
+
     WaitNight,
-    
+
     Maturo,
-    
+
     CloseAll,
-    
+
     TimePassing(i32),
-    
+
     QueueEvent(String),
-    
-    YearsPass { back: bool },
-    
+
+    YearsPass {
+        back: bool,
+    },
+
     Poem(String),
-    
+
     PoemClean,
-    
-    JineRaw { id: String, count: u32 },
+
+    JineRaw {
+        id: String,
+        count: u32,
+    },
     Maximize(String),
     HideGirl,
     BlockPoketter,
@@ -119,9 +138,15 @@ fn cue_of(r: Raw) -> Option<Cue> {
     Some(if let Some(j) = r.jine {
         Cue::Jine(j)
     } else if let Some(t) = r.tweet {
-        Cue::Tweet { id: t, kuso: r.kuso.unwrap_or_default() }
+        Cue::Tweet {
+            id: t,
+            kuso: r.kuso.unwrap_or_default(),
+        }
     } else if let Some(b) = r.bgm {
-        Cue::Bgm { id: b, looped: r.looped }
+        Cue::Bgm {
+            id: b,
+            looped: r.looped,
+        }
     } else if r.stop_all {
         Cue::StopAll
     } else if r.stop_audio {
@@ -131,7 +156,6 @@ fn cue_of(r: Raw) -> Option<Cue> {
     } else if let Some(s) = r.se {
         Cue::Se(s)
     } else if let Some(w) = r.wait {
-        
         Cue::Wait(w.as_u64().unwrap_or(0) as u32)
     } else if let Some(s) = r.shader {
         Cue::Shader(s)
@@ -152,7 +176,11 @@ fn cue_of(r: Raw) -> Option<Cue> {
     } else if let Some(a) = r.anim {
         Cue::Anim(a)
     } else if let Some(st) = r.set_stat {
-        Cue::SetStat { stat: st, range: r.range.filter(|v| v.len() == 2).map(|v| (v[0], v[1])), value: r.value }
+        Cue::SetStat {
+            stat: st,
+            range: r.range.filter(|v| v.len() == 2).map(|v| (v[0], v[1])),
+            value: r.value,
+        }
     } else if let Some(c) = r.call {
         Cue::Call(c)
     } else if r.maturo {
@@ -170,11 +198,14 @@ fn cue_of(r: Raw) -> Option<Cue> {
     } else if r.poem_clean {
         Cue::PoemClean
     } else if let Some(j) = r.jine_raw {
-        Cue::JineRaw { id: j, count: r.jine_raw_count.unwrap_or(1) }
+        Cue::JineRaw {
+            id: j,
+            count: r.jine_raw_count.unwrap_or(1),
+        }
     } else if r.end {
         Cue::End
     } else {
-        return None; 
+        return None;
     })
 }
 
@@ -204,22 +235,36 @@ impl EndingScripts {
     }
 
     pub fn methods(&self, class: &str) -> Vec<&str> {
-        self.raw.get(class).map(|m| m.keys().map(String::as_str).collect()).unwrap_or_default()
+        self.raw
+            .get(class)
+            .map(|m| m.keys().map(String::as_str).collect())
+            .unwrap_or_default()
     }
 
-    
     pub fn method(&self, class: &str, method: &str) -> Vec<Cue> {
-        self.raw.get(class).and_then(|m| m.get(method)).map(|v| v.iter().cloned().filter_map(cue_of).collect()).unwrap_or_default()
+        self.raw
+            .get(class)
+            .and_then(|m| m.get(method))
+            .map(|v| v.iter().cloned().filter_map(cue_of).collect())
+            .unwrap_or_default()
     }
 
-    
     pub fn flatten(&self, class: &str, method: &str, stops: &[&str]) -> Vec<Cue> {
         self.flatten_depth(class, method, stops, 0)
     }
 
     fn playback_cues(&self, class: &str, method: &str, stops: &[&str]) -> Vec<Cue> {
         let raw = self.flatten(class, method, stops);
-        if !matches!(class, "Ending_Normal" | "Ending_Bad" | "Ending_Sukisuki" | "Ending_Yarisute" | "Ending_Work" | "Ending_Stressful" | "Ending_Lust") {
+        if !matches!(
+            class,
+            "Ending_Normal"
+                | "Ending_Bad"
+                | "Ending_Sukisuki"
+                | "Ending_Yarisute"
+                | "Ending_Work"
+                | "Ending_Stressful"
+                | "Ending_Lust"
+        ) {
             return raw;
         }
         let mut out = Vec::new();
@@ -228,18 +273,29 @@ impl EndingScripts {
             match (class, &cue) {
                 ("Ending_Bad", Cue::Window(app)) if app == "Poketter" => out.push(Cue::HideGirl),
                 ("Ending_Normal" | "Ending_Bad" | "Ending_Stressful", Cue::Shader(s)) if s == "None" => {
-                    out.push(if class == "Ending_Stressful" { Cue::DeletePoketter } else { Cue::BlockPoketter });
+                    out.push(if class == "Ending_Stressful" {
+                        Cue::DeletePoketter
+                    } else {
+                        Cue::BlockPoketter
+                    });
                     out.push(cue);
-                    if class == "Ending_Bad" { out.push(Cue::Jine("Ending_Work_Last".into())); }
+                    if class == "Ending_Bad" {
+                        out.push(Cue::Jine("Ending_Work_Last".into()));
+                    }
                     continue;
                 }
                 ("Ending_Normal" | "Ending_Bad" | "Ending_Stressful", Cue::Achievement(id)) if id == class => {
                     out.extend([cue, Cue::Osimai, Cue::End]);
                     break;
                 }
-                ("Ending_Normal", Cue::Tweet { id, .. }) if id == "Ending_Normal_001" => out.push(Cue::AnmakuWeight(0.2)),
-                ("Ending_Normal", Cue::Tweet { id, .. }) if id == "Ending_Normal_002" => out.push(Cue::AnmakuWeight(0.3)),
-                ("Ending_Normal", Cue::Wait(_)) if matches!(out.last(), Some(Cue::Tweet { id, .. }) if id == "Ending_Normal_002") => {
+                ("Ending_Normal", Cue::Tweet { id, .. }) if id == "Ending_Normal_001" => {
+                    out.push(Cue::AnmakuWeight(0.2))
+                }
+                ("Ending_Normal", Cue::Tweet { id, .. }) if id == "Ending_Normal_002" => {
+                    out.push(Cue::AnmakuWeight(0.3))
+                }
+                ("Ending_Normal", Cue::Wait(_)) if matches!(out.last(), Some(Cue::Tweet { id, .. }) if id == "Ending_Normal_002") =>
+                {
                     out.extend([cue, Cue::AnmakuWeight(0.4)]);
                     continue;
                 }
@@ -261,7 +317,9 @@ impl EndingScripts {
                 ("Ending_Sukisuki", Cue::Jine(_)) => {
                     messages += 1;
                     out.push(cue);
-                    if messages == 4 { out.push(Cue::LoveOut); }
+                    if messages == 4 {
+                        out.push(Cue::LoveOut);
+                    }
                     continue;
                 }
                 ("Ending_Sukisuki", Cue::Achievement(_)) => {
@@ -280,15 +338,19 @@ impl EndingScripts {
                 ("Ending_Yarisute", Cue::Tweet { id, .. }) if id == "Ending_Yarisute_Tweet014" => {
                     out.push(Cue::Panel("Chainsaw", "in"));
                 }
-                ("Ending_Yarisute", Cue::Wait(_)) if matches!(out.as_slice(),
-                    [.., Cue::Tweet { id, .. }, Cue::Wait(_)] if id == "Ending_Yarisute_Tweet019") => {
+                ("Ending_Yarisute", Cue::Wait(_))
+                    if matches!(out.as_slice(),
+                    [.., Cue::Tweet { id, .. }, Cue::Wait(_)] if id == "Ending_Yarisute_Tweet019") =>
+                {
                     out.push(Cue::Panel("Chainsaw", "win"));
                 }
                 ("Ending_Yarisute", Cue::Achievement(_)) => {
                     out.extend([cue, Cue::Osimai]);
                     continue;
                 }
-                ("Ending_Work", Cue::Prompt(opts)) if opts.first().is_some_and(|id| id == "Ending_Futaride_JINE005_Option007") => {
+                ("Ending_Work", Cue::Prompt(opts))
+                    if opts.first().is_some_and(|id| id == "Ending_Futaride_JINE005_Option007") =>
+                {
                     out.push(cue);
                     break;
                 }
@@ -300,13 +362,16 @@ impl EndingScripts {
     }
 
     fn flatten_depth(&self, class: &str, method: &str, stops: &[&str], depth: usize) -> Vec<Cue> {
-        
-        
         const OPAQUE_CALLS: [&str; 1] = ["PopWindows"];
         let mut out = vec![];
         for c in self.method(class, method) {
             match c {
-                Cue::Call(m) if !stops.contains(&m.as_str()) && !OPAQUE_CALLS.contains(&m.as_str()) && depth < 16 && self.raw.get(class).is_some_and(|x| x.contains_key(&m)) => {
+                Cue::Call(m)
+                    if !stops.contains(&m.as_str())
+                        && !OPAQUE_CALLS.contains(&m.as_str())
+                        && depth < 16
+                        && self.raw.get(class).is_some_and(|x| x.contains_key(&m)) =>
+                {
                     out.extend(self.flatten_depth(class, &m, stops, depth + 1));
                 }
                 other => out.push(other),
@@ -315,7 +380,6 @@ impl EndingScripts {
         out
     }
 }
-
 
 pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
     let mut events = vec![];
@@ -345,8 +409,15 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
         }
         Cue::Window(app) => {
             g.windows.new_window(app, true);
-            if matches!(app.as_str(), "EndingDialog" | "App_Ending_Netshut" | "App_Ending_Grand" | "LiveDark") { g.windows.uncloseable(app); }
-            if matches!(app.as_str(), "App_Ending_Netshut" | "App_Ending_Grand") { g.windows.unmovable(app); }
+            if matches!(
+                app.as_str(),
+                "EndingDialog" | "App_Ending_Netshut" | "App_Ending_Grand" | "LiveDark"
+            ) {
+                g.windows.uncloseable(app);
+            }
+            if matches!(app.as_str(), "App_Ending_Netshut" | "App_Ending_Grand") {
+                g.windows.unmovable(app);
+            }
         }
         Cue::Maximize(app) => g.windows.maximize(app),
         Cue::Close(app) => g.windows.close_app(app),
@@ -358,16 +429,21 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
                 g.achievements.push(a.clone());
             }
         }
-        
+
         Cue::Call(m) if m == "GenerateWindowOutOfScreen" => {
             for app in IDEON_COMPACT {
-                if g.windows.new_window_compact_tagged(app, IDEON_TAG, false, false).is_some() {
-                    if app == "Ideon_taiki" { g.windows.uncloseable(app); }
+                if g.windows
+                    .new_window_compact_tagged(app, IDEON_TAG, false, false)
+                    .is_some()
+                {
+                    if app == "Ideon_taiki" {
+                        g.windows.uncloseable(app);
+                    }
                     g.windows.move_tagged(app, IDEON_TAG, 2000.0, 2000.0);
                 }
             }
         }
-        
+
         Cue::Call(m) if m == "PopWindows" => {
             for app in IDEON_COMPACT {
                 g.windows.reveal_compact(app, IDEON_TAG, 2000.0);
@@ -377,7 +453,6 @@ pub fn apply(g: &mut Game, cue: &Cue, roll: &mut dyn FnMut(u32) -> u32) -> Vec<S
     }
     events
 }
-
 
 pub struct Playback {
     ideon_start: Option<f64>,
@@ -389,15 +464,13 @@ pub struct Playback {
     waiting_night: bool,
     ctx: PlayCtx,
     emitted: Vec<String>,
-    
-    
+
     seen_achievements: std::collections::HashSet<String>,
 }
 
 impl Playback {
     pub fn needs_happy_probe(&self, g: &Game) -> bool {
-        self.kind == Kind::Happy && self.ctx.happy_seen && self.waiting_night
-            && g.status.get(StatusType::DayPart) == 3
+        self.kind == Kind::Happy && self.ctx.happy_seen && self.waiting_night && g.status.get(StatusType::DayPart) == 3
     }
 
     pub fn set_online(&mut self, online: bool) {
@@ -405,7 +478,10 @@ impl Playback {
     }
 
     pub fn lust_step(g: &Game) -> Option<Self> {
-        if g.flags.now_ending_name.as_deref() != Some("Lust") || !g.windows.is_app_open("AsobuLust") || g.windows.is_app_open("EndingDialog") {
+        if g.flags.now_ending_name.as_deref() != Some("Lust")
+            || !g.windows.is_app_open("AsobuLust")
+            || g.windows.is_app_open("EndingDialog")
+        {
             return None;
         }
         let count = g.status.get(StatusType::MadeLoveCounter);
@@ -421,11 +497,17 @@ impl Playback {
         }
         p.queue.push_back(Cue::Anim("stream_ame_h_heart".into()));
         for _ in 0..8 {
-            p.queue.extend([Cue::Wait(200), Cue::Se("SE_piyo".into()), Cue::Wait(200)]);
+            p.queue
+                .extend([Cue::Wait(200), Cue::Se("SE_piyo".into()), Cue::Wait(200)]);
         }
         p.queue.push_back(Cue::Wait(3400));
-        p.queue.push_back(Cue::SetStat { stat: "MadeLoveCounter".into(), range: None, value: Some(count + 1) });
-        p.queue.extend([Cue::Panel("Porori", "win"), Cue::HomingTip("Tooltip_yaru")]);
+        p.queue.push_back(Cue::SetStat {
+            stat: "MadeLoveCounter".into(),
+            range: None,
+            value: Some(count + 1),
+        });
+        p.queue
+            .extend([Cue::Panel("Porori", "win"), Cue::HomingTip("Tooltip_yaru")]);
         Some(p)
     }
 
@@ -433,11 +515,21 @@ impl Playback {
         let mut p = Self::start("Ending_Needy").expect("Needy script");
         p.queue = if alive {
             VecDeque::from([
-                Cue::Wait(12600), Cue::Close("Webcam".into()),
-                Cue::Tweet { id: "Ending_Kyouizon_ChoutenTweet001".into(), kuso: vec![] },
-                Cue::Tweet { id: "Ending_Kyouizon_AmechanTweet001".into(), kuso: vec![] },
-                Cue::Window("Poketter".into()), Cue::Maximize("Poketter".into()), Cue::Wait(3400),
-                Cue::Achievement("Ending_Needy".into()), Cue::Window("EndingDialog".into()),
+                Cue::Wait(12600),
+                Cue::Close("Webcam".into()),
+                Cue::Tweet {
+                    id: "Ending_Kyouizon_ChoutenTweet001".into(),
+                    kuso: vec![],
+                },
+                Cue::Tweet {
+                    id: "Ending_Kyouizon_AmechanTweet001".into(),
+                    kuso: vec![],
+                },
+                Cue::Window("Poketter".into()),
+                Cue::Maximize("Poketter".into()),
+                Cue::Wait(3400),
+                Cue::Achievement("Ending_Needy".into()),
+                Cue::Window("EndingDialog".into()),
             ])
         } else {
             p.scripts.method("Ending_Needy", "DieByNeedyEvent").into()
@@ -451,8 +543,15 @@ impl Playback {
 
     pub fn ideon_flash(&self, g: &mut Game, now: f64, roll: &mut dyn FnMut(u32) -> u32) -> Option<f32> {
         let elapsed = now - self.ideon_start?;
-        if !(0.0..9.0).contains(&elapsed) { return None; }
-        for (ty, range) in [(StatusType::Follower, 9_999_998), (StatusType::Stress, 99), (StatusType::Love, 99), (StatusType::Yami, 99)] {
+        if !(0.0..9.0).contains(&elapsed) {
+            return None;
+        }
+        for (ty, range) in [
+            (StatusType::Follower, 9_999_998),
+            (StatusType::Stress, 99),
+            (StatusType::Love, 99),
+            (StatusType::Yami, 99),
+        ] {
             g.status.set(ty, 1 + roll(range) as i32);
         }
         Some(((elapsed - 2.0).max(0.0) * 10.0) as f32)
@@ -463,36 +562,34 @@ impl Playback {
     }
 }
 
-
 #[derive(Debug, Clone, Copy)]
 pub struct PlayCtx {
-    
     pub happy_seen: bool,
-    
+
     pub internet_ok: bool,
 }
 
 impl Default for PlayCtx {
     fn default() -> Self {
-        Self { happy_seen: false, internet_ok: true }
+        Self {
+            happy_seen: false,
+            internet_ok: true,
+        }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    
     Simple,
-    
+
     Normal,
-    
+
     Happy,
-    
-    
+
     Meta,
 }
 
 impl Playback {
-    
     pub fn start(class: &str) -> Option<Self> {
         Self::start_with(class, PlayCtx::default())
     }
@@ -515,14 +612,16 @@ impl Playback {
         let stops: &[&str] = match kind {
             Kind::Normal => &["OnLonglineAsync"],
             Kind::Happy => &["GoHappy"],
-            
+
             Kind::Meta => &["startCast"],
             Kind::Simple => &[],
         };
         let mut queue = VecDeque::new();
         for cue in scripts.playback_cues(class, "startEvent", stops) {
             if matches!(cue, Cue::End) {
-                let completed_day = class.strip_prefix("Ending_Completed_Day").and_then(|n| n.parse::<u8>().ok());
+                let completed_day = class
+                    .strip_prefix("Ending_Completed_Day")
+                    .and_then(|n| n.parse::<u8>().ok());
                 if class == "Ending_Completed" || matches!(completed_day, Some(2..=21 | 23..=29)) {
                     queue.push_back(Cue::QueueEvent("DayPassing".into()));
                 }
@@ -541,13 +640,28 @@ impl Playback {
                 if let Cue::Tweet { id, .. } = &cue {
                     use crate::stream::Lang::*;
                     let suffix = match lang {
-                        Jp => "", En => "_en", Ru => "_ru", Cn => "_cn", Tw => "_tch", Ko => "_ko",
-                        Vn => "_vn", Fr => "_fr", It => "_it", Ge => "_ge", Sp => "_sp",
+                        Jp => "",
+                        En => "_en",
+                        Ru => "_ru",
+                        Cn => "_cn",
+                        Tw => "_tch",
+                        Ko => "_ko",
+                        Vn => "_vn",
+                        Fr => "_fr",
+                        It => "_it",
+                        Ge => "_ge",
+                        Sp => "_sp",
                     };
-                    if id.strip_prefix("Ending_AV_Tweet001") != Some(suffix) { continue; }
+                    if id.strip_prefix("Ending_AV_Tweet001") != Some(suffix) {
+                        continue;
+                    }
                 }
             }
-            if matches!(class, "Ending_Healthy" | "Ending_Ntr_AfterHaishin" | "Ending_Av" | "Ending_Jikka") && matches!(cue, Cue::End) {
+            if matches!(
+                class,
+                "Ending_Healthy" | "Ending_Ntr_AfterHaishin" | "Ending_Av" | "Ending_Jikka"
+            ) && matches!(cue, Cue::End)
+            {
                 queue.push_back(Cue::Window("EndingDialog".into()));
             }
             if class == "Ending_NetShut" && matches!(&cue, Cue::Achievement(id) if id == class) {
@@ -564,16 +678,33 @@ impl Playback {
                 }
                 if let Cue::JineRaw { id, count } = &cue {
                     for _ in 1..*count {
-                        queue.push_back(Cue::JineRaw { id: id.clone(), count: 1 });
+                        queue.push_back(Cue::JineRaw {
+                            id: id.clone(),
+                            count: 1,
+                        });
                         queue.push_back(Cue::Wait(30));
                     }
-                    queue.push_back(Cue::JineRaw { id: id.clone(), count: 1 });
+                    queue.push_back(Cue::JineRaw {
+                        id: id.clone(),
+                        count: 1,
+                    });
                     continue;
                 }
             }
             queue.push_back(cue);
         }
-        Some(Self { ideon_start: None, scripts, class: class.to_string(), queue, kind, awaiting: None, waiting_night: false, ctx, emitted: vec![], seen_achievements: Default::default() })
+        Some(Self {
+            ideon_start: None,
+            scripts,
+            class: class.to_string(),
+            queue,
+            kind,
+            awaiting: None,
+            waiting_night: false,
+            ctx,
+            emitted: vec![],
+            seen_achievements: Default::default(),
+        })
     }
 
     pub fn finished(&self) -> bool {
@@ -584,18 +715,15 @@ impl Playback {
         self.awaiting.as_deref()
     }
 
-    
     pub fn take_events(&mut self) -> Vec<String> {
         std::mem::take(&mut self.emitted)
     }
 
-    
     pub fn next(&mut self, g: &mut Game, roll: &mut dyn FnMut(u32) -> u32) -> Option<Cue> {
         if self.awaiting.is_some() {
             return None;
         }
         if self.waiting_night {
-            
             if g.status.get(StatusType::DayPart) != 3 {
                 return None;
             }
@@ -614,8 +742,11 @@ impl Playback {
                 return Some(Cue::WaitNight);
             }
             Cue::Call(m) if self.kind == Kind::Happy && m == "GoHappy" => {
-                
-                let method = if !self.ctx.happy_seen || self.ctx.internet_ok { "GoHappy" } else { "GoNetshut" };
+                let method = if !self.ctx.happy_seen || self.ctx.internet_ok {
+                    "GoHappy"
+                } else {
+                    "GoNetshut"
+                };
                 for c in self.scripts.flatten(&self.class, method, &[]).into_iter().rev() {
                     self.queue.push_front(c);
                 }
@@ -623,17 +754,25 @@ impl Playback {
             }
             Cue::Call(m) if self.kind == Kind::Normal && m == "OnLonglineAsync" => {
                 match g.trauma {
-                    
                     None => {
-                        for c in self.scripts.playback_cues(&self.class, "BlockedByeBye", &[]).into_iter().rev() {
+                        for c in self
+                            .scripts
+                            .playback_cues(&self.class, "BlockedByeBye", &[])
+                            .into_iter()
+                            .rev()
+                        {
                             self.queue.push_front(c);
                         }
                     }
                     Some(_) => {
-                        
-                        let opts: Vec<String> = (1..=5).map(|i| format!("Ending_Normal_JINE004_Option{i:03}")).collect();
+                        let opts: Vec<String> =
+                            (1..=5).map(|i| format!("Ending_Normal_JINE004_Option{i:03}")).collect();
                         self.queue.push_front(Cue::Prompt(opts));
-                        for c in [Cue::Jine("Ending_Normal_JINE004".into()), Cue::Jine("Ending_Normal_JINE003".into()), Cue::Wait(2200)] {
+                        for c in [
+                            Cue::Jine("Ending_Normal_JINE004".into()),
+                            Cue::Jine("Ending_Normal_JINE003".into()),
+                            Cue::Wait(2200),
+                        ] {
                             self.queue.push_front(c);
                         }
                     }
@@ -652,7 +791,10 @@ impl Playback {
                 let text = crate::scene::sys_text("Ending_Happy_System001").unwrap_or_default();
                 g.notifications.add_uraura(&text);
             }
-            ("Ending_Bad" | "Ending_Normal" | "Ending_Work" | "Ending_Sukisuki" | "Ending_Yarisute" | "Ending_Ideon", Cue::NowEnding(_)) => {
+            (
+                "Ending_Bad" | "Ending_Normal" | "Ending_Work" | "Ending_Sukisuki" | "Ending_Yarisute" | "Ending_Ideon",
+                Cue::NowEnding(_),
+            ) => {
                 g.shortcuts_enabled = false;
             }
             ("Ending_Normal", Cue::Window(app)) if app == "Poketter" => g.windows.uncloseable(app),
@@ -672,20 +814,24 @@ impl Playback {
                 g.windows.maximize(app);
                 g.windows.uncloseable(app);
             }
-            ("Ending_Healthy" | "Ending_Ntr_AfterHaishin" | "Ending_Yarisute" | "Ending_Stressful", Cue::Window(app)) if app == "Poketter" => {
+            (
+                "Ending_Healthy" | "Ending_Ntr_AfterHaishin" | "Ending_Yarisute" | "Ending_Stressful",
+                Cue::Window(app),
+            ) if app == "Poketter" => {
                 g.windows.maximize(app);
                 g.windows.uncloseable(app);
             }
             ("Ending_Av", Cue::Window(app)) if app == "Result" => g.windows.uncloseable(app),
             ("Ending_Av", Cue::Se(sound)) if sound == "SE_wow" => g.status.update(StatusType::Follower, 50_000),
-            ("Ending_Av" | "Ending_Jikka" | "Ending_Healthy" | "Ending_Ntr", Cue::NowEnding(_)) => g.shortcuts_enabled = false,
+            ("Ending_Av" | "Ending_Jikka" | "Ending_Healthy" | "Ending_Ntr", Cue::NowEnding(_)) => {
+                g.shortcuts_enabled = false
+            }
             _ => {}
         }
         self.emitted.extend(ev);
         Some(cue)
     }
 
-    
     pub fn choose(&mut self, g: &Game, idx: usize) -> bool {
         let Some(opts) = self.awaiting.take() else { return false };
         if idx >= opts.len() {
@@ -697,7 +843,10 @@ impl Playback {
             self.queue = VecDeque::from([
                 Cue::Wait(6000),
                 Cue::Jine("Ending_Work_Last".into()),
-                Cue::Bgm { id: "BGM_ending_kenjo".into(), looped: early },
+                Cue::Bgm {
+                    id: "BGM_ending_kenjo".into(),
+                    looped: early,
+                },
             ]);
             let award = Cue::Achievement(self.class.clone());
             let wait = Cue::Wait(6000);
@@ -706,7 +855,7 @@ impl Playback {
             return true;
         }
         if self.kind != Kind::Normal {
-            return true; 
+            return true;
         }
         let answer = g.trauma.map(|t| (t - 1) as usize);
         let method = if Some(idx) == answer { "Seikai" } else { "BlockedByeBye" };
@@ -716,11 +865,6 @@ impl Playback {
         true
     }
 }
-
-
-
-
-
 
 pub const META_TYPE_PER_CHAR: f32 = 0.3;
 pub const META_MIDDLE: f32 = 2.2;
@@ -748,16 +892,16 @@ pub struct MetaScene {
     wait: f32,
     pub label1: Option<String>,
     pub label2: Option<String>,
-    
+
     pub body: bool,
-    
+
     pub hand: bool,
     pub waiting_click: bool,
-    
+
     pub ending: bool,
-    
+
     pub finished: bool,
-    
+
     pub elapsed: f32,
     events: Vec<String>,
 }
@@ -775,25 +919,30 @@ impl MetaScene {
         let table = crate::master::ten_comment();
         let t = |id: &str| Self::text(&table, id, lang);
         let mut queue = VecDeque::new();
-        
-        for id in ["Ending_Meta_Comment001", "Ending_Meta_Comment002", "Ending_Meta_Comment003", "Ending_Meta005"] {
+
+        for id in [
+            "Ending_Meta_Comment001",
+            "Ending_Meta_Comment002",
+            "Ending_Meta_Comment003",
+            "Ending_Meta005",
+        ] {
             queue.push_back(MetaStep::Speak(t(id)));
         }
         queue.push_back(MetaStep::Button1(t("Ending_Meta006_pi")));
         queue.push_back(MetaStep::WaitClick);
-        
+
         for id in ["Ending_Meta007", "Ending_Meta008", "Ending_Meta009", "Ending_Meta010"] {
             queue.push_back(MetaStep::Speak(t(id)));
         }
         queue.push_back(MetaStep::Button1(t("Ending_Meta011_pi")));
         queue.push_back(MetaStep::WaitClick);
-        
+
         queue.push_back(MetaStep::Speak(t("Ending_Meta012")));
         queue.push_back(MetaStep::Speak(t("Ending_Meta013")));
         queue.push_back(MetaStep::Button1(t("Ending_Meta014_pi")));
         queue.push_back(MetaStep::Button2(t("Ending_Meta015_pi")));
         queue.push_back(MetaStep::WaitClick);
-        
+
         queue.push_back(MetaStep::Speak(t("Ending_Meta016")));
         queue.push_back(MetaStep::Speak(t("Ending_Meta_Comment004")));
         queue.push_back(MetaStep::Body(false));
@@ -821,7 +970,6 @@ impl MetaScene {
         }
     }
 
-    
     pub fn visible_text(&self) -> String {
         self.line.chars().take(self.shown).collect()
     }
@@ -830,7 +978,6 @@ impl MetaScene {
         (self.label1.as_deref(), self.label2.as_deref())
     }
 
-    
     pub fn click(&mut self, button: usize) -> bool {
         if !self.waiting_click {
             return false;
@@ -851,7 +998,6 @@ impl MetaScene {
         true
     }
 
-    
     pub fn skip(&mut self) {
         if self.finished || self.waiting_click {
             return;
@@ -933,8 +1079,14 @@ impl MetaScene {
                     self.events.push("wait click".into());
                     return;
                 }
-                MetaStep::Body(v) => { self.body = v; self.events.push(format!("body {v}")); }
-                MetaStep::Hand(v) => { self.hand = v; self.events.push(format!("hand {v}")); }
+                MetaStep::Body(v) => {
+                    self.body = v;
+                    self.events.push(format!("body {v}"));
+                }
+                MetaStep::Hand(v) => {
+                    self.hand = v;
+                    self.events.push(format!("hand {v}"));
+                }
                 MetaStep::Wait(secs) => {
                     self.wait = secs;
                     return;
@@ -963,20 +1115,28 @@ impl Default for MetaScene {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{audio, endings, master};
     use crate::game::Ending;
+    use crate::{audio, endings, master};
 
     #[test]
     fn stop_by_type_is_extracted_for_completed_days() {
-        
-        
         let s = EndingScripts::new();
-        for cls in ["Ending_Completed_Day2", "Ending_Completed_Day7", "Ending_Completed_Day8", "Ending_Completed_Day10", "Ending_Completed_Day17", "Ending_Completed_Day20"] {
+        for cls in [
+            "Ending_Completed_Day2",
+            "Ending_Completed_Day7",
+            "Ending_Completed_Day8",
+            "Ending_Completed_Day10",
+            "Ending_Completed_Day17",
+            "Ending_Completed_Day20",
+        ] {
             let cues = s.method(cls, "startEvent");
             assert!(cues.contains(&Cue::Se("SE_gamePlay".into())), "{cls}: нет SE_gamePlay");
-            assert!(cues.iter().any(|c| matches!(c, Cue::StopSe(id) if id == "SE_gamePlay")), "{cls}: нет StopSe(SE_gamePlay)");
+            assert!(
+                cues.iter().any(|c| matches!(c, Cue::StopSe(id) if id == "SE_gamePlay")),
+                "{cls}: нет StopSe(SE_gamePlay)"
+            );
         }
-        
+
         let day3 = s.method("Ending_Completed_Day3", "startEvent");
         assert!(day3.contains(&Cue::Se("SE_gosogoso".into())));
         assert!(!day3.iter().any(|c| matches!(c, Cue::StopSe(_))));
@@ -1007,7 +1167,9 @@ mod tests {
                                 }
                             }
                         }
-                        Cue::Bgm { id, .. } | Cue::Se(id) | Cue::StopSe(id) if audio::find(&sounds, id).is_none() => missing.push(format!("{class}:{m}: sound {id}")),
+                        Cue::Bgm { id, .. } | Cue::Se(id) | Cue::StopSe(id) if audio::find(&sounds, id).is_none() => {
+                            missing.push(format!("{class}:{m}: sound {id}"))
+                        }
                         _ => {}
                     }
                 }
@@ -1037,9 +1199,20 @@ mod tests {
                 None => break,
             }
         }
-        assert!(saw_calls.contains(&"GenerateWindowOutOfScreen".to_string()), "{saw_calls:?}");
-        assert!(saw_calls.contains(&"PopWindows".to_string()), "PopWindows не развернулся в отдельные SE");
-        let ideon: Vec<&crate::windows::Window> = g.windows.list().iter().filter(|w| w.tag.as_deref() == Some(IDEON_TAG)).collect();
+        assert!(
+            saw_calls.contains(&"GenerateWindowOutOfScreen".to_string()),
+            "{saw_calls:?}"
+        );
+        assert!(
+            saw_calls.contains(&"PopWindows".to_string()),
+            "PopWindows не развернулся в отдельные SE"
+        );
+        let ideon: Vec<&crate::windows::Window> = g
+            .windows
+            .list()
+            .iter()
+            .filter(|w| w.tag.as_deref() == Some(IDEON_TAG))
+            .collect();
         assert_eq!(ideon.len(), 7, "семь компактных окон Ideon");
         let mut order = g.windows.get("Poketter").unwrap().task_order;
         for app in IDEON_COMPACT {
@@ -1050,9 +1223,9 @@ mod tests {
         assert!(ideon.iter().all(|w| w.kind == crate::windows::WinKind::Compact));
         assert!(!g.shortcuts_enabled);
         assert!(ideon.iter().all(|w| w.closeable == (w.app != "Ideon_taiki")));
-        
+
         assert!(ideon.iter().all(|w| w.x < 1500.0 && w.y < 1500.0), "{ideon:?}");
-        
+
         assert!(g.windows.take_sounds().iter().filter(|s| **s == "SE_kari").count() >= 7);
     }
 
@@ -1063,7 +1236,7 @@ mod tests {
         g.windows.new_window("TaskManager", false);
         g.windows.new_window("Jine", false);
         let mut p = Playback::start("Ending_Normal").unwrap();
-        g.trauma = None; 
+        g.trauma = None;
         let mut n = 0;
         loop {
             match p.next(&mut g, &mut |_| 0) {
@@ -1077,8 +1250,15 @@ mod tests {
         assert_eq!(g.windows.count(), 1);
         assert!(g.windows.is_app_active("EndingDialog"));
         assert!(!g.windows.get("EndingDialog").unwrap().closeable);
-        assert!(g.windows.take_sounds().iter().filter(|s| **s == "SE_window_close").count() >= 3);
-        
+        assert!(
+            g.windows
+                .take_sounds()
+                .iter()
+                .filter(|s| **s == "SE_window_close")
+                .count()
+                >= 3
+        );
+
         let mut g = Game::new();
         let mut p = Playback::start("Ending_Ideon").unwrap();
         while p.next(&mut g, &mut |_| 5).is_some() {}
@@ -1088,23 +1268,31 @@ mod tests {
     #[test]
     fn option_branches_do_not_duplicate_achievements() {
         let s = EndingScripts::new();
-        
-        
+
         let work = s.flatten("Ending_Work", "startEvent", &[]);
-        assert_eq!(work.iter().filter(|c| matches!(c, Cue::Achievement(_))).count(), 1, "{work:?}");
+        assert_eq!(
+            work.iter().filter(|c| matches!(c, Cue::Achievement(_))).count(),
+            1,
+            "{work:?}"
+        );
         let meta = s.flatten("Ending_Meta", "startEvent", &[]);
-        assert_eq!(meta.iter().filter(|c| matches!(c, Cue::Achievement(_))).count(), 1, "{meta:?}");
+        assert_eq!(
+            meta.iter().filter(|c| matches!(c, Cue::Achievement(_))).count(),
+            1,
+            "{meta:?}"
+        );
     }
 
     #[test]
     fn kyouso_ending_only_sets_flag_and_queues_the_stream() {
-        
-        
-        
         let s = EndingScripts::new();
         assert_eq!(
             s.flatten("Ending_Kyouso", "startEvent", &[]),
-            vec![Cue::NowEnding("Ending_Kyouso".into()), Cue::QueueEvent("Action_HaishinStart".into()), Cue::End]
+            vec![
+                Cue::NowEnding("Ending_Kyouso".into()),
+                Cue::QueueEvent("Action_HaishinStart".into()),
+                Cue::End
+            ]
         );
         let mut g = Game::new();
         g.is_gedatsu = true;
@@ -1143,10 +1331,18 @@ mod tests {
                 assert_eq!(game.flags.alpha.as_deref(), Some("Yamihaishin"));
                 assert_eq!(game.flags.alpha_level, 5);
                 let context = crate::live::StreamCtx {
-                    day: 10, loop_count: 1, now_ending: game.flags.now_ending_name.as_deref(),
-                    is_gedatsu: false, is_horror: false, alpha: game.flags.alpha.as_deref().unwrap(), level: game.flags.alpha_level,
+                    day: 10,
+                    loop_count: 1,
+                    now_ending: game.flags.now_ending_name.as_deref(),
+                    is_gedatsu: false,
+                    is_horror: false,
+                    alpha: game.flags.alpha.as_deref().unwrap(),
+                    level: game.flags.alpha_level,
                 };
-                assert_eq!(crate::live::choose_scenario(&context, &crate::live::scenarios()).as_deref(), Some("Netatip_Yamihaishin_Level5"));
+                assert_eq!(
+                    crate::live::choose_scenario(&context, &crate::live::scenarios()).as_deref(),
+                    Some("Netatip_Yamihaishin_Level5")
+                );
                 return;
             }
         }
@@ -1155,8 +1351,6 @@ mod tests {
 
     #[test]
     fn playback_awards_each_achievement_once() {
-        
-        
         for class in ["Ending_Work", "Ending_Meta", "Ending_Needy"] {
             let mut g = Game::new();
             g.trauma = Some(1);
@@ -1186,7 +1380,7 @@ mod tests {
     #[test]
     fn final_endings_play_to_completion() {
         use crate::status::StatusType as St;
-        
+
         let cases = [
             (Ending::Bad, 1, 40, 15, false, false),
             (Ending::Work, 1, 60, 15, false, false),
@@ -1204,10 +1398,13 @@ mod tests {
             g.status.set(St::Love, love);
             g.status.set(St::Yami, yami);
             g.is_gedatsu = gedatsu;
-            if angel5 { g.neta.used_alpha.insert(("Angel", 5)); }
+            if angel5 {
+                g.neta.used_alpha.insert(("Angel", 5));
+            }
             assert_eq!(g.choose_ending(), e, "выбор концовки по статам");
             let class = endings::class_id(e);
-            let mut p = Playback::start_with(class, PlayCtx::default()).unwrap_or_else(|| panic!("{class}: нет скрипта"));
+            let mut p =
+                Playback::start_with(class, PlayCtx::default()).unwrap_or_else(|| panic!("{class}: нет скрипта"));
             let mut saw_content = false;
             let mut steps = 0;
             loop {
@@ -1216,8 +1413,12 @@ mod tests {
                     Some(Cue::Prompt(_)) => {
                         p.choose(&g, 0);
                     }
-                    Some(Cue::Jine(_)) | Some(Cue::Bgm { .. }) | Some(Cue::Window(_)) | Some(Cue::Tweet { .. })
-                    | Some(Cue::QueueEvent(_)) | Some(Cue::NowEnding(_)) => saw_content = true,
+                    Some(Cue::Jine(_))
+                    | Some(Cue::Bgm { .. })
+                    | Some(Cue::Window(_))
+                    | Some(Cue::Tweet { .. })
+                    | Some(Cue::QueueEvent(_))
+                    | Some(Cue::NowEnding(_)) => saw_content = true,
                     Some(_) => {}
                     None => break,
                 }
@@ -1232,13 +1433,23 @@ mod tests {
     }
 
     #[test]
-    fn flatten_follows_calls() {        let s = EndingScripts::new();
+    fn flatten_follows_calls() {
+        let s = EndingScripts::new();
         let seikai = s.flatten("Ending_Normal", "Seikai", &[]);
         assert!(seikai.contains(&Cue::Jine("Ending_Normal_JINE005".into())));
-        assert!(seikai.contains(&Cue::Tweet { id: "Ending_Normal_ChoutenTweet004".into(), kuso: vec![] }), "через hibi → hutuutumannai");
-        assert!(seikai.contains(&Cue::Achievement("Ending_Normal".into())), "заканчивается BlockedByeBye");
+        assert!(
+            seikai.contains(&Cue::Tweet {
+                id: "Ending_Normal_ChoutenTweet004".into(),
+                kuso: vec![]
+            }),
+            "через hibi → hutuutumannai"
+        );
+        assert!(
+            seikai.contains(&Cue::Achievement("Ending_Normal".into())),
+            "заканчивается BlockedByeBye"
+        );
         assert_eq!(seikai.last(), Some(&Cue::End));
-        
+
         let stopped = s.flatten("Ending_Normal", "Seikai", &["hibi"]);
         assert_eq!(stopped.last(), Some(&Cue::Call("hibi".into())));
     }
@@ -1246,20 +1457,30 @@ mod tests {
     #[test]
     fn stop_cues_keep_bgm_and_stop_all_apart() {
         let s = EndingScripts::new();
-        
+
         assert!(s.method("Ending_Ideon", "startEvent").contains(&Cue::StopAudio));
-        
+
         assert!(s.method("Ending_Needy", "DieByNeedyEvent").contains(&Cue::StopAll));
-        assert!(s.method("Ending_Sucide_haishin", "StartScenario").contains(&Cue::StopAll));
+        assert!(s
+            .method("Ending_Sucide_haishin", "StartScenario")
+            .contains(&Cue::StopAll));
         assert!(s.method("Ending_Needy", "OnStartNeedyEnd").contains(&Cue::StopAudio));
-        
+
         let die = s.method("Ending_Needy", "DieByNeedyEvent");
-        assert!(!die.iter().any(|c| matches!(c, Cue::Bgm { .. })), "в DieByNeedyEvent музыка не возвращается");
+        assert!(
+            !die.iter().any(|c| matches!(c, Cue::Bgm { .. })),
+            "в DieByNeedyEvent музыка не возвращается"
+        );
     }
 
-    
     fn click_maturo(g: &mut Game) {
-        let id = g.notifications.list().iter().find(|n| n.kind == crate::notifications::Kind::Maturo).expect("Maturo").id;
+        let id = g
+            .notifications
+            .list()
+            .iter()
+            .find(|n| n.kind == crate::notifications::Kind::Maturo)
+            .expect("Maturo")
+            .id;
         let mut notes = std::mem::take(&mut g.notifications);
         notes.click(id, g);
         g.notifications = notes;
@@ -1284,15 +1505,22 @@ mod tests {
         drain(&mut p, &mut g);
         click_maturo(&mut g);
         let cues = drain(&mut p, &mut g);
-        assert!(cues.windows(2).any(|w| w == [Cue::HideGirl, Cue::Window("Poketter".into())]));
-        assert!(cues.windows(3).any(|w| w == [Cue::BlockPoketter, Cue::Shader("None".into()), Cue::Jine("Ending_Work_Last".into())]));
+        assert!(cues
+            .windows(2)
+            .any(|w| w == [Cue::HideGirl, Cue::Window("Poketter".into())]));
+        assert!(cues.windows(3).any(|w| w
+            == [
+                Cue::BlockPoketter,
+                Cue::Shader("None".into()),
+                Cue::Jine("Ending_Work_Last".into())
+            ]));
         assert!(cues.ends_with(&[Cue::Achievement("Ending_Bad".into()), Cue::Osimai, Cue::End]));
         assert!(p.finished());
     }
 
     #[test]
     fn ending_start_options_match_source_order() {
-        use crate::needy_end::{NeedyEnding, Prompt, LONG_MESSAGE_OPTIONS, odekake_label};
+        use crate::needy_end::{odekake_label, NeedyEnding, Prompt, LONG_MESSAGE_OPTIONS};
 
         fn groups(class: &str) -> Vec<Vec<String>> {
             let source = std::fs::read_to_string(format!("decomp/ngov3/{class}.cs")).unwrap();
@@ -1300,7 +1528,13 @@ mod tests {
             for (at, _) in source.match_indices(".StartOption(") {
                 let arg = source[at..].split_once('(').unwrap().1.split_once(')').unwrap().0;
                 let list = if arg == "resList" {
-                    source[..at].rsplit_once("resList = ").unwrap().1.split_once(';').unwrap().0
+                    source[..at]
+                        .rsplit_once("resList = ")
+                        .unwrap()
+                        .1
+                        .split_once(';')
+                        .unwrap()
+                        .0
                 } else {
                     arg
                 };
@@ -1309,7 +1543,11 @@ mod tests {
                     continue;
                 }
                 let ids = list.split_once('{').unwrap().1.split_once('}').unwrap().0;
-                groups.push(ids.split(',').map(|s| s.trim().strip_prefix("JineType.").unwrap().to_owned()).collect());
+                groups.push(
+                    ids.split(',')
+                        .map(|s| s.trim().strip_prefix("JineType.").unwrap().to_owned())
+                        .collect(),
+                );
             }
             groups
         }
@@ -1346,7 +1584,9 @@ mod tests {
         let night = e.on_day_part(&g).unwrap();
         assert_eq!(night.prompt, Some(Prompt::Options(expected[0].clone())));
         let date = e.choose(&g, 0, &mut |_| 0).unwrap();
-        let Some(Prompt::Options(places)) = date.prompt else { panic!() };
+        let Some(Prompt::Options(places)) = date.prompt else {
+            panic!()
+        };
         assert_eq!(places.len(), 4);
         assert!(places.windows(2).all(|pair| pair[0] <= pair[1]));
         let answer = odekake_label("OdekakeShibuya", crate::settings::current_lang());
@@ -1375,7 +1615,14 @@ mod tests {
             assert!(!w.closeable);
             assert_eq!((w.x, w.y), (0.0, 0.0));
             let cues = drain(&mut p, &mut g);
-            assert!(cues.starts_with(&[Cue::Wait(6000), Cue::Jine("Ending_Work_Last".into()), Cue::Bgm { id: "BGM_ending_kenjo".into(), looped: choice == 2 }]));
+            assert!(cues.starts_with(&[
+                Cue::Wait(6000),
+                Cue::Jine("Ending_Work_Last".into()),
+                Cue::Bgm {
+                    id: "BGM_ending_kenjo".into(),
+                    looped: choice == 2
+                }
+            ]));
             let award = Cue::Achievement("Ending_Work".into());
             assert_eq!(cues[if choice == 2 { 3 } else { 4 }], award);
             assert_eq!(cues[if choice == 2 { 4 } else { 3 }], Cue::Wait(6000));
@@ -1394,7 +1641,13 @@ mod tests {
         assert_eq!(cues[..love].iter().filter(|c| matches!(c, Cue::Jine(_))).count(), 4);
         assert_eq!(cues[end - 1], Cue::Achievement("Ending_Sukisuki".into()));
         assert!(g.windows.is_app_open("EndingDialog"));
-        assert_eq!(cues[end + 1..].windows(2).filter(|w| matches!(w, [Cue::Jine(_), Cue::Wait(300)])).count(), 100);
+        assert_eq!(
+            cues[end + 1..]
+                .windows(2)
+                .filter(|w| matches!(w, [Cue::Jine(_), Cue::Wait(300)]))
+                .count(),
+            100
+        );
         assert!(p.finished());
     }
 
@@ -1405,7 +1658,7 @@ mod tests {
         let mut p = Playback::start("Ending_Normal").unwrap();
         let a = drain(&mut p, &mut g);
         assert_eq!(a.last(), Some(&Cue::WaitNight));
-        
+
         g.status.set(StatusType::DayPart, 1);
         assert!(p.next(&mut g, &mut |_| 0).is_none());
         click_maturo(&mut g);
@@ -1413,19 +1666,38 @@ mod tests {
         assert!(g.flags.now_ending && g.flags.now_ending_name.as_deref() == Some("Normal"));
         assert_eq!(a.iter().filter(|c| matches!(c, Cue::Jine(_))).count(), 3);
         let b = drain(&mut p, &mut g);
-        assert!(b.contains(&Cue::Tweet { id: "Ending_Normal_ChoutenTweet003".into(), kuso: vec![] }));
-        let Some(Cue::Prompt(opts)) = b.last().cloned() else { panic!("{b:?}") };
+        assert!(b.contains(&Cue::Tweet {
+            id: "Ending_Normal_ChoutenTweet003".into(),
+            kuso: vec![]
+        }));
+        let Some(Cue::Prompt(opts)) = b.last().cloned() else {
+            panic!("{b:?}")
+        };
         assert_eq!(opts.len(), 5);
         assert!(p.awaiting_choice().is_some());
         assert!(p.next(&mut g, &mut |_| 0).is_none(), "пока не ответили — стоп");
         assert!(!p.choose(&g, 9));
-        assert!(p.choose(&g, 1)); 
+        assert!(p.choose(&g, 1));
         let c = drain(&mut p, &mut g);
         assert!(c.contains(&Cue::Jine("Ending_Normal_JINE005".into())));
-        assert!(c.windows(5).any(|w| w == [Cue::AnmakuWeight(0.0), Cue::Panel("Body", "in"),
-            Cue::Wait(4400), Cue::Panel("Body", "win"), Cue::Shader("Noisy".into())]));
+        assert!(c.windows(5).any(|w| w
+            == [
+                Cue::AnmakuWeight(0.0),
+                Cue::Panel("Body", "in"),
+                Cue::Wait(4400),
+                Cue::Panel("Body", "win"),
+                Cue::Shader("Noisy".into())
+            ]));
         assert!(!g.windows.get("Poketter").unwrap().closeable);
-        assert_eq!(c.iter().filter_map(|c| match c { Cue::AnmakuWeight(w) => Some(*w), _ => None }).collect::<Vec<_>>(), [0.2, 0.3, 0.4, 0.0]);
+        assert_eq!(
+            c.iter()
+                .filter_map(|c| match c {
+                    Cue::AnmakuWeight(w) => Some(*w),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            [0.2, 0.3, 0.4, 0.0]
+        );
         assert!(c.ends_with(&[Cue::Achievement("Ending_Normal".into()), Cue::Osimai, Cue::End]));
         assert_eq!(g.achievements, vec!["Ending_Normal".to_string()]);
         assert!(p.finished());
@@ -1441,12 +1713,15 @@ mod tests {
         drain(&mut p, &mut g);
         assert!(p.choose(&g, 0));
         let c = drain(&mut p, &mut g);
-        assert!(!c.contains(&Cue::Jine("Ending_Normal_JINE005".into())), "плохая развязка без хорошей сцены");
+        assert!(
+            !c.contains(&Cue::Jine("Ending_Normal_JINE005".into())),
+            "плохая развязка без хорошей сцены"
+        );
         assert!(c.contains(&Cue::Shader("Noisy".into())));
         assert!(c.contains(&Cue::BlockPoketter));
         assert!(c.ends_with(&[Cue::Achievement("Ending_Normal".into()), Cue::Osimai, Cue::End]));
         assert!(g.achievements.contains(&"Ending_Normal".to_string()));
-        
+
         let mut g2 = Game::new();
         let mut p2 = Playback::start("Ending_Normal").unwrap();
         drain(&mut p2, &mut g2);
@@ -1491,14 +1766,22 @@ mod tests {
         g.status.set(MadeLoveCounter, 7);
         let mut p = Playback::start("Ending_Lust").unwrap();
         let cues = drain(&mut p, &mut g);
-        assert!(cues.windows(2).any(|w| w == [Cue::HomingTip("Tooltip_yaru"), Cue::Window("AsobuLust".into())]));
-        assert!(cues.windows(3).any(|w| w == [Cue::Shader("Otona".into()), Cue::Panel("Porori", "in"), Cue::Wait(2200)]));
+        assert!(cues
+            .windows(2)
+            .any(|w| w == [Cue::HomingTip("Tooltip_yaru"), Cue::Window("AsobuLust".into())]));
+        assert!(cues
+            .windows(3)
+            .any(|w| w == [Cue::Shader("Otona".into()), Cue::Panel("Porori", "in"), Cue::Wait(2200)]));
         assert!(!g.windows.get("AsobuLust").unwrap().closeable);
         for expected in [8, 9] {
             let mut action = Playback::lust_step(&g).unwrap();
             let cues = drain(&mut action, &mut g);
             if expected == 8 {
-                assert!(cues.starts_with(&[Cue::Anim("stream_ame_out_e".into()), Cue::Wait(4000), Cue::Anim("stream_ame_h_heart".into())]));
+                assert!(cues.starts_with(&[
+                    Cue::Anim("stream_ame_out_e".into()),
+                    Cue::Wait(4000),
+                    Cue::Anim("stream_ame_h_heart".into())
+                ]));
             } else {
                 assert!(!cues.contains(&Cue::Wait(4000)));
             }
@@ -1526,7 +1809,10 @@ mod tests {
             g.status.set(DayIndex, 10);
             g.status.set(Follower, 9999);
             let events = match ending {
-                "Av" => { g.status.set(DayPart, 2); g.start_haishin("Hnahaisin", 5).unwrap() }
+                "Av" => {
+                    g.status.set(DayPart, 2);
+                    g.start_haishin("Hnahaisin", 5).unwrap()
+                }
                 "Jikka" => g.next_morning(&mut |_| 99),
                 _ => {
                     g.status.set(if ending == "Healthy" { Yami } else { Love }, 0);
@@ -1539,7 +1825,15 @@ mod tests {
             if ending == "Ntr" {
                 assert_eq!(p.take_events(), ["Action_HaishinStart"]);
                 let all = crate::live::scenarios();
-                let ctx = crate::live::StreamCtx { day: 10, loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: false, is_horror: false, alpha: "", level: 0 };
+                let ctx = crate::live::StreamCtx {
+                    day: 10,
+                    loop_count: 1,
+                    now_ending: g.flags.now_ending_name.as_deref(),
+                    is_gedatsu: false,
+                    is_horror: false,
+                    alpha: "",
+                    level: 0,
+                };
                 let name = crate::live::choose_scenario(&ctx, &all).unwrap();
                 let ten = crate::master::ten_comment();
                 let kuso = crate::master::kuso_comment();
@@ -1548,18 +1842,31 @@ mod tests {
                 stream.ending = Some(ending.into());
                 assert!(stream.remaining() > 0);
                 for _ in 0..1000 {
-                    if stream.finished() { break; }
+                    if stream.finished() {
+                        break;
+                    }
                     stream.play_one(9999, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
                 }
                 assert!(stream.finished());
                 p = Playback::start(crate::live::scenario_next(&name).unwrap()).unwrap();
                 cues.extend(run_all(&mut p, &mut g));
             }
-            let posts: Vec<_> = cues.iter().filter_map(|c| if let Cue::Tweet { id, .. } = c { Some(id.as_str()) } else { None }).collect();
+            let posts: Vec<_> = cues
+                .iter()
+                .filter_map(|c| {
+                    if let Cue::Tweet { id, .. } = c {
+                        Some(id.as_str())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
             match ending {
                 "Av" => {
                     assert_eq!(posts, ["Ending_AV_Tweet001_ru"]);
-                    assert!(cues.windows(3).any(|w| w == [Cue::Se("SE_zugyaaaann".into()), Cue::HideGirl, Cue::Wait(4400)]));
+                    assert!(cues
+                        .windows(3)
+                        .any(|w| w == [Cue::Se("SE_zugyaaaann".into()), Cue::HideGirl, Cue::Wait(4400)]));
                     assert_eq!(g.status.get(Follower), 59_999);
                     assert!(!g.windows.get("Result").unwrap().closeable);
                 }
@@ -1608,22 +1915,38 @@ mod tests {
             }
             let cues = run_all(&mut p, &mut g);
             if level == 5 {
-                assert!(cues.windows(2).any(|w| w == [Cue::Wait(106000), Cue::Window("LiveDark".into())]));
+                assert!(cues
+                    .windows(2)
+                    .any(|w| w == [Cue::Wait(106000), Cue::Window("LiveDark".into())]));
                 assert!(live::dark_cast_active(g.flags.now_ending_name.as_deref(), &g.windows));
                 assert!(!g.windows.get("LiveDark").unwrap().closeable);
             } else {
                 assert_eq!(p.take_events(), ["Action_HaishinStart"]);
             }
-            let ctx = StreamCtx { day: g.status.get(DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: false, is_horror: false, alpha: "Angel", level };
+            let ctx = StreamCtx {
+                day: g.status.get(DayIndex),
+                loop_count: 1,
+                now_ending: g.flags.now_ending_name.as_deref(),
+                is_gedatsu: false,
+                is_horror: false,
+                alpha: "Angel",
+                level,
+            };
             let name = live::choose_scenario(&ctx, &all).unwrap();
             assert_eq!(name, format!("{class}_haishin"));
             let mut stream = Session::new_lang(&name, &all, &ten, "Angel", level, crate::stream::Lang::Ru).unwrap();
             stream.ending = Some(ending.into());
             let mut captions = 0;
             for _ in 0..1000 {
-                if stream.finished() { break; }
+                if stream.finished() {
+                    break;
+                }
                 let step = stream.play_one(1_000_000, &ten, &comments, &mobs, &mut |_| 0).unwrap();
-                captions += step.outs.iter().filter(|o| matches!(o, live::Out::Jimaku { text, .. } if !text.is_empty())).count();
+                captions += step
+                    .outs
+                    .iter()
+                    .filter(|o| matches!(o, live::Out::Jimaku { text, .. } if !text.is_empty()))
+                    .count();
             }
             assert!(stream.finished() && captions > 1, "{name}: {captions}");
             if level == 5 {
@@ -1641,8 +1964,12 @@ mod tests {
         let mut p = Playback::start("Ending_NetShut").unwrap();
         let mut elapsed = 0;
         while let Some(cue) = p.next(&mut g, &mut |_| 0) {
-            if let Cue::Wait(ms) = cue { elapsed += ms; }
-            if g.windows.is_app_open("EndingDialog") { break; }
+            if let Cue::Wait(ms) = cue {
+                elapsed += ms;
+            }
+            if g.windows.is_app_open("EndingDialog") {
+                break;
+            }
         }
         assert_eq!(elapsed, 120000);
         let app = g.windows.get("App_Ending_Netshut").unwrap();
@@ -1658,14 +1985,18 @@ mod tests {
             let mut p = Playback::needy_finale(alive);
             let cues = run_all(&mut p, &mut g);
             assert!(p.finished());
-            assert!(!cues.iter().any(|c| matches!(c, Cue::Maturo | Cue::WaitNight | Cue::Prompt(_))));
+            assert!(!cues
+                .iter()
+                .any(|c| matches!(c, Cue::Maturo | Cue::WaitNight | Cue::Prompt(_))));
             assert!(g.achievements.iter().any(|id| id == "Ending_Needy"));
             assert_eq!(g.windows.is_app_open("EndingDialog"), alive);
             if alive {
                 let tweets = crate::master::tweet();
                 let mut variants = vec![];
                 for cue in cues {
-                    if let Cue::Tweet { id, .. } = cue { variants.extend(crate::tweetfetch::valid_variants(&tweets, &id)); }
+                    if let Cue::Tweet { id, .. } = cue {
+                        variants.extend(crate::tweetfetch::valid_variants(&tweets, &id));
+                    }
                 }
                 assert_eq!(variants, [true, false]);
             } else {
@@ -1681,7 +2012,9 @@ mod tests {
         let mut p = Playback::start(crate::live::scenario_next("Haishin_Happyend").unwrap()).unwrap();
         let mut messaged = false;
         while let Some(cue) = p.next(&mut g, &mut |_| 0) {
-            if cue == Cue::End { break; }
+            if cue == Cue::End {
+                break;
+            }
             assert!(!g.notifications.list().iter().any(|n| n.kind == Kind::Uraura));
             if let Cue::Jine(id) = cue {
                 assert_eq!(id, "Ending_Happy_JINE001");
@@ -1701,15 +2034,25 @@ mod tests {
     #[test]
     fn happy_first_time_goes_straight_to_the_last_stream() {
         let mut g = Game::new();
-        let mut p = Playback::start_with("Ending_Happy", PlayCtx { happy_seen: false, internet_ok: false }).unwrap();
+        let mut p = Playback::start_with(
+            "Ending_Happy",
+            PlayCtx {
+                happy_seen: false,
+                internet_ok: false,
+            },
+        )
+        .unwrap();
         let a = run_to_night(&mut p, &mut g);
         assert_eq!(a.iter().filter(|c| matches!(c, Cue::Jine(_))).count(), 6);
-        assert!(a.contains(&Cue::Bgm { id: "BGM_event_happy".into(), looped: true }));
+        assert!(a.contains(&Cue::Bgm {
+            id: "BGM_event_happy".into(),
+            looped: true
+        }));
         assert!(!g.flags.now_ending, "до ночи концовка ещё не началась");
         assert!(p.next(&mut g, &mut |_| 0).is_none(), "ждём ночь");
         click_maturo(&mut g);
         run_all(&mut p, &mut g);
-        
+
         assert_eq!(g.flags.now_ending_name.as_deref(), Some("Happy"));
         assert_eq!(p.take_events(), vec!["Action_HaishinStart".to_string()]);
         assert!(p.finished());
@@ -1717,9 +2060,19 @@ mod tests {
 
     #[test]
     fn happy_repeat_depends_on_internet() {
-        for (online, ending, events) in [(true, Some("Happy"), vec!["Action_HaishinStart"]), (false, None, vec!["Ending_NetShut"])] {
+        for (online, ending, events) in [
+            (true, Some("Happy"), vec!["Action_HaishinStart"]),
+            (false, None, vec!["Ending_NetShut"]),
+        ] {
             let mut g = Game::new();
-            let mut p = Playback::start_with("Ending_Happy", PlayCtx { happy_seen: true, internet_ok: online }).unwrap();
+            let mut p = Playback::start_with(
+                "Ending_Happy",
+                PlayCtx {
+                    happy_seen: true,
+                    internet_ok: online,
+                },
+            )
+            .unwrap();
             run_to_night(&mut p, &mut g);
             assert!(!p.needs_happy_probe(&g));
             click_maturo(&mut g);
@@ -1735,11 +2088,20 @@ mod tests {
     #[test]
     fn endings_call_years_pass_with_back_flag() {
         let s = EndingScripts::new();
-        for (class, method) in [("Ending_Yarisute", "eventContinue2"), ("Ending_Work", "startEvent"), ("Ending_Normal", "hibi")] {
-            assert!(s.method(class, method).contains(&Cue::YearsPass { back: true }), "{class}.{method}");
+        for (class, method) in [
+            ("Ending_Yarisute", "eventContinue2"),
+            ("Ending_Work", "startEvent"),
+            ("Ending_Normal", "hibi"),
+        ] {
+            assert!(
+                s.method(class, method).contains(&Cue::YearsPass { back: true }),
+                "{class}.{method}"
+            );
         }
-        
-        assert!(s.method("Ending_Yami_AfterHaishin", "startEvent").contains(&Cue::YearsPass { back: false }));
+
+        assert!(s
+            .method("Ending_Yami_AfterHaishin", "startEvent")
+            .contains(&Cue::YearsPass { back: false }));
     }
 
     #[test]
@@ -1752,7 +2114,7 @@ mod tests {
         assert_eq!(g.flags.now_ending_name.as_deref(), Some("Yarisute"));
         assert_eq!(a.iter().filter(|c| matches!(c, Cue::Jine(_))).count(), 3);
         click_maturo(&mut g);
-        
+
         let mut prompts = vec![];
         let mut lines = vec![];
         let mut all = vec![];
@@ -1770,23 +2132,32 @@ mod tests {
             n += 1;
             assert!(n < 500);
         }
-        assert_eq!(prompts, vec![vec!["Ending_Yarisute_LINE005_pi".to_string()], vec!["Ending_Yarisute_LINE006_pi".to_string()]]);
-        assert_eq!(lines.len(), 7); 
+        assert_eq!(
+            prompts,
+            vec![
+                vec!["Ending_Yarisute_LINE005_pi".to_string()],
+                vec!["Ending_Yarisute_LINE006_pi".to_string()]
+            ]
+        );
+        assert_eq!(lines.len(), 7);
         assert!(all.contains(&Cue::CloseAll) && all.contains(&Cue::TimePassing(2)));
         assert!(g.windows.is_app_open("Poketter"), "окна закрыты, потом открыт Poketter");
         let w = g.windows.get("Poketter").unwrap();
         assert!(!w.closeable && w.w >= 1440.0);
-        assert!(all.windows(2).any(|w| w == [Cue::Shader("Bleeding".into()), Cue::ShaderWeight(0.02)]));
+        assert!(all
+            .windows(2)
+            .any(|w| w == [Cue::Shader("Bleeding".into()), Cue::ShaderWeight(0.02)]));
         assert!(all.contains(&Cue::ShaderWeight(0.3)));
         assert!(all.contains(&Cue::Osimai));
         assert!(g.windows.get("Webcam").is_none() && g.windows.get("Jine").is_none());
         assert_eq!(all.iter().filter(|c| matches!(c, Cue::Tweet { .. })).count(), 19);
-        assert!(all.windows(2).any(|w| matches!(w, [Cue::Panel("Chainsaw", "in"), Cue::Tweet { id, .. }] if id == "Ending_Yarisute_Tweet014")));
+        assert!(all.windows(2).any(
+            |w| matches!(w, [Cue::Panel("Chainsaw", "in"), Cue::Tweet { id, .. }] if id == "Ending_Yarisute_Tweet014")
+        ));
         assert!(all.windows(5).any(|w| matches!(w, [Cue::Tweet { id: a, .. }, Cue::Wait(4400), Cue::Panel("Chainsaw", "win"), Cue::Wait(4400), Cue::Tweet { id: b, .. }] if a == "Ending_Yarisute_Tweet019" && b == "Ending_Yarisute_Tweet020")));
         assert_eq!(g.achievements, vec!["Ending_Yarisute".to_string()]);
         assert!(p.finished());
-        
-        
+
         assert_eq!(g.status.get(StatusType::DayPart), 4);
         assert_eq!(p.take_events(), vec!["Event_jinsei0".to_string()]);
         assert!(g.pending_day_notifier);
@@ -1800,16 +2171,30 @@ mod tests {
         let mut elapsed = 0;
         let mut tail = Vec::new();
         while let Some(cue) = p.next(&mut g, &mut |_| 0) {
-            if count == 30 { tail.push(cue.clone()); }
+            if count == 30 {
+                tail.push(cue.clone());
+            }
             match cue {
-                Cue::JineRaw { count: 1, .. } => { assert_eq!(elapsed, count * 30); count += 1; }
+                Cue::JineRaw { count: 1, .. } => {
+                    assert_eq!(elapsed, count * 30);
+                    count += 1;
+                }
                 Cue::Wait(ms) if count > 0 => elapsed += ms,
                 Cue::Achievement(_) => assert_eq!((count, elapsed), (30, 900)),
                 _ => {}
             }
         }
         assert_eq!(count, 30);
-        assert_eq!(tail, [Cue::Wait(30), Cue::Achievement("Ending_Megaten".into()), Cue::Shader("None".into()), Cue::ReturnToBios, Cue::End]);
+        assert_eq!(
+            tail,
+            [
+                Cue::Wait(30),
+                Cue::Achievement("Ending_Megaten".into()),
+                Cue::Shader("None".into()),
+                Cue::ReturnToBios,
+                Cue::End
+            ]
+        );
     }
 
     #[test]
@@ -1831,7 +2216,10 @@ mod tests {
         let mut p = Playback::start("Ending_Ideon").unwrap();
         let mut seq = 0u32;
         let mut n = 0;
-        while let Some(_c) = p.next(&mut g, &mut |m| { seq += 7; seq % m.max(1) }) {
+        while let Some(_c) = p.next(&mut g, &mut |m| {
+            seq += 7;
+            seq % m.max(1)
+        }) {
             n += 1;
             assert!(n < 500);
         }
@@ -1879,7 +2267,10 @@ mod tests {
                 saw_call = true;
                 break;
             }
-            assert!(c != Cue::Achievement("Ending_Meta".into()), "до сцены достижение не выдаётся");
+            assert!(
+                c != Cue::Achievement("Ending_Meta".into()),
+                "до сцены достижение не выдаётся"
+            );
             n += 1;
             assert!(n < 100);
         }
@@ -1898,7 +2289,7 @@ mod tests {
         let mut frames = 0;
         loop {
             m.tick(0.05);
-            
+
             if let (Some(a), Some(b)) = (m.label1.clone(), m.label2.clone()) {
                 assert!(m.waiting_click, "с двумя кнопками сцена ждёт клик");
                 buttons.push((a, b));
@@ -1909,9 +2300,10 @@ mod tests {
                 assert!(m.click(1));
                 clicks += 1;
             } else if m.typing {
-                
             }
-            if m.typing { spoken.push(m.line.clone()); }
+            if m.typing {
+                spoken.push(m.line.clone());
+            }
             if m.finished {
                 break;
             }
@@ -1920,11 +2312,24 @@ mod tests {
         }
         assert_eq!(clicks, 3, "три выбора: 006_pi → 011_pi → 014_pi/015_pi");
         assert!(m.ending && m.finished);
-        assert!(!m.body && m.hand, "в конце `_tenbody` скрыт, `EndingCover/meta` показан");
+        assert!(
+            !m.body && m.hand,
+            "в конце `_tenbody` скрыт, `EndingCover/meta` показан"
+        );
         let expected = [
-            "Ending_Meta_Comment001", "Ending_Meta_Comment002", "Ending_Meta_Comment003", "Ending_Meta005",
-            "Ending_Meta007", "Ending_Meta008", "Ending_Meta009", "Ending_Meta010",
-            "Ending_Meta012", "Ending_Meta013", "Ending_Meta016", "Ending_Meta_Comment004", "Ending_Meta_Comment005",
+            "Ending_Meta_Comment001",
+            "Ending_Meta_Comment002",
+            "Ending_Meta_Comment003",
+            "Ending_Meta005",
+            "Ending_Meta007",
+            "Ending_Meta008",
+            "Ending_Meta009",
+            "Ending_Meta010",
+            "Ending_Meta012",
+            "Ending_Meta013",
+            "Ending_Meta016",
+            "Ending_Meta_Comment004",
+            "Ending_Meta_Comment005",
         ];
         for id in expected {
             let line = talk(id);
@@ -1932,7 +2337,9 @@ mod tests {
         }
         assert!(buttons.iter().any(|(a, _)| a == &talk("Ending_Meta006_pi")));
         assert!(buttons.iter().any(|(a, _)| a == &talk("Ending_Meta011_pi")));
-        assert!(buttons.iter().any(|(a, b)| a == &talk("Ending_Meta014_pi") && b == &talk("Ending_Meta015_pi")));
+        assert!(buttons
+            .iter()
+            .any(|(a, b)| a == &talk("Ending_Meta014_pi") && b == &talk("Ending_Meta015_pi")));
     }
 
     #[test]
@@ -1941,10 +2348,10 @@ mod tests {
         m.tick(1.0 / 60.0);
         let first = m.line.clone();
         assert!(!first.is_empty());
-        
+
         m.tick(0.6);
         assert_eq!(m.visible_text().chars().count(), 2);
-        
+
         m.skip();
         assert_ne!(m.line, first);
         assert_eq!(m.visible_text().chars().count(), 0, "новая строка печатается с нуля");

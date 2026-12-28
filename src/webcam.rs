@@ -5,17 +5,11 @@ mod playback;
 mod source_tests;
 pub use playback::Playback;
 
-
 pub const STREAM_DEFAULT_CLIP: &str = "stream_cho_akaruku";
-
-
-
 
 pub fn is_webcam_clip(name: &str) -> bool {
     name.starts_with("stream_ame_")
 }
-
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tier {
@@ -63,12 +57,18 @@ impl Tier {
 }
 
 const NORMAL: [&str; 9] = [
-    "stream_ame_handspinner1", "stream_ame_headphone", "stream_ame_idle", "stream_ame_nail", "stream_ame_selfie",
-    "stream_ame_sleep", "stream_ame_voice_training", "stream_ame_idle_normal_a", "stream_ame_idle_happy_a",
+    "stream_ame_handspinner1",
+    "stream_ame_headphone",
+    "stream_ame_idle",
+    "stream_ame_nail",
+    "stream_ame_selfie",
+    "stream_ame_sleep",
+    "stream_ame_voice_training",
+    "stream_ame_idle_normal_a",
+    "stream_ame_idle_happy_a",
 ];
 const NORMAL_STRESS: [&str; 2] = ["stream_ame_idle_iraira_a", "stream_ame_idle_anxiety_a"];
 const HORROR: [&str; 2] = ["stream_ame_idle_iraira_c", "stream_ame_idle_anxiety_c"];
-
 
 pub fn status_face(st: &StatusManager, horror: bool) -> Vec<String> {
     if horror {
@@ -82,12 +82,17 @@ pub fn status_face(st: &StatusManager, horror: bool) -> Vec<String> {
     }
     let l = t.letter();
     if stress {
-        vec![format!("stream_ame_idle_iraira_{l}"), format!("stream_ame_idle_anxiety_{l}")]
+        vec![
+            format!("stream_ame_idle_iraira_{l}"),
+            format!("stream_ame_idle_anxiety_{l}"),
+        ]
     } else {
-        vec![format!("stream_ame_idle_normal_{l}"), format!("stream_ame_idle_happy_{l}")]
+        vec![
+            format!("stream_ame_idle_normal_{l}"),
+            format!("stream_ame_idle_happy_{l}"),
+        ]
     }
 }
-
 
 pub fn randomize(st: &StatusManager, horror: bool, roll: &mut dyn FnMut(u32) -> u32) -> String {
     let pool = status_face(st, horror);
@@ -102,7 +107,6 @@ pub enum Action {
     Gaming,
     GoOut,
 }
-
 
 pub fn action_clip(a: Action, yami: i32, love: i32, horror: bool) -> String {
     if a == Action::WatchSp && horror {
@@ -123,26 +127,30 @@ pub fn action_clip(a: Action, yami: i32, love: i32, horror: bool) -> String {
     }
 }
 
-
-
-
 pub fn heart_background_y(elapsed_ms: u64) -> f32 {
-    if elapsed_ms >= 400 { return 0.0; }
+    if elapsed_ms >= 400 {
+        return 0.0;
+    }
     let remaining = 1.0 - (elapsed_ms % 200) as f32 / 200.0;
-    let y = if elapsed_ms < 200 { remaining * remaining - 1.0 } else { -remaining * remaining };
+    let y = if elapsed_ms < 200 {
+        remaining * remaining - 1.0
+    } else {
+        -remaining * remaining
+    };
     (10.0 * y).round_ties_even()
 }
 
 #[test]
 fn heart_background_returns_after_each_beat() {
-    assert_eq!([0, 100, 200, 300, 400, 800].map(heart_background_y), [0.0, -8.0, -10.0, -2.0, 0.0, 0.0]);
+    assert_eq!(
+        [0, 100, 200, 300, 400, 800].map(heart_background_y),
+        [0.0, -8.0, -10.0, -2.0, 0.0, 0.0]
+    );
 }
 
 pub fn after_clip_ends(clip: &str) -> Option<&'static str> {
     (clip == "stream_ame_handspinner1").then_some("stream_ame_handspinner2")
 }
-
-
 
 pub fn happy(yami: i32, love: i32) -> &'static str {
     match tier(yami, love) {
@@ -155,29 +163,26 @@ pub fn happy(yami: i32, love: i32) -> &'static str {
     }
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Nade {
     pub sound: bool,
     pub clip: Option<&'static str>,
 }
 
-
 pub fn nade(horror: bool, clip: &str, hidegirl: bool, yami: i32, love: i32) -> Nade {
     if horror || clip == "stream_ame_h_heart" || hidegirl || clip.starts_with("stream_ame_out_") {
-        return Nade { sound: false, clip: None };
+        return Nade {
+            sound: false,
+            clip: None,
+        };
     }
     let clip = (!clip.starts_with("stream_ame_hair_")).then(|| happy(yami, love));
     Nade { sound: true, clip }
 }
 
-
-
-
 pub fn first_existing<'a>(cands: &[&'a str], exists: impl Fn(&str) -> bool) -> Option<&'a str> {
     cands.iter().copied().find(|c| exists(c))
 }
-
 
 pub fn action_for_command(parent_act: &str) -> Option<Action> {
     match parent_act {
@@ -190,8 +195,6 @@ pub fn action_for_command(parent_act: &str) -> Option<Action> {
         _ => None,
     }
 }
-
-
 
 pub fn haishin_first_animation(day: i32, ending: Option<&str>, horror: bool, alpha: &str, level: i32) -> &'static str {
     if let Some(e) = ending {
@@ -222,7 +225,6 @@ pub fn haishin_first_animation(day: i32, ending: Option<&str>, horror: bool, alp
     }
     haishin_first_normal(alpha, level)
 }
-
 
 fn haishin_first_normal(alpha: &str, level: i32) -> &'static str {
     match (alpha, level) {
@@ -316,7 +318,7 @@ mod tests {
         assert_eq!(tier(60, 10), Tier::B);
         assert_eq!(tier(80, 10), Tier::C);
         assert_eq!(tier(80, 80), Tier::G);
-        assert_eq!(tier(70, 70), Tier::E); 
+        assert_eq!(tier(70, 70), Tier::E);
         assert_eq!(tier(50, 50), Tier::A);
     }
 
@@ -325,18 +327,31 @@ mod tests {
         use StatusType::*;
         let mut st = StatusManager::new();
         for (yami, love, suffix) in [
-            (60, 59, "b"), (80, 79, "c"), (60, 60, "e"), (79, 80, "f"), (80, 80, "g"),
+            (60, 59, "b"),
+            (80, 79, "c"),
+            (60, 60, "e"),
+            (79, 80, "f"),
+            (80, 80, "g"),
         ] {
             st.set(Yami, yami);
             st.set(Love, love);
             for (stress, faces) in [(59, ["normal", "happy"]), (60, ["iraira", "anxiety"])] {
                 st.set(Stress, stress);
-                assert_eq!(status_face(&st, false), faces.map(|face| format!("stream_ame_idle_{face}_{suffix}")));
+                assert_eq!(
+                    status_face(&st, false),
+                    faces.map(|face| format!("stream_ame_idle_{face}_{suffix}"))
+                );
             }
-            assert_eq!(action_clip(Action::WatchSp, yami, love, false), format!("stream_ame_talk_{suffix}"));
+            assert_eq!(
+                action_clip(Action::WatchSp, yami, love, false),
+                format!("stream_ame_talk_{suffix}")
+            );
             assert_eq!(action_clip(Action::WatchSp, yami, love, true), "stream_ame_talk_c");
             for action in [Action::Happy, Action::Movie, Action::Gaming, Action::GoOut] {
-                assert_eq!(action_clip(action, yami, love, true), action_clip(action, yami, love, false));
+                assert_eq!(
+                    action_clip(action, yami, love, true),
+                    action_clip(action, yami, love, false)
+                );
             }
         }
     }
@@ -346,32 +361,43 @@ mod tests {
         let mut st = StatusManager::new();
         assert_eq!(status_face(&st, false).len(), 9);
         st.set(StatusType::Stress, 60);
-        assert_eq!(status_face(&st, false), vec!["stream_ame_idle_iraira_a", "stream_ame_idle_anxiety_a"]);
+        assert_eq!(
+            status_face(&st, false),
+            vec!["stream_ame_idle_iraira_a", "stream_ame_idle_anxiety_a"]
+        );
         st.set(StatusType::Yami, 85);
         st.set(StatusType::Love, 85);
-        assert_eq!(status_face(&st, false), vec!["stream_ame_idle_iraira_g", "stream_ame_idle_anxiety_g"]);
+        assert_eq!(
+            status_face(&st, false),
+            vec!["stream_ame_idle_iraira_g", "stream_ame_idle_anxiety_g"]
+        );
         st.set(StatusType::Stress, 0);
-        assert_eq!(status_face(&st, false), vec!["stream_ame_idle_normal_g", "stream_ame_idle_happy_g"]);
-        assert_eq!(status_face(&st, true), vec!["stream_ame_idle_iraira_c", "stream_ame_idle_anxiety_c"]);
+        assert_eq!(
+            status_face(&st, false),
+            vec!["stream_ame_idle_normal_g", "stream_ame_idle_happy_g"]
+        );
+        assert_eq!(
+            status_face(&st, true),
+            vec!["stream_ame_idle_iraira_c", "stream_ame_idle_anxiety_c"]
+        );
         assert_eq!(randomize(&st, false, &mut |_| 1), "stream_ame_idle_happy_g");
     }
 
     #[test]
     fn happy_branches_match_webcam_manager() {
-        
         assert_eq!(happy(80, 80), "stream_ame_idle_happy_g");
         assert_eq!(happy(95, 99), "stream_ame_idle_happy_g");
-        
+
         assert_eq!(happy(10, 80), "stream_ame_idle_happy_f");
         assert_eq!(happy(79, 80), "stream_ame_idle_happy_f");
         assert_eq!(happy(10, 60), "stream_ame_idle_happy_e");
         assert_eq!(happy(59, 60), "stream_ame_idle_happy_e");
-        
+
         assert_eq!(happy(80, 10), "stream_ame_idle_happy_c");
         assert_eq!(happy(80, 79), "stream_ame_idle_happy_c");
         assert_eq!(happy(60, 10), "stream_ame_idle_happy_b");
         assert_eq!(happy(60, 59), "stream_ame_idle_happy_b");
-        
+
         assert_eq!(happy(10, 10), "stream_ame_smile");
         assert_eq!(happy(59, 59), "stream_ame_smile");
         assert_eq!(happy(0, 0), "stream_ame_smile");
@@ -379,43 +405,99 @@ mod tests {
 
     #[test]
     fn nade_conditions_and_clip_choice() {
-        
         let n = nade(false, "stream_ame_idle", false, 15, 40);
         assert!(n.sound && n.clip == Some("stream_ame_smile"), "{n:?}");
-        
-        assert_eq!(nade(true, "stream_ame_idle", false, 90, 90), Nade { sound: false, clip: None });
-        assert_eq!(nade(false, "stream_ame_h_heart", false, 15, 40), Nade { sound: false, clip: None });
-        assert_eq!(nade(false, "stream_ame_out_e", false, 15, 40), Nade { sound: false, clip: None });
-        assert_eq!(nade(false, "stream_ame_idle", true, 15, 40), Nade { sound: false, clip: None });
-        
+
+        assert_eq!(
+            nade(true, "stream_ame_idle", false, 90, 90),
+            Nade {
+                sound: false,
+                clip: None
+            }
+        );
+        assert_eq!(
+            nade(false, "stream_ame_h_heart", false, 15, 40),
+            Nade {
+                sound: false,
+                clip: None
+            }
+        );
+        assert_eq!(
+            nade(false, "stream_ame_out_e", false, 15, 40),
+            Nade {
+                sound: false,
+                clip: None
+            }
+        );
+        assert_eq!(
+            nade(false, "stream_ame_idle", true, 15, 40),
+            Nade {
+                sound: false,
+                clip: None
+            }
+        );
+
         let hair = nade(false, "stream_ame_hair_1", false, 15, 40);
         assert!(hair.sound && hair.clip.is_none(), "{hair:?}");
-        
-        assert_eq!(nade(false, "stream_ame_idle", false, 85, 85).clip, Some("stream_ame_idle_happy_g"));
-        assert_eq!(nade(false, "stream_ame_idle", false, 65, 10).clip, Some("stream_ame_idle_happy_b"));
-        assert_eq!(nade(false, "stream_ame_idle", false, 10, 65).clip, Some("stream_ame_idle_happy_e"));
+
+        assert_eq!(
+            nade(false, "stream_ame_idle", false, 85, 85).clip,
+            Some("stream_ame_idle_happy_g")
+        );
+        assert_eq!(
+            nade(false, "stream_ame_idle", false, 65, 10).clip,
+            Some("stream_ame_idle_happy_b")
+        );
+        assert_eq!(
+            nade(false, "stream_ame_idle", false, 10, 65).clip,
+            Some("stream_ame_idle_happy_e")
+        );
     }
 
     #[test]
     fn nade_works_during_drug_trip_and_blocks_only_horror() {
-        
-        
-        for clip in ["stream_ame_drag", "stream_ame_drag_g", "stream_ame_drag_c", "stream_ame_idle"] {
+        for clip in [
+            "stream_ame_drag",
+            "stream_ame_drag_g",
+            "stream_ame_drag_c",
+            "stream_ame_idle",
+        ] {
             let n = nade(false, clip, false, 70, 70);
-            assert!(n.sound && n.clip.is_some(), "в трипе клик должен работать: {clip} → {n:?}");
+            assert!(
+                n.sound && n.clip.is_some(),
+                "в трипе клик должен работать: {clip} → {n:?}"
+            );
         }
-        
-        assert_eq!(nade(true, "stream_ame_drag_g", false, 70, 70), Nade { sound: false, clip: None });
-        
-        assert_eq!(nade(false, "stream_ame_out_a", false, 70, 70), Nade { sound: false, clip: None });
+
+        assert_eq!(
+            nade(true, "stream_ame_drag_g", false, 70, 70),
+            Nade {
+                sound: false,
+                clip: None
+            }
+        );
+
+        assert_eq!(
+            nade(false, "stream_ame_out_a", false, 70, 70),
+            Nade {
+                sound: false,
+                clip: None
+            }
+        );
     }
 
     #[test]
     fn missing_happy_clip_falls_back_to_existing() {
         let have = ["stream_ame_idle", "stream_ame_idle_happy_a"];
-        let got = first_existing(&["stream_ame_smile", "stream_ame_idle_happy_a", "stream_ame_idle"], |c| have.contains(&c));
+        let got = first_existing(
+            &["stream_ame_smile", "stream_ame_idle_happy_a", "stream_ame_idle"],
+            |c| have.contains(&c),
+        );
         assert_eq!(got, Some("stream_ame_idle_happy_a"));
-        assert_eq!(first_existing(&["nope", "stream_ame_idle"], |c| have.contains(&c)), Some("stream_ame_idle"));
+        assert_eq!(
+            first_existing(&["nope", "stream_ame_idle"], |c| have.contains(&c)),
+            Some("stream_ame_idle")
+        );
         assert_eq!(first_existing(&["nope"], |_| false), None);
     }
 
@@ -430,8 +512,10 @@ mod tests {
 
     #[test]
     fn handspinner_transitions_to_looping_clip() {
-        
-        assert_eq!(after_clip_ends("stream_ame_handspinner1"), Some("stream_ame_handspinner2"));
+        assert_eq!(
+            after_clip_ends("stream_ame_handspinner1"),
+            Some("stream_ame_handspinner2")
+        );
         assert_eq!(after_clip_ends("stream_ame_idle"), None);
         let clips = anim::load();
         let one = &clips["stream_ame_handspinner1"];
@@ -453,7 +537,6 @@ mod tests {
 
     #[test]
     fn webcam_pools_are_ame_and_stream_first_clip_is_kangel() {
-        
         let mut st = StatusManager::new();
         for (y, l) in [(0, 0), (65, 10), (85, 10), (10, 65), (10, 85), (85, 85)] {
             st.set(StatusType::Yami, y);
@@ -461,13 +544,19 @@ mod tests {
             for c in status_face(&st, false) {
                 assert!(is_webcam_clip(&c), "не клип Аме: {c}");
             }
-            for a in [Action::Happy, Action::WatchSp, Action::Movie, Action::Gaming, Action::GoOut] {
+            for a in [
+                Action::Happy,
+                Action::WatchSp,
+                Action::Movie,
+                Action::Gaming,
+                Action::GoOut,
+            ] {
                 assert!(is_webcam_clip(&action_clip(a, y, l, false)), "{a:?} {y}/{l}");
             }
             assert!(is_webcam_clip(happy(y, l)));
         }
         assert!(is_webcam_clip(&randomize(&st, true, &mut |_| 0)));
-        
+
         assert_eq!(STREAM_DEFAULT_CLIP, "stream_cho_akaruku");
         assert_eq!(haishin_first_animation(3, None, false, "ASMR", 2), "stream_cho_asmr2");
         assert_eq!(haishin_first_animation(3, None, false, "Angel", 5), "stream_cho_angel");
@@ -475,24 +564,50 @@ mod tests {
 
     #[test]
     fn haishin_first_animation_matches_table() {
-        
-        assert_eq!(haishin_first_animation(1, None, false, "Zatudan", 1), "stream_cho_kashikoma");
-        
+        assert_eq!(
+            haishin_first_animation(1, None, false, "Zatudan", 1),
+            "stream_cho_kashikoma"
+        );
+
         assert_eq!(haishin_first_animation(5, None, false, "Zatudan", 3), "stream_cho_eeto");
         assert_eq!(haishin_first_animation(5, None, false, "Angel", 4), "stream_cho_peace");
-        assert_eq!(haishin_first_animation(5, None, false, "Angel", 6), "stream_cho_b_angle");
-        assert_eq!(haishin_first_animation(5, None, false, "Darkness", 2), "stream_cho_craziness1");
-        
-        assert_eq!(haishin_first_animation(5, None, false, "Yamihaishin", 5), "stream_ame_yanda_carisma");
-        
-        assert_eq!(haishin_first_animation(28, None, true, "Zatudan", 1), "stream_cho_horror_kashikoma");
+        assert_eq!(
+            haishin_first_animation(5, None, false, "Angel", 6),
+            "stream_cho_b_angle"
+        );
+        assert_eq!(
+            haishin_first_animation(5, None, false, "Darkness", 2),
+            "stream_cho_craziness1"
+        );
+
+        assert_eq!(
+            haishin_first_animation(5, None, false, "Yamihaishin", 5),
+            "stream_ame_yanda_carisma"
+        );
+
+        assert_eq!(
+            haishin_first_animation(28, None, true, "Zatudan", 1),
+            "stream_cho_horror_kashikoma"
+        );
         assert_eq!(haishin_first_animation(27, None, true, "Zatudan", 1), "stream_cho_bad");
         assert_eq!(haishin_first_animation(24, None, true, "Zatudan", 1), "");
-        
-        assert_eq!(haishin_first_animation(5, Some("Grand"), false, "Zatudan", 1), "stream_cho_grandend1");
-        assert_eq!(haishin_first_animation(5, Some("Sucide"), false, "Zatudan", 1), "stream_cho_sayonara1");
-        assert_eq!(haishin_first_animation(5, Some("DarkAngel"), false, "Zatudan", 1), "stream_cho_b_idle2_1");
-        assert_eq!(haishin_first_animation(5, Some("Completed"), false, "Zatudan", 1), "stream_cho_akaruku");
+
+        assert_eq!(
+            haishin_first_animation(5, Some("Grand"), false, "Zatudan", 1),
+            "stream_cho_grandend1"
+        );
+        assert_eq!(
+            haishin_first_animation(5, Some("Sucide"), false, "Zatudan", 1),
+            "stream_cho_sayonara1"
+        );
+        assert_eq!(
+            haishin_first_animation(5, Some("DarkAngel"), false, "Zatudan", 1),
+            "stream_cho_b_idle2_1"
+        );
+        assert_eq!(
+            haishin_first_animation(5, Some("Completed"), false, "Zatudan", 1),
+            "stream_cho_akaruku"
+        );
     }
 
     #[test]
@@ -514,7 +629,13 @@ mod tests {
         let st = StatusManager::new();
         let mut names: Vec<String> = status_face(&st, true);
         for (y, l) in [(10, 10), (65, 10), (85, 10), (10, 65), (10, 85), (85, 85)] {
-            for a in [Action::Happy, Action::WatchSp, Action::Movie, Action::Gaming, Action::GoOut] {
+            for a in [
+                Action::Happy,
+                Action::WatchSp,
+                Action::Movie,
+                Action::Gaming,
+                Action::GoOut,
+            ] {
                 names.push(action_clip(a, y, l, false));
             }
             let mut s = StatusManager::new();
@@ -525,9 +646,12 @@ mod tests {
             names.extend(status_face(&s, false));
         }
         let missing: Vec<_> = names.iter().filter(|n| !clips.contains_key(n.as_str())).collect();
-        
+
         for m in &missing {
-            assert!(NORMAL.contains(&m.as_str()) || ["stream_ame_smile", "stream_ame_movie"].contains(&m.as_str()), "нет клипа {m}");
+            assert!(
+                NORMAL.contains(&m.as_str()) || ["stream_ame_smile", "stream_ame_movie"].contains(&m.as_str()),
+                "нет клипа {m}"
+            );
         }
         assert!(names.iter().filter(|n| clips.contains_key(n.as_str())).count() > 40);
     }

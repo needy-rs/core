@@ -1,38 +1,57 @@
 use super::get_time;
 use needy::game::Game;
 
-fn localize_rows<'a>(messages: impl Iterator<Item = &'a (bool, String)>, lang: needy::stream::Lang) -> Vec<(bool, String)> {
+fn localize_rows<'a>(
+    messages: impl Iterator<Item = &'a (bool, String)>,
+    lang: needy::stream::Lang,
+) -> Vec<(bool, String)> {
     use std::collections::HashMap;
     use std::sync::OnceLock;
     static TYPES: OnceLock<HashMap<String, String>> = OnceLock::new();
-    messages.map(|(ame, raw)| {
-        let localized = raw.strip_prefix("\u{1}stamp:").and_then(|file| {
-            let types = TYPES.get_or_init(|| {
-                let table: HashMap<String, HashMap<String, String>> =
-                    serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/stamps.json"))).unwrap();
-                let mut types = HashMap::new();
-                for (kind, variants) in table {
-                    for file in variants.into_values() {
-                        types.insert(file, kind.clone());
+    messages
+        .map(|(ame, raw)| {
+            let localized = raw.strip_prefix("\u{1}stamp:").and_then(|file| {
+                let types = TYPES.get_or_init(|| {
+                    let table: HashMap<String, HashMap<String, String>> =
+                        serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/stamps.json"))).unwrap();
+                    let mut types = HashMap::new();
+                    for (kind, variants) in table {
+                        for file in variants.into_values() {
+                            types.insert(file, kind.clone());
+                        }
                     }
-                }
-                types
+                    types
+                });
+                needy::scene::stamp_file_type(types.get(file)?, lang)
             });
-            needy::scene::stamp_file_type(types.get(file)?, lang)
-        });
-        (*ame, localized.map_or_else(|| raw.clone(), |file| format!("\u{1}stamp:{file}")))
-    }).collect()
+            (
+                *ame,
+                localized.map_or_else(|| raw.clone(), |file| format!("\u{1}stamp:{file}")),
+            )
+        })
+        .collect()
 }
 
 #[test]
 fn jine_view_relocalizes_stamps_without_rewriting_history() {
     use needy::stream::Lang::{Jp, Ru};
-    let history = |lang| vec![
-        (false, format!("\u{1}stamp:{}", needy::scene::stamp_file(0, lang).unwrap())),
-        (true, format!("\u{1}stamp:{}", needy::scene::stamp_file_type("AmeStamp_zzz", lang).unwrap())),
-        (true, "\u{1}stamp:unknown.png".into()),
-        (false, "ok_5.png".into()),
-    ];
+    let history = |lang| {
+        vec![
+            (
+                false,
+                format!("\u{1}stamp:{}", needy::scene::stamp_file(0, lang).unwrap()),
+            ),
+            (
+                true,
+                format!(
+                    "\u{1}stamp:{}",
+                    needy::scene::stamp_file_type("AmeStamp_zzz", lang).unwrap()
+                ),
+            ),
+            (true, "\u{1}stamp:unknown.png".into()),
+            (false, "ok_5.png".into()),
+        ]
+    };
     let saved = history(Jp);
     assert_ne!(saved, history(Ru));
     assert_eq!(localize_rows(saved.iter(), Ru), history(Ru));
@@ -74,15 +93,27 @@ pub(super) struct ChatHistory {
 }
 
 impl ChatHistory {
-    pub(super) fn load_page(&mut self, messages: &[(bool, String)], births: &[f64], now: f64, older: bool,
-                            lines: &needy::master::Table, images: &mut Vec<String>) -> needy::scene::JineView {
+    pub(super) fn load_page(
+        &mut self,
+        messages: &[(bool, String)],
+        births: &[f64],
+        now: f64,
+        older: bool,
+        lines: &needy::master::Table,
+        images: &mut Vec<String>,
+    ) -> needy::scene::JineView {
         let previous = self.first.unwrap_or(messages.len()).min(messages.len());
         self.visible_start(messages.len(), older);
         let page = self.page(messages, births, now);
         for index in self.first.unwrap_or(previous)..previous {
             let (ame, raw) = &messages[index];
-            if !ame || births.get(index) != Some(&RESTORED_BIRTH) { continue; }
-            if let Some(file) = raw.strip_prefix("\u{1}line:").and_then(|id| super::endings::line_image(lines, id)) {
+            if !ame || births.get(index) != Some(&RESTORED_BIRTH) {
+                continue;
+            }
+            if let Some(file) = raw
+                .strip_prefix("\u{1}line:")
+                .and_then(|id| super::endings::line_image(lines, id))
+            {
                 images.push(file);
             }
         }
@@ -114,29 +145,45 @@ impl ChatHistory {
         }
         let first = self.first.unwrap_or(0);
         let receipts = self.read_receipts(messages, births, now);
-        let mut page = needy::scene::JineView { now, ..Default::default() };
-        page.msgs = localize_rows(self.visible_indices(messages).map(|idx| {
-            let created = self.cell_births.range(..=idx).next_back().filter(|_| idx < self.opened_len);
-            page.births.push(created.map(|(_, at)| *at).or_else(|| births.get(idx).copied()).unwrap_or(now - 10.0));
-            page.read_receipts.push(receipts[idx - first]);
-            &messages[idx]
-        }), needy::settings::current_lang());
+        let mut page = needy::scene::JineView {
+            now,
+            ..Default::default()
+        };
+        page.msgs = localize_rows(
+            self.visible_indices(messages).map(|idx| {
+                let created = self
+                    .cell_births
+                    .range(..=idx)
+                    .next_back()
+                    .filter(|_| idx < self.opened_len);
+                page.births.push(
+                    created
+                        .map(|(_, at)| *at)
+                        .or_else(|| births.get(idx).copied())
+                        .unwrap_or(now - 10.0),
+                );
+                page.read_receipts.push(receipts[idx - first]);
+                &messages[idx]
+            }),
+            needy::settings::current_lang(),
+        );
         page
     }
 
-    pub(super) fn read_receipts(
-        &self,
-        messages: &[(bool, String)],
-        births: &[f64],
-        now: f64,
-    ) -> Vec<bool> {
+    pub(super) fn read_receipts(&self, messages: &[(bool, String)], births: &[f64], now: f64) -> Vec<bool> {
         let first = self.first.unwrap_or(0);
         let newest = self.opened_len.saturating_sub(JINE_PAGE);
-        messages.iter().enumerate().skip(first).map(|(idx, (ame, raw))| {
-            !ame && idx >= newest && births.get(idx).map_or(idx < self.opened_len, |born| {
-                now >= born + receipt_delay(raw)
+        messages
+            .iter()
+            .enumerate()
+            .skip(first)
+            .map(|(idx, (ame, raw))| {
+                !ame && idx >= newest
+                    && births
+                        .get(idx)
+                        .map_or(idx < self.opened_len, |born| now >= born + receipt_delay(raw))
             })
-        }).collect()
+            .collect()
     }
 
     pub(super) fn sync_reactions(
@@ -193,7 +240,10 @@ impl ChatHistory {
             self.to_latest(now, 0.0);
             return 0.0;
         }
-        let rows = localize_rows(self.visible_indices(&messages[..previous_len]).map(|i| &messages[i]), needy::settings::current_lang());
+        let rows = localize_rows(
+            self.visible_indices(&messages[..previous_len]).map(|i| &messages[i]),
+            needy::settings::current_lang(),
+        );
         let previous_height = needy::scene::jine_content_height(&rows, width);
         let anchored = scroll + (content_height - previous_height).max(0.0);
         for end in previous_len + 1..=messages.len() {
@@ -207,15 +257,13 @@ impl ChatHistory {
     }
 
     fn long_line(raw: &str) -> bool {
-        matches!(raw.strip_prefix("\u{1}line:Event_LongLINE"), Some("001" | "002" | "003" | "004" | "005"))
+        matches!(
+            raw.strip_prefix("\u{1}line:Event_LongLINE"),
+            Some("001" | "002" | "003" | "004" | "005")
+        )
     }
 
-    pub(super) fn follow_new_message(
-        messages: &[(bool, String)],
-        completed: bool,
-        scroll: f32,
-        limit: f32,
-    ) -> bool {
+    pub(super) fn follow_new_message(messages: &[(bool, String)], completed: bool, scroll: f32, limit: f32) -> bool {
         let Some((ame, raw)) = messages.last() else { return true };
         if Self::long_line(raw) {
             return false;
@@ -228,8 +276,12 @@ impl ChatHistory {
     }
 
     pub(super) fn visible_start(&mut self, len: usize, older: bool) -> usize {
-        if len < self.opened_len { *self = Self::default(); }
-        if self.first.is_none() { self.opened_len = len; }
+        if len < self.opened_len {
+            *self = Self::default();
+        }
+        if self.first.is_none() {
+            self.opened_len = len;
+        }
         let newest = len.saturating_sub(JINE_PAGE);
         let first = self.first.get_or_insert(newest);
         *first = (*first).min(newest);
@@ -247,7 +299,9 @@ impl ChatHistory {
             self.bottom = None;
             return scroll + delta;
         }
-        let Some((start, from)) = self.bottom else { return scroll };
+        let Some((start, from)) = self.bottom else {
+            return scroll;
+        };
         let elapsed = now.saturating_sub(start);
         if elapsed >= 150 {
             self.bottom = None;
@@ -269,7 +323,13 @@ fn restored_chat_recovers_photos_only_when_their_page_loads() {
     history[7] = (false, jine_token(&lines, "Event_Test_JINE001", ""));
     game.desktop_history.jine = history.clone();
     let (mut messages, mut births, mut images) = (vec![], vec![], vec![]);
-    restore_history(&mut game, &mut messages, &mut births, &mut None, &mut Default::default());
+    restore_history(
+        &mut game,
+        &mut messages,
+        &mut births,
+        &mut None,
+        &mut Default::default(),
+    );
     let mut chat = ChatHistory::default();
     chat.load_page(&messages, &births, 0., true, &lines, &mut images);
     assert_eq!(images, ["hana"]);
@@ -340,7 +400,10 @@ fn jine_live_receipts_wait_for_each_fade_and_message_delay() {
     messages.push((true, "incoming".into()));
     let births: Vec<_> = (0..messages.len()).map(|i| i as f64).collect();
     chat.visible_start(messages.len(), false);
-    for (idx, delay) in [1.4, 1.4, 1.4, 1.4, 3.4, 3.4, 3.4, 300.4, 300.4, 300.4].into_iter().enumerate() {
+    for (idx, delay) in [1.4, 1.4, 1.4, 1.4, 3.4, 3.4, 3.4, 300.4, 300.4, 300.4]
+        .into_iter()
+        .enumerate()
+    {
         let deadline = births[idx] + delay;
         assert!(!chat.read_receipts(&messages, &births, deadline - 0.001)[idx]);
         assert!(chat.read_receipts(&messages, &births, deadline)[idx]);
@@ -403,7 +466,11 @@ fn jine_reopening_resets_scroll_but_keeps_live_read_deadlines() {
     chat.visible_start(50, true);
     chat.page(&messages, &births, 0.0);
     assert_eq!(chat.page(&messages, &births, 0.020).msgs.len(), 50);
-    for raw in ["reply", "\u{1}line:Ending_Futaride_JINE005_Option004", "\u{1}line:Ending_Futaride_JINE005_Option007"] {
+    for raw in [
+        "reply",
+        "\u{1}line:Ending_Futaride_JINE005_Option004",
+        "\u{1}line:Ending_Futaride_JINE005_Option007",
+    ] {
         messages.push((false, raw.into()));
         births.push(10.0);
     }
@@ -419,7 +486,10 @@ fn jine_reopening_resets_scroll_but_keeps_live_read_deadlines() {
         assert_eq!(reopened.visible_start(53, false), 28);
         let page = reopened.page(&messages, &births, now);
         assert_eq!(&page.read_receipts[22..], &expected);
-        assert_eq!(reopened.receive(&messages, 0, false, 0, 800.0, 900.0, 400.0, 2000.0), 0.0);
+        assert_eq!(
+            reopened.receive(&messages, 0, false, 0, 800.0, 900.0, 400.0, 2000.0),
+            0.0
+        );
         assert!(!reopened.show_latest);
     }
 }
@@ -598,7 +668,16 @@ fn jine_replacing_history_cancels_loading_and_repairs_birth_indices() {
     let mut game = Game::new();
     let mut part = Some(1);
     for now in [2.0, 3.0] {
-        push_jine_msg_at(&mut game, &mut messages, &mut births, &mut part, 1, false, "new".into(), now);
+        push_jine_msg_at(
+            &mut game,
+            &mut messages,
+            &mut births,
+            &mut part,
+            1,
+            false,
+            "new".into(),
+            now,
+        );
         assert_eq!(births.len(), messages.len());
         assert_eq!(births.last(), Some(&now));
         births.push(99.0);
@@ -616,20 +695,28 @@ pub(super) fn restore_history(
     timeline: &mut needy::poketter::Timeline,
 ) {
     let history = std::mem::take(&mut game.desktop_history);
-    game.notifications.localize_restored(needy::settings::current_lang(), game.tweet_queue.len());
+    game.notifications
+        .localize_restored(needy::settings::current_lang(), game.tweet_queue.len());
     *messages = history.jine;
     births.clear();
     births.resize(messages.len(), RESTORED_BIRTH);
     *part = restored_part(messages);
-    *timeline = needy::poketter::Timeline { tweets: history.tweets, ..Default::default() };
+    *timeline = needy::poketter::Timeline {
+        tweets: history.tweets,
+        ..Default::default()
+    };
 }
 
 fn restored_part(messages: &[(bool, String)]) -> Option<i32> {
-    messages.iter().rev().find_map(|(_, text)| {
-        text.strip_prefix('\u{1}')?.split_once(':').and_then(|(kind, value)| {
-            matches!(kind, "part" | "day").then_some((kind, value))
+    messages
+        .iter()
+        .rev()
+        .find_map(|(_, text)| {
+            text.strip_prefix('\u{1}')?
+                .split_once(':')
+                .and_then(|(kind, value)| matches!(kind, "part" | "day").then_some((kind, value)))
         })
-    }).and_then(|(kind, value)| if kind == "part" { value.parse().ok() } else { None })
+        .and_then(|(kind, value)| if kind == "part" { value.parse().ok() } else { None })
 }
 
 #[test]
@@ -639,7 +726,16 @@ fn restored_part_survives_event_separators_but_stops_at_a_new_day() {
     let mut births = vec![0.0];
     for (part, now) in [(0, 1.0), (0, 2.0), (2, 3.0), (2, 4.0)] {
         let mut tag = restored_part(&messages);
-        push_jine_msg_at(&mut game, &mut messages, &mut births, &mut tag, part, false, "reply".into(), now);
+        push_jine_msg_at(
+            &mut game,
+            &mut messages,
+            &mut births,
+            &mut tag,
+            part,
+            false,
+            "reply".into(),
+            now,
+        );
         if now == 1.0 {
             messages.push((true, "\u{1}sepline:event".into()));
             births.push(1.5);
@@ -649,9 +745,11 @@ fn restored_part_survives_event_separators_but_stops_at_a_new_day() {
             births.push(3.5);
         }
     }
-    let markers: Vec<_> = messages.iter().zip(&births).filter_map(|((_, raw), &at)| {
-        raw.strip_prefix("\u{1}part:").map(|part| (part, at))
-    }).collect();
+    let markers: Vec<_> = messages
+        .iter()
+        .zip(&births)
+        .filter_map(|((_, raw), &at)| raw.strip_prefix("\u{1}part:").map(|part| (part, at)))
+        .collect();
     assert_eq!(markers, [("0", 1.0), ("2", 3.0), ("2", 4.0)]);
     assert_eq!(births.len(), messages.len());
 }
@@ -660,7 +758,6 @@ pub(super) fn jine_notify_text(raw: &str) -> Option<String> {
     let text = if let Some(id) = raw.strip_prefix("\u{1}line:") {
         needy::scene::jine_line_text_lang(id, needy::settings::current_lang())
     } else if raw.starts_with('\u{1}') {
-
         return None;
     } else {
         raw.to_string()
@@ -669,15 +766,28 @@ pub(super) fn jine_notify_text(raw: &str) -> Option<String> {
     (!text.trim().is_empty()).then_some(text)
 }
 
-
-
-
-
-pub(super) fn push_jine_msg(g: &mut Game, msgs: &mut Vec<(bool, String)>, births: &mut Vec<f64>, part_tag: &mut Option<i32>, part: i32, from_ame: bool, text: String) {
+pub(super) fn push_jine_msg(
+    g: &mut Game,
+    msgs: &mut Vec<(bool, String)>,
+    births: &mut Vec<f64>,
+    part_tag: &mut Option<i32>,
+    part: i32,
+    from_ame: bool,
+    text: String,
+) {
     push_jine_msg_at(g, msgs, births, part_tag, part, from_ame, text, get_time());
 }
 
-pub(super) fn push_jine_msg_at(g: &mut Game, msgs: &mut Vec<(bool, String)>, births: &mut Vec<f64>, part_tag: &mut Option<i32>, part: i32, from_ame: bool, text: String, now: f64) {
+pub(super) fn push_jine_msg_at(
+    g: &mut Game,
+    msgs: &mut Vec<(bool, String)>,
+    births: &mut Vec<f64>,
+    part_tag: &mut Option<i32>,
+    part: i32,
+    from_ame: bool,
+    text: String,
+    now: f64,
+) {
     births.resize(msgs.len(), RESTORED_BIRTH);
     if *part_tag != Some(part) {
         msgs.push((true, format!("\u{1}part:{part}")));
@@ -694,46 +804,41 @@ pub(super) fn push_jine_msg_at(g: &mut Game, msgs: &mut Vec<(bool, String)>, bir
     }
 }
 
-
-
 pub(super) fn jine_token(t: &needy::master::Table, id: &str, fallback: &str) -> String {
-    if t.find(id).is_some() { format!("\u{1}line:{id}") } else { fallback.to_string() }
+    if t.find(id).is_some() {
+        format!("\u{1}line:{id}")
+    } else {
+        fallback.to_string()
+    }
 }
-
-
-
 
 pub(super) fn jine_hold_ms(text: &str, lang: needy::stream::Lang) -> u32 {
     use needy::stream::Lang::*;
-    let per = match lang { Jp => 180, Cn | Ko | Tw => 200, _ => 120 };
+    let per = match lang {
+        Jp => 180,
+        Cn | Ko | Tw => 200,
+        _ => 120,
+    };
     text.encode_utf16().count() as u32 * per
 }
-
-
 
 pub(super) fn jine_delay_ms(raw: &str, lang: needy::stream::Lang) -> u32 {
     use needy::stream::Lang::*;
     if let Some(id) = raw.strip_prefix("\u{1}line:") {
-        let source = match lang { Jp => Jp, Cn | Ko | Tw => Cn, _ => En };
+        let source = match lang {
+            Jp => Jp,
+            Cn | Ko | Tw => Cn,
+            _ => En,
+        };
         jine_hold_ms(&needy::scene::jine_line_text_lang(id, source), lang)
     } else {
         jine_hold_ms(raw, lang)
     }
 }
 
-
-
 pub(super) fn jine_click_skips(click: bool, ui_click: bool) -> bool {
     click && !ui_click
 }
-
-
-
-
-
-
-
-
 
 pub(super) fn reset_jine_conversation(
     msgs: &mut Vec<(bool, String)>,

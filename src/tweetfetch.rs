@@ -3,7 +3,6 @@ use std::collections::{HashMap, HashSet};
 
 const ACTION_TWEETS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/action_tweets.json"));
 
-
 pub fn result_name(r: &str) -> &str {
     match r {
         "success" => "success",
@@ -18,7 +17,6 @@ pub fn result_name(r: &str) -> &str {
     }
 }
 
-
 pub fn action_tweets() -> HashMap<String, Vec<(String, String)>> {
     serde_json::from_str(ACTION_TWEETS_JSON).expect("data/action_tweets.json invalid")
 }
@@ -27,8 +25,6 @@ fn filled(r: &Row, key: &str) -> bool {
     let v = r.str(key);
     !v.is_empty() && v != "N/A"
 }
-
-
 
 pub fn valid_variants(t: &Table, id: &str) -> Vec<bool> {
     let Some(r) = t.find(id) else { return vec![] };
@@ -52,29 +48,29 @@ fn is_match_time(r: &Row, day_part: i32) -> bool {
     true
 }
 
-
 pub fn fetch_available<'a>(t: &'a Table, command: &str, result: &str, day_part: i32) -> Vec<&'a Row> {
     let want = result_name(result);
     t.0.iter()
         .filter(|r| {
             let cid = r.str("CommandID");
-            let cmd_ok = if cid != "N/A" { cid == command } else { command == "None" };
+            let cmd_ok = if cid != "N/A" {
+                cid == command
+            } else {
+                command == "None"
+            };
             cmd_ok && r.str("Result") == want && is_match_time(r, day_part)
         })
         .collect()
 }
 
-
 pub fn choose<'a>(avail: &[&'a Row], history: &[String], roll: &mut dyn FnMut(u32) -> u32) -> Option<&'a Row> {
     let mut seen: HashSet<_> = history.iter().map(String::as_str).collect();
     let left: Vec<&Row> = avail.iter().copied().filter(|r| seen.insert(r.id())).collect();
     if left.is_empty() {
-        return None; 
+        return None;
     }
     Some(left[roll(left.len() as u32) as usize % left.len()])
 }
-
-
 
 pub fn counter_tweet<'a>(
     t: &'a Table,
@@ -90,7 +86,6 @@ pub fn counter_tweet<'a>(
     let (cmd, res) = pairs.iter().find(|(_, r)| *r == want)?;
     choose(&fetch_available(t, cmd, res, day_part), history, roll)
 }
-
 
 pub fn command_tweet<'a>(
     t: &'a Table,
@@ -113,14 +108,14 @@ mod tests {
     #[test]
     fn matches_commandid_result_and_time() {
         let t = master::tweet();
-        assert_eq!(fetch_available(&t, "InternetYoutube", "success", 1).len(), 18); 
+        assert_eq!(fetch_available(&t, "InternetYoutube", "success", 1).len(), 18);
         assert_eq!(fetch_available(&t, "InternetYoutube", "success", 2).len(), 19);
         assert!(fetch_available(&t, "NoSuch", "success", 1).is_empty());
-        
+
         let none_ok = fetch_available(&t, "None", "success", 0);
         assert!(none_ok.len() >= 60 && none_ok.iter().all(|r| r.str("CommandID") == "N/A"));
         assert_eq!(result_name("times3"), "3回目");
-        
+
         let night: Vec<_> = t.0.iter().filter(|r| r.int("isNight") != 0).collect();
         let n = night[0];
         assert!(!is_match_time(n, 0) && is_match_time(n, 2));
@@ -163,7 +158,6 @@ mod tests {
         let mut gaps = vec![];
         for (a, pairs) in &acts {
             for (c, r) in pairs {
-                
                 let any = (0..3).any(|dp| !fetch_available(&t, c, r, dp).is_empty());
                 if !any {
                     gaps.push(format!("{a}:{c}:{r}"));
@@ -171,11 +165,14 @@ mod tests {
             }
         }
         gaps.sort();
-        
-        assert_eq!(gaps, [
-            "InternetPoketterF1Y3:Tweet_ura_heraru:success",
-            "OdekakeOdaiba:Odekake_odaiba:success",
-        ]);
+
+        assert_eq!(
+            gaps,
+            [
+                "InternetPoketterF1Y3:Tweet_ura_heraru:success",
+                "OdekakeOdaiba:Odekake_odaiba:success",
+            ]
+        );
         for action in ["InternetPoketterF1Y3", "OdekakeOdaiba"] {
             for part in 0..3 {
                 let mut roll = |_| panic!("unexpected draw for {action} at {part}");
@@ -209,12 +206,18 @@ mod tests {
     #[test]
     fn variants_follow_is_valid_tweet_data() {
         let t = master::tweet();
-        
+
         assert_eq!(valid_variants(&t, "Tweet_Midokumushi001"), vec![false]);
         assert!(valid_variants(&t, "NoSuch").is_empty());
-        let both = t.0.iter().find(|r| filled(r, "OmoteBodyJp") && filled(r, "UraBodyJp")).unwrap();
+        let both =
+            t.0.iter()
+                .find(|r| filled(r, "OmoteBodyJp") && filled(r, "UraBodyJp"))
+                .unwrap();
         assert_eq!(valid_variants(&t, both.id()), vec![true, false]);
-        let omote_only = t.0.iter().find(|r| (filled(r, "OmoteBodyJp") || filled(r, "OmoteImageId")) && !filled(r, "UraBodyJp")).unwrap();
+        let omote_only =
+            t.0.iter()
+                .find(|r| (filled(r, "OmoteBodyJp") || filled(r, "OmoteImageId")) && !filled(r, "UraBodyJp"))
+                .unwrap();
         assert_eq!(valid_variants(&t, omote_only.id()), vec![true]);
     }
 
@@ -240,15 +243,29 @@ mod tests {
 
     #[test]
     fn counter_tweet_picks_times_n_for_love_actions() {
-        
         let t = master::tweet();
         let acts = action_tweets();
-        assert_eq!(counter_tweet(&t, &acts, "PlayMakeLove", 0, 1, &[], &mut |_| 0).unwrap().id(), "Tweet158");
-        assert_eq!(counter_tweet(&t, &acts, "PlayMakeLove", 5, 1, &[], &mut |_| 0).unwrap().id(), "Tweet163");
-        assert_eq!(counter_tweet(&t, &acts, "PlayKimeLove", 0, 1, &[], &mut |_| 0).unwrap().id(), "Tweet151");
-        
+        assert_eq!(
+            counter_tweet(&t, &acts, "PlayMakeLove", 0, 1, &[], &mut |_| 0)
+                .unwrap()
+                .id(),
+            "Tweet158"
+        );
+        assert_eq!(
+            counter_tweet(&t, &acts, "PlayMakeLove", 5, 1, &[], &mut |_| 0)
+                .unwrap()
+                .id(),
+            "Tweet163"
+        );
+        assert_eq!(
+            counter_tweet(&t, &acts, "PlayKimeLove", 0, 1, &[], &mut |_| 0)
+                .unwrap()
+                .id(),
+            "Tweet151"
+        );
+
         assert!(counter_tweet(&t, &acts, "PlayMakeLove", 6, 1, &[], &mut |_| 0).is_none());
-        
+
         assert!(counter_tweet(&t, &acts, "PlayMakeLove", 0, 1, &["Tweet158".into()], &mut |_| 0).is_none());
     }
 }

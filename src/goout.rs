@@ -1,11 +1,3 @@
-
-
-
-
-
-
-
-
 pub fn returns_home(id: &str) -> bool {
     crate::neta::shortcut_actions("Odekake", 0).contains(&id)
 }
@@ -13,7 +5,6 @@ pub fn returns_home(id: &str) -> bool {
 pub fn ginga_visible(is_today_gangimari: bool, used_kaidan5: bool) -> bool {
     is_today_gangimari && used_kaidan5
 }
-
 
 pub fn train_app(cmd_id: &str, day_part: i32) -> &'static str {
     if cmd_id == "OdekakeGinga" {
@@ -27,21 +18,21 @@ pub fn train_app(cmd_id: &str, day_part: i32) -> &'static str {
     }
 }
 
-
-
 pub const TRAIN_FRAMES_DAY: [&str; 2] = ["odekake_train_000.png", "odekake_train_001_1.png"];
 pub const TRAIN_FRAMES_EVENING: [&str; 2] = ["odekake_train_000_0.png", "odekake_train_001_0.png"];
 pub const TRAIN_FRAMES_NIGHT: [&str; 2] = ["odekake_train_000_1.png", "odekake_train_001.png"];
-pub const TRAIN_FRAMES_GALAXY: [&str; 4] =
-    ["odekake_train_ge_000.png", "odekake_train_ge_001.png", "odekake_train_ge_002.png", "odekake_train_ge_003.png"];
-
+pub const TRAIN_FRAMES_GALAXY: [&str; 4] = [
+    "odekake_train_ge_000.png",
+    "odekake_train_ge_001.png",
+    "odekake_train_ge_002.png",
+    "odekake_train_ge_003.png",
+];
 
 const TRAIN_ENTER: f32 = 1.166_666_6;
 
 const FENCE_HIDE: f32 = 11.916_667;
 
 const GALAXY_LINE_SHOW: f32 = 13.016_666;
-
 
 const GROUND_X: &[(f32, f32)] = &[
     (0.0, -555.0),
@@ -116,7 +107,6 @@ const MOUNTAIN_X: &[(f32, f32)] = &[
 const TRAIN_STOP: (f32, f32) = (3.15, 2.3751054e-6);
 const TRAIN_X: &[(f32, f32)] = &[(TRAIN_ENTER, 443.0), TRAIN_STOP, (9.5, 0.0), (11.5, -443.0)];
 
-
 const GALAXY_GROUND_X: &[(f32, f32)] = &[
     (0.0, -555.0),
     (1.0, 0.0),
@@ -172,8 +162,6 @@ const GALAXY_BG_Y: &[(f32, f32)] = &[(0.0, 178.0), (7.016_667, 178.0), (10.5, -1
 const GALAXY_SHINE_X: &[(f32, f32)] = &[(0.0, -268.0), (9.75, -268.0), (13.0, -4.0), (18.0, 1.0)];
 const GALAXY_SHINE_Y: &[(f32, f32)] = &[(0.0, 25.0), (9.75, -27.0), (13.0, 60.0), (18.0, 79.0)];
 
-
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OdekakePose {
     pub ground_x: f32,
@@ -190,12 +178,12 @@ pub struct OdekakePose {
     pub shine_x: f32,
     pub shine_y: f32,
     pub shine_sprite: Option<&'static str>,
-    
+
     pub fence: bool,
     pub pole: bool,
-    
+
     pub line: bool,
-    
+
     pub sprite: &'static str,
 }
 
@@ -208,20 +196,14 @@ fn train_x(keys: &[(f32, f32)], t: f32) -> f32 {
 }
 
 fn ground(keys: &[(f32, f32)], t: f32, galaxy: bool) -> f32 {
-    sample(keys, t, |a, b| {
-        b.1 < a.1 && !(galaxy && (b.0 == 8.0 || b.0 == 10.0))
-    })
+    sample(keys, t, |a, b| b.1 < a.1 && !(galaxy && (b.0 == 8.0 || b.0 == 10.0)))
 }
 
 fn scenery(keys: &[(f32, f32)], t: f32, galaxy: bool) -> f32 {
     sample(keys, t, |a, _| !(galaxy && (7.5..10.5).contains(&a.0)))
 }
 
-fn sample(
-    keys: &[(f32, f32)],
-    t: f32,
-    hold: impl Fn((f32, f32), (f32, f32)) -> bool,
-) -> f32 {
+fn sample(keys: &[(f32, f32)], t: f32, hold: impl Fn((f32, f32), (f32, f32)) -> bool) -> f32 {
     let i = keys.partition_point(|key| key.0 <= t);
     if i == 0 {
         return keys[0].1;
@@ -238,8 +220,7 @@ fn hermite(a: (f32, f32), b: (f32, f32), out_slope: f32, in_slope: f32, t: f32) 
     let duration = b.0 - a.0;
     let u = (t - a.0) / duration;
     let v = 1.0 - u;
-    a.1 + (b.1 - a.1) * u * u * (3.0 - 2.0 * u)
-        + duration * u * v * (v * out_slope - u * in_slope)
+    a.1 + (b.1 - a.1) * u * u * (3.0 - 2.0 * u) + duration * u * v * (v * out_slope - u * in_slope)
 }
 
 fn descent(keys: &[(f32, f32)], t: f32) -> f32 {
@@ -270,16 +251,17 @@ fn train_frames(app: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-
 pub fn is_train_window(app: &str) -> bool {
     train_frames(app).is_some()
 }
 
-
-
 fn sprite_tick(t: f32) -> usize {
     let tick = (t.min(16.5) * 6.0) as usize;
-    if t < tick as f32 / 6.0 { tick - 1 } else { tick }
+    if t < tick as f32 / 6.0 {
+        tick - 1
+    } else {
+        tick
+    }
 }
 
 fn train_frame_index(galaxy: bool, t: f32) -> usize {
@@ -325,7 +307,7 @@ pub fn odekake_pose(app: &str, t: f32) -> Option<OdekakePose> {
             shine_y: shine(GALAXY_SHINE_Y, 9.212121, t),
             shine_sprite: Some(shine_sprite(t)),
             fence: t < FENCE_HIDE,
-            
+
             pole: false,
             line: t >= GALAXY_LINE_SHOW,
             sprite,
@@ -354,8 +336,6 @@ pub fn odekake_pose(app: &str, t: f32) -> Option<OdekakePose> {
     })
 }
 
-
-
 pub fn mainloop_after_goout(day: i32, follower: i32) -> &'static str {
     let mut id = "BGM_mainloop_kenjo";
     if follower >= 10_000 {
@@ -372,7 +352,6 @@ pub fn mainloop_after_goout(day: i32, follower: i32) -> &'static str {
     }
     id
 }
-
 
 pub fn back_jine(roll: u32) -> &'static str {
     match roll % 5 {
@@ -421,16 +400,21 @@ mod tests {
         for (part, train) in [(0, "Train"), (1, "Train_twilight"), (2, "Train_night")] {
             st.set(StatusType::DayPart, part);
             for &cmd in crate::neta::shortcut_actions("Odekake", 0) {
-                let windows: Vec<_> = effects(cmd, &st, false, &mut |_| 0).into_iter()
+                let windows: Vec<_> = effects(cmd, &st, false, &mut |_| 0)
+                    .into_iter()
                     .filter(|(_, fx)| matches!(fx, Fx::Window(_) | Fx::Close(_)))
                     .collect();
-                assert_eq!(windows, [
-                    (2_000, Fx::Close("Webcam".into())),
-                    (2_000, Fx::Close("GoOut".into())),
-                    (2_000, Fx::Window(train.into())),
-                    (15_000, Fx::Close(train.into())),
-                    (15_000, Fx::Window("Webcam".into())),
-                ], "{cmd} / {part}");
+                assert_eq!(
+                    windows,
+                    [
+                        (2_000, Fx::Close("Webcam".into())),
+                        (2_000, Fx::Close("GoOut".into())),
+                        (2_000, Fx::Window(train.into())),
+                        (15_000, Fx::Close(train.into())),
+                        (15_000, Fx::Window("Webcam".into())),
+                    ],
+                    "{cmd} / {part}"
+                );
             }
         }
     }
@@ -452,15 +436,27 @@ mod tests {
         assert_eq!(mainloop_after_goout(20, 1), "BGM_mainloop_shuban");
         assert_eq!(mainloop_after_goout(20, 100_000), "BGM_mainloop_shuban");
         for (d, f) in [(1, 1), (11, 10_000), (20, 100_000)] {
-            assert!(crate::audio::find(&crate::audio::catalog(), mainloop_after_goout(d, f)).is_some(), "{d}/{f}");
+            assert!(
+                crate::audio::find(&crate::audio::catalog(), mainloop_after_goout(d, f)).is_some(),
+                "{d}/{f}"
+            );
         }
     }
 
     #[test]
     fn back_from_odekake_picks_all_five_lines() {
         let got: Vec<&str> = (0..5).map(back_jine).collect();
-        assert_eq!(got, ["HangOut_LINE002", "HangOut_LINE003", "HangOut_LINE004", "HangOut_LINE005", "HangOut_LINE001"]);
-        
+        assert_eq!(
+            got,
+            [
+                "HangOut_LINE002",
+                "HangOut_LINE003",
+                "HangOut_LINE004",
+                "HangOut_LINE005",
+                "HangOut_LINE001"
+            ]
+        );
+
         assert_eq!(back_jine(5), "HangOut_LINE002");
         for id in got {
             assert!(crate::master::line().find(id).is_some(), "нет реплики {id}");
@@ -486,7 +482,11 @@ mod tests {
                 assert_eq!((after.ground_x, after.ground1_x), (-555., -15.));
             }
             let mid = pose(8.25);
-            let expected = if app == "Train_Ginga" { (-201., 248.) } else { (-202., 247.) };
+            let expected = if app == "Train_Ginga" {
+                (-201., 248.)
+            } else {
+                (-202., 247.)
+            };
             assert_eq!((mid.town_x, mid.mountain_x), expected);
             assert_eq!(pose(11.25).town_x, -198.);
         }
@@ -499,7 +499,11 @@ mod tests {
             for tick in 6..=78 {
                 let t = tick as f32 / 6.0;
                 assert_eq!(train_frame_index(galaxy, f32::from_bits(t.to_bits() - 1)), last);
-                last = if galaxy { [0, 1, 2, 3][(tick - 6) % 4] } else { [1, 0][tick % 2] };
+                last = if galaxy {
+                    [0, 1, 2, 3][(tick - 6) % 4]
+                } else {
+                    [1, 0][tick % 2]
+                };
                 assert_eq!(train_frame_index(galaxy, t), last);
             }
             assert_eq!(train_frame_index(galaxy, 18.0), last);
@@ -525,7 +529,6 @@ mod tests {
 
     #[test]
     fn odekake_ground_curves_match_clip_keys() {
-        
         for app in ["Train", "Train_twilight", "Train_night"] {
             let pose = |t: f32| odekake_pose(app, t).unwrap();
             let near = |got: f32, want: f32| assert!((got - want).abs() < 0.01, "{app}: {got} != {want}");
@@ -535,16 +538,16 @@ mod tests {
             near(pose(1.5).ground_x, 555.0 * 0.5 / 0.983_333_3);
             near(pose(2.0).ground_x, -555.0);
             near(pose(4.0).ground_x, -555.0);
-            
+
             near(pose(0.0).ground1_x, -15.0);
             near(pose(1.0).ground1_x, 540.0);
             near(pose(1.5).ground1_x, 540.0 + 555.0 * 0.5 / 0.983_333_3);
             near(pose(2.0).ground1_x, -15.0);
-            
+
             near(pose(12.5).ground_x, -277.5);
             near(pose(13.0).ground_x, 0.0);
             near(pose(13.0).ground1_x, 540.0);
-            
+
             near(pose(0.0).town_x, -212.0);
             near(pose(6.0).town_x, -204.0);
             near(pose(12.0).town_x, -196.0);
@@ -573,7 +576,7 @@ mod tests {
     #[test]
     fn odekake_train_enters_waits_and_leaves() {
         let pose = |t: f32| odekake_pose("Train", t).unwrap();
-        
+
         assert!((pose(0.0).train_x - 443.0).abs() < 0.01, "за правым краем окна");
         assert!((pose(TRAIN_ENTER).train_x - 443.0).abs() < 0.01);
         assert!((pose(2.0).train_x - 443.0 * (1.0 - (2.0 - TRAIN_ENTER) / (3.15 - TRAIN_ENTER))).abs() < 0.05);
@@ -581,12 +584,12 @@ mod tests {
         assert!(pose(9.4).train_x.abs() < 0.01);
         assert!((pose(11.5).train_x + 443.0).abs() < 0.01);
         assert!((pose(12.0).train_x + 443.0).abs() < 0.01, "после клипа поезд за кадром");
-        
+
         let visible = |x: f32| x.abs() < 262.0 + 165.0;
         assert!(!visible(pose(0.0).train_x), "в начале окна его ещё нет");
         assert!(visible(pose(3.2).train_x) && visible(pose(5.0).train_x) && visible(pose(9.4).train_x));
         assert!(!visible(pose(11.5).train_x), "уехал за левый край");
-        
+
         let gin = |t: f32| odekake_pose("Train_Ginga", t).unwrap();
         assert!(gin(7.0).train_x.abs() < 0.01);
         assert!((gin(9.0).train_x + 443.0).abs() < 0.01);
@@ -595,25 +598,32 @@ mod tests {
 
     #[test]
     fn odekake_train_sprite_switches_every_sixth_second() {
-        
         let day = |t: f32| odekake_pose("Train", t).unwrap().sprite;
         assert_eq!(day(0.5), TRAIN_FRAMES_DAY[0]);
         assert_eq!(day(1.05), TRAIN_FRAMES_DAY[1]);
         assert_eq!(day(1.2), TRAIN_FRAMES_DAY[0]);
         assert_eq!(day(1.4), TRAIN_FRAMES_DAY[1]);
         assert_eq!(day(1.55), TRAIN_FRAMES_DAY[0]);
-        
-        assert_eq!(odekake_pose("Train_twilight", 1.2).unwrap().sprite, TRAIN_FRAMES_EVENING[0]);
+
+        assert_eq!(
+            odekake_pose("Train_twilight", 1.2).unwrap().sprite,
+            TRAIN_FRAMES_EVENING[0]
+        );
         assert_eq!(odekake_pose("Train_night", 1.4).unwrap().sprite, TRAIN_FRAMES_NIGHT[1]);
-        
+
         let gin = |t: f32| odekake_pose("Train_Ginga", t).unwrap().sprite;
         assert_eq!(gin(0.5), TRAIN_FRAMES_GALAXY[0]);
         assert_eq!(gin(1.2), TRAIN_FRAMES_GALAXY[1]);
         assert_eq!(gin(1.35), TRAIN_FRAMES_GALAXY[2]);
         assert_eq!(gin(1.52), TRAIN_FRAMES_GALAXY[3]);
         assert_eq!(gin(1.7), TRAIN_FRAMES_GALAXY[0]);
-        
-        for f in TRAIN_FRAMES_DAY.iter().chain(TRAIN_FRAMES_EVENING.iter()).chain(TRAIN_FRAMES_NIGHT.iter()).chain(TRAIN_FRAMES_GALAXY.iter()) {
+
+        for f in TRAIN_FRAMES_DAY
+            .iter()
+            .chain(TRAIN_FRAMES_EVENING.iter())
+            .chain(TRAIN_FRAMES_NIGHT.iter())
+            .chain(TRAIN_FRAMES_GALAXY.iter())
+        {
             assert!(std::path::Path::new("assets/scene").join(f).is_file(), "нет {f}");
         }
     }
@@ -624,13 +634,13 @@ mod tests {
         assert!(p(0.0).fence && p(0.0).pole);
         assert!(p(11.9).fence && p(11.9).pole);
         assert!(!p(12.0).fence && !p(12.0).pole, "`m_IsActive` 1→0 на 11.916667");
-        
+
         let gin = |t: f32| odekake_pose("Train_Ginga", t).unwrap();
         assert!(gin(0.0).fence);
         assert!(!gin(0.0).pole);
         assert!(!gin(13.0).line);
         assert!(gin(13.1).line);
-        
+
         assert!(p(0.0).line);
         assert!(!is_train_window("GoOut"));
         assert!(is_train_window("Train_Ginga"));

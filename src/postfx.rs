@@ -1,16 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
 use serde_json::Value;
 
 mod panels;
@@ -21,7 +8,6 @@ const PROFILES: &str = include_str!(concat!(env!("OUT_DIR"), "/data/postfx_profi
 fn profiles() -> Value {
     serde_json::from_str(PROFILES).expect("data/postfx_profiles.json")
 }
-
 
 pub fn canonical(kind: &str) -> Option<&'static str> {
     Some(match kind.to_ascii_lowercase().as_str() {
@@ -44,22 +30,22 @@ pub fn canonical(kind: &str) -> Option<&'static str> {
         "bloomlight" => "BloomLight",
         "kakusei" => "Kakusei",
         "powapowa" => "Powapowa",
-        
+
         "netshut" => "NetShut",
         _ => return None,
     })
 }
-
 
 pub fn default_weight(effect: &str) -> f32 {
     if PANEL_PROFILES.contains(&effect) {
         return 1.0;
     }
     let d = profiles();
-    d.get(effect).and_then(|e| e.get("weight")).and_then(Value::as_f64).unwrap_or(1.0) as f32
+    d.get(effect)
+        .and_then(|e| e.get("weight"))
+        .and_then(Value::as_f64)
+        .unwrap_or(1.0) as f32
 }
-
-
 
 pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
     fn add(a: &mut Vec<&'static str>, k: &'static str) {
@@ -87,7 +73,7 @@ pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
             active.retain(|k| *k != "OD" && *k != "Psyche" && *k != "Weed");
             add(active, "GoCrazy");
         }
-        
+
         "SatujinNoise" => {
             active.clear();
             add(active, "SatujinNoise");
@@ -100,7 +86,7 @@ pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
             active.clear();
             add(active, "Yugami");
         }
-        
+
         "Anmaku" => add(active, "Anmaku"),
         "Otona" => add(active, "Otona"),
         "Noisy" => add(active, "Noisy"),
@@ -109,13 +95,12 @@ pub fn switch_enable(active: &mut Vec<&'static str>, effect: &str) {
         "BloomLight" => add(active, "BloomLight"),
         "Kakusei" => add(active, "Kakusei"),
         "Powapowa" => add(active, "Powapowa"),
-        
+
         "NetShut" => add(active, "NetShut"),
-        
+
         _ => {}
     }
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ease {
@@ -135,7 +120,6 @@ impl Ease {
         }
     }
 
-    
     pub fn eval(self, t: f32) -> f32 {
         let t = t.clamp(0.0, 1.0);
         match self {
@@ -159,7 +143,6 @@ impl Ease {
     }
 }
 
-
 #[derive(Debug, Clone, Copy)]
 pub struct Tween {
     pub from: f32,
@@ -171,10 +154,15 @@ pub struct Tween {
 
 impl Tween {
     pub fn new(from: f32, to: f32, dur: f32, ease: Ease, now: f64) -> Self {
-        Self { from, to, dur: dur.max(0.001), t0: now, ease }
+        Self {
+            from,
+            to,
+            dur: dur.max(0.001),
+            t0: now,
+            ease,
+        }
     }
 
-    
     pub fn sample(&self, now: f64) -> (f32, bool) {
         let elapsed = (now - self.t0) as f32;
         if elapsed >= self.dur {
@@ -213,8 +201,6 @@ fn vec4(p: &Value, k: &str, d: [f32; 4]) -> (String, String) {
     (format!("{},{},{}", g(0), g(1), g(2)), fnum(*v.get(3).unwrap_or(&d[3])))
 }
 
-
-
 fn renderer_order(name: &str, p: &Value) -> u8 {
     match name {
         "HappyParticle" => 0,
@@ -240,7 +226,6 @@ fn renderer_order(name: &str, p: &Value) -> u8 {
     }
 }
 
-
 fn dizziness(p: &Value, strength: &str) -> String {
     let intensity = fnum(pf(p, "intensity", 0.0));
     format!(
@@ -250,7 +235,7 @@ fn dizziness(p: &Value, strength: &str) -> String {
 
 fn component(name: &str, p: &Value) -> String {
     match name {
-        
+
         "LensDistortion" => {
             let inten = pf(p, "intensity", 0.0);
             let xm = pf(p, "xMultiplier", 1.0);
@@ -295,7 +280,7 @@ fn component(name: &str, p: &Value) -> String {
                 fnum(block), fnum(inten)
             )
         }
-        
+
         "RgbBlockNoise" | "RgbBlockShift" => {
             let inten = pf(p, "intensity", 0.0);
             let block = pf(p, "blockSize", 32.0).max(1.0);
@@ -410,7 +395,7 @@ fn component(name: &str, p: &Value) -> String {
                 fnum(width), fnum(inten)
             )
         }
-        
+
         "Inverse" => {
             let inten = pf(p, "intensity", 0.0);
             format!("col = mix(col, vec3(1.0) - col, clamp({},0.0,1.0));", fnum(inten))
@@ -495,7 +480,7 @@ fn component(name: &str, p: &Value) -> String {
             )
         }
         "ColorCurves" => {
-            
+
             "{ float l = clamp(dot(col, vec3(0.299,0.587,0.114)), 0.0, 1.0); float l2 = curveMaster(l); col *= l2 / max(l, 0.001); }".to_string()
         }
         "Bloom" => {
@@ -510,9 +495,6 @@ fn component(name: &str, p: &Value) -> String {
         _ => String::new(),
     }
 }
-
-
-
 
 pub const FX_VERT: &str = "#version 100
 attribute vec3 position;
@@ -572,12 +554,15 @@ col *= 1.0 + 0.03 * sin(t * 1.4723927);\n\
 gl_FragColor = vec4(mix(base, col, clamp(weight, 0.0, 1.0)), 1.0);\n\
 }\n";
 
-
 pub fn fragment_source(effect: &str) -> Option<String> {
     if effect == "OpaqueCopy" {
-        return Some(format!("{FRAG_HEADER}void main() {{ gl_FragColor = vec4(texture2D(Texture, uv).rgb, 1.0); }}"));
+        return Some(format!(
+            "{FRAG_HEADER}void main() {{ gl_FragColor = vec4(texture2D(Texture, uv).rgb, 1.0); }}"
+        ));
     }
-    if effect == "Yugami" { return None; }
+    if effect == "Yugami" {
+        return None;
+    }
     if effect == "NetShut" {
         return Some(format!("{FRAG_HEADER}{NETSHUT_FRAG}"));
     }
@@ -619,8 +604,9 @@ pub fn fragment_source(effect: &str) -> Option<String> {
             continue;
         }
         match name {
-            "LensDistortion" | "Warp" | "HorizontalWarp" | "Dizziness" | "HorizontalNoise"
-            | "HorizontalBlockNoise" => coordinates.push(stmt),
+            "LensDistortion" | "Warp" | "HorizontalWarp" | "Dizziness" | "HorizontalNoise" | "HorizontalBlockNoise" => {
+                coordinates.push(stmt)
+            }
             "ChromaticAberration" | "RgbHorizontalShift" => channel_offsets.push_str(&stmt),
             _ => color.push_str(&stmt),
         }
@@ -633,7 +619,9 @@ pub fn fragment_source(effect: &str) -> Option<String> {
     if !channel_offsets.is_empty() {
         geo.push_str("{ float a = 0.0; ");
         geo.push_str(&channel_offsets);
-        geo.push_str(" col.r = texture2D(Texture, u + vec2(a,0.0)).r; col.b = texture2D(Texture, u - vec2(a,0.0)).b; }\n");
+        geo.push_str(
+            " col.r = texture2D(Texture, u + vec2(a,0.0)).r; col.b = texture2D(Texture, u - vec2(a,0.0)).b; }\n",
+        );
     }
 
     let src = format!(
@@ -688,12 +676,31 @@ mod tests {
             }
         }
         for (effect, block) in [("OD", "20.000000"), ("OD2", "5.000000")] {
-            ordered(effect, &["vec2 radius", "vec3 s = col;", &format!("800.0 / {block}"), "vec3 hsv =", "float px ="]);
+            ordered(
+                effect,
+                &[
+                    "vec2 radius",
+                    "vec3 s = col;",
+                    &format!("800.0 / {block}"),
+                    "vec3 hsv =",
+                    "float px =",
+                ],
+            );
         }
-        ordered("Psyche", &[
-            "u = 0.5 + d", "u += vec2", "u.x += sin", "vec3 dx =", "vec3(1.0) - col",
-            "float on =", "float s = sin", "vec2 radius", "float dist =",
-        ]);
+        ordered(
+            "Psyche",
+            &[
+                "u = 0.5 + d",
+                "u += vec2",
+                "u.x += sin",
+                "vec3 dx =",
+                "vec3(1.0) - col",
+                "float on =",
+                "float s = sin",
+                "vec2 radius",
+                "float dist =",
+            ],
+        );
         ordered("Weed", &["floor(u*48.0)", "vec3 rc =", "float dist ="]);
         ordered("horror", &["vec3 hsv =", "col = vec3(dot(col"]);
     }
@@ -709,16 +716,15 @@ mod tests {
 
     #[test]
     fn ease_curves_match_dotween() {
-        
         assert!((Ease::InExpo.eval(0.0) - 0.0).abs() < 1e-6);
         assert!((Ease::InExpo.eval(1.0) - 1.0).abs() < 1e-6);
         assert!(Ease::InExpo.eval(0.5) < 0.05);
         assert!(Ease::InExpo.eval(0.9) > 0.4);
-        
+
         assert!((Ease::OutQuad.eval(0.5) - 0.75).abs() < 1e-6);
-        
+
         assert!((Ease::Linear.eval(0.37) - 0.37).abs() < 1e-6);
-        
+
         assert!((Ease::OutExpo.eval(1.0) - 1.0).abs() < 1e-6);
     }
 
@@ -758,11 +764,15 @@ mod tests {
 
     #[test]
     fn day_passing_noise_uses_lcd_volume() {
-        
         let d = profiles();
         let e = &d["DayPassingNoise"];
         assert_eq!(e["profile"].as_str(), Some("LCD"));
-        let names: Vec<&str> = e["components"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
+        let names: Vec<&str> = e["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|c| c["name"].as_str())
+            .collect();
         for n in ["Vignette", "CrtBlur", "HorizontalNoise"] {
             assert!(names.contains(&n), "нет {n}: {names:?}");
         }
@@ -808,12 +818,15 @@ mod tests {
 
     #[test]
     fn poem_noise_uses_poem_volume() {
-        
-        
         let d = profiles();
         let e = &d["PoemNoise"];
         assert_eq!(e["profile"].as_str(), Some("poem"));
-        let names: Vec<&str> = e["components"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
+        let names: Vec<&str> = e["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|c| c["name"].as_str())
+            .collect();
         for n in ["Bloom", "CrtBlur", "HorizontalNoise", "Boxes"] {
             assert!(names.contains(&n), "нет {n}: {names:?}");
         }
@@ -844,7 +857,7 @@ mod tests {
             let got = d.get(effect).and_then(|e| e.get("profile")).and_then(Value::as_str);
             assert_eq!(got, Some(profile), "{effect}");
         }
-        
+
         assert_ne!(d["OD"]["profile"], d["OD2"]["profile"]);
         assert_ne!(d["OD2"]["profile"], d["OD3"]["profile"]);
     }
@@ -864,30 +877,28 @@ mod tests {
 
     #[test]
     fn switch_semantics_stack_and_clear_like_source() {
-        
         let mut a = vec![];
         switch_enable(&mut a, "Otona");
         switch_enable(&mut a, "OD");
         assert_eq!(a, vec!["Otona", "OD"]);
-        
+
         let mut b = vec![];
         switch_enable(&mut b, "OD");
         switch_enable(&mut b, "OD2");
         switch_enable(&mut b, "OD3");
         assert_eq!(b, vec!["OD", "OD2", "OD3"]);
-        
+
         let mut c = vec!["Psyche", "Weed"];
         switch_enable(&mut c, "SatujinNoise");
         assert_eq!(c, vec!["SatujinNoise"]);
-        
+
         let mut d = vec!["Invert"];
         switch_enable(&mut d, "WristCut");
         assert_eq!(d, vec!["Invert"]);
-        
+
         let mut e = vec!["OD", "Weed", "Otona"];
         switch_enable(&mut e, "Psyche");
         assert_eq!(e, vec!["Otona", "Psyche"]);
-        
     }
 
     #[test]
@@ -907,9 +918,26 @@ mod tests {
     #[test]
     fn every_switch_case_has_a_profile_or_is_noop() {
         let d = profiles();
-        for e in ["OD", "OD2", "OD3", "Invert", "Psyche", "Weed", "GoCrazy", "SatujinNoise",
-                  "horror", "Yugami", "Anmaku", "Otona", "Noisy", "Kyouizon", "Bleeding",
-                  "BloomLight", "Kakusei", "Powapowa"] {
+        for e in [
+            "OD",
+            "OD2",
+            "OD3",
+            "Invert",
+            "Psyche",
+            "Weed",
+            "GoCrazy",
+            "SatujinNoise",
+            "horror",
+            "Yugami",
+            "Anmaku",
+            "Otona",
+            "Noisy",
+            "Kyouizon",
+            "Bleeding",
+            "BloomLight",
+            "Kakusei",
+            "Powapowa",
+        ] {
             assert!(d.get(e).is_some(), "нет профиля для {e}");
         }
         for e in ["WristCut", "Gatagata", "ChoosingComment"] {
@@ -935,12 +963,13 @@ mod tests {
 
     #[test]
     fn netshut_vaporwave_shader_exists() {
-        
-        
         assert_eq!(canonical("netshut"), Some("NetShut"));
         let src = fragment_source("NetShut").expect("NetShut GLSL");
         assert!(src.contains("void main()") && src.contains("clamp(weight"));
-        assert!(src.contains("side") && src.contains("sin(t"), "панели и анимация по time");
+        assert!(
+            src.contains("side") && src.contains("sin(t"),
+            "панели и анимация по time"
+        );
         let mut active = vec![];
         switch_enable(&mut active, "NetShut");
         assert_eq!(active, vec!["NetShut"]);
@@ -988,7 +1017,11 @@ mod tests {
                 assert!(before.contains("col = mix(col, b/5.0"), "{effect}");
             }
             let shifted = matches!(effect, "OD" | "OD2");
-            assert_eq!(after.matches("texture2D(Texture, u + off").count(), if shifted { 3 } else { 0 }, "{effect}");
+            assert_eq!(
+                after.matches("texture2D(Texture, u + off").count(),
+                if shifted { 3 } else { 0 },
+                "{effect}"
+            );
         }
     }
 
@@ -1011,13 +1044,22 @@ mod tests {
 
     #[test]
     fn od_profiles_carry_different_component_values() {
-        
         let d = profiles();
         let od = &d["OD"]["components"];
-        let block = od.as_array().unwrap().iter().find(|c| c["name"] == "RgbBlockNoise").unwrap();
+        let block = od
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "RgbBlockNoise")
+            .unwrap();
         assert!((block["params"]["blockSize"].as_f64().unwrap() - 20.0).abs() < 1e-6);
         let od2 = &d["OD2"]["components"];
-        let block2 = od2.as_array().unwrap().iter().find(|c| c["name"] == "RgbBlockNoise").unwrap();
+        let block2 = od2
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "RgbBlockNoise")
+            .unwrap();
         assert!((block2["params"]["blockSize"].as_f64().unwrap() - 5.0).abs() < 1e-6);
     }
 }

@@ -28,7 +28,13 @@
     jine_since = now_ms;
     jine_len = 0;
     jine_content_h = 0.0;
-    reset_jine_conversation(&mut jine_msgs, &mut jine_births, &mut jine_opts, &mut jine_part, &mut jine_scroll);
+    reset_jine_conversation(
+        &mut jine_msgs,
+        &mut jine_births,
+        &mut jine_opts,
+        &mut jine_part,
+        &mut jine_scroll,
+    );
     tekitou = needy::jine::Tekitouhenji::new();
     pinojien_input.clear();
     pc_chat = freeform::Chat::default();

@@ -6,11 +6,15 @@ fn day30_queue_to_gallery() {
     use StatusType::*;
     let prefabs = scene::prefabs();
     for (name, followers, love, responses) in [
-        ("Bad", 499999, 59, &[][..]), ("Work", 499999, 60, &[0, 1, 0, 2]),
-        ("Normal", 500000, 80, &[1]), ("Normal", 500000, 80, &[0]),
+        ("Bad", 499999, 59, &[][..]),
+        ("Work", 499999, 60, &[0, 1, 0, 2]),
+        ("Normal", 500000, 80, &[1]),
+        ("Normal", 500000, 80, &[0]),
         ("Yarisute", 500000, 79, &[0, 0]),
-        ("Grand", 1000000, 80, &[]), ("DarkAngel", 1000000, 80, &[]),
-        ("Kyouso", 499999, 59, &[]), ("Sucide", 499999, 59, &[]),
+        ("Grand", 1000000, 80, &[]),
+        ("DarkAngel", 1000000, 80, &[]),
+        ("Kyouso", 499999, 59, &[]),
+        ("Sucide", 499999, 59, &[]),
     ] {
         let mut g = Game::new();
         let mut runner = Runner::new();
@@ -21,7 +25,9 @@ fn day30_queue_to_gallery() {
         }
         g.trauma = Some(2);
         g.is_gedatsu = name == "Kyouso";
-        if name == "Sucide" { g.status.set(Yami, 60); }
+        if name == "Sucide" {
+            g.status.set(Yami, 60);
+        }
         if matches!(name, "Grand" | "DarkAngel") {
             g.status.set(DayPart, 2);
             g.start_haishin("Angel", if name == "Grand" { 5 } else { 6 }).unwrap();
@@ -36,11 +42,15 @@ fn day30_queue_to_gallery() {
             needy::events::DayEvent::Event(event) => enq(&mut runner, &mut queue, &event),
             needy::events::DayEvent::ChooseEnding => {
                 let (ending, before) = g.choose_ending_queue();
-                for event in before { enq(&mut runner, &mut queue, &event); }
+                for event in before {
+                    enq(&mut runner, &mut queue, &event);
+                }
                 enq(&mut runner, &mut queue, needy::endings::class_id(ending));
                 assert_eq!(runner.start_next(&mut g).unwrap().event, "EndingSeparator");
                 for _ in 0..5 {
-                    if runner.current.as_ref().unwrap().finished() { break; }
+                    if runner.current.as_ref().unwrap().finished() {
+                        break;
+                    }
                     runner.advance();
                 }
                 assert!(runner.current.as_ref().unwrap().finished());
@@ -55,12 +65,19 @@ fn day30_queue_to_gallery() {
         let mut picks = responses.iter();
         let mut elapsed = 0;
         for _ in 0..200 {
-            if g.windows.is_app_open("EndingDialog") || pb.finished() { break; }
+            if g.windows.is_app_open("EndingDialog") || pb.finished() {
+                break;
+            }
             match pb.next(&mut g, &mut |_| 0).expect(name) {
                 Cue::Wait(ms) => elapsed += ms,
                 Cue::WaitNight => {
                     let mut notes = std::mem::take(&mut g.notifications);
-                    let id = notes.list().iter().find(|n| n.kind == needy::notifications::Kind::Maturo).unwrap().id;
+                    let id = notes
+                        .list()
+                        .iter()
+                        .find(|n| n.kind == needy::notifications::Kind::Maturo)
+                        .unwrap()
+                        .id;
                     notes.click(id, &mut g);
                     g.notifications = notes;
                 }
@@ -90,9 +107,26 @@ fn day30_queue_to_gallery() {
             record_ending(&mut g, &mut settings, id)
         } else {
             let dialog = g.windows.get("EndingDialog").expect(name);
-            let rect = SRect { x: 0., y: 0., w: dialog.w, h: dialog.h };
-            let (_, hits) = scene::window_layout_dyn(&prefabs, "EndingDialog", "", rect, &|_| None, &scene::Dyn { ending: Some(&expected), ..Default::default() });
-            assert!(hits.iter().any(|h| h.action == "ending:submit" && h.rect.w > 0. && h.rect.h > 0.));
+            let rect = SRect {
+                x: 0.,
+                y: 0.,
+                w: dialog.w,
+                h: dialog.h,
+            };
+            let (_, hits) = scene::window_layout_dyn(
+                &prefabs,
+                "EndingDialog",
+                "",
+                rect,
+                &|_| None,
+                &scene::Dyn {
+                    ending: Some(&expected),
+                    ..Default::default()
+                },
+            );
+            assert!(hits
+                .iter()
+                .any(|h| h.action == "ending:submit" && h.rect.w > 0. && h.rect.h > 0.));
             submit_ending(&mut g, &mut settings).unwrap()
         };
         assert!(!can_start_event(&g, false, true));
@@ -102,7 +136,9 @@ fn day30_queue_to_gallery() {
         let (items, blocks) = scene::ending_screen_items(&prefabs, &id, &settings.mita_end);
         assert!(blocks.iter().any(|b| b.id == id));
         let title = needy::endings::title(&needy::master::ending(), &id, needy::settings::current_lang()).unwrap();
-        assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == &title)));
+        assert!(items
+            .iter()
+            .any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == &title)));
         println!("{id} {responses:?}: {elapsed} ms scripted waits -> gallery");
     }
 }
@@ -113,7 +149,11 @@ fn run_final_cast(g: &mut Game, runner: &mut Runner, settings: &mut needy::setti
         scene::set_active(&mut roots, "liveend", true);
         let hits = scene::shortcuts_ex(&roots, false);
         let rect = hits.iter().find(|h| h.name == "liveend").unwrap().rect;
-        assert!(start_sucide_cast(runner, &hits, (rect.x + rect.w / 2., rect.y + rect.h / 2.)));
+        assert!(start_sucide_cast(
+            runner,
+            &hits,
+            (rect.x + rect.w / 2., rect.y + rect.h / 2.)
+        ));
     }
     if name == "Grand" {
         assert!(live::dark_cast_active(g.flags.now_ending_name.as_deref(), &g.windows));
@@ -129,15 +169,24 @@ fn run_final_cast(g: &mut Game, runner: &mut Runner, settings: &mut needy::setti
     let ten = needy::master::ten_comment();
     let comments = needy::master::kuso_comment();
     let mobs = needy::master::mob_comment();
-    let ctx = live::StreamCtx { day: g.status.get(StatusType::DayIndex), loop_count: 1,
-        now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu, is_horror: false,
-        alpha: g.flags.alpha.as_deref().unwrap_or_default(), level: g.flags.alpha_level };
+    let ctx = live::StreamCtx {
+        day: g.status.get(StatusType::DayIndex),
+        loop_count: 1,
+        now_ending: g.flags.now_ending_name.as_deref(),
+        is_gedatsu: g.is_gedatsu,
+        is_horror: false,
+        alpha: g.flags.alpha.as_deref().unwrap_or_default(),
+        level: g.flags.alpha_level,
+    };
     let scenario = live::choose_scenario(&ctx, &all).unwrap();
-    let mut session = live::Session::new_lang(&scenario, &all, &ten, ctx.alpha, ctx.level, needy::stream::Lang::Ru).unwrap();
+    let mut session =
+        live::Session::new_lang(&scenario, &all, &ten, ctx.alpha, ctx.level, needy::stream::Lang::Ru).unwrap();
     live::bind_cast_ending(g, &mut session);
     let mut steps = 0;
     while !session.finished() && steps < 2000 {
-        session.play_one(g.status.get(StatusType::Follower), &ten, &comments, &mobs, &mut |_| 0).unwrap();
+        session
+            .play_one(g.status.get(StatusType::Follower), &ten, &comments, &mobs, &mut |_| 0)
+            .unwrap();
         steps += 1;
     }
     assert!(steps > 0 && session.finished());
@@ -178,19 +227,32 @@ fn ending_panels_draw_both_sides_on_phone_and_desktop() {
         let view = viewport_for(sw, sh);
         let extra = desktop_extension(view);
         let (margin, width) = sidebar_bounds(view, extra);
-        for (id, phase) in [("Body", "in"), ("Body", "win"), ("Porori", "in"), ("Porori", "win"), ("Chainsaw", "in"), ("Chainsaw", "win")] {
+        for (id, phase) in [
+            ("Body", "in"),
+            ("Body", "win"),
+            ("Porori", "in"),
+            ("Porori", "win"),
+            ("Chainsaw", "in"),
+            ("Chainsaw", "win"),
+        ] {
             let mut roots = scene::main_scene();
             adapt_shell(&mut roots, extra);
             assert!(scene::gothic::apply_panel(&mut roots, id, phase, 1.2));
             let mut items = scene::draw_list(&roots, Some(&format!("ChanceEffect_{id}Layout")));
             fit_effect_panels(&mut items, margin, width);
             for (group, edge) in [("LeftGroup", -margin), ("RightGroup", CANVAS_W + margin - width)] {
-                assert!(items.iter().any(|i| {
-                    let r = i.rect;
-                    i.path.contains(group) && matches!(i.kind, scene::Kind::Image { sprite: Some(_), .. })
-                        && r.x.min(r.x + r.w) < edge + width && r.x.max(r.x + r.w) > edge
-                        && r.y.min(r.y + r.h) < CANVAS_H && r.y.max(r.y + r.h) > 0.0
-                }), "{sw} {id} {phase} {group}");
+                assert!(
+                    items.iter().any(|i| {
+                        let r = i.rect;
+                        i.path.contains(group)
+                            && matches!(i.kind, scene::Kind::Image { sprite: Some(_), .. })
+                            && r.x.min(r.x + r.w) < edge + width
+                            && r.x.max(r.x + r.w) > edge
+                            && r.y.min(r.y + r.h) < CANVAS_H
+                            && r.y.max(r.y + r.h) > 0.0
+                    }),
+                    "{sw} {id} {phase} {group}"
+                );
             }
         }
     }
@@ -227,13 +289,17 @@ fn dark_angel_second_cast_does_not_redirect_to_yami() {
     g.stream_started();
     g.end_haishin(&needy::master::tweet(), &mut |_| 0).unwrap();
     g.day_passing();
-    let needy::events::DayEvent::Event(class) = g.day_event() else { panic!() };
+    let needy::events::DayEvent::Event(class) = g.day_event() else {
+        panic!()
+    };
     assert_eq!(class, "Ending_DarkAngel");
     let mut pb = needy::ending_script::Playback::start(&class).unwrap();
     let mut runner = Runner::new();
     let mut endings = vec![];
     while pb.next(&mut g, &mut |_| 0).is_some() {
-        for event in pb.take_events() { enq(&mut runner, &mut endings, &event); }
+        for event in pb.take_events() {
+            enq(&mut runner, &mut endings, &event);
+        }
     }
     assert!(runner.start_ending_bank(&mut g));
     assert!(runner.current.is_none() && runner.queued().is_empty() && endings.is_empty());
@@ -242,10 +308,18 @@ fn dark_angel_second_cast_does_not_redirect_to_yami() {
     open_broadcast(&mut g);
     assert!(live::scenario_tick_ready(g.windows.is_app_open("Broadcast"), false));
     let ctx = live::StreamCtx {
-        day: g.status.get(StatusType::DayIndex), loop_count: 1, now_ending: g.flags.now_ending_name.as_deref(),
-        is_gedatsu: false, is_horror: false, alpha: g.flags.alpha.as_deref().unwrap(), level: g.flags.alpha_level,
+        day: g.status.get(StatusType::DayIndex),
+        loop_count: 1,
+        now_ending: g.flags.now_ending_name.as_deref(),
+        is_gedatsu: false,
+        is_horror: false,
+        alpha: g.flags.alpha.as_deref().unwrap(),
+        level: g.flags.alpha_level,
     };
-    assert_eq!(live::choose_scenario(&ctx, &live::scenarios()).as_deref(), Some("Ending_DarkAngel_haishin"));
+    assert_eq!(
+        live::choose_scenario(&ctx, &live::scenarios()).as_deref(),
+        Some("Ending_DarkAngel_haishin")
+    );
     assert!(ending_is_direct(ctx.now_ending.unwrap()));
     let mut other = Game::new();
     assert_eq!(other.start_haishin("Yamihaishin", 5).unwrap(), ["Ending_Yami"]);
@@ -255,13 +329,22 @@ fn dark_angel_second_cast_does_not_redirect_to_yami() {
 fn keyboard_tracks_selected_row_in_screen_pixels() {
     let view = viewport_for(1200.0, 540.0);
     let field = |action: &str, y| scene::ActionHit {
-        action: action.into(), rect: SRect { x: 100.0, y, w: 200.0, h: 36.0 },
+        action: action.into(),
+        rect: SRect {
+            x: 100.0,
+            y,
+            w: 200.0,
+            h: 36.0,
+        },
     };
     let rows = [field("mh:sel:0", 600.0), field("mh:sel:1", 560.0)];
     assert_eq!(input::field_bottom(view, &rows, 1, 1.0), Some(266));
     assert_eq!(input::field_bottom(view, &rows, 1, 2.0), Some(532));
     assert_eq!(input::field_bottom(view, &rows, 2, 1.0), None);
-    assert_eq!(input::field_bottom(view, &[field("input:focus", 120.0)], 2, 1.0), Some(486));
+    assert_eq!(
+        input::field_bottom(view, &[field("input:focus", 120.0)], 2, 1.0),
+        Some(486)
+    );
 }
 
 #[test]
@@ -281,7 +364,14 @@ fn adaptive_fullscreen_panels_cover_letterboxed_screens() {
 #[test]
 fn adaptive_tooltip_and_press_bounds_exclude_letterbox() {
     let tip = scene::tooltip_by_id("System_Clickme").unwrap();
-    for (width, height) in [(1024., 768.), (1280., 800.), (1920., 1080.), (2520., 1080.), (3200., 1080.), (3440., 1440.)] {
+    for (width, height) in [
+        (1024., 768.),
+        (1280., 800.),
+        (1920., 1080.),
+        (2520., 1080.),
+        (3200., 1080.),
+        (3440., 1440.),
+    ] {
         let view = viewport_for(width, height);
         let bounds = view.playable_bounds(true);
         assert!(bounds.contains(view.to_canvas(width / 2.0, view.oy + 1.0)));
@@ -326,7 +416,13 @@ fn adaptive_maximized_window_tracks_taskbar_after_rotation() {
     let mut roots = scene::main_scene();
     let mut windows = needy::windows::Windows::new();
     windows.new_window("Asobu", false);
-    for (width, height) in [(3200., 1080.), (1024., 768.), (2520., 1080.), (3440., 1440.), (1280., 720.)] {
+    for (width, height) in [
+        (3200., 1080.),
+        (1024., 768.),
+        (2520., 1080.),
+        (3440., 1440.),
+        (1280., 720.),
+    ] {
         let extra = desktop_extension(viewport_for(width, height));
         adapt_shell(&mut roots, extra);
         windows.extend_desktop(extra);
@@ -354,7 +450,9 @@ fn adaptive_desktop_anchors_windows_and_taskbar() {
         let extra = desktop_extension(view);
         adapt_shell(&mut roots, extra);
         windows.extend_desktop(extra);
-        for app in ["Webcam", "TaskManager", "Jine"] { windows.new_window(app, false); }
+        for app in ["Webcam", "TaskManager", "Jine"] {
+            windows.new_window(app, false);
+        }
         let rect = |app: &str| {
             let w = windows.get(app).unwrap();
             window_screen_rect(&titles, app, w.x, w.y, w.w, w.h)
@@ -363,14 +461,24 @@ fn adaptive_desktop_anchors_windows_and_taskbar() {
         assert!(cam.x + cam.w < chat.x && chat.y + chat.h < stats.y && chat.y > 60.0);
         let list = scene::draw_list_ex(&roots, Some("MainPanel"), true);
         let bar = list[scene::taskbar_index(&list)].rect;
-        let border = match width as u32 { 2400 => 242.0, 2160 => 216.0, _ => 96.0 };
+        let border = match width as u32 {
+            2400 => 242.0,
+            2160 => 216.0,
+            _ => 96.0,
+        };
         assert_eq!(view.to_screen(bar.x, 0.0).0, border);
         assert_eq!(view.to_screen(bar.x + bar.w, 0.0).0, width - border);
         let hits = scene::shortcuts_ex(&roots, true);
         for name in ["StartButton", "JineShortcut", "PoketterShortcut", "TaskManagerShortcut"] {
-            let r = list.iter().find(|i| i.path.ends_with(&format!("/Taskbar/{name}"))).unwrap().rect;
+            let r = list
+                .iter()
+                .find(|i| i.path.ends_with(&format!("/Taskbar/{name}")))
+                .unwrap()
+                .rect;
             let (x, y) = view.to_screen(r.x + r.w / 2.0, r.y + r.h / 2.0);
-            assert!(hits.iter().any(|h| h.name == name && h.rect.contains(view.to_canvas(x, y))));
+            assert!(hits
+                .iter()
+                .any(|h| h.name == name && h.rect.contains(view.to_canvas(x, y))));
         }
     }
 }
@@ -406,16 +514,39 @@ fn adaptive_taskbar_restores_moved_chat() {
 fn adaptive_header_separates_controls_from_drag() {
     let p = scene::prefabs();
     for app in ["Webcam", "Jine", "TaskManager"] {
-        let r = SRect { x: -100.0, y: 80.0, w: 400.0, h: 500.0 };
+        let r = SRect {
+            x: -100.0,
+            y: 80.0,
+            w: 400.0,
+            h: 500.0,
+        };
         let (mut items, mut hits) = scene::window_layout(&p, app, app, r, &|_| None);
         adapt_header(r, &mut items, &mut hits);
-        let pick = |pt| hits.iter().rev().find(|h| h.rect.contains(pt)).map(|h| h.action.as_str());
-        for (name, action) in [("Button_Close", "win:close"), ("Button_Maximize", "win:max"), ("Button_Minimize", "win:min")] {
-            let Some(h) = hits.iter().find(|h| h.action == action) else { continue };
-            let b = items.iter().find(|i| i.path.split('/').any(|part| part == name)).unwrap().rect;
+        let pick = |pt| {
+            hits.iter()
+                .rev()
+                .find(|h| h.rect.contains(pt))
+                .map(|h| h.action.as_str())
+        };
+        for (name, action) in [
+            ("Button_Close", "win:close"),
+            ("Button_Maximize", "win:max"),
+            ("Button_Minimize", "win:min"),
+        ] {
+            let Some(h) = hits.iter().find(|h| h.action == action) else {
+                continue;
+            };
+            let b = items
+                .iter()
+                .find(|i| i.path.split('/').any(|part| part == name))
+                .unwrap()
+                .rect;
             let y = b.y + b.h / 2.0;
             assert_eq!(pick((b.x + b.w / 2.0, y)), Some(action));
-            assert!(!matches!(pick((h.rect.x - 2.0, y)), Some("win:close" | "win:min" | "win:max")));
+            assert!(!matches!(
+                pick((h.rect.x - 2.0, y)),
+                Some("win:close" | "win:min" | "win:max")
+            ));
             assert_eq!(pick((r.x + 100.0, y)), Some("win:grab"));
         }
     }
@@ -425,37 +556,68 @@ fn adaptive_header_separates_controls_from_drag() {
 mod manual_tests {
     use super::*;
 
-    fn m() -> Manual { Manual::default() }
+    fn m() -> Manual {
+        Manual::default()
+    }
 
     #[test]
     fn viewport_centers_canvas_and_mouse_mapping_roundtrips() {
-        for (sw, sh) in [(1920.0, 1080.0), (960.0, 540.0), (1912.0, 1050.0), (2560.0, 1080.0), (1920.0, 1200.0), (1366.0, 768.0)] {
+        for (sw, sh) in [
+            (1920.0, 1080.0),
+            (960.0, 540.0),
+            (1912.0, 1050.0),
+            (2560.0, 1080.0),
+            (1920.0, 1200.0),
+            (1366.0, 768.0),
+        ] {
             let v = viewport_for(sw, sh);
             assert!(v.k > 0.0);
-            assert!((CANVAS_W * v.k + 2.0 * v.ox - sw).abs() < 1e-2, "{sw}x{sh}: canvas не отцентрован по X, {v:?}");
-            assert!((CANVAS_H * v.k + 2.0 * v.oy - sh).abs() < 1e-2, "{sw}x{sh}: canvas не отцентрован по Y, {v:?}");
+            assert!(
+                (CANVAS_W * v.k + 2.0 * v.ox - sw).abs() < 1e-2,
+                "{sw}x{sh}: canvas не отцентрован по X, {v:?}"
+            );
+            assert!(
+                (CANVAS_H * v.k + 2.0 * v.oy - sh).abs() < 1e-2,
+                "{sw}x{sh}: canvas не отцентрован по Y, {v:?}"
+            );
             assert!(v.ox >= -1e-3 && v.oy >= -1e-3, "{sw}x{sh}: отрицательные поля, {v:?}");
             for (x, y) in [(0.0, 0.0), (CANVAS_W, CANVAS_H), (960.0, 540.0), (123.5, 456.7)] {
                 let (sx, sy) = v.to_screen(x, y);
                 let (rx, ry) = v.to_canvas(sx, sy);
-                assert!((rx - x).abs() < 1e-3 && (ry - y).abs() < 1e-3, "{sw}x{sh}: roundtrip ({x},{y}) -> ({rx},{ry})");
+                assert!(
+                    (rx - x).abs() < 1e-3 && (ry - y).abs() < 1e-3,
+                    "{sw}x{sh}: roundtrip ({x},{y}) -> ({rx},{ry})"
+                );
             }
         }
         let v = viewport_for(1912.0, 1050.0);
-        assert!((v.k - 1050.0 / 1080.0).abs() < 1e-6, "k должен упираться в высоту: {v:?}");
-        assert!(v.ox > 20.0 && v.oy.abs() < 1e-6, "поля должны быть по бокам, а не сверху: {v:?}");
+        assert!(
+            (v.k - 1050.0 / 1080.0).abs() < 1e-6,
+            "k должен упираться в высоту: {v:?}"
+        );
+        assert!(
+            v.ox > 20.0 && v.oy.abs() < 1e-6,
+            "поля должны быть по бокам, а не сверху: {v:?}"
+        );
         assert!((v.to_screen(0.0, CANVAS_H).0 - v.ox).abs() < 1e-3);
         assert!((v.to_screen(CANVAS_W, 0.0).0 - (1912.0 - v.ox)).abs() < 1e-3);
         assert!(v.to_screen(CANVAS_W, CANVAS_H).1.abs() < 1e-3);
         assert!((v.to_screen(0.0, 0.0).1 - 1050.0).abs() < 1e-3);
         let tiny = viewport_for(0.0, 0.0);
-        assert_eq!((tiny.k, tiny.ox, tiny.oy), (1.0, 0.0, 0.0), "свёрнутое окно не должно давать NaN/деление на ноль");
+        assert_eq!(
+            (tiny.k, tiny.ox, tiny.oy),
+            (1.0, 0.0, 0.0),
+            "свёрнутое окно не должно давать NaN/деление на ноль"
+        );
     }
 
     #[test]
     fn skip_triangle_prefers_pixel_font_over_emoji_sprite() {
         assert!(emoji_has_text_fallback("▶", "zh"), "▶ есть в PixelMplus");
-        assert!(!emoji_has_text_fallback("💙", "zh"), "💙 нет ни в zpix, ни в PixelMplus");
+        assert!(
+            !emoji_has_text_fallback("💙", "zh"),
+            "💙 нет ни в zpix, ни в PixelMplus"
+        );
         let runs = text_runs("▶пропустить", "zh");
         assert_eq!(runs.first().map(|(k, s)| (*k, *s)), Some(("jp", "▶")));
         assert!(runs.iter().skip(1).all(|(k, _)| *k == "zh"), "{runs:?}");
@@ -465,13 +627,23 @@ mod manual_tests {
     fn viewport_camera_is_pixel_perfect_and_offset() {
         let v = viewport_for(1912.0, 1050.0);
         let cam = camera_for(1912.0, 1050.0, v);
-        assert!((cam.zoom.x * 1912.0 - 2.0).abs() < 1e-4, "камера не 1:1 по X: {:?}", cam.zoom);
-        assert!((cam.zoom.y * 1050.0 - 2.0).abs() < 1e-4, "камера не 1:1 по Y: {:?}", cam.zoom);
+        assert!(
+            (cam.zoom.x * 1912.0 - 2.0).abs() < 1e-4,
+            "камера не 1:1 по X: {:?}",
+            cam.zoom
+        );
+        assert!(
+            (cam.zoom.y * 1050.0 - 2.0).abs() < 1e-4,
+            "камера не 1:1 по Y: {:?}",
+            cam.zoom
+        );
         let sx = 1912.0 * 0.5 + (0.0 - cam.target.x) * cam.zoom.x * 1912.0 * 0.5;
         let sy = 1050.0 * 0.5 + (0.0 - cam.target.y) * cam.zoom.y * 1050.0 * 0.5;
-        assert!((sx - v.ox).abs() < 1e-2 && (sy - v.oy).abs() < 1e-2, "камера не совпала с вьюпортом: ({sx},{sy}) vs {v:?}");
+        assert!(
+            (sx - v.ox).abs() < 1e-2 && (sy - v.oy).abs() < 1e-2,
+            "камера не совпала с вьюпортом: ({sx},{sy}) vs {v:?}"
+        );
     }
-
 
     #[test]
     fn desktop_shortcut_icon_opens_its_window() {
@@ -488,13 +660,20 @@ mod manual_tests {
         }
     }
 
-
-
     #[test]
     fn clicked_window_is_raised_before_new_dialog() {
         let mut w = needy::windows::Windows::new();
         w.new_window("Sleep", false).unwrap();
-        let rects = vec![("Sleep".to_string(), SRect { x: 590.0, y: 376.0, w: 578.0, h: 321.0 }, needy::windows::WinKind::Normal)];
+        let rects = vec![(
+            "Sleep".to_string(),
+            SRect {
+                x: 590.0,
+                y: 376.0,
+                w: 578.0,
+                h: 321.0,
+            },
+            needy::windows::WinKind::Normal,
+        )];
         raise_clicked_window(&mut w, Some((700.0, 500.0)), &rects);
 
         w.new_window("TimePassDialog", true).unwrap();
@@ -506,7 +685,6 @@ mod manual_tests {
         bad.touched("Sleep");
         assert_eq!(bad.list().last().map(|x| x.app.as_str()), Some("Sleep"));
     }
-
 
     #[test]
     fn only_topmost_window_under_cursor_gets_hover() {
@@ -524,12 +702,19 @@ mod manual_tests {
                 })
                 .collect()
         };
-        assert_eq!(needy::windows::topmost_containing(&rects(&w), point.0, point.1), Some(0), "один TaskManager — он и верхний");
-
+        assert_eq!(
+            needy::windows::topmost_containing(&rects(&w), point.0, point.1),
+            Some(0),
+            "один TaskManager — он и верхний"
+        );
 
         w.new_window("Broadcast", false).unwrap();
         let top = needy::windows::topmost_containing(&rects(&w), point.0, point.1).expect("точка под окнами");
-        assert_eq!(w.list()[top].app, "Broadcast", "тултип/стата TaskManager не должны доставаться из-под верхнего окна");
+        assert_eq!(
+            w.list()[top].app,
+            "Broadcast",
+            "тултип/стата TaskManager не должны доставаться из-под верхнего окна"
+        );
     }
 
     #[test]
@@ -539,10 +724,15 @@ mod manual_tests {
         for app in titles.keys() {
             windows.new_window(app, false).unwrap();
             for dx in [5000.0, -5000.0] {
-                if !windows.move_window(app, dx, 0.0) { continue; }
+                if !windows.move_window(app, dx, 0.0) {
+                    continue;
+                }
                 let w = windows.get(app).unwrap();
                 let r = window_screen_rect(&titles, app, w.x, w.y, w.w, w.h);
-                assert!(r.x >= scene::SIDE_BAR_W && r.x + r.w <= CANVAS_W - scene::SIDE_BAR_W, "{app}: {r:?}");
+                assert!(
+                    r.x >= scene::SIDE_BAR_W && r.x + r.w <= CANVAS_W - scene::SIDE_BAR_W,
+                    "{app}: {r:?}"
+                );
             }
         }
     }
@@ -559,8 +749,6 @@ mod manual_tests {
         let mut w = needy::windows::Windows::new();
         w.new_window("Webcam", false).unwrap();
 
-
-
         w.place_window("Webcam", 600.0, 900.0);
         let covered = {
             let wc = w.get("Webcam").unwrap();
@@ -568,10 +756,12 @@ mod manual_tests {
             assert!(r.contains(point), "сценарий: окно под курсором, {r:?} vs {point:?}");
             needy::windows::topmost_containing(&[(r.x, r.y, r.w, r.h)], point.0, point.1).is_some()
         };
-        assert!(!kakusinikuru_snap(&mut w, icon, point, covered), "под окном ярлык не наведён");
+        assert!(
+            !kakusinikuru_snap(&mut w, icon, point, covered),
+            "под окном ярлык не наведён"
+        );
         let wc = w.get("Webcam").unwrap();
         assert_eq!((wc.x, wc.y), (600.0, 900.0), "окно не должно прыгать в (591, 852)");
-
 
         w.place_window("Webcam", 173.0, 568.0);
         let exposed = {
@@ -582,18 +772,49 @@ mod manual_tests {
         assert!(exposed, "сценарий: ярлык виден");
         assert!(kakusinikuru_snap(&mut w, icon, point, false));
         let wc = w.get("Webcam").unwrap();
-        assert_eq!((wc.x, wc.y), (591.0, 852.0), "ярлык снова прячет вебку, как в оригинале");
+        assert_eq!(
+            (wc.x, wc.y),
+            (591.0, 852.0),
+            "ярлык снова прячет вебку, как в оригинале"
+        );
         assert_eq!((wc.w, wc.h), (716.0, 508.0), "ResetSize перед прыжком");
     }
 
     #[test]
     fn cursor_is_not_waiting_when_poketter_is_idle() {
-        let idle = cursor::Hover { over_clickable: false, edge: None, waiting: cursor_waiting(false, true), denied: false };
-        assert_eq!(cursor::pick(idle), cursor::Kind::Default, "нет команды — обычная стрелка");
-        let after_action = cursor::Hover { over_clickable: true, edge: None, waiting: cursor_waiting(true, false), denied: false };
-        assert_eq!(cursor::pick(after_action), cursor::Kind::Hand, "уведомление висит, но ничего не грузится");
-        let loading = cursor::Hover { over_clickable: true, edge: None, waiting: cursor_waiting(true, true), denied: false };
-        assert_eq!(cursor::pick(loading), cursor::Kind::Hourglass, "реальное ожидание события/эффектов");
+        let idle = cursor::Hover {
+            over_clickable: false,
+            edge: None,
+            waiting: cursor_waiting(false, true),
+            denied: false,
+        };
+        assert_eq!(
+            cursor::pick(idle),
+            cursor::Kind::Default,
+            "нет команды — обычная стрелка"
+        );
+        let after_action = cursor::Hover {
+            over_clickable: true,
+            edge: None,
+            waiting: cursor_waiting(true, false),
+            denied: false,
+        };
+        assert_eq!(
+            cursor::pick(after_action),
+            cursor::Kind::Hand,
+            "уведомление висит, но ничего не грузится"
+        );
+        let loading = cursor::Hover {
+            over_clickable: true,
+            edge: None,
+            waiting: cursor_waiting(true, true),
+            denied: false,
+        };
+        assert_eq!(
+            cursor::pick(loading),
+            cursor::Kind::Hourglass,
+            "реальное ожидание события/эффектов"
+        );
     }
 
     #[test]
@@ -611,34 +832,69 @@ mod manual_tests {
         let path = |n: &str| format!("Main Camera/MainCanvas/MainPanel/ShortCutParent/{n}/Badge");
         assert!(sidebar_badge_visible(&path("Odekake"), &hints, 0));
         assert!(sidebar_badge_visible(&path("internet"), &hints, 0));
-        assert!(!sidebar_badge_visible(&path("Live"), &hints, 0), "Haishin не открывает ネタ");
+        assert!(
+            !sidebar_badge_visible(&path("Live"), &hints, 0),
+            "Haishin не открывает ネタ"
+        );
         assert!(!sidebar_badge_visible(&path("neru"), &hints, 0));
-        assert!(!sidebar_badge_visible(&path("himitu"), &hints, 0), "у «ひみつのこと.txt» значков нет");
+        assert!(
+            !sidebar_badge_visible(&path("himitu"), &hints, 0),
+            "у «ひみつのこと.txt» значков нет"
+        );
 
-        assert!(!sidebar_badge_visible("Main Camera/MainCanvas/MainPanel/LoginShortCut/Badge", &hints, 0));
+        assert!(!sidebar_badge_visible(
+            "Main Camera/MainCanvas/MainPanel/LoginShortCut/Badge",
+            &hints,
+            0
+        ));
 
-        assert!(sidebar_badge_visible("WindowParent/Login/WindowBase/Nakami/login/badge", &hints, 0));
-        assert!(sidebar_badge_visible("Main Camera/MainCanvas/MainPanel/ShortCutParent/Live/Image", &hints, 0));
+        assert!(sidebar_badge_visible(
+            "WindowParent/Login/WindowBase/Nakami/login/badge",
+            &hints,
+            0
+        ));
+        assert!(sidebar_badge_visible(
+            "Main Camera/MainCanvas/MainPanel/ShortCutParent/Live/Image",
+            &hints,
+            0
+        ));
     }
-
-
 
     #[test]
     fn sidebar_badges_hidden_when_hints_empty() {
         let path = |n: &str| format!("Main Camera/MainCanvas/MainPanel/ShortCutParent/{n}/Badge");
-        for name in ["Live", "asobu", "neru", "internet", "Odekake", "okusuri", "himitu", "nikki1", "taikenki1"] {
+        for name in [
+            "Live",
+            "asobu",
+            "neru",
+            "internet",
+            "Odekake",
+            "okusuri",
+            "himitu",
+            "nikki1",
+            "taikenki1",
+        ] {
             assert!(!sidebar_badge_visible(&path(name), &[], 0), "{name}: пустые hints");
-            assert!(!sidebar_badge_visible(&path(name), &[], 80), "{name}: пустые hints при Yami 80");
+            assert!(
+                !sidebar_badge_visible(&path(name), &[], 80),
+                "{name}: пустые hints при Yami 80"
+            );
         }
 
         let hakkyo = "Main Camera/MainCanvas/MainPanel/HakkyoShortCutParent/internet/Badge";
         assert!(!sidebar_badge_visible(hakkyo, &[], 0));
 
-        assert!(sidebar_badge_visible("Main Camera/MainCanvas/MainPanel/ShortCutParent/internet/Image", &[], 0));
-        assert!(sidebar_badge_visible("WindowParent/Poketter/WindowBase/Nakami/badge", &[], 0));
+        assert!(sidebar_badge_visible(
+            "Main Camera/MainCanvas/MainPanel/ShortCutParent/internet/Image",
+            &[],
+            0
+        ));
+        assert!(sidebar_badge_visible(
+            "WindowParent/Poketter/WindowBase/Nakami/badge",
+            &[],
+            0
+        ));
     }
-
-
 
     #[test]
     fn sidebar_badges_follow_each_shortcut_actions() {
@@ -652,14 +908,32 @@ mod manual_tests {
             ("okusuri", "OkusuriDaypassOverdose", "EntameGame"),
         ];
         for (name, own, other) in cases {
-            assert!(sidebar_badge_visible(&path(name), &[own.to_string()], 0), "{name} ← {own}");
-            assert!(!sidebar_badge_visible(&path(name), &[other.to_string()], 0), "{name} ↛ {other}");
+            assert!(
+                sidebar_badge_visible(&path(name), &[own.to_string()], 0),
+                "{name} ← {own}"
+            );
+            assert!(
+                !sidebar_badge_visible(&path(name), &[other.to_string()], 0),
+                "{name} ↛ {other}"
+            );
         }
 
-        assert!(!sidebar_badge_visible(&path("okusuri"), &["OkusuriPsyche".to_string()], 79));
-        assert!(sidebar_badge_visible(&path("okusuri"), &["OkusuriPsyche".to_string()], 80));
+        assert!(!sidebar_badge_visible(
+            &path("okusuri"),
+            &["OkusuriPsyche".to_string()],
+            79
+        ));
+        assert!(sidebar_badge_visible(
+            &path("okusuri"),
+            &["OkusuriPsyche".to_string()],
+            80
+        ));
 
-        assert!(!sidebar_badge_visible(&path("himitu"), &["InternetPoketter".to_string()], 0));
+        assert!(!sidebar_badge_visible(
+            &path("himitu"),
+            &["InternetPoketter".to_string()],
+            0
+        ));
     }
 
     #[test]
@@ -679,7 +953,6 @@ mod manual_tests {
 
     #[test]
     fn wrist_bar_moves_200_up_and_back_in_3s() {
-
         assert_eq!(wrist_bar_offset(0.0), 0.0);
         assert!((wrist_bar_offset(1.0) - 66.667).abs() < 0.01);
         assert_eq!(wrist_bar_offset(3.0), 200.0);
@@ -700,7 +973,6 @@ mod manual_tests {
 
     #[test]
     fn bank_ad_lasts_like_action_haishin_start() {
-
         assert_eq!(bank_ad_duration(false), 15.0);
 
         assert_eq!(bank_ad_duration(true), 9.0);
@@ -708,7 +980,6 @@ mod manual_tests {
 
     #[test]
     fn closing_bank_stops_bank_bgm_and_restores_desktop_music() {
-
         assert!(bank_close_stops(Some("BANK_bank")));
 
         assert!(!bank_close_stops(Some("BGM_mainloop_kenjo")));
@@ -749,11 +1020,30 @@ mod manual_tests {
     fn ordinary_windows_use_movable_object_drag_sfx() {
         let titles = needy::windows::app_data();
         assert_eq!((DRAG_START, DRAG_RELEASE), ("SE_pill_guiiin", "SE_poko"));
-        for app in ["Asobu", "Internet", "Webcam", "TaskManager", "PillDypass", "PillPuron", "PillHipron", "PillHappa", "PillPsyche", "PillPuron_Horror", "Jine", "Poketter", "EgosaResult"] {
+        for app in [
+            "Asobu",
+            "Internet",
+            "Webcam",
+            "TaskManager",
+            "PillDypass",
+            "PillPuron",
+            "PillHipron",
+            "PillHappa",
+            "PillPsyche",
+            "PillPuron_Horror",
+            "Jine",
+            "Poketter",
+            "EgosaResult",
+        ] {
             let mut windows = needy::windows::Windows::new();
             windows.new_window(app, false).unwrap();
             let audible = !matches!(app, "Jine" | "Poketter" | "EgosaResult");
-            let mut drag = WindowDrag { app: app.into(), x: 10.0, y: 10.0, guiiin: false };
+            let mut drag = WindowDrag {
+                app: app.into(),
+                x: 10.0,
+                y: 10.0,
+                guiiin: false,
+            };
             assert!(!drag.update(&mut windows, &titles, (10.0, 10.0)));
             assert_eq!(drag.update(&mut windows, &titles, (21.0, 15.0)), audible, "{app}");
             assert!(!drag.update(&mut windows, &titles, (31.0, 24.0)));
@@ -767,8 +1057,17 @@ mod manual_tests {
     #[test]
     fn categories_come_from_asset_without_none() {
         let cats: Vec<&str> = manual_anims().categories.iter().map(|c| c.id.as_str()).collect();
-        assert_eq!(cats, ["normal", "sensitive", "emotion", "yami", "special", "action"], "как в AnimationCategoryVODataStore");
-        let normal: Vec<&str> = manual_anims().keys.iter().filter(|k| k.cat == "normal").map(|k| k.id.as_str()).collect();
+        assert_eq!(
+            cats,
+            ["normal", "sensitive", "emotion", "yami", "special", "action"],
+            "как в AnimationCategoryVODataStore"
+        );
+        let normal: Vec<&str> = manual_anims()
+            .keys
+            .iter()
+            .filter(|k| k.cat == "normal")
+            .map(|k| k.id.as_str())
+            .collect();
         assert_eq!(normal.len(), 14);
         assert!(normal.contains(&"stream_cho_su"));
 
@@ -820,13 +1119,19 @@ mod manual_tests {
     #[test]
     fn history_distinct_and_cap_follow_settings() {
         let mut m = m();
-        for i in 0..20 { m.add_history(&format!("k{i}")); }
+        for i in 0..20 {
+            m.add_history(&format!("k{i}"));
+        }
         assert_eq!(m.history.len(), 15, "не больше 15");
         assert_eq!(m.history.first().map(String::as_str), Some("k5"));
         assert_eq!(m.history.last().map(String::as_str), Some("k19"));
         m.add_history("k10");
         assert_eq!(m.history.len(), 15);
-        assert_eq!(m.history.iter().filter(|k| *k == "k10").count(), 2, "баг оригинала: повторный ключ остаётся в списке");
+        assert_eq!(
+            m.history.iter().filter(|k| *k == "k10").count(),
+            2,
+            "баг оригинала: повторный ключ остаётся в списке"
+        );
     }
 
     #[test]
@@ -919,7 +1224,6 @@ mod manual_tests {
 
     #[test]
     fn jine_hold_matches_add_history_delay() {
-
         use needy::stream::Lang;
         assert_eq!(jine_hold_ms("abc", Lang::En), 3 * 120);
         assert_eq!(jine_hold_ms("abc", Lang::Ru), 3 * 120);
@@ -946,7 +1250,17 @@ mod manual_tests {
     #[test]
     fn desktop_icon_hints_follow_shortcut_runtime_state() {
         let mut g = Game::new();
-        let hit = |app: &str, name: &str| scene::Hit { name: name.into(), app: app.into(), rect: scene::Rect { x: 10.0, y: 20.0, w: 80.0, h: 90.0 }, on_taskbar: false };
+        let hit = |app: &str, name: &str| scene::Hit {
+            name: name.into(),
+            app: app.into(),
+            rect: scene::Rect {
+                x: 10.0,
+                y: 20.0,
+                w: 80.0,
+                h: 90.0,
+            },
+            on_taskbar: false,
+        };
         let new_neta = scene::sys_text("System_NewNeta").expect("System_NewNeta");
         let pills = hit("Pills", "okusuri");
         g.neta.got_alpha.insert(("Angel", 5));
@@ -955,25 +1269,50 @@ mod manual_tests {
         let blocked = desktop_hint(&g, &pills, &["OkusuriDaypassModerate".into()]).unwrap();
         let original = scene::tooltip_by_id("Tooltip_Angel").unwrap();
         assert_eq!(blocked.rect, pills.rect);
-        assert_eq!((blocked.body, blocked.speaker, blocked.icon), (original.body, original.speaker, original.icon));
+        assert_eq!(
+            (blocked.body, blocked.speaker, blocked.icon),
+            (original.body, original.speaker, original.icon)
+        );
 
         let t = desktop_hint(&g, &hit("Asobu", "asobu"), &["EntameGame".into()]).expect("новая идея");
         assert_eq!(t.body, new_neta);
-        assert_eq!(t.rect, scene::Rect { x: 10.0, y: 20.0, w: 80.0, h: 90.0 }, "подсказка на прямоугольнике ярлыка");
-        assert!(desktop_hint(&g, &hit("Asobu", "asobu"), &["OdekakeUeno".into()]).is_none(), "чужая идея не подсвечивает ярлык");
+        assert_eq!(
+            t.rect,
+            scene::Rect {
+                x: 10.0,
+                y: 20.0,
+                w: 80.0,
+                h: 90.0
+            },
+            "подсказка на прямоугольнике ярлыка"
+        );
+        assert!(
+            desktop_hint(&g, &hit("Asobu", "asobu"), &["OdekakeUeno".into()]).is_none(),
+            "чужая идея не подсвечивает ярлык"
+        );
 
         g.status.set(StatusType::DayPart, 0);
         let t = desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).expect("днём стрим закрыт");
-        assert_eq!(t.body, scene::sys_text("System_CollectNeta").expect("System_CollectNeta"));
+        assert_eq!(
+            t.body,
+            scene::sys_text("System_CollectNeta").expect("System_CollectNeta")
+        );
         g.status.set(StatusType::DayPart, 1);
         assert_eq!(desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).unwrap().body, t.body);
 
         g.status.set(StatusType::DayPart, 2);
-        assert!(desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).is_none(), "ночью ярлык доступен без подсказки");
+        assert!(
+            desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).is_none(),
+            "ночью ярлык доступен без подсказки"
+        );
 
         g.flags.kyuusi_count = 1;
         let t = desktop_hint(&g, &hit("NetaChoose", "Live"), &[]).expect("перерыв");
-        assert_eq!(t.body, scene::tooltip_by_id("tooltip_kyuusi").expect("tooltip_kyuusi").body, "`tooltip_kyuusi` важнее доступности");
+        assert_eq!(
+            t.body,
+            scene::tooltip_by_id("tooltip_kyuusi").expect("tooltip_kyuusi").body,
+            "`tooltip_kyuusi` важнее доступности"
+        );
         assert!(desktop_hint(&g, &hit("@start", "StartButton"), &[]).is_none());
     }
 
@@ -981,22 +1320,52 @@ mod manual_tests {
     fn desktop_hint_at_picks_the_topmost_shortcut() {
         let g = Game::new();
         let hints = vec!["EntameGame".to_string(), "InternetPoketter".to_string()];
-        let lower = scene::Hit { name: "asobu".into(), app: "Asobu".into(), rect: scene::Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 }, on_taskbar: false };
-        let upper = scene::Hit { name: "internet".into(), app: "Internet".into(), rect: scene::Rect { x: 20.0, y: 20.0, w: 40.0, h: 40.0 }, on_taskbar: false };
+        let lower = scene::Hit {
+            name: "asobu".into(),
+            app: "Asobu".into(),
+            rect: scene::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 100.0,
+                h: 100.0,
+            },
+            on_taskbar: false,
+        };
+        let upper = scene::Hit {
+            name: "internet".into(),
+            app: "Internet".into(),
+            rect: scene::Rect {
+                x: 20.0,
+                y: 20.0,
+                w: 40.0,
+                h: 40.0,
+            },
+            on_taskbar: false,
+        };
         let t = desktop_hint_at(&g, &[lower, upper], (25.0, 25.0), &hints).expect("верхний ярлык");
         assert_eq!(t.rect.x, 20.0, "побеждает верхний ярлык, а не asobu под ним");
     }
 
     #[test]
     fn action_tooltip_shows_stat_deltas() {
-
         let g = Game::new();
         let v = action_tooltip(&g, "EntameGame").expect("кнопка «Игры»");
         assert!(!v.action.is_empty());
-        assert!(!v.command.is_empty() && !v.description.is_empty(), "ActionNakami/Description");
-        let stress = v.main_diffs.iter().find(|d| d.name == scene::status_label(StatusType::Stress).unwrap()).expect("Stress");
+        assert!(
+            !v.command.is_empty() && !v.description.is_empty(),
+            "ActionNakami/Description"
+        );
+        let stress = v
+            .main_diffs
+            .iter()
+            .find(|d| d.name == scene::status_label(StatusType::Stress).unwrap())
+            .expect("Stress");
         assert_eq!(stress.delta, -4, "StressDelta EntameGame");
-        let love = v.main_diffs.iter().find(|d| d.name == scene::status_label(StatusType::Love).unwrap()).expect("Love");
+        let love = v
+            .main_diffs
+            .iter()
+            .find(|d| d.name == scene::status_label(StatusType::Love).unwrap())
+            .expect("Love");
         assert_eq!(love.delta, 2, "FavorDelta EntameGame");
 
         assert!(action_tooltip(&g, "open:Keijiban").is_none());
@@ -1004,27 +1373,68 @@ mod manual_tests {
 
     #[test]
     fn action_tooltip_uses_prefab_status_layout() {
-
-
         let g = Game::new();
         let v = action_tooltip(&g, "EntameGame").expect("кнопка «Игры»");
-        let items = scene::status_tooltip_layout(&v, scene::Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 }, false);
-        let root = items.iter().find(|i| i.path == "/StatusTooltip2D").expect("корень StatusTooltip2D");
-        assert!((root.rect.w - 600.0).abs() < 0.5 && (root.rect.h - 826.35).abs() < 0.5, "{:?}", root.rect);
-        assert!(!items.iter().any(|i| i.path.ends_with("/ActionName")), "ActionName m_IsActive=0");
+        let items = scene::status_tooltip_layout(
+            &v,
+            scene::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 1920.0,
+                h: 1080.0,
+            },
+            false,
+        );
+        let root = items
+            .iter()
+            .find(|i| i.path == "/StatusTooltip2D")
+            .expect("корень StatusTooltip2D");
+        assert!(
+            (root.rect.w - 600.0).abs() < 0.5 && (root.rect.h - 826.35).abs() < 0.5,
+            "{:?}",
+            root.rect
+        );
+        assert!(
+            !items.iter().any(|i| i.path.ends_with("/ActionName")),
+            "ActionName m_IsActive=0"
+        );
         assert!(items.iter().any(|i| i.path.ends_with("/ActionNakami")), "имя команды");
         assert!(items.iter().any(|i| i.path.ends_with("/Description")), "описание");
-        assert!(items.iter().any(|i| i.path.contains("/main/") && i.path.ends_with("/StatusName")), "строки статусов");
-        assert!(items.iter().any(|i| i.path.ends_with("/TimeArrows") || i.path.ends_with("/Before")), "время суток");
+        assert!(
+            items
+                .iter()
+                .any(|i| i.path.contains("/main/") && i.path.ends_with("/StatusName")),
+            "строки статусов"
+        );
+        assert!(
+            items
+                .iter()
+                .any(|i| i.path.ends_with("/TimeArrows") || i.path.ends_with("/Before")),
+            "время суток"
+        );
 
-        assert!(items.iter().any(|i| i.path.contains("/main/") && i.path.ends_with("/Icon")), "иконка MainStatusdiff");
-        assert!(items.iter().any(|i| i.path.contains("/diff/") && i.path.ends_with("/StatusName")), "строка счётчика");
-        assert!(!items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text.is_empty())), "пустые строки скрыты");
+        assert!(
+            items
+                .iter()
+                .any(|i| i.path.contains("/main/") && i.path.ends_with("/Icon")),
+            "иконка MainStatusdiff"
+        );
+        assert!(
+            items
+                .iter()
+                .any(|i| i.path.contains("/diff/") && i.path.ends_with("/StatusName")),
+            "строка счётчика"
+        );
+        assert!(
+            !items
+                .iter()
+                .any(|i| matches!(&i.kind, Kind::Text { text, .. } if text.is_empty())),
+            "пустые строки скрыты"
+        );
     }
 
     #[test]
     fn chip_tooltip_lists_follower_diff_and_bonuses() {
-
         let mut g = Game::new();
         g.status.set(StatusType::RenzokuHaishinCount, 1);
         g.status.set(StatusType::Harumagedo, 5);
@@ -1052,10 +1462,21 @@ mod jine_notify_tests {
         let (mut msgs, mut births, mut part) = (vec![], vec![], None);
         for turn in 0..=5 {
             for id in ["Day0_JINE026", "Day0_JINE027"] {
-                push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, format!("\u{1}line:{id}"), turn as f64);
+                push_jine_msg_at(
+                    &mut g,
+                    &mut msgs,
+                    &mut births,
+                    &mut part,
+                    0,
+                    true,
+                    format!("\u{1}line:{id}"),
+                    turn as f64,
+                );
             }
             g.windows.new_window("TaskManager", false);
-            for _ in 0..60 { g.notifications.sync_windows(&g.windows); }
+            for _ in 0..60 {
+                g.notifications.sync_windows(&g.windows);
+            }
             assert_eq!(g.notifications.len(), 2);
             if turn == 0 {
                 g.windows.new_window("Jine", false);
@@ -1065,7 +1486,10 @@ mod jine_notify_tests {
             assert!(g.confirm_action("InternetYoutube"));
             assert_eq!(g.midokumushi, turn);
             if turn > 0 {
-                assert!(g.tweet_queue.iter().any(|t| t.0 == format!("Tweet_Midokumushi{turn:03}")));
+                assert!(g
+                    .tweet_queue
+                    .iter()
+                    .any(|t| t.0 == format!("Tweet_Midokumushi{turn:03}")));
             }
             assert_eq!(g.flags.now_ending, turn == 5);
             if turn < 5 {
@@ -1076,7 +1500,9 @@ mod jine_notify_tests {
                 g.notifications = notes;
                 assert_eq!(click.events, ["TimePassing1"]);
                 for event in g.run_time_passing_event(1) {
-                    if event == "DayPassing" { g.day_passing(); }
+                    if event == "DayPassing" {
+                        g.day_passing();
+                    }
                 }
                 assert!(g.commands_enabled && !g.moved);
             }
@@ -1089,21 +1515,55 @@ mod jine_notify_tests {
         let mut g = Game::new();
         let (mut msgs, mut births) = (vec![], vec![]);
         let mut part = None;
-        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "привет".into(), 10.0);
+        push_jine_msg_at(
+            &mut g,
+            &mut msgs,
+            &mut births,
+            &mut part,
+            0,
+            true,
+            "привет".into(),
+            10.0,
+        );
         assert_eq!(g.notifications.len(), 1, "закрытое JINE — плашка");
-        assert_eq!(g.notifications.list()[0].kind, needy::notifications::Kind::App("Jine".into()));
+        assert_eq!(
+            g.notifications.list()[0].kind,
+            needy::notifications::Kind::App("Jine".into())
+        );
         assert_eq!(g.notifications.list()[0].text, "привет");
         assert_eq!(msgs.len(), 2, "сепаратор daypart + сообщение");
         assert_eq!(births, vec![10.0, 10.0], "у каждой ячейки своё время рождения");
         assert_eq!(g.notifications.take_sounds(), vec!["SE_jine_recieve"]);
 
         g.windows.new_window("Jine", false);
-        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "второе".into(), 11.0);
+        push_jine_msg_at(
+            &mut g,
+            &mut msgs,
+            &mut births,
+            &mut part,
+            0,
+            true,
+            "второе".into(),
+            11.0,
+        );
         assert!(g.notifications.is_empty(), "открытие JINE убирает предыдущую плашку");
         assert!(g.windows.is_app_active("Jine"));
-        assert_eq!(g.notifications.take_sounds(), vec!["SE_jine_recieve"], "звук прихода остаётся");
+        assert_eq!(
+            g.notifications.take_sounds(),
+            vec!["SE_jine_recieve"],
+            "звук прихода остаётся"
+        );
 
-        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, false, "ответ".into(), 12.0);
+        push_jine_msg_at(
+            &mut g,
+            &mut msgs,
+            &mut births,
+            &mut part,
+            0,
+            false,
+            "ответ".into(),
+            12.0,
+        );
         assert!(g.notifications.is_empty(), "от игрока — без плашки");
         assert!(g.notifications.take_sounds().is_empty(), "и без звука прихода");
     }
@@ -1116,13 +1576,31 @@ mod jine_notify_tests {
         assert!(!g.windows.is_app_open("Jine"));
         let (mut msgs, mut births) = (vec![], vec![]);
         let mut part = None;
-        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "свернуто".into(), 1.0);
+        push_jine_msg_at(
+            &mut g,
+            &mut msgs,
+            &mut births,
+            &mut part,
+            0,
+            true,
+            "свернуто".into(),
+            1.0,
+        );
         assert_eq!(msgs.last(), Some(&(true, "свернуто".into())));
         assert_eq!(g.notifications.take_sounds(), ["SE_jine_recieve"]);
         assert!(g.windows.is_app_active("Jine"));
         assert!(g.notifications.is_empty(), "повторное добавление окна снимает плашку");
         g.windows.close_app("Jine");
-        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "закрыто".into(), 2.0);
+        push_jine_msg_at(
+            &mut g,
+            &mut msgs,
+            &mut births,
+            &mut part,
+            0,
+            true,
+            "закрыто".into(),
+            2.0,
+        );
         assert_eq!(g.notifications.len(), 1);
         assert_eq!(g.notifications.list()[0].text, "закрыто");
     }
@@ -1130,18 +1608,40 @@ mod jine_notify_tests {
     #[test]
     fn notifier_text_resolves_line_tokens_and_skips_stamps() {
         let id = "Day0_JINE002";
-        let expected = needy::scene::strip_rich(&needy::scene::jine_line_text_lang(id, needy::settings::current_lang()));
+        let expected =
+            needy::scene::strip_rich(&needy::scene::jine_line_text_lang(id, needy::settings::current_lang()));
         assert!(!expected.is_empty(), "строка есть в data/line.json");
         let mut g = Game::new();
         let (mut msgs, mut births) = (vec![], vec![]);
         let mut part = None;
-        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, format!("\u{1}line:{id}"), 1.0);
-        assert_eq!(g.notifications.list().last().unwrap().text, expected.replace('\r', "\n"));
+        push_jine_msg_at(
+            &mut g,
+            &mut msgs,
+            &mut births,
+            &mut part,
+            0,
+            true,
+            format!("\u{1}line:{id}"),
+            1.0,
+        );
+        assert_eq!(
+            g.notifications.list().last().unwrap().text,
+            expected.replace('\r', "\n")
+        );
 
         let mut g = Game::new();
         let (mut msgs, mut births) = (vec![], vec![]);
         let mut part = None;
-        push_jine_msg_at(&mut g, &mut msgs, &mut births, &mut part, 0, true, "\u{1}stamp:ok_5.png".into(), 1.0);
+        push_jine_msg_at(
+            &mut g,
+            &mut msgs,
+            &mut births,
+            &mut part,
+            0,
+            true,
+            "\u{1}stamp:ok_5.png".into(),
+            1.0,
+        );
         assert_eq!(g.notifications.len(), 0, "стикер не даёт пустую плашку");
         assert!(jine_notify_text("\u{1}stamp:ok_5.png").is_none());
         assert!(jine_notify_text("\u{1}day:3").is_none());
@@ -1154,17 +1654,33 @@ mod gallery_tests {
     use super::*;
 
     fn hit(action: &str, x: f32, y: f32, w: f32, h: f32) -> scene::ActionHit {
-        scene::ActionHit { action: action.into(), rect: scene::Rect { x, y, w, h } }
+        scene::ActionHit {
+            action: action.into(),
+            rect: scene::Rect { x, y, w, h },
+        }
     }
-
-
 
     #[test]
     fn omake_gallery_cursor_follows_hits_and_viewer() {
-        let hits = vec![hit("omake:pic:a", 10.0, 10.0, 50.0, 40.0), hit("omake:continue", 0.0, 100.0, 100.0, 20.0)];
-        assert_eq!(gallery_cursor(&hits, false, (200.0, 200.0)), cursor::Kind::Default, "пустое место — стрелка");
-        assert_eq!(gallery_cursor(&hits, false, (20.0, 20.0)), cursor::Kind::Hand, "над артом — рука");
-        assert_eq!(gallery_cursor(&hits, false, (90.0, 110.0)), cursor::Kind::Hand, "над Continue — рука");
+        let hits = vec![
+            hit("omake:pic:a", 10.0, 10.0, 50.0, 40.0),
+            hit("omake:continue", 0.0, 100.0, 100.0, 20.0),
+        ];
+        assert_eq!(
+            gallery_cursor(&hits, false, (200.0, 200.0)),
+            cursor::Kind::Default,
+            "пустое место — стрелка"
+        );
+        assert_eq!(
+            gallery_cursor(&hits, false, (20.0, 20.0)),
+            cursor::Kind::Hand,
+            "над артом — рука"
+        );
+        assert_eq!(
+            gallery_cursor(&hits, false, (90.0, 110.0)),
+            cursor::Kind::Hand,
+            "над Continue — рука"
+        );
 
         assert_eq!(gallery_cursor(&hits, true, (900.0, 700.0)), cursor::Kind::Hand);
     }
@@ -1192,8 +1708,11 @@ mod poem_tests {
 
     #[test]
     fn poem_runs_to_end_without_hanging() {
-
-        let text = needy::poem::text(needy::master::system_text_cached(), "Ending_Megaten_System001", needy::settings::current_lang());
+        let text = needy::poem::text(
+            needy::master::system_text_cached(),
+            "Ending_Megaten_System001",
+            needy::settings::current_lang(),
+        );
         assert!(!text.is_empty());
         let mut t = 0.0f32;
         let mut f = needy::poem::frame(&text, t);
@@ -1215,7 +1734,6 @@ mod poem_tests {
 
     #[test]
     fn second_poem_starts_after_the_first() {
-
         let t = needy::master::system_text_cached();
         let p1 = needy::poem::text(t, "Ending_KowaiInternet_Day4_Poem1", needy::settings::current_lang());
         let p2 = needy::poem::text(t, "Ending_KowaiInternet_Day4_Poem2", needy::settings::current_lang());
@@ -1229,25 +1747,65 @@ mod poem_tests {
 
     #[test]
     fn lastend_dialogs_localize_and_bind_buttons() {
-        let txt = |path: &str, t: &str| scene::Item { path: path.into(), rect: SRect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 }, alpha: 1.0, kind: Kind::Text { text: t.into(), size: 24.0, color: [0.0; 4], align: 0 } };
+        let txt = |path: &str, t: &str| scene::Item {
+            path: path.into(),
+            rect: SRect {
+                x: 0.0,
+                y: 0.0,
+                w: 10.0,
+                h: 10.0,
+            },
+            alpha: 1.0,
+            kind: Kind::Text {
+                text: t.into(),
+                size: 24.0,
+                color: [0.0; 4],
+                align: 0,
+            },
+        };
         let mut items = vec![
             txt("WindowBase/sayonalastDialog/Body/Text (TMP)", "ありがとう。"),
-            txt("WindowBase/sayonalastDialog/Body/ButtonRoot/ConfirmButton/Text (TMP)", "ＯＫ"),
-            txt("WindowBase/sayonalastDialog/Body/ButtonRoot/CloseButton/Text (TMP)", "キャンセル"),
+            txt(
+                "WindowBase/sayonalastDialog/Body/ButtonRoot/ConfirmButton/Text (TMP)",
+                "ＯＫ",
+            ),
+            txt(
+                "WindowBase/sayonalastDialog/Body/ButtonRoot/CloseButton/Text (TMP)",
+                "キャンセル",
+            ),
         ];
         localize_dialog("sayonalastDialog", &mut items);
-        let got = |i: usize| match &items[i].kind { Kind::Text { text, .. } => text.clone(), _ => unreachable!() };
+        let got = |i: usize| match &items[i].kind {
+            Kind::Text { text, .. } => text.clone(),
+            _ => unreachable!(),
+        };
         assert_eq!(got(0), "あと戻りできません");
         assert_eq!(Some(got(1)), scene::sys_text("Dialog_OK"));
         assert_eq!(Some(got(2)), scene::sys_text("Dialog_Cancell"));
 
         let mut last = vec![txt("WindowBase/LastEnd/Body/Text (TMP)", "タイトルに戻りますか？")];
         localize_dialog("LastEnd", &mut last);
-        let last_text = match &last[0].kind { Kind::Text { text, .. } => text.clone(), _ => unreachable!() };
+        let last_text = match &last[0].kind {
+            Kind::Text { text, .. } => text.clone(),
+            _ => unreachable!(),
+        };
         assert_eq!(Some(last_text), scene::sys_text("adieuDialog"));
 
-
-        let mut items = vec![scene::Item { path: "WindowBase/sayonalastDialog/Body/ButtonRoot/ConfirmButton".into(), rect: SRect { x: 500.0, y: 100.0, w: 200.0, h: 40.0 }, alpha: 1.0, kind: Kind::Image { sprite: None, color: [1.0; 4], sliced: false } }];
+        let mut items = vec![scene::Item {
+            path: "WindowBase/sayonalastDialog/Body/ButtonRoot/ConfirmButton".into(),
+            rect: SRect {
+                x: 500.0,
+                y: 100.0,
+                w: 200.0,
+                h: 40.0,
+            },
+            alpha: 1.0,
+            kind: Kind::Image {
+                sprite: None,
+                color: [1.0; 4],
+                sliced: false,
+            },
+        }];
         let mut hits = vec![];
         lastend_buttons("sayonalastDialog", &mut items, &mut hits);
         assert!(hits.iter().any(|h| h.action == "lastend:ok"));
@@ -1257,8 +1815,36 @@ mod poem_tests {
         assert_eq!(cancel.rect.w, 200.0);
 
         let mut items = vec![
-            scene::Item { path: "WindowBase/LastEnd/Body/ButtonRoot/ConfirmButton".into(), rect: SRect { x: 500.0, y: 100.0, w: 200.0, h: 40.0 }, alpha: 1.0, kind: Kind::Image { sprite: None, color: [1.0; 4], sliced: false } },
-            scene::Item { path: "WindowBase/LastEnd/Body/ButtonRoot/CloseButton".into(), rect: SRect { x: 270.0, y: 100.0, w: 200.0, h: 40.0 }, alpha: 1.0, kind: Kind::Image { sprite: None, color: [1.0; 4], sliced: false } },
+            scene::Item {
+                path: "WindowBase/LastEnd/Body/ButtonRoot/ConfirmButton".into(),
+                rect: SRect {
+                    x: 500.0,
+                    y: 100.0,
+                    w: 200.0,
+                    h: 40.0,
+                },
+                alpha: 1.0,
+                kind: Kind::Image {
+                    sprite: None,
+                    color: [1.0; 4],
+                    sliced: false,
+                },
+            },
+            scene::Item {
+                path: "WindowBase/LastEnd/Body/ButtonRoot/CloseButton".into(),
+                rect: SRect {
+                    x: 270.0,
+                    y: 100.0,
+                    w: 200.0,
+                    h: 40.0,
+                },
+                alpha: 1.0,
+                kind: Kind::Image {
+                    sprite: None,
+                    color: [1.0; 4],
+                    sliced: false,
+                },
+            },
         ];
         let mut hits = vec![];
         lastend_buttons("LastEnd", &mut items, &mut hits);
@@ -1288,12 +1874,21 @@ mod boot_tests {
             scene::set_alpha(&mut roots, "Welcome", 1.0);
             prepare_welcome(&mut roots, elapsed, new_game);
             let items = scene::draw_list(&roots, Some("Welcome"));
-            let icon = items.iter().find(|it| it.path.ends_with("/Welcome/data/Image")).unwrap();
+            let icon = items
+                .iter()
+                .find(|it| it.path.ends_with("/Welcome/data/Image"))
+                .unwrap();
             assert_eq!(icon.sprite().unwrap().png, sprite);
-            assert_eq!((icon.rect.w, icon.rect.h, icon.rect.x + width / 2.0), (width, 102.0, 1113.0));
+            assert_eq!(
+                (icon.rect.w, icon.rect.h, icon.rect.x + width / 2.0),
+                (width, 102.0, 1113.0)
+            );
             let line = items.iter().find(|it| it.path.ends_with("/Welcome/Image")).unwrap();
             assert_eq!(line.sprite().unwrap().png, "__solid");
-            assert_eq!((line.rect.x, line.rect.y, line.rect.w, line.rect.h), (959.0, 340.0, 2.0, 400.0));
+            assert_eq!(
+                (line.rect.x, line.rect.y, line.rect.w, line.rect.h),
+                (959.0, 340.0, 2.0, 400.0)
+            );
         }
         assert_eq!((welcome_duration(false), welcome_duration(true)), (1100, 1500));
     }
@@ -1303,7 +1898,9 @@ mod boot_tests {
         let mut settings = needy::settings::Settings::default();
         let empty = std::env::temp_dir().join(format!("empty-slot-{}", std::process::id()));
         for unlocked in [false, true] {
-            if unlocked { settings.mita_end = needy::boot::ENDING_TYPES.iter().map(|id| id.to_string()).collect(); }
+            if unlocked {
+                settings.mita_end = needy::boot::ENDING_TYPES.iter().map(|id| id.to_string()).collect();
+            }
             let (mut boot, info) = needy::boot::start(&settings, &empty);
             boot.accept();
             let mut menu = boot.choose_slot(1).unwrap();
@@ -1315,20 +1912,25 @@ mod boot_tests {
             for suffix in ["/ChooseUser/data0/Image", "/Login/hint/Text (TMP)", "/ChooseDay/tensei"] {
                 assert_eq!(items.iter().any(|i| i.path.ends_with(suffix)), unlocked, "{suffix}");
             }
-            assert!(items.iter().any(|i| i.path.ends_with("/Dropdown/Label") && matches!(&i.kind, Kind::Text { text, .. } if text == &scene::day_text(1, false))));
+            assert!(items.iter().any(|i| i.path.ends_with("/Dropdown/Label")
+                && matches!(&i.kind, Kind::Text { text, .. } if text == &scene::day_text(1, false))));
             if unlocked {
-                assert!(items.iter().any(|i| i.path.ends_with("/data0/Text (TMP)") && matches!(&i.kind, Kind::Text { text, .. } if text == "Data0")));
+                assert!(items.iter().any(|i| i.path.ends_with("/data0/Text (TMP)")
+                    && matches!(&i.kind, Kind::Text { text, .. } if text == "Data0")));
             }
         }
     }
-
 
     fn bios_dropdown_rect() -> SRect {
         let mut roots = scene::bios_scene();
 
         scene::set_active(&mut roots, "Login", true);
         let items = scene::draw_list_ex(&roots, Some("Login"), false);
-        items.iter().find(|i| i.path.ends_with("/Dropdown")).expect("Dropdown в BiosToLoad").rect
+        items
+            .iter()
+            .find(|i| i.path.ends_with("/Dropdown"))
+            .expect("Dropdown в BiosToLoad")
+            .rect
     }
 
     #[test]
@@ -1366,7 +1968,10 @@ mod boot_tests {
         }
 
         let day2_row = dd_row_rect(r, dd_visible_rows(days.len()) - 2);
-        assert_eq!(dd_day_at(&days, scroll, r, (day2_row.x + 1.0, day2_row.y + 1.0)), Some(2));
+        assert_eq!(
+            dd_day_at(&days, scroll, r, (day2_row.x + 1.0, day2_row.y + 1.0)),
+            Some(2)
+        );
 
         assert_eq!(dd_day_at(&days, scroll, r, (r.x - 5.0, r.y + 5.0)), None);
         assert_eq!(dd_day_at(&days, scroll, r, (r.x + 5.0, r.y + r.h + 5.0)), None);
@@ -1388,7 +1993,10 @@ mod boot_tests {
         let clip = load_scene_windows(&mut g, &mut |_n| 0);
         assert!(g.windows.is_app_open("Webcam"), "веб-камера открыта после загрузки");
         assert!(g.windows.is_app_open("TaskManager"), "диспетчер задач открыт");
-        assert!(!g.windows.is_app_open("Poketter"), "окна прошлой игры закрыты (`CleanOnLoad`)");
+        assert!(
+            !g.windows.is_app_open("Poketter"),
+            "окна прошлой игры закрыты (`CleanOnLoad`)"
+        );
         assert!(clip.starts_with("stream_ame_"), "клип Аме: {clip}");
         assert!(clips.contains_key(&clip), "клип есть в anims.json");
 
@@ -1401,7 +2009,6 @@ mod boot_tests {
 
     #[test]
     fn autosave_skips_loaded_day_then_writes_next() {
-
         assert!(!autosave_needed(20, 20));
         assert!(!autosave_needed(21, 21));
 
@@ -1417,17 +2024,36 @@ mod boot_tests {
 mod mem_tests {
     use super::*;
 
-    fn set(v: &[&str]) -> HashSet<String> { v.iter().map(|s| s.to_string()).collect() }
+    fn set(v: &[&str]) -> HashSet<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
 
     fn dummy_audio() -> Audio {
-        Audio { catalog: vec![], loaded: HashMap::new(), ctx: None, pending_bgm: None, bgm_decoder: None, channels: needy::audio::Channels::default(), bgm_vol: 1.0, se_vol: 1.0, se_last: HashMap::new(), looping_se: HashSet::new(), keep_audio: false, fx: needy::audio::AudioFx::default() }
+        Audio {
+            catalog: vec![],
+            loaded: HashMap::new(),
+            ctx: None,
+            pending_bgm: None,
+            bgm_decoder: None,
+            channels: needy::audio::Channels::default(),
+            bgm_vol: 1.0,
+            se_vol: 1.0,
+            se_last: HashMap::new(),
+            looping_se: HashSet::new(),
+            keep_audio: false,
+            fx: needy::audio::AudioFx::default(),
+        }
     }
 
     #[test]
     fn stopping_pending_bgm_disconnects_decoder_before_completion() {
         for stop in 0..3 {
             let mut a = dummy_audio();
-            a.catalog.push(needy::audio::Sound { id: "bgm".into(), file: String::new(), category: "BGM".into() });
+            a.catalog.push(needy::audio::Sound {
+                id: "bgm".into(),
+                file: String::new(),
+                category: "BGM".into(),
+            });
             a.channels.bgm = Some("bgm".into());
             let (tx, rx) = std::sync::mpsc::channel();
             a.pending_bgm = Some(("bgm".into(), true, rx));
@@ -1449,7 +2075,11 @@ mod mem_tests {
     fn stopping_other_bgm_keeps_pending_track_and_poll_does_not_wait() {
         let mut a = dummy_audio();
         a.keep_audio = true;
-        a.catalog.push(needy::audio::Sound { id: "other".into(), file: String::new(), category: "BGM".into() });
+        a.catalog.push(needy::audio::Sound {
+            id: "other".into(),
+            file: String::new(),
+            category: "BGM".into(),
+        });
         a.channels.bgm = Some("bgm".into());
         let (tx, rx) = std::sync::mpsc::channel();
         a.pending_bgm = Some(("bgm".into(), true, rx));
@@ -1468,7 +2098,9 @@ mod mem_tests {
         c.insert_sized("old".into(), None, TEX_MAX_BYTES);
         c.insert_sized("used".into(), None, 100);
         c.insert_sized("pin".into(), None, 100);
-        for _ in 0..600 { c.tick(); }
+        for _ in 0..600 {
+            c.tick();
+        }
         let plan = c.evict_plan(&set(&["used"]), &set(&["pin"]));
         assert_eq!(plan, vec!["old".to_string()], "только старая неиспользуемая");
         let evicted = c.finish_frame(set(&["used"]), &set(&["pin"]));
@@ -1483,9 +2115,13 @@ mod mem_tests {
         let mut c = TexCache::new();
         c.insert_sized("a".into(), None, TEX_MAX_BYTES);
         c.insert_sized("b".into(), None, 10);
-        for _ in 0..3 { c.tick(); }
+        for _ in 0..3 {
+            c.tick();
+        }
         c.touch("a");
-        for _ in 0..3 { c.tick(); }
+        for _ in 0..3 {
+            c.tick();
+        }
         assert_eq!(c.evict_plan(&HashSet::new(), &HashSet::new()), vec!["b"]);
     }
 
@@ -1521,7 +2157,9 @@ mod mem_tests {
     fn byte_limit_evicts_oldest_not_used() {
         let mut c = TexCache::new();
         let big = 100 * 1024 * 1024;
-        for n in ["a", "b", "c"] { c.insert_sized(n.into(), None, big); }
+        for n in ["a", "b", "c"] {
+            c.insert_sized(n.into(), None, big);
+        }
 
         let plan = c.evict_plan(&set(&["c"]), &HashSet::new());
         assert!(plan.contains(&"a".to_string()) && plan.contains(&"b".to_string()));
@@ -1544,8 +2182,6 @@ mod mem_tests {
         assert!(!a.se_last.contains_key("recent"));
     }
 
-
-
     #[test]
     fn looped_se_is_not_evicted_by_ttl() {
         let mut a = dummy_audio();
@@ -1562,11 +2198,8 @@ mod mem_tests {
         assert!(!a.se_last.contains_key("SE_zarazaranoise_lv2"));
     }
 
-
-
     #[test]
     fn bluescreen_se_fits_ttl() {
-
         const PCM_BYTES_PER_SEC: f64 = 44100.0 * 2.0 * 4.0;
         let secs = sound_pcm_bytes(needy::audio::SE_BLUESCREEN) as f64 / PCM_BYTES_PER_SEC;
         assert!((secs - 12.9).abs() < 0.2, "{secs}");
@@ -1602,19 +2235,41 @@ mod mem_tests {
 
     #[test]
     fn emoji_source_rect_follows_atlas_scale() {
-        let sprite = needy::emoji::Sprite { x: 128.0, y: 256.0, w: 64.0, h: 64.0 };
+        let sprite = needy::emoji::Sprite {
+            x: 128.0,
+            y: 256.0,
+            w: 64.0,
+            h: 64.0,
+        };
         let full = emoji_source_rect(sprite, EMOJI_ATLAS_SIZE, EMOJI_ATLAS_SIZE).unwrap();
         assert_eq!((full.x, full.y, full.w, full.h), (128.0, 4096.0 - 320.0, 64.0, 64.0));
 
         let half = emoji_source_rect(sprite, 2048.0, 2048.0).unwrap();
         assert_eq!((half.x, half.y, half.w, half.h), (64.0, 2048.0 - 160.0, 32.0, 32.0));
-        assert!(emoji_source_rect(sprite, 1024.0, 1024.0).is_some(), "atlas 1024 тоже поддержан");
-        assert!(emoji_source_rect(needy::emoji::Sprite { x: 4096.0, y: 0.0, w: 64.0, h: 64.0 }, 2048.0, 2048.0).is_none());
+        assert!(
+            emoji_source_rect(sprite, 1024.0, 1024.0).is_some(),
+            "atlas 1024 тоже поддержан"
+        );
+        assert!(emoji_source_rect(
+            needy::emoji::Sprite {
+                x: 4096.0,
+                y: 0.0,
+                w: 64.0,
+                h: 64.0
+            },
+            2048.0,
+            2048.0
+        )
+        .is_none());
     }
 
     #[test]
     fn halving_rgba_keeps_alpha_weighted_colour() {
-        let mut img = Image { bytes: vec![0; 4 * 4 * 4], width: 4, height: 4 };
+        let mut img = Image {
+            bytes: vec![0; 4 * 4 * 4],
+            width: 4,
+            height: 4,
+        };
 
         let set = |img: &mut Image, x: usize, y: usize, px: [u8; 4]| {
             let i = (y * 4 + x) * 4;
@@ -1645,8 +2300,6 @@ mod mem_tests {
 mod action_flow_tests {
     use super::*;
 
-
-
     #[test]
     fn tutorial_events_hold_turn_until_jine_option() {
         assert!(tutorial_holds_turn("Scenario_loop1_day0_night"));
@@ -1658,8 +2311,6 @@ mod action_flow_tests {
         assert!(!tutorial_holds_turn("Event_Sea"));
         assert!(!tutorial_holds_turn("TimePassing1"));
     }
-
-
 
     #[test]
     fn nade_task_waits_for_three_pats() {
@@ -1673,9 +2324,6 @@ mod action_flow_tests {
         assert_eq!(&NadeTask::new("PlayIchatukuIchatuku").id[..], "PlayIchatukuIchatuku");
     }
 
-
-
-
     #[test]
     fn tips_keep_one_bubble_at_a_time() {
         let mut t = Tips::default();
@@ -1685,11 +2333,19 @@ mod action_flow_tests {
 
         t.show_tutorial(Some(tut.clone()));
         assert_eq!(t.active(None).map(|x| x.body.clone()), Some(tut.body.clone()));
-        assert_eq!(t.active(Some(&hover)).map(|x| x.body.clone()), Some(tut.body.clone()), "туториал показан последним");
+        assert_eq!(
+            t.active(Some(&hover)).map(|x| x.body.clone()),
+            Some(tut.body.clone()),
+            "туториал показан последним"
+        );
 
         t.hover_shown();
         assert!(t.active(None).is_none(), "туториал скрыт `Show`");
-        assert_eq!(t.active(Some(&hover)).map(|x| x.body.clone()), Some(hover.body.clone()), "остался один пузырь — наведение");
+        assert_eq!(
+            t.active(Some(&hover)).map(|x| x.body.clone()),
+            Some(hover.body.clone()),
+            "остался один пузырь — наведение"
+        );
 
         t.show_tutorial(Some(tut.clone()));
         assert_eq!(t.active(Some(&hover)).map(|x| x.body.clone()), Some(tut.body.clone()));
@@ -1701,18 +2357,30 @@ mod action_flow_tests {
         t.nade = NadeTip::new(0.0);
         t.nade.as_mut().expect("nade").tick(NADE_FAST);
         assert!(t.active(None).is_some(), "подсказка `NadeNade` видна");
-        assert_eq!(t.active(Some(&hover)).map(|x| x.body.clone()), Some(hover.body.clone()), "наведение важнее `NadeNade`");
+        assert_eq!(
+            t.active(Some(&hover)).map(|x| x.body.clone()),
+            Some(hover.body.clone()),
+            "наведение важнее `NadeNade`"
+        );
     }
-
-
 
     #[test]
     fn clicking_a_window_or_confirming_an_action_hides_the_tutorial() {
-        let windows: Vec<(String, SRect, needy::windows::WinKind)> = vec![
-            ("Webcam".into(), SRect { x: 100.0, y: 100.0, w: 300.0, h: 200.0 }, needy::windows::WinKind::Normal),
-        ];
+        let windows: Vec<(String, SRect, needy::windows::WinKind)> = vec![(
+            "Webcam".into(),
+            SRect {
+                x: 100.0,
+                y: 100.0,
+                w: 300.0,
+                h: 200.0,
+            },
+            needy::windows::WinKind::Normal,
+        )];
         assert!(click_on_window(Some((150.0, 150.0)), &windows), "клик внутри окна");
-        assert!(!click_on_window(Some((10.0, 10.0)), &windows), "клик по столу окна не трогает");
+        assert!(
+            !click_on_window(Some((10.0, 10.0)), &windows),
+            "клик по столу окна не трогает"
+        );
         assert!(!click_on_window(None, &windows));
         let mut t = Tips::default();
         t.show_tutorial(scene::tutorial_by_id("tutorial_first"));
@@ -1724,27 +2392,28 @@ mod action_flow_tests {
         }
         assert!(t.tutorial.is_none(), "туториал скрыт кликом по окну");
         assert!(t.active(None).is_some(), "подсказка `NadeNade` живёт своей сессией");
-        assert_eq!(t.active(None).map(|x| x.body.clone()), scene::tooltip_by_id("Tooltip_nadenade").map(|x| x.body), "в кадре один пузырь");
+        assert_eq!(
+            t.active(None).map(|x| x.body.clone()),
+            scene::tooltip_by_id("Tooltip_nadenade").map(|x| x.body),
+            "в кадре один пузырь"
+        );
 
         t.show_tutorial(scene::tutorial_by_id("tutorial_night"));
         t.hide("action");
         assert!(t.active(None).is_none());
     }
 
-
     #[test]
     fn status_panel_keeps_hover_tip_visible() {
-
-
-
         let mut t = Tips::default();
         let hover = scene::tooltip_by_id("Tooltip_nadenade").expect("Tooltip_nadenade");
         assert_eq!(t.active(Some(&hover)).map(|x| x.body.clone()), Some(hover.body.clone()));
         t.show_tutorial(scene::tutorial_by_id("tutorial_night"));
-        assert!(t.active(Some(&hover)).is_some_and(|x| x.tutorial), "туториал по-прежнему важнее наведения");
+        assert!(
+            t.active(Some(&hover)).is_some_and(|x| x.tutorial),
+            "туториал по-прежнему важнее наведения"
+        );
     }
-
-
 
     #[test]
     fn show_tutorial_replaces_hover() {
@@ -1752,12 +2421,22 @@ mod action_flow_tests {
         let hover = scene::tooltip_by_id("Tooltip_nadenade").expect("Tooltip_nadenade");
         let tut = scene::tutorial_by_id("tooltip_firstJine").expect("tooltip_firstJine");
         t.hover_shown();
-        assert_eq!(t.active(Some(&hover)).map(|x| x.body.clone()), Some(hover.body.clone()), "наведение");
+        assert_eq!(
+            t.active(Some(&hover)).map(|x| x.body.clone()),
+            Some(hover.body.clone()),
+            "наведение"
+        );
         t.show_tutorial(Some(tut.clone()));
-        assert_eq!(t.active(Some(&hover)).map(|x| x.body.clone()), Some(tut.body.clone()), "`ShowTutorial` перекрывает наведение");
-        assert!(t.active(Some(&hover)).is_some_and(|x| x.tutorial), "на экране `PienTorial2D`");
+        assert_eq!(
+            t.active(Some(&hover)).map(|x| x.body.clone()),
+            Some(tut.body.clone()),
+            "`ShowTutorial` перекрывает наведение"
+        );
+        assert!(
+            t.active(Some(&hover)).is_some_and(|x| x.tutorial),
+            "на экране `PienTorial2D`"
+        );
     }
-
 
     #[test]
     fn tutorial_hover_and_nade_never_draw_together() {
@@ -1766,13 +2445,18 @@ mod action_flow_tests {
         t.nade = NadeTip::new(0.0);
         t.nade.as_mut().expect("nade").tick(NADE_FAST);
         t.show_tutorial(scene::tutorial_by_id("tutorial_night"));
-        assert!(t.active(Some(&hover)).is_some_and(|x| x.tutorial), "туториал показан последним");
+        assert!(
+            t.active(Some(&hover)).is_some_and(|x| x.tutorial),
+            "туториал показан последним"
+        );
         t.hover_shown();
-        assert_eq!(t.active(Some(&hover)).map(|x| x.body.clone()), Some(hover.body.clone()), "остался только hover");
+        assert_eq!(
+            t.active(Some(&hover)).map(|x| x.body.clone()),
+            Some(hover.body.clone()),
+            "остался только hover"
+        );
         assert!(t.nade.is_none(), "`ShowTutorial` погасил `NadeNade`");
     }
-
-
 
     #[test]
     fn opening_a_window_hides_the_tutorial() {
@@ -1786,18 +2470,20 @@ mod action_flow_tests {
 
         w.new_window("Webcam", false).expect("Webcam");
         assert!(w.events > events, "`NewWindow` двигает счётчик окон");
-        if t.tutorial.is_some() && w.events != events { t.hide_tutorial("window opened"); }
+        if t.tutorial.is_some() && w.events != events {
+            t.hide_tutorial("window opened");
+        }
         assert!(t.tutorial.is_none(), "открытие окна после туториала скрывает его");
 
         t.show_tutorial(scene::tutorial_by_id("tutorial_night"));
         let events = w.events;
         w.touched("TaskManager");
         assert!(w.events > events, "`Touched` двигает счётчик окон");
-        if t.tutorial.is_some() && w.events != events { t.hide_tutorial("window opened"); }
+        if t.tutorial.is_some() && w.events != events {
+            t.hide_tutorial("window opened");
+        }
         assert!(t.tutorial.is_none(), "`Touched` скрывает туториал");
     }
-
-
 
     #[test]
     fn nade_tip_waits_for_fast_and_switches_to_more() {
@@ -1808,7 +2494,11 @@ mod action_flow_tests {
         t.tick(t.show_at);
         assert!(t.visible, "после `DelaySkippable(FAST)` — `Show(Tooltip_nadenade)`");
         let first = t.tip.body.clone();
-        assert_eq!(t.tip.icon, Some(scene::TIP_ICON_AME), "обычный `Tooltip2D` с иконкой Аме");
+        assert_eq!(
+            t.tip.icon,
+            Some(scene::TIP_ICON_AME),
+            "обычный `Tooltip2D` с иконкой Аме"
+        );
         assert!(!t.tip.tutorial, "`Show`, а не `ShowTutorial`");
 
         t.more();
@@ -1822,7 +2512,6 @@ mod action_flow_tests {
         assert!(!task.nade());
         assert!(task.nade());
     }
-
 
     #[test]
     fn nade_tip_fallback_does_not_panic() {
@@ -1840,7 +2529,6 @@ mod action_flow_tests {
 
     #[test]
     fn action_kinds_match_source_classes() {
-
         assert!(is_love_action("PlayMakeLove") && is_love_action("PlayKimeLove"));
         assert!(!is_love_action("PlayIchatukuKizu"));
 
@@ -1848,32 +2536,47 @@ mod action_flow_tests {
         assert!(!is_nade_action("PlayIchatukuTalk"));
     }
 
-
     #[test]
     fn action_post_opens_result_after_the_action_body() {
-        let mut post = ActionPost { due: 4400, tweet: "Amechan_game".into(), timepass: true, wait: ActionWait::for_command("EntameGame"), ..Default::default() };
+        let mut post = ActionPost {
+            due: 4400,
+            tweet: "Amechan_game".into(),
+            timepass: true,
+            wait: ActionWait::for_command("EntameGame"),
+            ..Default::default()
+        };
         assert!(!post.tick_wait(&mut [], 4399, false));
         assert_eq!(post.due, 4400);
         assert!(!post.tweet.is_empty());
         assert!(post.ending.is_none());
 
-        let end = ActionPost { due: 12100, ending: Some("Ending_Lust".into()), love_step: true, ..Default::default() };
+        let end = ActionPost {
+            due: 12100,
+            ending: Some("Ending_Lust".into()),
+            love_step: true,
+            ..Default::default()
+        };
         assert!(end.tweet.is_empty() && end.timepass == false && end.love_step);
     }
-
-
 
     #[test]
     fn time_pass_dialog_dyn_layout_has_buttons() {
         let p = scene::prefabs();
-        let r = scene::Rect { x: 567.0, y: 353.0, w: 812.0, h: 352.0 };
-        let d = scene::Dyn { scroll: 0.0, ..Default::default() };
+        let r = scene::Rect {
+            x: 567.0,
+            y: 353.0,
+            w: 812.0,
+            h: 352.0,
+        };
+        let d = scene::Dyn {
+            scroll: 0.0,
+            ..Default::default()
+        };
         let (_items, hits) = scene::window_layout_dyn(&p, "TimePassDialog", "T", r, &|_| None, &d);
         assert!(hits.iter().any(|h| h.action == "timepass:ok"), "{hits:?}");
         assert!(hits.iter().any(|h| h.action == "timepass:cancel"), "{hits:?}");
     }
 }
-
 
 #[cfg(test)]
 mod jine_reset_tests {
@@ -1900,14 +2603,15 @@ mod jine_reset_tests {
 
     #[test]
     fn jine_text_uses_plain_spaces_for_ru() {
-
-
         let raw = "интернет\u{a0}— отвратительное место";
         let shown = needy::scene::normalize_spaces(raw);
         assert!(!shown.contains('\u{a0}'));
         assert!(shown.contains("интернет — отвратительное место"), "{shown:?}");
         assert_eq!(shown.chars().count(), raw.chars().count());
 
-        assert!(matches!(needy::scene::normalize_spaces(&shown), std::borrow::Cow::Borrowed(_)));
+        assert!(matches!(
+            needy::scene::normalize_spaces(&shown),
+            std::borrow::Cow::Borrowed(_)
+        ));
     }
 }

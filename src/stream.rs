@@ -1,6 +1,5 @@
 use crate::master::{Row, Table};
 
-
 pub fn mob_rank(followers: i32) -> i64 {
     if followers > 100_000 {
         3
@@ -11,7 +10,6 @@ pub fn mob_rank(followers: i32) -> i64 {
     }
 }
 
-
 pub fn mob_pool<'a>(mobs: &'a Table, timing: &str, followers: i32) -> Vec<&'a Row> {
     let rank = mob_rank(followers);
     mobs.0
@@ -19,7 +17,6 @@ pub fn mob_pool<'a>(mobs: &'a Table, timing: &str, followers: i32) -> Vec<&'a Ro
         .filter(|c| c.str("timing") == timing && (c.int("Rank") == rank || c.int("Rank") == 0))
         .collect()
 }
-
 
 pub fn pick_mob<'a>(pool: &[&'a Row], roll: &mut dyn FnMut(u32) -> u32) -> Option<&'a Row> {
     if pool.is_empty() {
@@ -29,17 +26,14 @@ pub fn pick_mob<'a>(pool: &[&'a Row], roll: &mut dyn FnMut(u32) -> u32) -> Optio
     pool.get(roll(hi) as usize).copied()
 }
 
-
 pub fn comment_count(followers: i32, alpha_level: i32) -> usize {
     let v = (followers.max(1) as f64).log10() * alpha_level as f64 / 2.0;
     v.max(1.0) as usize
 }
 
-
 pub fn tweets_for<'a>(tweets: &'a Table, command_id: &str) -> Vec<&'a Row> {
     tweets.0.iter().filter(|r| r.str("CommandID") == command_id).collect()
 }
-
 
 pub fn tweet_text(r: &Row) -> Option<&str> {
     let t = r.str("OmoteBodyEn");
@@ -83,11 +77,9 @@ impl Lang {
     }
 }
 
-
 pub fn body(r: &Row, lang: Lang) -> &str {
     body_with(r, "Body", lang)
 }
-
 
 pub fn body_with<'a>(r: &'a Row, prefix: &str, lang: Lang) -> &'a str {
     for suf in lang.suffixes() {
@@ -98,7 +90,6 @@ pub fn body_with<'a>(r: &'a Row, prefix: &str, lang: Lang) -> &'a str {
     }
     ""
 }
-
 
 pub fn talk<'a>(table: &'a Table, id: &str, lang: Lang) -> Option<&'a str> {
     table.find(id).map(|r| body(r, lang))
@@ -122,12 +113,11 @@ pub enum Background {
 pub struct BgState {
     pub followers: i32,
     pub day: i32,
-    
+
     pub angel_level: Option<i32>,
     pub horror: bool,
     pub ending: Option<crate::game::Ending>,
 }
-
 
 pub fn background(s: &BgState) -> Background {
     use crate::game::Ending;
@@ -156,7 +146,6 @@ pub fn background(s: &BgState) -> Background {
     bg
 }
 
-
 pub fn idle_sprite(bg: Background, frame: usize) -> &'static str {
     match (bg == Background::Horror, frame % 2) {
         (false, 0) => "stream_cho_idle_000.png",
@@ -183,7 +172,7 @@ mod tests {
     fn pool_is_rank_plus_common_for_timing() {
         let mobs = master::mob_comment();
         let p1 = mob_pool(&mobs, "middle", 5);
-        assert_eq!(p1.len(), 19 + 44); 
+        assert_eq!(p1.len(), 19 + 44);
         let p3 = mob_pool(&mobs, "middle", 500_000);
         assert_eq!(p3.len(), 47 + 44);
         assert!(p1.iter().all(|r| r.int("Rank") == 1 || r.int("Rank") == 0));
@@ -206,8 +195,8 @@ mod tests {
     #[test]
     fn comment_count_formula() {
         assert_eq!(comment_count(1, 3), 1);
-        assert_eq!(comment_count(1000, 4), 6); 
-        assert_eq!(comment_count(1_000_000, 5), 15); 
+        assert_eq!(comment_count(1000, 4), 6);
+        assert_eq!(comment_count(1_000_000, 5), 15);
     }
 
     #[test]
@@ -223,10 +212,16 @@ mod tests {
     fn talk_by_id_with_languages() {
         let ten = master::ten_comment();
         assert_eq!(talk(&ten, "Haisin_Day0_Chou001", Lang::En), Some("Here Comes KAngel!"));
-        assert_eq!(talk(&ten, "Haisin_Day0_Chou001", Lang::Jp), Some("超てんちゃんがくる！"));
+        assert_eq!(
+            talk(&ten, "Haisin_Day0_Chou001", Lang::Jp),
+            Some("超てんちゃんがくる！")
+        );
         assert!(!talk(&ten, "Haisin_Day0_Chou001", Lang::Ru).unwrap().is_empty());
         let kuso = master::kuso_comment();
-        assert_eq!(talk(&kuso, "Day0haisin_Kuso001", Lang::En), Some("Nice cheery greeting cute"));
+        assert_eq!(
+            talk(&kuso, "Day0haisin_Kuso001", Lang::En),
+            Some("Nice cheery greeting cute")
+        );
         assert_eq!(talk(&kuso, "nope", Lang::En), None);
         let mob = master::mob_comment();
         assert_eq!(body(mob.find("MobFirstRank1_001").unwrap(), Lang::Cn).is_empty(), false);
@@ -248,7 +243,11 @@ mod tests {
     #[test]
     fn background_priority() {
         use crate::game::Ending;
-        let mut s = BgState { followers: 200_000, day: 15, ..Default::default() };
+        let mut s = BgState {
+            followers: 200_000,
+            day: 15,
+            ..Default::default()
+        };
         assert_eq!(background(&s), Background::SilverShield);
         s.followers = 2_000_000;
         s.day = 28;

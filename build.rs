@@ -18,8 +18,8 @@ fn main() {
     }
     for path in inputs {
         let bytes = fs::read(&path).unwrap();
-        let mut value: serde_json::Value = serde_json::from_slice(&bytes)
-            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         value.sort_all_objects();
         let canonical = serde_json::to_vec(&value).unwrap();
         let target = output.join(path.file_name().unwrap());

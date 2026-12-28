@@ -2,12 +2,9 @@ use crate::events::Neta;
 use crate::master::Table;
 use crate::stream::{body, Lang};
 
-
 pub const DRUGS: [&str; 5] = ["dypass", "puron", "hyporon", "happa", "psyche"];
 
-
 pub const FIELDS: [&str; 5] = ["namae", "tekiryo", "kounou", "hukusayou", "memo"];
-
 
 pub fn visible_drugs(yami: i32) -> Vec<&'static str> {
     let mut v = vec!["dypass"];
@@ -26,9 +23,10 @@ pub fn visible_drugs(yami: i32) -> Vec<&'static str> {
     v
 }
 
-
 pub fn entry(t: &Table, kind: &str, content: &str, lang: Lang) -> Option<String> {
-    t.0.iter().find(|r| r.str("Type") == kind && r.str("Content") == content).map(|r| body(r, lang).to_string())
+    t.0.iter()
+        .find(|r| r.str("Type") == kind && r.str("Content") == content)
+        .map(|r| body(r, lang).to_string())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,17 +39,22 @@ pub struct Card {
     pub memo: String,
 }
 
-
 pub fn cards(t: &Table, yami: i32, lang: Lang) -> Vec<Card> {
     visible_drugs(yami)
         .into_iter()
         .map(|d| {
             let g = |f: &str| entry(t, d, f, lang).unwrap_or_default();
-            Card { drug: d, name: g("namae"), dose: g("tekiryo"), effects: g("kounou"), side_effects: g("hukusayou"), memo: g("memo") }
+            Card {
+                drug: d,
+                name: g("namae"),
+                dose: g("tekiryo"),
+                effects: g("kounou"),
+                side_effects: g("hukusayou"),
+                memo: g("memo"),
+            }
         })
         .collect()
 }
-
 
 pub fn pills_available(neta: &Neta) -> bool {
     !neta.used_alpha.contains(&("Angel", 5))
@@ -65,10 +68,14 @@ mod tests {
     #[test]
     fn visibility_and_shortcut_actions_share_yami_thresholds() {
         let actions = [
-            "OkusuriDaypassModerate", "OkusuriDaypassOverdose",
-            "OkusuriPuronModerate", "OkusuriPuronOverdose",
-            "OkusuriHipuronModerate", "OkusuriHiPuronOverdose",
-            "OkusuriHappa", "OkusuriPsyche",
+            "OkusuriDaypassModerate",
+            "OkusuriDaypassOverdose",
+            "OkusuriPuronModerate",
+            "OkusuriPuronOverdose",
+            "OkusuriHipuronModerate",
+            "OkusuriHiPuronOverdose",
+            "OkusuriHappa",
+            "OkusuriPsyche",
         ];
         for (range, drugs, unlocked) in [
             (0..=19, 1, 2),
@@ -79,7 +86,11 @@ mod tests {
         ] {
             for yami in range {
                 assert_eq!(visible_drugs(yami), &DRUGS[..drugs], "Yami {yami}");
-                assert_eq!(crate::neta::shortcut_actions("okusuri", yami), &actions[..unlocked], "Yami {yami}");
+                assert_eq!(
+                    crate::neta::shortcut_actions("okusuri", yami),
+                    &actions[..unlocked],
+                    "Yami {yami}"
+                );
             }
         }
     }
@@ -91,7 +102,7 @@ mod tests {
         assert_eq!(entry(&t, "puron", "namae", Lang::En).as_deref(), Some("Dylsem Pills"));
         assert_eq!(entry(&t, "psyche", "namae", Lang::En).as_deref(), Some("Magic Paper"));
         assert_eq!(entry(&t, "puron", "nope", Lang::En), None);
-        
+
         for d in DRUGS {
             for f in FIELDS {
                 for l in [Lang::En, Lang::Jp] {
@@ -105,7 +116,10 @@ mod tests {
     fn cards_follow_yami_rank() {
         let t = master::yakujo();
         let c = cards(&t, 45, Lang::En);
-        assert_eq!(c.iter().map(|x| x.drug).collect::<Vec<_>>(), vec!["dypass", "puron", "hyporon"]);
+        assert_eq!(
+            c.iter().map(|x| x.drug).collect::<Vec<_>>(),
+            vec!["dypass", "puron", "hyporon"]
+        );
         assert_eq!(c[0].name, "Depaz Pills (1mg)");
         assert_eq!(c[2].name, "Embian");
         assert_eq!(c[2].effects, "Helps you conk out");

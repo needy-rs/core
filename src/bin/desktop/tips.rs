@@ -1,7 +1,9 @@
 use needy::{commands::choose_command, game::Game, scene, status::StatusType};
 
 fn tip_font() -> Option<macroquad::prelude::Font> {
-    if needy::settings::current_lang() != needy::stream::Lang::Ru { return None; }
+    if needy::settings::current_lang() != needy::stream::Lang::Ru {
+        return None;
+    }
     super::fonts::FONTS.with(|m| m.borrow().get("caution9").cloned())
 }
 
@@ -10,7 +12,9 @@ pub(super) fn layout_tip(tip: &scene::HoverTip, cursor: (f32, f32), screen: scen
         let measure = |s: &str, size: f32| super::fonts::label_width("caution9", s, &font, 10, size / 10.0);
         return scene::tooltip_layout_with_font(tip, cursor, screen, &measure, true);
     }
-    let measure = |s: &str, size: f32| super::fonts::FONT.with(|f| super::fonts::measure_advance(s, f.borrow().as_ref(), size * k) / k);
+    let measure = |s: &str, size: f32| {
+        super::fonts::FONT.with(|f| super::fonts::measure_advance(s, f.borrow().as_ref(), size * k) / k)
+    };
     scene::tooltip_layout(tip, cursor, screen, &measure)
 }
 
@@ -18,24 +22,34 @@ pub(super) fn tip_text(value: &str, rect: macroquad::prelude::Rect, k: f32, alph
     use macroquad::prelude::*;
     let Some(font) = tip_font() else { return false };
     let lines = value.lines().count().max(1);
-    let step = (rect.h - 20.0*k) / lines.saturating_sub(1).max(1) as f32;
-    let top = if lines == 1 { (rect.h - 20.0*k) * 0.5 } else { 0.0 };
+    let step = (rect.h - 20.0 * k) / lines.saturating_sub(1).max(1) as f32;
+    let top = if lines == 1 { (rect.h - 20.0 * k) * 0.5 } else { 0.0 };
     for (i, line) in value.lines().enumerate() {
-        let baseline = rect.y + top + 15.0*k + i as f32 * step;
-        super::fonts::draw_label("caution9", line, rect.x.round(), baseline.round(), TextParams {
-            font: Some(&font), font_size: 10, font_scale: k * 2.0,
-            color: Color::new(79.0/255.0, 28.0/255.0, 209.0/255.0, alpha), ..Default::default()
-        });
+        let baseline = rect.y + top + 15.0 * k + i as f32 * step;
+        super::fonts::draw_label(
+            "caution9",
+            line,
+            rect.x.round(),
+            baseline.round(),
+            TextParams {
+                font: Some(&font),
+                font_size: 10,
+                font_scale: k * 2.0,
+                color: Color::new(79.0 / 255.0, 28.0 / 255.0, 209.0 / 255.0, alpha),
+                ..Default::default()
+            },
+        );
     }
     true
 }
 
 pub(super) fn sidebar_badge_visible(path: &str, hints: &[String], yami: i32) -> bool {
-
     if !path.contains("/MainPanel/") {
         return true;
     }
-    let Some((parent, tail)) = path.rsplit_once('/') else { return true };
+    let Some((parent, tail)) = path.rsplit_once('/') else {
+        return true;
+    };
     if tail != "Badge" && tail != "badge" {
         return true;
     }
@@ -50,13 +64,15 @@ pub(super) fn apply_sidebar_hints(list: &mut Vec<scene::Item>, hints: &[String],
     list.retain(|it| sidebar_badge_visible(&it.path, hints, yami));
 }
 
-
-
-
 #[test]
 fn pill_hover_tracks_the_visible_button_at_each_dose() {
     let p = scene::prefabs();
-    let rect = scene::Rect { x: 268.0, y: 192.0, w: 810.0, h: 400.0 };
+    let rect = scene::Rect {
+        x: 268.0,
+        y: 192.0,
+        w: 810.0,
+        h: 400.0,
+    };
     for (app, normal, extra) in [
         ("PillDypass", "OkusuriDaypassModerate", "OkusuriDaypassOverdose"),
         ("PillPuron", "OkusuriPuronModerate", "OkusuriPuronOverdose"),
@@ -65,39 +81,94 @@ fn pill_hover_tracks_the_visible_button_at_each_dose() {
         let tekiryou = super::pill_tekiryou(app).unwrap();
         let hinted = [extra.to_string()];
         let layout = |dose| {
-            let sheet = scene::PillSheetView { app, dose, tekiryou, shake: 0.0 };
-            scene::window_layout_dyn(&p, app, "", rect, &|_| None, &scene::Dyn {
-                pill_sheet: Some(&sheet), hinted: Some(&hinted), ..Default::default()
-            }).1
+            let sheet = scene::PillSheetView {
+                app,
+                dose,
+                tekiryou,
+                shake: 0.0,
+            };
+            scene::window_layout_dyn(
+                &p,
+                app,
+                "",
+                rect,
+                &|_| None,
+                &scene::Dyn {
+                    pill_sheet: Some(&sheet),
+                    hinted: Some(&hinted),
+                    ..Default::default()
+                },
+            )
+            .1
         };
-        let button = layout(tekiryou + 1).into_iter().find(|h| h.action == extra).unwrap().rect;
+        let button = layout(tekiryou + 1)
+            .into_iter()
+            .find(|h| h.action == extra)
+            .unwrap()
+            .rect;
         let point = (button.x + button.w / 2.0, button.y + button.h / 2.0);
         for (dose, expected) in [(0, None), (tekiryou, Some(normal)), (tekiryou + 1, Some(extra))] {
             let hits = layout(dose);
             let (tip, action) = pill_hover(&p, app, rect, point, dose, &hits);
             assert_eq!(action.as_deref(), expected, "{app} {dose}");
             assert!(tip.is_none());
-            let sheet = scene::PillSheetView { app, dose, tekiryou, shake: 0.0 };
-            let (mut items, _) = scene::window_layout_dyn(&p, app, "", rect, &|_| None, &scene::Dyn {
-                pill_sheet: Some(&sheet), ..Default::default()
-            });
+            let sheet = scene::PillSheetView {
+                app,
+                dose,
+                tekiryou,
+                shake: 0.0,
+            };
+            let (mut items, _) = scene::window_layout_dyn(
+                &p,
+                app,
+                "",
+                rect,
+                &|_| None,
+                &scene::Dyn {
+                    pill_sheet: Some(&sheet),
+                    ..Default::default()
+                },
+            );
             highlight_pill_button(&mut items, point, action.as_deref());
-            assert_eq!(items.iter().filter_map(|i| i.sprite()).filter(|s| s.png == "BaseButtonHovered_0.png").count(), usize::from(expected.is_some()));
+            assert_eq!(
+                items
+                    .iter()
+                    .filter_map(|i| i.sprite())
+                    .filter(|s| s.png == "BaseButtonHovered_0.png")
+                    .count(),
+                usize::from(expected.is_some())
+            );
         }
     }
 }
 
 pub(super) fn highlight_pill_button(items: &mut [scene::Item], point: (f32, f32), action: Option<&str>) {
-    if !action.is_some_and(|a| a.starts_with("Okusuri")) { return; }
+    if !action.is_some_and(|a| a.starts_with("Okusuri")) {
+        return;
+    }
     for item in items.iter_mut().filter(|i| i.rect.contains(point)) {
-        if let scene::Kind::Image { sprite: Some(sprite), .. } = &mut item.kind {
-            if sprite.png == "BaseButton_0.png" { sprite.png = "BaseButtonHovered_0.png".into(); }
+        if let scene::Kind::Image {
+            sprite: Some(sprite), ..
+        } = &mut item.kind
+        {
+            if sprite.png == "BaseButton_0.png" {
+                sprite.png = "BaseButtonHovered_0.png".into();
+            }
         }
     }
 }
 
-pub(super) fn pill_hover(p: &scene::Prefabs, app: &str, rect: scene::Rect, point: (f32, f32), dose: i32, hits: &[scene::ActionHit]) -> (Option<scene::HoverTip>, Option<String>) {
-    let Some(hit) = hits.iter().rev().find(|h| h.rect.contains(point)) else { return (None, None) };
+pub(super) fn pill_hover(
+    p: &scene::Prefabs,
+    app: &str,
+    rect: scene::Rect,
+    point: (f32, f32),
+    dose: i32,
+    hits: &[scene::ActionHit],
+) -> (Option<scene::HoverTip>, Option<String>) {
+    let Some(hit) = hits.iter().rev().find(|h| h.rect.contains(point)) else {
+        return (None, None);
+    };
     if hit.action.starts_with("pill:dose:") {
         let tip = super::pill_tekiryou(app).and_then(|n| scene::pill_sheet_tip(p, app, rect, dose, n));
         (tip, None)
@@ -110,8 +181,6 @@ pub(super) fn action_tooltip(g: &Game, action: &str) -> Option<scene::StatusTool
     let cmd_id = choose_command(action, &g.status, g.status.is_today_gangimari)?;
     status_tooltip(g, action, &cmd_id)
 }
-
-
 
 pub(super) fn status_tooltip(g: &Game, action_type: &str, cmd_id: &str) -> Option<scene::StatusTooltipView> {
     let action = scene::act_title(action_type)?;
@@ -128,7 +197,10 @@ pub(super) fn status_tooltip(g: &Game, action_type: &str, cmd_id: &str) -> Optio
         let mut bonuses = vec![];
         if c.parent_act == "Haishin" {
             for (ty, ratio) in needy::status::bonus_rows(&g.status, c) {
-                bonuses.push((scene::bonus_label(ty), format!("\u{00d7}{}", needy::status::ratio_text(ratio))));
+                bonuses.push((
+                    scene::bonus_label(ty),
+                    format!("\u{00d7}{}", needy::status::ratio_text(ratio)),
+                ));
             }
         }
         v.follower = Some(scene::FollowerDiffView {
@@ -141,7 +213,9 @@ pub(super) fn status_tooltip(g: &Game, action_type: &str, cmd_id: &str) -> Optio
     let diffs = needy::status::StatusManager::diffs(Some(c), angel5_used);
 
     for d in &diffs {
-        if !matches!(d.ty, StatusType::Stress | StatusType::Love | StatusType::Yami) || d.delta == 0 { continue; }
+        if !matches!(d.ty, StatusType::Stress | StatusType::Love | StatusType::Yami) || d.delta == 0 {
+            continue;
+        }
         let cur = g.status.get(d.ty);
         let new = (cur + d.delta).clamp(g.status.get_min(d.ty), g.status.get_max(d.ty));
         let icon = match d.ty {
@@ -164,7 +238,13 @@ pub(super) fn status_tooltip(g: &Game, action_type: &str, cmd_id: &str) -> Optio
     if needy::status::bonus_line_visible(c) {
         v.bonus_line = scene::sys_text("System_HaishinBonus");
         for d in &diffs {
-            if matches!(d.ty, StatusType::Follower | StatusType::Stress | StatusType::Yami | StatusType::Love) || d.delta == 0 { continue; }
+            if matches!(
+                d.ty,
+                StatusType::Follower | StatusType::Stress | StatusType::Yami | StatusType::Love
+            ) || d.delta == 0
+            {
+                continue;
+            }
             let cur = g.status.get(d.ty);
             let new = (cur + d.delta).clamp(g.status.get_min(d.ty), g.status.get_max(d.ty));
             v.diffs.push(scene::DiffRowView {
@@ -181,21 +261,35 @@ pub(super) fn status_tooltip(g: &Game, action_type: &str, cmd_id: &str) -> Optio
 
     let part = g.status.get(StatusType::DayPart);
     let go = part + c.passing_time;
-    let daypart = |p: i32| scene::sys_text(&format!("System_Daypart{}", match p { 0 | 1 | 2 => p, _ => 4 })).unwrap_or_default();
+    let daypart = |p: i32| {
+        scene::sys_text(&format!(
+            "System_Daypart{}",
+            match p {
+                0 | 1 | 2 => p,
+                _ => 4,
+            }
+        ))
+        .unwrap_or_default()
+    };
     v.time = Some(scene::TimeDiffView {
-        arrows: match c.passing_time { 0 => "", 1 => "▶", 2 => "▶▶", _ => "▶▶▶" }.to_string(),
+        arrows: match c.passing_time {
+            0 => "",
+            1 => "▶",
+            2 => "▶▶",
+            _ => "▶▶▶",
+        }
+        .to_string(),
         before: daypart(part),
         after: daypart(go),
         pass: match go {
             1 => scene::sys_text("System_AttentionDaypart1"),
             2 => scene::sys_text("System_AttentionDaypart2"),
             _ => scene::sys_text("System_AttentionNextDay"),
-        }.unwrap_or_default(),
+        }
+        .unwrap_or_default(),
     });
     Some(v)
 }
-
-
 
 pub(super) fn chip_tooltip(g: &Game, alpha: &str, level: i32) -> Option<scene::StatusTooltipView> {
     status_tooltip(g, "Haishin", &format!("{alpha}_{level}"))
@@ -229,20 +323,27 @@ fn stream_preview_uses_angel_history_and_keeps_other_rows() {
     let game = action_tooltip(&g, "EntameGame").unwrap();
     assert_eq!(game.main_diffs[0].delta, -4);
 
-    let screen = scene::Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 };
+    let screen = scene::Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 1920.0,
+        h: 1080.0,
+    };
     for right in [false, true] {
         let items = scene::status_tooltip_layout(&after, screen, right);
-        assert!(items.iter().any(|i| i.path.contains("/follower/") && i.path.ends_with("/arrows")
+        assert!(items.iter().any(|i| i.path.contains("/follower/")
+            && i.path.ends_with("/arrows")
             && matches!(&i.kind, scene::Kind::Text { text, .. } if text == "↑↑")));
-        let icons: Vec<_> = items.iter().filter(|i| i.path.contains("/main/") && i.path.ends_with("/Icon")).collect();
+        let icons: Vec<_> = items
+            .iter()
+            .filter(|i| i.path.contains("/main/") && i.path.ends_with("/Icon"))
+            .collect();
         assert_eq!(icons.len(), 1);
         assert_eq!(icons[0].sprite().unwrap().png, scene::status_icon(5).unwrap());
     }
 }
 
 pub(super) const NADE_FAST: f64 = 1.1;
-
-
 
 pub(super) fn nade_tip_from(first: Option<scene::HoverTip>, more: Option<scene::HoverTip>) -> Option<scene::HoverTip> {
     first.or(more)
@@ -257,12 +358,18 @@ pub(super) struct NadeTip {
 }
 
 impl NadeTip {
-
     pub(super) fn new(now: f64) -> Option<Self> {
-        let tip = nade_tip_from(scene::tooltip_by_id("Tooltip_nadenade"), scene::tooltip_by_id("Tooltip_more"))?;
-        Some(Self { tip, show_at: now + NADE_FAST, visible: false, show_requested: false })
+        let tip = nade_tip_from(
+            scene::tooltip_by_id("Tooltip_nadenade"),
+            scene::tooltip_by_id("Tooltip_more"),
+        )?;
+        Some(Self {
+            tip,
+            show_at: now + NADE_FAST,
+            visible: false,
+            show_requested: false,
+        })
     }
-
 
     pub(super) fn tick(&mut self, now: f64) {
         if !self.visible && now >= self.show_at {
@@ -270,7 +377,6 @@ impl NadeTip {
             self.show_requested = true;
         }
     }
-
 
     pub(super) fn more(&mut self) {
         if let Some(tip) = scene::tooltip_by_id("Tooltip_more") {
@@ -280,8 +386,6 @@ impl NadeTip {
         }
     }
 
-
-
     pub(super) fn hide(&mut self) -> bool {
         let was = self.visible;
         self.visible = false;
@@ -290,11 +394,6 @@ impl NadeTip {
         was
     }
 }
-
-
-
-
-
 
 enum TipPhase {
     TutorialSetup(f64),
@@ -447,7 +546,12 @@ fn live_tutorial_is_shown_once_and_pointer_exit_cancels_it() {
             assert!(tips.frame(now, None, Some(&live), &mut sounds).is_none());
         }
         assert!(tips.frame(1.1, Some(&hover), Some(&live), &mut sounds).is_none());
-        assert!(!tips.frame(1.21, Some(&hover), Some(&live), &mut sounds).unwrap().tutorial);
+        assert!(
+            !tips
+                .frame(1.21, Some(&hover), Some(&live), &mut sounds)
+                .unwrap()
+                .tutorial
+        );
         assert!(tips.frame(1.3, Some(&hover), None, &mut sounds).is_none());
         assert_eq!(sounds, ["SE_pop_tooltip"]);
     }
@@ -455,7 +559,10 @@ fn live_tutorial_is_shown_once_and_pointer_exit_cancels_it() {
 
 #[test]
 fn nade_shows_replace_stationary_hover_and_restart_pop() {
-    let mut tips = Tips { nade: NadeTip::new(0.0), ..Default::default() };
+    let mut tips = Tips {
+        nade: NadeTip::new(0.0),
+        ..Default::default()
+    };
     let mut sounds = vec![];
     let hover = scene::tooltip_by_id("System_Clickme").unwrap();
     tips.frame(1.05, Some(&hover), None, &mut sounds);
@@ -507,8 +614,12 @@ fn tutorial_exit_cancels_pop_and_reentry_restarts_setup() {
 
 impl Tips {
     fn same_target(a: &scene::HoverTip, b: &scene::HoverTip) -> bool {
-        a.tutorial == b.tutorial && a.body == b.body && a.icon == b.icon
-            && a.speaker == b.speaker && a.rect.x == b.rect.x && a.rect.y == b.rect.y
+        a.tutorial == b.tutorial
+            && a.body == b.body
+            && a.icon == b.icon
+            && a.speaker == b.speaker
+            && a.rect.x == b.rect.x
+            && a.rect.y == b.rect.y
     }
 
     pub(super) fn frame<'a>(
@@ -553,7 +664,11 @@ impl Tips {
             self.pending = None;
             return None;
         };
-        if !self.pending.as_ref().is_some_and(|(old, _)| Self::same_target(old, tip)) {
+        if !self
+            .pending
+            .as_ref()
+            .is_some_and(|(old, _)| Self::same_target(old, tip))
+        {
             let phase = if tip.tutorial {
                 TipPhase::TutorialSetup(now + 0.150)
             } else {
@@ -571,7 +686,14 @@ impl Tips {
             }
             TipPhase::Waiting(at) if now < at => return None,
             TipPhase::Waiting(_) => {
-                sounds.push(if tip.tutorial { "SE_pop_tutorial" } else { "SE_pop_tooltip" }.into());
+                sounds.push(
+                    if tip.tutorial {
+                        "SE_pop_tutorial"
+                    } else {
+                        "SE_pop_tooltip"
+                    }
+                    .into(),
+                );
                 *phase = TipPhase::Visible;
             }
             TipPhase::Visible => {}
@@ -597,8 +719,6 @@ impl Tips {
         self.tutorial = tip;
     }
 
-
-
     pub(super) fn hover_shown(&mut self) {
         self.pending = None;
         self.homing = None;
@@ -608,17 +728,12 @@ impl Tips {
         }
     }
 
-
-
-
     pub(super) fn hide_tutorial(&mut self, why: &str) {
         let had = self.tutorial.take().is_some();
         if had && std::env::var("NEEDY_TIP_LOG").is_ok() {
             eprintln!("TIP hide tutorial ({why})");
         }
     }
-
-
 
     pub(super) fn hide(&mut self, why: &str) {
         self.hover_dismissed = self.hover.is_some();
@@ -634,10 +749,12 @@ impl Tips {
         }
     }
 
-
-
     pub(super) fn active<'a>(&'a self, hover: Option<&'a scene::HoverTip>) -> Option<&'a scene::HoverTip> {
-        self.tutorial.as_ref().or(self.homing.as_ref()).or(hover).or_else(|| self.nade.as_ref().filter(|n| n.visible).map(|n| &n.tip))
+        self.tutorial
+            .as_ref()
+            .or(self.homing.as_ref())
+            .or(hover)
+            .or_else(|| self.nade.as_ref().filter(|n| n.visible).map(|n| &n.tip))
     }
 }
 
@@ -666,8 +783,6 @@ pub(super) fn desktop_hint(g: &Game, hit: &scene::Hit, hints: &[String]) -> Opti
             return scene::tooltip_by_id("tooltip_kyuusi").and_then(with_rect);
         }
         if g.status.get(StatusType::DayPart) != 2 {
-
-
             return scene::sys_text("System_CollectNeta").and_then(ame_hint);
         }
         return None;
@@ -678,9 +793,20 @@ pub(super) fn desktop_hint(g: &Game, hit: &scene::Hit, hints: &[String]) -> Opti
     scene::sys_text("System_NewNeta").and_then(ame_hint)
 }
 
-pub(super) fn desktop_hint_at(g: &Game, hits: &[scene::Hit], point: (f32, f32), hints: &[String]) -> Option<scene::HoverTip> {
-    hits.iter().rev()
-        .find(|h| point.0 >= h.rect.x && point.0 <= h.rect.x + h.rect.w && point.1 >= h.rect.y && point.1 <= h.rect.y + h.rect.h)
+pub(super) fn desktop_hint_at(
+    g: &Game,
+    hits: &[scene::Hit],
+    point: (f32, f32),
+    hints: &[String],
+) -> Option<scene::HoverTip> {
+    hits.iter()
+        .rev()
+        .find(|h| {
+            point.0 >= h.rect.x
+                && point.0 <= h.rect.x + h.rect.w
+                && point.1 >= h.rect.y
+                && point.1 <= h.rect.y + h.rect.h
+        })
         .and_then(|h| desktop_hint(g, h, hints))
 }
 
@@ -692,6 +818,10 @@ fn hakkyo_shortcuts_do_not_inherit_regular_badges() {
         assert!(sidebar_badge_visible(&path, &hints, 80));
         let alternate = path.replace("ShortCutParent", "HakkyoShortCutParent");
         assert!(!sidebar_badge_visible(&alternate, &hints, 80));
-        assert!(sidebar_badge_visible(&alternate.replace("Badge", "Text (TMP)"), &hints, 80));
+        assert!(sidebar_badge_visible(
+            &alternate.replace("Badge", "Text (TMP)"),
+            &hints,
+            80
+        ));
     }
 }

@@ -9,7 +9,11 @@ pub struct Playback {
 
 impl Playback {
     pub fn new(base: String, now: f32) -> Self {
-        Self { current: base.clone(), started: now, base }
+        Self {
+            current: base.clone(),
+            started: now,
+            base,
+        }
     }
 
     pub fn play(&mut self, clips: &HashMap<String, Clip>, name: &str, now: f32) {
@@ -33,7 +37,10 @@ impl Playback {
 
     pub fn tick(&mut self, clips: &HashMap<String, Clip>, now: f32) {
         if let Some(next) = super::after_clip_ends(&self.current) {
-            if clips.get(&self.current).is_some_and(|clip| now >= self.started + clip.stop) {
+            if clips
+                .get(&self.current)
+                .is_some_and(|clip| now >= self.started + clip.stop)
+            {
                 self.play(clips, next, now);
             }
         }

@@ -1,60 +1,109 @@
+use super::horror::{DAY25, DAY28, DAY29, HAKKYO};
 use needy::actionfx::Fx;
-use super::horror::{DAY25, DAY28, HAKKYO, DAY29};
 
 fn release_group(pending: &mut Vec<(u32, Fx)>, queue: &mut Vec<(u64, Fx)>, now: u64) -> u64 {
     let Some(&(first, _)) = pending.first() else { return now };
     let bank = matches!(pending.first(), Some((_, Fx::BranchState(op))) if op[0] == "timePassing")
-        && pending.iter().any(|(_, fx)| matches!(fx, Fx::Window(app) if app == "Bank"));
-    let n = if bank { pending.len() } else { pending.iter().take_while(|(t, _)| *t == first).count() };
+        && pending
+            .iter()
+            .any(|(_, fx)| matches!(fx, Fx::Window(app) if app == "Bank"));
+    let n = if bank {
+        pending.len()
+    } else {
+        pending.iter().take_while(|(t, _)| *t == first).count()
+    };
     let mut end = now;
     for (at, fx) in pending.drain(..n) {
         end = now + u64::from(at - first);
         let psyche = matches!(&fx, Fx::Shader { op, kind, .. } if op == "set" && kind == "Psyche");
         queue.push((end, fx));
         if psyche {
-            queue.push((end, Fx::Shader { op: "weight".into(), kind: String::new(), weight: 1.0, dur: 0.0, ease: String::new(), cond: None }));
+            queue.push((
+                end,
+                Fx::Shader {
+                    op: "weight".into(),
+                    kind: String::new(),
+                    weight: 1.0,
+                    dur: 0.0,
+                    ease: String::new(),
+                    cond: None,
+                },
+            ));
         }
     }
     pending.first().map_or(end, |(next, _)| now + u64::from(next - first))
 }
 
-pub(super) fn day28_line(active: &mut needy::runner::Active, morning: &mut Vec<(u32, Fx)>, queue: &mut Vec<(u64, Fx)>, now: u64) -> Option<u64> {
-    let Some(needy::dialogue::Step::Say(line)) = active.dialogue.as_ref()?.current() else { return None };
+pub(super) fn day28_line(
+    active: &mut needy::runner::Active,
+    morning: &mut Vec<(u32, Fx)>,
+    queue: &mut Vec<(u64, Fx)>,
+    now: u64,
+) -> Option<u64> {
+    let Some(needy::dialogue::Step::Say(line)) = active.dialogue.as_ref()?.current() else {
+        return None;
+    };
     match line.id.strip_prefix("Ending_KowaiInternet_Day4_LINE")? {
-        "001" | "002" | "003" => { release_group(morning, queue, now); Some(now) }
-        "004" | "005" => { release_group(&mut active.branch_fx, queue, now); Some(now) }
+        "001" | "002" | "003" => {
+            release_group(morning, queue, now);
+            Some(now)
+        }
+        "004" | "005" => {
+            release_group(&mut active.branch_fx, queue, now);
+            Some(now)
+        }
         "006" | "021" => Some(release_group(&mut active.branch_fx, queue, now)),
         _ => None,
     }
 }
 
 pub(super) fn day28_wait(now: u64, until: &mut u64, tilt_at: Option<u64>, skip: bool) -> bool {
-    if now >= *until { return false; }
-    if skip && tilt_at.is_none_or(|at| now >= at) { *until = now; }
+    if now >= *until {
+        return false;
+    }
+    if skip && tilt_at.is_none_or(|at| now >= at) {
+        *until = now;
+    }
     true
 }
 
-pub(super) fn horror_tick(active: &mut needy::runner::Active, morning: &mut Vec<(u32, Fx)>, queue: &mut Vec<(u64, Fx)>,
-                         hold: &mut u64, wait: u64, now: u64, skip: bool) -> bool {
-    if active.event == DAY28 && now >= wait && matches!(active.dialogue.as_ref().and_then(|d| d.current()),
+pub(super) fn horror_tick(
+    active: &mut needy::runner::Active,
+    morning: &mut Vec<(u32, Fx)>,
+    queue: &mut Vec<(u64, Fx)>,
+    hold: &mut u64,
+    wait: u64,
+    now: u64,
+    skip: bool,
+) -> bool {
+    if active.event == DAY28
+        && now >= wait
+        && matches!(active.dialogue.as_ref().and_then(|d| d.current()),
         Some(needy::dialogue::Step::Say(l)) if l.id.ends_with("_LINE001"))
-        && matches!(morning.first(), Some((_, Fx::Anim(clip))) if clip == "stream_ame_vomiting1") {
+        && matches!(morning.first(), Some((_, Fx::Anim(clip))) if clip == "stream_ame_vomiting1")
+    {
         release_group(morning, queue, now);
     }
-    if active.branch_fx.is_empty() || !active.finished() { return false; }
+    if active.branch_fx.is_empty() || !active.finished() {
+        return false;
+    }
     let skippable = match active.event.as_str() {
         DAY28 => false,
         HAKKYO => true,
         DAY29 => matches!(&active.branch_fx[0].1, Fx::BranchState(op) if op[0] == "water"),
         _ => return false,
     };
-    if now < *hold && !(skip && skippable) { return false; }
+    if now < *hold && !(skip && skippable) {
+        return false;
+    }
     *hold = release_group(&mut active.branch_fx, queue, now);
     true
 }
 
 pub(super) fn skip_tweet_pause(event: &str, hold: &mut u64, now: u64) -> bool {
-    if now >= *hold || !needy::actionfx::has_tweet_pause(event) { return false; }
+    if now >= *hold || !needy::actionfx::has_tweet_pause(event) {
+        return false;
+    }
     *hold = now;
     true
 }
@@ -73,7 +122,9 @@ fn tweet_pause_consumes_only_one_early_click() {
 }
 
 pub(super) fn take_pinojien_reply(pending: &mut Option<(u64, String)>, now: u64, skip: bool) -> Option<String> {
-    if !skip && now < pending.as_ref()?.0 { return None; }
+    if !skip && now < pending.as_ref()?.0 {
+        return None;
+    }
     pending.take().map(|(_, body)| body)
 }
 
@@ -98,15 +149,22 @@ impl InterviewWait {
     pub(super) fn after_line(&mut self, line: &str, now: u64) {
         self.remaining = match line.strip_prefix("Event_MailInterbiew_") {
             Some("JINE001" | "JINE002" | "JINE003" | "JINE004" | "Kiji007" | "Kiji008" | "Kiji009") => 1,
-            Some("Kiji001" | "Kiji002" | "Kiji003" | "Kiji004" | "Kiji005" | "Kiji006" | "Kiji010" | "Kiji011" | "Kiji012") => 2,
+            Some(
+                "Kiji001" | "Kiji002" | "Kiji003" | "Kiji004" | "Kiji005" | "Kiji006" | "Kiji010" | "Kiji011"
+                | "Kiji012",
+            ) => 2,
             _ => 0,
         };
         self.deadline = now + u64::from(needy::live::MIDDLE);
     }
 
     pub(super) fn waiting(&mut self, now: u64, skip: bool) -> bool {
-        if self.remaining == 0 { return false; }
-        if !skip && now < self.deadline { return true; }
+        if self.remaining == 0 {
+            return false;
+        }
+        if !skip && now < self.deadline {
+            return true;
+        }
         self.remaining -= 1;
         self.deadline = now + u64::from(needy::live::MIDDLE);
         skip || self.remaining > 0
@@ -114,10 +172,15 @@ impl InterviewWait {
 }
 
 fn travel_stage(active: &mut needy::runner::Active, queue: &mut Vec<(u64, Fx)>, now: u64) -> u64 {
-    let Some(&(start, _)) = active.branch_fx.first() else { return now };
+    let Some(&(start, _)) = active.branch_fx.first() else {
+        return now;
+    };
     let count = active.branch_fx.iter().take_while(|(at, _)| *at == start).count();
     queue.extend(active.branch_fx.drain(..count).map(|(_, fx)| (now, fx)));
-    active.branch_fx.first().map_or(now, |(next, _)| now + u64::from(next - start))
+    active
+        .branch_fx
+        .first()
+        .map_or(now, |(next, _)| now + u64::from(next - start))
 }
 
 pub(super) fn travel_choice(active: &mut needy::runner::Active, queue: &mut Vec<(u64, Fx)>, now: u64) -> Option<u64> {
@@ -129,19 +192,32 @@ pub(super) fn travel_choice(active: &mut needy::runner::Active, queue: &mut Vec<
     }
 }
 
-pub(super) fn recording_departure(active: &mut needy::runner::Active, queue: &mut Vec<(u64, Fx)>, hold: &mut u64, now: u64) {
+pub(super) fn recording_departure(
+    active: &mut needy::runner::Active,
+    queue: &mut Vec<(u64, Fx)>,
+    hold: &mut u64,
+    now: u64,
+) {
     if active.event == "Event_MV_shuroku" && active.finished() && !active.branch_fx.is_empty() {
         *hold = travel_stage(active, queue, now);
     }
 }
 
-pub(super) fn travel_tick(active: &mut needy::runner::Active, queue: &mut Vec<(u64, Fx)>, hold: &mut u64, now: u64, skip: bool) -> bool {
+pub(super) fn travel_tick(
+    active: &mut needy::runner::Active,
+    queue: &mut Vec<(u64, Fx)>,
+    hold: &mut u64,
+    now: u64,
+    skip: bool,
+) -> bool {
     let in_trip = match active.event.as_str() {
         "Event_Sea" => !active.branch_fx.is_empty(),
         "Event_MV_shuroku" => active.finished() && !active.branch_fx.is_empty(),
         _ => return false,
     };
-    if !in_trip && now >= *hold { return false; }
+    if !in_trip && now >= *hold {
+        return false;
+    }
     let fixed = matches!(active.branch_fx.first(), Some((_, Fx::SeaReturn { bgm: None, .. })));
     if now >= *hold || skip && !fixed {
         *hold = if in_trip { travel_stage(active, queue, now) } else { now };
@@ -150,8 +226,15 @@ pub(super) fn travel_tick(active: &mut needy::runner::Active, queue: &mut Vec<(u
 }
 
 pub(super) fn skip_reply_wait(runner: &needy::runner::Runner, queue: &mut [(u64, Fx)], hold: &mut u64, now: u64) {
-    if runner.current.as_ref().is_some_and(|a| a.event == "Event_Dialog" && a.finished()) {
-        if let Some((at, _)) = queue.iter_mut().find(|(_, fx)| matches!(fx, Fx::Drain(needy::actionfx::DrainKind::Tweets))) {
+    if runner
+        .current
+        .as_ref()
+        .is_some_and(|a| a.event == "Event_Dialog" && a.finished())
+    {
+        if let Some((at, _)) = queue
+            .iter_mut()
+            .find(|(_, fx)| matches!(fx, Fx::Drain(needy::actionfx::DrainKind::Tweets)))
+        {
             let slow = u64::from(needy::live::SLOW);
             *at = if *at > now + slow { now + slow } else { now };
             *hold = *at + slow;
@@ -159,7 +242,10 @@ pub(super) fn skip_reply_wait(runner: &needy::runner::Runner, queue: &mut [(u64,
         }
     }
     if runner.current.as_ref().is_some_and(|a| a.event == "Scenario_jikka") {
-        if let Some((at, _)) = queue.iter_mut().find(|(at, fx)| *at > now && *at <= *hold && matches!(fx, Fx::Anim(name) if name == "positive")) {
+        if let Some((at, _)) = queue
+            .iter_mut()
+            .find(|(at, fx)| *at > now && *at <= *hold && matches!(fx, Fx::Anim(name) if name == "positive"))
+        {
             *hold -= *at - now;
             *at = now;
             return;
@@ -168,35 +254,53 @@ pub(super) fn skip_reply_wait(runner: &needy::runner::Runner, queue: &mut [(u64,
     *hold = now;
 }
 
-pub(super) fn day25_tick(active: &needy::runner::Active, pending: &mut Vec<(u64, Fx)>, queue: &mut Vec<(u64, Fx)>,
-                         hold: &mut u64, now: u64, skip: bool) -> bool {
+pub(super) fn day25_tick(
+    active: &needy::runner::Active,
+    pending: &mut Vec<(u64, Fx)>,
+    queue: &mut Vec<(u64, Fx)>,
+    hold: &mut u64,
+    now: u64,
+    skip: bool,
+) -> bool {
     let waiting = now < *hold;
     let due = pending.first().is_some_and(|(at, _)| *at <= now);
-    if skip && waiting && !due { skip_day25(active, pending, hold, now); }
+    if skip && waiting && !due {
+        skip_day25(active, pending, hold, now);
+    }
     if let Some(&(at, _)) = pending.first().filter(|(at, _)| *at <= now) {
         let count = pending.iter().take_while(|(t, _)| *t == at).count();
         queue.extend(pending.drain(..count).map(|(_, fx)| (now, fx)));
-        if !pending.is_empty() { resume(pending, hold, at, now); }
+        if !pending.is_empty() {
+            resume(pending, hold, at, now);
+        }
     }
     waiting && skip
 }
 
 fn skip_day25(active: &needy::runner::Active, queue: &mut [(u64, Fx)], hold: &mut u64, now: u64) {
-    if active.event != DAY25 || *hold <= now { return; }
+    if active.event != DAY25 || *hold <= now {
+        return;
+    }
     let remaining = *hold - now;
     let boundaries: &[u64] = match active.dialogue.as_ref().and_then(|d| d.current()) {
         Some(needy::dialogue::Step::Say(line)) if line.id.ends_with("_LINE004") => {
-            if (50601..=59400).contains(&remaining) { return; }
+            if (50601..=59400).contains(&remaining) {
+                return;
+            }
             &[59400, 41800, 39600, 37400, 35200, 17600, 0]
         }
         Some(needy::dialogue::Step::Say(line)) if line.id.ends_with("_LINE010") => &[0],
         None if active.finished() => {
-            if (2201..=3400).contains(&remaining) { return; }
+            if (2201..=3400).contains(&remaining) {
+                return;
+            }
             &[7800, 3400, 0]
         }
         _ => return,
     };
-    let Some(&next) = boundaries.iter().find(|&&n| n < remaining) else { return };
+    let Some(&next) = boundaries.iter().find(|&&n| n < remaining) else {
+        return;
+    };
     let skipped = remaining - next;
     for (at, _) in queue.iter_mut().filter(|(at, _)| *at > now && *at <= *hold) {
         *at = at.saturating_sub(skipped).max(now);
@@ -230,7 +334,9 @@ pub(super) fn horror_day25(line: &str, now: u64, queue: &mut Vec<(u64, Fx)>) -> 
             push(2000, Fx::Se("SE_takepill_lv3".into()));
             let ops = needy::actionfx::shader_ops("Scenario_horror_day1_day");
             let first = ops.first().map_or(0, |(t, _)| *t);
-            for (at, fx) in ops { push(6400 + u64::from(at - first), fx); }
+            for (at, fx) in ops {
+                push(6400 + u64::from(at - first), fx);
+            }
             now + 9800
         }
         _ => now,
@@ -238,8 +344,15 @@ pub(super) fn horror_day25(line: &str, now: u64, queue: &mut Vec<(u64, Fx)>) -> 
 }
 
 pub(super) fn call_pending(queue: &mut [(u64, Fx)], skip: bool, now: u64) -> bool {
-    let Some((at, _)) = queue.iter_mut().find(|(_, fx)| matches!(fx, Fx::Close(app) if app == "Calling")) else { return false };
-    if skip { *at = (*at).min(now); }
+    let Some((at, _)) = queue
+        .iter_mut()
+        .find(|(_, fx)| matches!(fx, Fx::Close(app) if app == "Calling"))
+    else {
+        return false;
+    };
+    if skip {
+        *at = (*at).min(now);
+    }
     true
 }
 
@@ -256,7 +369,9 @@ fn return_group(queue: &[(u64, Fx)], train: &str, due: u64) -> Option<usize> {
 
 fn departure_group(queue: &[(u64, Fx)], train: &str, due: u64, now: u64) -> Option<usize> {
     let depart = due.checked_sub(u64::from(needy::actionfx::TRAIN_MS))?;
-    if now >= depart || depart - now > u64::from(needy::actionfx::DEPARTURE_MS) { return None; }
+    if now >= depart || depart - now > u64::from(needy::actionfx::DEPARTURE_MS) {
+        return None;
+    }
     queue.windows(4).position(|group| {
         group.iter().all(|(at, _)| *at == depart)
             && matches!(&group[0].1, Fx::Close(id) if id == "Webcam")
@@ -267,25 +382,41 @@ fn departure_group(queue: &[(u64, Fx)], train: &str, due: u64, now: u64) -> Opti
 }
 
 pub(super) fn skip_departure(queue: &mut [(u64, Fx)], train: &str, due: &mut u64, now: u64) -> bool {
-    let Some(start) = departure_group(queue, train, *due, now) else { return false };
-    let Some(end) = return_group(queue, train, *due) else { return false };
+    let Some(start) = departure_group(queue, train, *due, now) else {
+        return false;
+    };
+    let Some(end) = return_group(queue, train, *due) else {
+        return false;
+    };
     *due = now + u64::from(needy::actionfx::TRAIN_MS);
-    for (at, _) in &mut queue[start..start + 4] { *at = now; }
-    for (at, _) in &mut queue[end..end + 4] { *at = *due; }
+    for (at, _) in &mut queue[start..start + 4] {
+        *at = now;
+    }
+    for (at, _) in &mut queue[end..end + 4] {
+        *at = *due;
+    }
     true
 }
 
 pub(super) fn skip_train(queue: &mut [(u64, Fx)], train: &str, due: &mut u64, now: u64) -> bool {
-    if train == "Train_Ginga" || now >= *due { return false; }
-    let Some(start) = return_group(queue, train, *due) else { return false };
-    for (at, _) in &mut queue[start..start + 4] { *at = now; }
+    if train == "Train_Ginga" || now >= *due {
+        return false;
+    }
+    let Some(start) = return_group(queue, train, *due) else {
+        return false;
+    };
+    for (at, _) in &mut queue[start..start + 4] {
+        *at = now;
+    }
     *due = now;
     true
 }
 
 pub(super) fn resume<T>(queue: &mut [(u64, T)], hold: &mut u64, gate: u64, release: u64) {
     let elapsed = release.saturating_sub(gate);
-    for (at, _) in queue { *at = at.saturating_add(elapsed); }
+    for (at, _) in queue {
+        *at = at.saturating_add(elapsed);
+    }
     *hold = hold.saturating_add(elapsed);
 }
 
@@ -299,7 +430,9 @@ mod tests {
         let mut r = needy::runner::Runner::new();
         r.enqueue(DAY25);
         r.start_next_pc(&mut g).unwrap();
-        for _ in 0..3 { assert!(r.advance()); }
+        for _ in 0..3 {
+            assert!(r.advance());
+        }
         let a = r.current.as_ref().unwrap();
         let mut pending = vec![];
         let mut hold = horror_day25("Ending_KowaiInternet_Day1_LINE003", 0, &mut pending);
@@ -326,8 +459,12 @@ mod tests {
         let mut r = needy::runner::Runner::new();
         r.enqueue(DAY29);
         r.start_next_pc(&mut g).unwrap();
-        while let Some(needy::dialogue::Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
-            if line.id.ends_with("_LINE026") { assert!(r.horror_finale(&mut g)); }
+        while let Some(needy::dialogue::Step::Say(line)) =
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current()
+        {
+            if line.id.ends_with("_LINE026") {
+                assert!(r.horror_finale(&mut g));
+            }
             assert!(r.advance());
         }
         let mut hold = 100 + u64::from(r.current.as_ref().unwrap().branch_fx[0].0);
@@ -335,20 +472,48 @@ mod tests {
         let unrelated = (4500, Fx::Se("other".into()));
         q.push(unrelated.clone());
         for now in [101, 2299] {
-            assert!(!horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, now, true));
+            assert!(!horror_tick(
+                r.current.as_mut().unwrap(),
+                &mut vec![],
+                &mut q,
+                &mut hold,
+                0,
+                now,
+                true
+            ));
             assert_eq!(hold, 2300);
         }
-        assert!(horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, 2300, true));
+        assert!(horror_tick(
+            r.current.as_mut().unwrap(),
+            &mut vec![],
+            &mut q,
+            &mut hold,
+            0,
+            2300,
+            true
+        ));
         assert_eq!(hold, 4500);
-        let Some((2300, Fx::BranchState(op))) = q.pop() else { panic!() };
+        let Some((2300, Fx::BranchState(op))) = q.pop() else {
+            panic!()
+        };
         r.apply_scheduled_state(&mut g, &op);
         assert_eq!(g.status.get(DayPart), 2);
         assert!(!g.flags.now_ending && r.queued().is_empty());
-        assert!(horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, 2301, true));
+        assert!(horror_tick(
+            r.current.as_mut().unwrap(),
+            &mut vec![],
+            &mut q,
+            &mut hold,
+            0,
+            2301,
+            true
+        ));
         assert_eq!(hold, 2301);
         assert_eq!(q.remove(0), unrelated);
-        assert!(matches!(&q[..], [(2301, Fx::BranchState(water)), (2301, Fx::Shader { op, .. })]
-            if water[0] == "water" && water[1] == false && op == "reset"));
+        assert!(
+            matches!(&q[..], [(2301, Fx::BranchState(water)), (2301, Fx::Shader { op, .. })]
+            if water[0] == "water" && water[1] == false && op == "reset")
+        );
         r.finish(&mut g).unwrap();
         assert_eq!(r.queued(), ["Action_HaishinDark"]);
     }
@@ -362,7 +527,9 @@ mod tests {
         let mut morning = needy::actionfx::event_effects(DAY28, &g.status, true);
         let mut queue = Vec::new();
         morning.retain(|(ms, fx)| {
-            if *ms == 0 { queue.push((0, fx.clone())); }
+            if *ms == 0 {
+                queue.push((0, fx.clone()));
+            }
             *ms > 0
         });
         let mut until = 2200;
@@ -370,7 +537,15 @@ mod tests {
         assert!(!day28_wait(11, &mut until, None, false));
         let mut hold = 0;
         for now in [11, 200, 12000] {
-            assert!(!horror_tick(r.current.as_mut().unwrap(), &mut morning, &mut queue, &mut hold, until, now, false));
+            assert!(!horror_tick(
+                r.current.as_mut().unwrap(),
+                &mut morning,
+                &mut queue,
+                &mut hold,
+                until,
+                now,
+                false
+            ));
         }
         assert_eq!(queue.last(), Some(&(11, Fx::Anim("stream_ame_vomiting1".into()))));
         for (line, now) in [(1, 13000), (2, 13010), (3, 18200), (4, 30000), (5, 30200), (6, 45000)] {
@@ -385,14 +560,44 @@ mod tests {
         assert!(queue.contains(&(13000, Fx::Anim("stream_ame_vomiting2".into()))));
         for now in [45014, 45028, 45042, 45056, 46000, 46014] {
             let early = hold - 1;
-            assert!(!horror_tick(r.current.as_mut().unwrap(), &mut morning, &mut queue, &mut hold, until, early, true));
-            assert!(horror_tick(r.current.as_mut().unwrap(), &mut morning, &mut queue, &mut hold, until, now, false));
+            assert!(!horror_tick(
+                r.current.as_mut().unwrap(),
+                &mut morning,
+                &mut queue,
+                &mut hold,
+                until,
+                early,
+                true
+            ));
+            assert!(horror_tick(
+                r.current.as_mut().unwrap(),
+                &mut morning,
+                &mut queue,
+                &mut hold,
+                until,
+                now,
+                false
+            ));
         }
-        let bells: Vec<_> = queue.iter().filter_map(|(t, f)| (*f == Fx::Se("SE_chime".into())).then_some(*t)).collect();
-        assert_eq!(bells, [0, 13010, 13010, 18200, 30000, 30000, 30000, 30200, 45000, 45014, 45028, 45042, 45056, 46000, 46014]);
+        let bells: Vec<_> = queue
+            .iter()
+            .filter_map(|(t, f)| (*f == Fx::Se("SE_chime".into())).then_some(*t))
+            .collect();
+        assert_eq!(
+            bells,
+            [0, 13010, 13010, 18200, 30000, 30000, 30000, 30200, 45000, 45014, 45028, 45042, 45056, 46000, 46014]
+        );
         assert_eq!(hold, 46014);
         assert_eq!(queue.last(), Some(&(hold, Fx::Bgm("BGM_chime".into()))));
-        assert!(!horror_tick(r.current.as_mut().unwrap(), &mut morning, &mut queue, &mut hold, until, 46015, true));
+        assert!(!horror_tick(
+            r.current.as_mut().unwrap(),
+            &mut morning,
+            &mut queue,
+            &mut hold,
+            until,
+            46015,
+            true
+        ));
     }
 
     #[test]
@@ -410,7 +615,9 @@ mod tests {
         r.enqueue(HAKKYO);
         r.start_next_pc(&mut g).unwrap();
         for n in 15..=20 {
-            while r.advance() { assert!(!r.current.as_ref().unwrap().finished()); }
+            while r.advance() {
+                assert!(!r.current.as_ref().unwrap().finished());
+            }
             assert!(r.choose(&mut g, 0).unwrap().id.ends_with(&format!("0{n}_pi")));
             assert_eq!(r.current.as_ref().unwrap().branch_fx.is_empty(), n < 20);
         }
@@ -422,11 +629,23 @@ mod tests {
         assert_eq!(hold, 81100);
         let mut shots = 0;
         for now in 80001..=80007 {
-            assert!(horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, now, true));
+            assert!(horror_tick(
+                r.current.as_mut().unwrap(),
+                &mut vec![],
+                &mut q,
+                &mut hold,
+                0,
+                now,
+                true
+            ));
             assert_eq!(hold - now, if now == 80007 { 2200 } else { 4400 });
             q.retain(|(at, f)| {
-                if *at <= now && matches!(f, Fx::ShootTweets) { shots += 1; }
-                if *at <= now && matches!(f, Fx::Drain(_)) { r.begin_drain(needy::actionfx::DrainKind::Tweets); }
+                if *at <= now && matches!(f, Fx::ShootTweets) {
+                    shots += 1;
+                }
+                if *at <= now && matches!(f, Fx::Drain(_)) {
+                    r.begin_drain(needy::actionfx::DrainKind::Tweets);
+                }
                 *at > now
             });
         }
@@ -436,14 +655,36 @@ mod tests {
         assert!(r.poll_drain(true, true));
         resume(&mut q, &mut hold, 80007, 90000);
         assert_eq!(hold, 92200);
-        assert!(horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, 90100, true));
+        assert!(horror_tick(
+            r.current.as_mut().unwrap(),
+            &mut vec![],
+            &mut q,
+            &mut hold,
+            0,
+            90100,
+            true
+        ));
         assert_eq!(hold, 106100);
-        assert!(!horror_tick(r.current.as_mut().unwrap(), &mut vec![], &mut q, &mut hold, 0, 90101, true));
-        let shaders: Vec<_> = q.iter().filter_map(|(at, fx)| match fx {
-            Fx::Shader { op, weight, .. } => Some((*at, op.as_str(), *weight)),
-            _ => None,
-        }).collect();
-        assert_eq!(shaders, [(90100, "set", 1.0), (90100, "weight", 1.0), (90100, "calm", 0.0)]);
+        assert!(!horror_tick(
+            r.current.as_mut().unwrap(),
+            &mut vec![],
+            &mut q,
+            &mut hold,
+            0,
+            90101,
+            true
+        ));
+        let shaders: Vec<_> = q
+            .iter()
+            .filter_map(|(at, fx)| match fx {
+                Fx::Shader { op, weight, .. } => Some((*at, op.as_str(), *weight)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            shaders,
+            [(90100, "set", 1.0), (90100, "weight", 1.0), (90100, "calm", 0.0)]
+        );
         assert!(q.contains(&(90100, Fx::Window("Bank".into()))));
         assert!(q.contains(&(106100, Fx::Close("Bank".into()))));
         for (_, fx) in q {
@@ -489,10 +730,15 @@ mod tests {
         let mut runner = needy::runner::Runner::new();
         runner.enqueue(event);
         runner.start_next_pc(&mut game).unwrap();
-        while matches!(runner.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(needy::dialogue::Step::Say(_))) {
+        while matches!(
+            runner.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(needy::dialogue::Step::Say(_))
+        ) {
             assert!(runner.advance());
         }
-        if ginga { game.flags.now_ending_name = Some("Ginga".into()); }
+        if ginga {
+            game.flags.now_ending_name = Some("Ginga".into());
+        }
         runner.choose(&mut game, choice).unwrap();
         runner
     }
@@ -518,7 +764,9 @@ mod tests {
                     travel_tick(active, &mut queue, &mut hold, 13200, false);
                 }
                 assert_eq!(hold, if ginga { 13200 } else { 300 });
-                assert!(matches!(queue.last(), Some((at, Fx::SeaReturn { train: id, .. })) if *at == hold && *id == train));
+                assert!(
+                    matches!(queue.last(), Some((at, Fx::SeaReturn { train: id, .. })) if *at == hold && *id == train)
+                );
                 assert!(active.branch_fx.is_empty());
                 assert!(queue.starts_with(&unrelated));
             }
@@ -544,12 +792,17 @@ mod tests {
             assert_eq!(travel_tick(active, &mut queue, &mut hold, 200, skip), skip);
             assert_eq!(hold, if skip { 200 } else { 1200 });
             let start = if skip { 500 } else { 25000 };
-            for (i, id) in ["Event_Song_LINE005", "Event_Song_LINE006", "Event_Song_LINE007"].iter().enumerate() {
+            for (i, id) in ["Event_Song_LINE005", "Event_Song_LINE006", "Event_Song_LINE007"]
+                .iter()
+                .enumerate()
+            {
                 let now = start - 200 + i as u64 * 100;
                 let active = runner.current.as_mut().unwrap();
                 assert!(!travel_tick(active, &mut queue, &mut hold, now, true));
                 assert_eq!(queue.len(), 1);
-                assert!(matches!(active.dialogue.as_ref().unwrap().current(), Some(needy::dialogue::Step::Say(l)) if l.id == *id));
+                assert!(
+                    matches!(active.dialogue.as_ref().unwrap().current(), Some(needy::dialogue::Step::Say(l)) if l.id == *id)
+                );
                 assert!(runner.advance());
                 recording_departure(runner.current.as_mut().unwrap(), &mut queue, &mut hold, now);
             }
@@ -566,7 +819,13 @@ mod tests {
             assert_eq!(hold, arrival + 1100);
             assert!(queue[before..].iter().all(|(at, _)| *at == arrival));
             assert!(matches!(queue[before].1, Fx::SeaReturn { .. }));
-            assert_eq!(queue[before..].iter().filter(|(_, fx)| matches!(fx, Fx::Tweet(_))).count(), 2);
+            assert_eq!(
+                queue[before..]
+                    .iter()
+                    .filter(|(_, fx)| matches!(fx, Fx::Tweet(_)))
+                    .count(),
+                2
+            );
             assert_eq!(queue.last(), Some(&(arrival, Fx::NotifyTime(2))));
             let end = arrival + if skip { 100 } else { 1100 };
             travel_tick(active, &mut queue, &mut hold, end, skip);
@@ -581,8 +840,16 @@ mod tests {
     fn day26_tweet_gate_follows_six_waits_and_aftercast_reaches_morning() {
         let game = needy::game::Game::new();
         let mut queue: Vec<_> = needy::actionfx::event_effects("Scenario_horror_day2_day", &game.status, false)
-            .into_iter().map(|(ms, fx)| (u64::from(ms), fx)).collect();
-        for (at, app) in [(2200, "EgosaResult"), (15400, "Webcam"), (17600, "Keijiban"), (30800, "Webcam"), (35200, "Poketter")] {
+            .into_iter()
+            .map(|(ms, fx)| (u64::from(ms), fx))
+            .collect();
+        for (at, app) in [
+            (2200, "EgosaResult"),
+            (15400, "Webcam"),
+            (17600, "Keijiban"),
+            (30800, "Webcam"),
+            (35200, "Poketter"),
+        ] {
             assert!(queue.contains(&(at, Fx::Window(app.into()))));
         }
         let (gate, fx) = queue.pop().unwrap();
@@ -602,13 +869,21 @@ mod tests {
         let mut runner = needy::runner::Runner::new();
         runner.enqueue("Scenario_horror_day1_day");
         runner.start_next_pc(&mut game).unwrap();
-        for _ in 0..3 { assert!(runner.advance()); }
+        for _ in 0..3 {
+            assert!(runner.advance());
+        }
         let active = runner.current.as_ref().unwrap();
         let mut queue = vec![];
         let mut hold = horror_day25("Ending_KowaiInternet_Day1_LINE003", 0, &mut queue);
         queue.retain(|(at, _)| *at > 19800);
         resume(&mut queue, &mut hold, 19800, 30000);
-        for (now, remaining) in [(30000, 39600), (30100, 37400), (30200, 35200), (30300, 17600), (30400, 0)] {
+        for (now, remaining) in [
+            (30000, 39600),
+            (30100, 37400),
+            (30200, 35200),
+            (30300, 17600),
+            (30400, 0),
+        ] {
             skip_day25(active, &mut queue, &mut hold, now);
             assert_eq!(hold - now, remaining);
         }
@@ -623,7 +898,9 @@ mod tests {
         runner.enqueue("Event_Dialog");
         runner.start_next_pc(&mut game).unwrap();
         while !runner.current.as_ref().unwrap().finished() {
-            if !runner.advance() { runner.choose(&mut game, 0).unwrap(); }
+            if !runner.advance() {
+                runner.choose(&mut game, 0).unwrap();
+            }
         }
         let mut hold = 13200;
         let mut queue = [(8800, Fx::Drain(needy::actionfx::DrainKind::Tweets))];
@@ -641,9 +918,15 @@ mod tests {
         let mut runner = needy::runner::Runner::new();
         runner.enqueue("Scenario_jikka");
         runner.start_next_pc(&mut game).unwrap();
-        for _ in 0..4 { assert!(runner.advance()); }
+        for _ in 0..4 {
+            assert!(runner.advance());
+        }
         runner.choose(&mut game, 0).unwrap();
-        let mut queue: Vec<_> = runner.take_branch_fx().into_iter().map(|(ms, fx)| (u64::from(ms), fx)).collect();
+        let mut queue: Vec<_> = runner
+            .take_branch_fx()
+            .into_iter()
+            .map(|(ms, fx)| (u64::from(ms), fx))
+            .collect();
         let mut hold = u64::from(runner.current.as_ref().unwrap().branch_duration_ms());
         skip_reply_wait(&runner, &mut queue, &mut hold, 100);
         assert_eq!(queue, [(100, Fx::Anim("positive".into()))]);
@@ -658,21 +941,28 @@ mod tests {
         let mut runner = needy::runner::Runner::new();
         runner.enqueue("Scenario_horror_day1_day");
         runner.start_next_pc(&mut game).unwrap();
-        for _ in 0..3 { assert!(runner.advance()); }
+        for _ in 0..3 {
+            assert!(runner.advance());
+        }
         let mut queue = vec![];
         let mut end = horror_day25("Ending_KowaiInternet_Day1_LINE003", 0, &mut queue);
         let active = runner.current.as_ref().unwrap();
-        for (now, expected) in [(100,59500), (8899,59500), (8900,50700), (9000,48600)] {
+        for (now, expected) in [(100, 59500), (8899, 59500), (8900, 50700), (9000, 48600)] {
             skip_day25(active, &mut queue, &mut end, now);
             assert_eq!(end, expected);
         }
-        assert_eq!(queue.iter().find(|(_, fx)| matches!(fx, Fx::ShootTweets)).unwrap().0, 8900);
+        assert_eq!(
+            queue.iter().find(|(_, fx)| matches!(fx, Fx::ShootTweets)).unwrap().0,
+            8900
+        );
         while !runner.current.as_ref().unwrap().finished() {
-            if !runner.advance() { runner.choose(&mut game, 0).unwrap(); }
+            if !runner.advance() {
+                runner.choose(&mut game, 0).unwrap();
+            }
         }
         queue.clear();
         let mut end = horror_day25("Ending_KowaiInternet_Day1_LINE011", 0, &mut queue);
-        for (now, expected) in [(100,7900), (200,3600), (1399,3600), (1400,1400)] {
+        for (now, expected) in [(100, 7900), (200, 3600), (1399, 3600), (1400, 1400)] {
             skip_day25(runner.current.as_ref().unwrap(), &mut queue, &mut end, now);
             assert_eq!(end, expected);
         }
@@ -681,7 +971,10 @@ mod tests {
     #[test]
     fn horror_day25_posts_six_tweets_before_resuming_chat() {
         let mut queue = vec![];
-        assert_eq!(horror_day25("Ending_KowaiInternet_Day1_LINE003", 100, &mut queue), 61700);
+        assert_eq!(
+            horror_day25("Ending_KowaiInternet_Day1_LINE003", 100, &mut queue),
+            61700
+        );
         let mut game = needy::game::Game::new();
         let tweets = needy::master::tweet();
         let replies = needy::master::krep();
@@ -699,11 +992,30 @@ mod tests {
         let (id, _, _) = batches[1].1.iter().find(|q| q.1).unwrap();
         let ids = needy::poketter::pools().for_tweet(id, 1, true, &mut |_| panic!());
         let mut timeline = needy::poketter::Timeline::default();
-        assert!(timeline.post_on(25, &tweets, &replies, id, &ids, true, needy::stream::Lang::Ru, 1, &mut |_| 0));
+        assert!(timeline.post_on(
+            25,
+            &tweets,
+            &replies,
+            id,
+            &ids,
+            true,
+            needy::stream::Lang::Ru,
+            1,
+            &mut |_| 0
+        ));
         assert_eq!(timeline.tweets[0].replies.len(), 4);
-        assert_eq!(horror_day25("Ending_KowaiInternet_Day1_LINE011", 90000, &mut queue), 99800);
-        assert_eq!(queue[..3], [(92000, Fx::Window("Webcam".into())), (92000, Fx::Anim("stream_ame_drag_c".into())),
-                                (92000, Fx::Se("SE_takepill_lv3".into()))]);
+        assert_eq!(
+            horror_day25("Ending_KowaiInternet_Day1_LINE011", 90000, &mut queue),
+            99800
+        );
+        assert_eq!(
+            queue[..3],
+            [
+                (92000, Fx::Window("Webcam".into())),
+                (92000, Fx::Anim("stream_ame_drag_c".into())),
+                (92000, Fx::Se("SE_takepill_lv3".into()))
+            ]
+        );
         assert!(matches!(&queue[3..], [(96400, Fx::Shader { kind, .. }),
             (96400, Fx::Shader { op, weight, dur, ease, .. }), (99800, Fx::Shader { op: reset, .. })]
             if kind == "OD3" && op == "tween" && *weight == 0.2 && *dur == 1.2 && ease == "InExpo" && reset == "calm"));
@@ -719,9 +1031,18 @@ mod tests {
                 let mut r = needy::runner::Runner::new();
                 r.enqueue(event);
                 assert!(r.start_next_pc(&mut g).unwrap().is_phone_call());
-                let mut queue: Vec<_> = needy::actionfx::event_effects(event, &g.status, false).into_iter()
-                    .map(|(ms, fx)| (u64::from(ms), fx)).collect();
-                assert_eq!(queue, [(0, Fx::Window("Calling".into())), (0, Fx::Se("SE_LINE_Call".into())), (1100, Fx::Close("Calling".into()))]);
+                let mut queue: Vec<_> = needy::actionfx::event_effects(event, &g.status, false)
+                    .into_iter()
+                    .map(|(ms, fx)| (u64::from(ms), fx))
+                    .collect();
+                assert_eq!(
+                    queue,
+                    [
+                        (0, Fx::Window("Calling".into())),
+                        (0, Fx::Se("SE_LINE_Call".into())),
+                        (1100, Fx::Close("Calling".into()))
+                    ]
+                );
                 r.advance();
                 assert!(call_pending(&mut queue, skip, 400));
                 assert_eq!(queue[2].0, if skip { 400 } else { 1100 });
@@ -745,7 +1066,9 @@ mod tests {
                 st.set(needy::status::StatusType::DayPart, part);
                 let train = needy::goout::train_app(id, part);
                 let mut queue: Vec<_> = needy::actionfx::effects(id, &st, false, &mut |_| 0)
-                    .into_iter().map(|(at, fx)| (10000 + u64::from(at), fx)).collect();
+                    .into_iter()
+                    .map(|(at, fx)| (10000 + u64::from(at), fx))
+                    .collect();
                 queue.retain(|(at, _)| *at > 10000);
                 queue.push((12000, Fx::Se("other".into())));
                 queue.push((25000, Fx::Se("simultaneous".into())));
@@ -773,7 +1096,9 @@ mod tests {
             let st = needy::status::StatusManager::new();
             let train = needy::goout::train_app(id, st.get(needy::status::StatusType::DayPart));
             let mut queue: Vec<_> = needy::actionfx::effects(id, &st, false, &mut |_| 0)
-                .into_iter().map(|(at, fx)| (u64::from(at), fx)).collect();
+                .into_iter()
+                .map(|(at, fx)| (u64::from(at), fx))
+                .collect();
             queue.push((9000, Fx::Se("other".into())));
             queue.push((15000, Fx::Se("simultaneous".into())));
             queue.sort_by_key(|e| e.0);
@@ -782,7 +1107,10 @@ mod tests {
             assert_eq!(skip_train(&mut queue, train, &mut due, 3000), ordinary);
             assert_eq!(due, if ordinary { 3000 } else { 15000 });
             assert!(!skip_train(&mut queue, train, &mut due, 3001));
-            assert_eq!(queue.iter().filter(|e| e.0 == 3000).count(), if ordinary { 4 } else { 0 });
+            assert_eq!(
+                queue.iter().filter(|e| e.0 == 3000).count(),
+                if ordinary { 4 } else { 0 }
+            );
             assert!(queue.contains(&(9000, Fx::Se("other".into()))));
             assert!(queue.contains(&(15000, Fx::Se("simultaneous".into()))));
         }

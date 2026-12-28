@@ -3,7 +3,6 @@ use std::collections::HashMap;
 
 const ANIMS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/anims.json"));
 
-
 #[derive(Debug, Clone, Deserialize)]
 pub struct Clip {
     pub stop: f32,
@@ -12,7 +11,6 @@ pub struct Clip {
     pub tracks: Vec<Track>,
 }
 
-
 #[derive(Debug, Clone, Deserialize)]
 pub struct Track {
     pub path: String,
@@ -20,7 +18,6 @@ pub struct Track {
 }
 
 impl Track {
-    
     fn frame_at(&self, t: f32) -> &str {
         let mut cur = &self.frames[0].1;
         for (kt, f) in &self.frames {
@@ -49,15 +46,16 @@ impl Clip {
         t.rem_euclid(self.stop)
     }
 
-    
     pub fn frame_at(&self, t: f32) -> &str {
         self.tracks[0].frame_at(self.wrap(t))
     }
 
-    
     pub fn frames_at(&self, t: f32) -> Vec<(&str, &str)> {
         let t = self.wrap(t);
-        self.tracks.iter().map(|tr| (tr.path.as_str(), tr.frame_at(t))).collect()
+        self.tracks
+            .iter()
+            .map(|tr| (tr.path.as_str(), tr.frame_at(t)))
+            .collect()
     }
 }
 
@@ -201,10 +199,10 @@ mod tests {
         let c = load();
         let clip = &c["stream_ame_idle_normal_g"];
         assert_eq!(clip.frame_at(0.0), "stream_ame_idle_normal_000_9.png");
-        assert_eq!(clip.frame_at(0.5), "stream_ame_idle_normal_000_9.png"); 
+        assert_eq!(clip.frame_at(0.5), "stream_ame_idle_normal_000_9.png");
         assert_eq!(clip.frame_at(0.7), "stream_ame_idle_normal_005_3.png");
         assert!(clip.looped);
-        
+
         assert_eq!(clip.frame_at(clip.stop + 0.1), clip.frame_at(0.1));
     }
 
@@ -215,9 +213,15 @@ mod tests {
             assert!(!clip.tracks.is_empty(), "{name}");
             for tr in &clip.tracks {
                 assert!(!tr.frames.is_empty(), "{name}");
-                assert!(tr.frames.windows(2).all(|w| w[0].0 <= w[1].0), "{name}: время не по возрастанию");
+                assert!(
+                    tr.frames.windows(2).all(|w| w[0].0 <= w[1].0),
+                    "{name}: время не по возрастанию"
+                );
                 for (_, f) in &tr.frames {
-                    assert!(std::path::Path::new(&format!("{root}/{}", tex_path(f))).exists(), "{name}: {f}");
+                    assert!(
+                        std::path::Path::new(&format!("{root}/{}", tex_path(f))).exists(),
+                        "{name}: {f}"
+                    );
                 }
             }
         }

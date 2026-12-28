@@ -68,20 +68,33 @@ impl FreeformPrompt {
             Haiku => reply(1100, &["Event_Haikuwoyome_JINE002"], -2),
             Instead => reply(1600, &["Event_Instead_JINE002"], -2),
             StressFollow => reply(2200, &["StHi_FollowHi1_004"], -1),
-            KuroFirst => reply(1100, &[
-                "Event_Kurorekisi002", "Event_Kurorekisi003",
-                "Event_Kurorekisi004", "Event_Kurorekisi005",
-            ], 0),
-            KuroSecond => reply(1100, &[
-                "Event_Kurorekisi006", "Event_Kurorekisi007",
-                "Event_Kurorekisi008", "Event_Kurorekisi009",
-            ], 0),
-            YamiSuki => reply(0, &[
-                "YamiHi_SukiHi4_002", "YamiHi_SukiHi4_003", "YamiHi_SukiHi4_004",
-            ], -2),
+            KuroFirst => reply(
+                1100,
+                &[
+                    "Event_Kurorekisi002",
+                    "Event_Kurorekisi003",
+                    "Event_Kurorekisi004",
+                    "Event_Kurorekisi005",
+                ],
+                0,
+            ),
+            KuroSecond => reply(
+                1100,
+                &[
+                    "Event_Kurorekisi006",
+                    "Event_Kurorekisi007",
+                    "Event_Kurorekisi008",
+                    "Event_Kurorekisi009",
+                ],
+                0,
+            ),
+            YamiSuki => reply(
+                0,
+                &["YamiHi_SukiHi4_002", "YamiHi_SukiHi4_003", "YamiHi_SukiHi4_004"],
+                -2,
+            ),
             Yandeiru => {
-                if matches!(body, "愛してる" | "我爱你" | "사랑해")
-                    || body.to_ascii_lowercase().contains("i love you")
+                if matches!(body, "愛してる" | "我爱你" | "사랑해") || body.to_ascii_lowercase().contains("i love you")
                 {
                     reply(2200, &["Event_Yandeiru014"], -1)
                 } else {
@@ -116,12 +129,26 @@ mod tests {
     #[test]
     fn pc_prompts_and_reactions_resolve_in_master() {
         let line = crate::master::line();
-        for id in ["Event_Fetish_JINE001", "Event_Haikuwoyome_JINE001", "Event_Instead_JINE001",
-            "Event_Kurorekisi001", "Event_Kurorekisi005", "StHi_FollowHi1_003",
-            "YamiHi_SukiHi4_001", "Event_Yandeiru013"] {
+        for id in [
+            "Event_Fetish_JINE001",
+            "Event_Haikuwoyome_JINE001",
+            "Event_Instead_JINE001",
+            "Event_Kurorekisi001",
+            "Event_Kurorekisi005",
+            "StHi_FollowHi1_003",
+            "YamiHi_SukiHi4_001",
+            "Event_Yandeiru013",
+        ] {
             assert!(line.find(id).is_some(), "{id}");
             let prompt = super::FreeformPrompt::after_line(id).unwrap();
-            for response in [prompt.poll(0, Some("ok")), prompt.poll(0, Some("愛してる")), prompt.poll(6000, None)].into_iter().flatten() {
+            for response in [
+                prompt.poll(0, Some("ok")),
+                prompt.poll(0, Some("愛してる")),
+                prompt.poll(6000, None),
+            ]
+            .into_iter()
+            .flatten()
+            {
                 for id in response.lines {
                     assert!(line.find(id).is_some(), "{id}");
                 }

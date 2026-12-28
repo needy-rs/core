@@ -8,7 +8,6 @@ pub struct PendingRest(Cmd);
 #[derive(Debug)]
 pub struct RestRewards(Cmd);
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ending {
     Kyouso,
@@ -24,35 +23,30 @@ pub enum Ending {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionResult {
-    
     Done,
-    
+
     NeedsTimePassConfirm,
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionStatus {
-    
     Invisible,
-    
+
     Yada,
-    
+
     Executable,
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionBlock {
-    
     Invisible,
-    
+
     Ending,
-    
+
     AwaitingTimePass,
-    
+
     Moved,
-    
+
     UnknownCommand,
 }
 
@@ -67,41 +61,40 @@ pub struct Game {
     pub flags: EventFlags,
     pub neta: Neta,
     hint_followers: Option<(i32, i32)>,
-    
+
     pub day_action_history: Vec<String>,
-    
+
     pub events_history: Vec<String>,
-    
+
     pub tweet_history: Vec<String>,
-    
+
     pub first_date: Option<String>,
-    
+
     pub trauma: Option<u32>,
     pub kitune_jien: String,
-    
+
     pub achievements: Vec<String>,
     pub command_achievements: std::collections::BTreeSet<String>,
-    
+
     pub windows: crate::windows::Windows,
-    
+
     pub notifications: crate::notifications::Notifications,
-    
+
     pub executing_action: Option<String>,
-    
+
     pub pending_day_notifier: bool,
-    
+
     pub midokumushi: i32,
-    
+
     pub this_turn_midoku: bool,
-    
+
     pub tweet_queue: Vec<(String, bool, i32)>,
     pub(crate) tweet_actions: Vec<Option<String>>,
     pub(crate) tweet_followers: Vec<Option<i32>>,
     pub(crate) tweet_engagement: Vec<Option<crate::poketter::QueuedEngagement>>,
     pub(crate) tweet_rng: Option<u64>,
     pub desktop_history: crate::save::DesktopHistory,
-    
-    
+
     pub shortcuts_enabled: bool,
     pub commands_enabled: bool,
     pub(crate) rng: u64,
@@ -113,8 +106,6 @@ impl Default for Game {
         Self::new()
     }
 }
-
-
 
 const AFTER_TWEETS: &[(&str, i32, &[&str])] = &[
     ("Zatudan", 1, &["AfterTweet_Zatudan1"]),
@@ -202,7 +193,7 @@ impl Game {
             has_angel5: false,
             moved: false,
             flags: EventFlags::default(),
-            
+
             neta: {
                 let mut n = Neta::default();
                 n.got_alpha.insert(("Zatudan", 1));
@@ -236,7 +227,6 @@ impl Game {
         }
     }
 
-    
     pub fn execute_action(&mut self, id: &str) -> Option<ActionResult> {
         if self.moved || self.awaiting_notification() || !self.commands_enabled {
             return None;
@@ -252,7 +242,6 @@ impl Game {
         }
     }
 
-    
     pub fn action_fits(&self, id: &str) -> Option<bool> {
         let c = cmd::find(&self.cmds, id)?;
         Some(
@@ -262,8 +251,6 @@ impl Game {
         )
     }
 
-    
-    
     pub fn action_status(&self, action: &str) -> ActionStatus {
         let part = self.status.get(StatusType::DayPart);
         if (action == "SleepToTwilight" && part > 0) || (action == "SleepToNight" && part > 1) {
@@ -275,7 +262,6 @@ impl Game {
         ActionStatus::Executable
     }
 
-    
     pub fn action_block(&self, action: &str) -> Option<ActionBlock> {
         if self.executing_action.is_some() && self.awaiting_notification() {
             return Some(ActionBlock::AwaitingTimePass);
@@ -298,8 +284,6 @@ impl Game {
         None
     }
 
-    
-    
     pub fn blocked_actions(&self) -> Vec<String> {
         crate::master::act_cached()
             .0
@@ -309,7 +293,6 @@ impl Game {
             .collect()
     }
 
-    
     pub fn hidden_actions(&self) -> Vec<String> {
         crate::master::act_cached()
             .0
@@ -319,8 +302,6 @@ impl Game {
             .collect()
     }
 
-    
-    
     pub fn try_action(&mut self, action: &str) -> Result<ActionResult, ActionBlock> {
         if let Some(b) = self.action_block(action) {
             return Err(b);
@@ -330,7 +311,6 @@ impl Game {
         self.execute_action(&id).ok_or(ActionBlock::Moved)
     }
 
-    
     pub fn confirm_action(&mut self, id: &str) -> bool {
         if self.moved || self.awaiting_notification() || !self.commands_enabled {
             return false;
@@ -357,13 +337,19 @@ impl Game {
     }
 
     pub fn begin_rest(&mut self, id: &str, confirmed: bool, event_command: bool) -> Option<PendingRest> {
-        if !id.starts_with("SleepTo") && !crate::goout::returns_home(id) { return None; }
+        if !id.starts_with("SleepTo") && !crate::goout::returns_home(id) {
+            return None;
+        }
         self.begin_staged_action(id, confirmed, event_command)
     }
 
     pub fn begin_staged_action(&mut self, id: &str, confirmed: bool, event_command: bool) -> Option<PendingRest> {
-        if !event_command && (self.moved || self.awaiting_notification() || !self.commands_enabled
-            || (!confirmed && !self.action_fits(id)?)) {
+        if !event_command
+            && (self.moved
+                || self.awaiting_notification()
+                || !self.commands_enabled
+                || (!confirmed && !self.action_fits(id)?))
+        {
             return None;
         }
         let c = cmd::find(&self.cmds, id)?.clone();
@@ -389,7 +375,9 @@ impl Game {
 
     pub fn apply_staged_rewards(&mut self, rewards: RestRewards) -> bool {
         let RestRewards(c) = rewards;
-        if !self.moved || self.executing_action.as_deref() != Some(c.id.as_str()) { return false; }
+        if !self.moved || self.executing_action.as_deref() != Some(c.id.as_str()) {
+            return false;
+        }
         self.apply_command_rewards(&c);
         true
     }
@@ -404,13 +392,12 @@ impl Game {
             self.first_date = Some(c.id.clone());
         }
         self.day_action_history.push(c.id.clone());
-        
+
         self.this_turn_midoku = !self.notifications.is_empty() && !event_command;
         self.notifications.clean();
-        
-        
-        self.windows.clean_on_command(c.parent_act == "Internet2ch", c.parent_act == "InternetDeai");
-        
+
+        self.windows
+            .clean_on_command(c.parent_act == "Internet2ch", c.parent_act == "InternetDeai");
     }
 
     fn apply_command_deltas(&mut self, c: &Cmd) {
@@ -431,7 +418,7 @@ impl Game {
         if c.id == "OkusuriPsyche" {
             self.flags.psyche_count += 1;
         }
-        
+
         if crate::commands::sets_gangimari(&c.id) {
             self.status.is_today_gangimari = true;
             let award = match c.id.as_str() {
@@ -456,15 +443,14 @@ impl Game {
         true
     }
 
-    
     pub fn execute_event_command(&mut self, id: &str) -> bool {
-        let Some(c) = cmd::find(&self.cmds, id).cloned() else { return false };
+        let Some(c) = cmd::find(&self.cmds, id).cloned() else {
+            return false;
+        };
         self.execute_confirmed_with(&c, true);
         true
     }
 
-    
-    
     pub(crate) fn capture_hint_followers(&mut self) {
         let part = self.status.get(StatusType::DayPart);
         if !matches!(self.hint_followers, Some((p, _)) if p == part) {
@@ -491,20 +477,27 @@ impl Game {
 
     pub fn get_hinted_chip(&mut self, action: &str) -> Vec<String> {
         let hints = self.action_hints();
-        let Some((_, alpha, level)) = hints.into_iter().find(|(a, _, _)| a == action) else { return vec![] };
+        let Some((_, alpha, level)) = hints.into_iter().find(|(a, _, _)| a == action) else {
+            return vec![];
+        };
         self.neta.got_alpha.insert((alpha, level));
-        vec!["SetJineSeparator".into(), format!("ChipGet_{alpha}_{level}"), "ChipGet_Show".into()]
+        vec![
+            "SetJineSeparator".into(),
+            format!("ChipGet_{alpha}_{level}"),
+            "ChipGet_Show".into(),
+        ]
     }
 
-    
-    
-    
     pub fn get_chip(&mut self, alpha: &'static str, level: i32) -> Vec<String> {
         self.neta.got_alpha.insert((alpha, level));
-        vec!["SetJineSeparator".into(), format!("ChipGet_{alpha}_{level}"), "ChipGet_Show".into(), "BlurWatchingSp".into()]
+        vec![
+            "SetJineSeparator".into(),
+            format!("ChipGet_{alpha}_{level}"),
+            "ChipGet_Show".into(),
+            "BlurWatchingSp".into(),
+        ]
     }
 
-    
     pub fn add_tweet(&mut self, tweets: &crate::master::Table, id: &str) {
         let followers = self.status.get(StatusType::Follower);
         let mut rng = self.tweet_rng.unwrap_or(self.rng);
@@ -512,16 +505,23 @@ impl Game {
             rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             ((rng >> 33) as u32) % n.max(1)
         });
-        if engagement.is_some() { self.tweet_rng = Some(rng); }
+        if engagement.is_some() {
+            self.tweet_rng = Some(rng);
+        }
         for omote in crate::tweetfetch::valid_variants(tweets, id) {
             let day = crate::poketter::publication_day(id, self.status.get(StatusType::DayIndex));
             self.tweet_actions.resize(self.tweet_queue.len(), None);
             self.tweet_followers.resize(self.tweet_queue.len(), None);
             self.tweet_engagement.resize(self.tweet_queue.len(), None);
             self.tweet_queue.push((id.to_string(), omote, day));
-            self.tweet_actions.push(Some(self.executing_action.clone().unwrap_or_else(|| "None".into())));
+            self.tweet_actions
+                .push(Some(self.executing_action.clone().unwrap_or_else(|| "None".into())));
             self.tweet_followers.push(Some(self.status.get(StatusType::Follower)));
-            self.tweet_engagement.push(engagement.as_ref().map(|e| if omote { e.clone() } else { Default::default() }));
+            self.tweet_engagement.push(
+                engagement
+                    .as_ref()
+                    .map(|e| if omote { e.clone() } else { Default::default() }),
+            );
             let len = self.tweet_queue.len();
             let mut notes = std::mem::take(&mut self.notifications);
             let lang = notes.lang.unwrap_or(crate::stream::Lang::Jp);
@@ -530,9 +530,11 @@ impl Game {
         }
     }
 
-    
     pub fn shoot_all_tweets(&mut self) -> Vec<(String, bool, i32)> {
-        self.shoot_all_tweets_with_actions().into_iter().map(|(id, public, day, _)| (id, public, day)).collect()
+        self.shoot_all_tweets_with_actions()
+            .into_iter()
+            .map(|(id, public, day, _)| (id, public, day))
+            .collect()
     }
 
     pub fn queued_tweet_action(&self, index: usize) -> Option<&str> {
@@ -552,7 +554,9 @@ impl Game {
 
     pub fn remove_queued_tweet(&mut self, index: usize) -> (String, bool, i32) {
         let tweet = self.tweet_queue.remove(index);
-        if self.tweet_queue.is_empty() { self.notifications.cancel_poketter_retry(); }
+        if self.tweet_queue.is_empty() {
+            self.notifications.cancel_poketter_retry();
+        }
         if index < self.tweet_actions.len() {
             self.tweet_actions.remove(index);
         }
@@ -567,20 +571,24 @@ impl Game {
 
     pub fn publish_queued_tweet(&mut self, index: usize) {
         let (id, _, _) = self.remove_queued_tweet(index);
-        if !self.tweet_history.contains(&id) { self.tweet_history.push(id); }
+        if !self.tweet_history.contains(&id) {
+            self.tweet_history.push(id);
+        }
         self.notifications.on_tweet_queue_removed();
     }
 
     pub fn shoot_all_tweets_with_actions(&mut self) -> Vec<(String, bool, i32, Option<String>)> {
-        self.shoot_all_tweets_with_metadata().into_iter().map(|(id, public, day, action, _)| {
-            (id, public, day, action)
-        }).collect()
+        self.shoot_all_tweets_with_metadata()
+            .into_iter()
+            .map(|(id, public, day, action, _)| (id, public, day, action))
+            .collect()
     }
 
     pub fn shoot_all_tweets_with_metadata(&mut self) -> Vec<(String, bool, i32, Option<String>, Option<i32>)> {
-        self.shoot_all_tweets_with_engagement().into_iter().map(|(id, public, day, action, followers, _)| {
-            (id, public, day, action, followers)
-        }).collect()
+        self.shoot_all_tweets_with_engagement()
+            .into_iter()
+            .map(|(id, public, day, action, followers, _)| (id, public, day, action, followers))
+            .collect()
     }
 
     pub fn shoot_all_tweets_with_engagement(&mut self) -> Vec<crate::poketter::QueuedPublication> {
@@ -595,20 +603,32 @@ impl Game {
             }
         }
         self.notifications.on_tweet_queue_removed();
-        q.into_iter().enumerate().map(|(index, (id, public, day))| {
-            (id, public, day, actions.get(index).cloned().flatten(), followers.get(index).copied().flatten(), engagement.get(index).cloned().flatten())
-        }).collect()
+        q.into_iter()
+            .enumerate()
+            .map(|(index, (id, public, day))| {
+                (
+                    id,
+                    public,
+                    day,
+                    actions.get(index).cloned().flatten(),
+                    followers.get(index).copied().flatten(),
+                    engagement.get(index).cloned().flatten(),
+                )
+            })
+            .collect()
     }
 
-    
-    
     pub fn midoku_tweet(&mut self) {
         if self.flags.now_ending || self.flags.now_ending_name.is_some() {
             return;
         }
         self.status.update(StatusType::Stress, 4);
         self.status.update(StatusType::Love, -5);
-        let n = if (2..=5).contains(&self.midokumushi) { self.midokumushi } else { 1 };
+        let n = if (2..=5).contains(&self.midokumushi) {
+            self.midokumushi
+        } else {
+            1
+        };
         let tweets = crate::master::tweet();
         self.add_tweet(&tweets, &format!("Tweet_Midokumushi{n:03}"));
         self.windows.new_window("Result", true);
@@ -619,13 +639,12 @@ impl Game {
         }
     }
 
-    
     pub fn finish_jine_ending(&mut self) -> bool {
         if self.flags.now_ending_name.as_deref() != Some("Jine") || !self.tweet_queue.is_empty() {
             return false;
         }
         if self.achievements.iter().any(|a| a == "Ending_Jine") {
-            return false; 
+            return false;
         }
         self.windows.new_window("Webcam", true);
         self.achievements.push("Ending_Jine".into());
@@ -634,7 +653,6 @@ impl Game {
         true
     }
 
-    
     pub fn finish_action_turn(&mut self) {
         self.time_pass();
         if self.awaiting_notification() {
@@ -646,24 +664,28 @@ impl Game {
         if self.flags.now_ending {
             return;
         }
-        let Some(id) = self.executing_action.clone() else { return };
+        let Some(id) = self.executing_action.clone() else {
+            return;
+        };
         let pass = cmd::find(&self.cmds, &id).map(|c| c.passing_time).unwrap_or(1);
         let part = self.status.get(StatusType::DayPart);
         let lang = self.notifications.lang.unwrap_or(crate::stream::Lang::Jp);
-        self.notifications.add_time_passing_lang(pass, part, crate::master::system_text_cached(), lang);
+        self.notifications
+            .add_time_passing_lang(pass, part, crate::master::system_text_cached(), lang);
     }
 
-    
     pub fn awaiting_notification(&self) -> bool {
         use crate::notifications::Kind;
-        self.notifications.list().iter().any(|n| matches!(n.kind, Kind::TimePassing(_) | Kind::DayPassing | Kind::Maturo))
+        self.notifications
+            .list()
+            .iter()
+            .any(|n| matches!(n.kind, Kind::TimePassing(_) | Kind::DayPassing | Kind::Maturo))
     }
 
-    
     pub fn run_time_passing_event(&mut self, n: i32) -> Vec<String> {
         self.windows.clean_on_command(false, false);
         self.executing_action = None;
-        
+
         self.shortcuts_enabled = true;
         self.commands_enabled = true;
         self.advance_event_time(n)
@@ -694,7 +716,6 @@ impl Game {
         out
     }
 
-    
     pub fn day_notifier_tick(&mut self, queue_empty: bool, tweets_empty: bool) {
         if tweets_empty && self.flags.now_ending_name.as_deref() == Some("Jine") {
             self.finish_jine_ending();
@@ -703,66 +724,82 @@ impl Game {
             self.pending_day_notifier = false;
             if !self.flags.now_ending && !self.in_night_bonus {
                 let lang = self.notifications.lang.unwrap_or(crate::stream::Lang::Jp);
-                self.notifications.add_day_passing_lang(crate::master::system_text_cached(), lang);
+                self.notifications
+                    .add_day_passing_lang(crate::master::system_text_cached(), lang);
             }
         }
     }
 
-    
     pub fn pass_day(&mut self) {
         self.status.delta_to_status();
         self.day_passing();
         self.moved = false;
     }
 
-    
     pub fn day_event(&mut self) -> DayEvent {
         self.flags.is_gedatsu = self.is_gedatsu;
         events::fetch_day_event(&mut self.flags, &self.status, &self.neta)
     }
 
-    
-    pub fn command_tweet(&mut self, tweets: &crate::master::Table, action_id: &str, roll: &mut dyn FnMut(u32) -> u32) -> Option<String> {
+    pub fn command_tweet(
+        &mut self,
+        tweets: &crate::master::Table,
+        action_id: &str,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) -> Option<String> {
         let acts = crate::tweetfetch::action_tweets();
         let part = self.status.get(StatusType::DayPart);
-        let id = crate::tweetfetch::command_tweet(tweets, &acts, action_id, part, &self.tweet_history, roll)?.id().to_string();
+        let id = crate::tweetfetch::command_tweet(tweets, &acts, action_id, part, &self.tweet_history, roll)?
+            .id()
+            .to_string();
         self.tweet_history.push(id.clone());
         Some(id)
     }
 
-    
-    
-    pub fn love_tweet(&mut self, tweets: &crate::master::Table, action_id: &str, roll: &mut dyn FnMut(u32) -> u32) -> Option<String> {
+    pub fn love_tweet(
+        &mut self,
+        tweets: &crate::master::Table,
+        action_id: &str,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) -> Option<String> {
         let acts = crate::tweetfetch::action_tweets();
         let counter = self.status.get(StatusType::MadeLoveCounter);
         let part = self.status.get(StatusType::DayPart);
-        let id = crate::tweetfetch::counter_tweet(tweets, &acts, action_id, counter, part, &self.tweet_history, roll)?.id().to_string();
+        let id = crate::tweetfetch::counter_tweet(tweets, &acts, action_id, counter, part, &self.tweet_history, roll)?
+            .id()
+            .to_string();
         self.tweet_history.push(id.clone());
         Some(id)
     }
 
-    
     pub fn pick_uzagarami(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> String {
         let id = crate::uzagarami::pick(&self.status, &self.day_action_history, &self.events_history, roll);
         self.events_history.push(id.clone());
         id
     }
 
-    
-    
     pub fn enter_night(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
         self.enter_night_with_history(0, roll)
     }
 
-    pub fn enter_night_with_history(&mut self, mita_end_distinct: usize, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
+    pub fn enter_night_with_history(
+        &mut self,
+        mita_end_distinct: usize,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) -> Vec<String> {
         self.status.set(StatusType::DayPart, 2);
         self.flags.is_gedatsu = self.is_gedatsu;
-        let mut ctx = events::NightCtx { mita_end_distinct, roll };
+        let mut ctx = events::NightCtx {
+            mita_end_distinct,
+            roll,
+        };
         let raw = events::fetch_night_event(&mut self.flags, &mut self.status, &mut ctx);
         if raw.first().is_some_and(|id| id == "Ending_Meta") {
             self.flags.now_ending_name = Some("Meta".into());
         }
-        raw.iter().filter_map(|name| self.resolve_jine_event(name, roll)).collect()
+        raw.iter()
+            .filter_map(|name| self.resolve_jine_event(name, roll))
+            .collect()
     }
 
     pub fn morning_dialog(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> Option<String> {
@@ -776,32 +813,31 @@ impl Game {
 
     fn resolve_jine_event(&mut self, name: &str, roll: &mut dyn FnMut(u32) -> u32) -> Option<String> {
         let name = match name {
-                "Event_Uzagarami_Kaiwa" => self.pick_uzagarami(roll),
-                "Event_Uzagarami_Dokuhaku" => {
-                    let id = crate::uzagarami::pick_dokuhaku(&self.events_history, roll);
-                    self.events_history.push(id.clone());
-                    id
-                }
-                _ => name.to_owned(),
-            };
+            "Event_Uzagarami_Kaiwa" => self.pick_uzagarami(roll),
+            "Event_Uzagarami_Dokuhaku" => {
+                let id = crate::uzagarami::pick_dokuhaku(&self.events_history, roll);
+                self.events_history.push(id.clone());
+                id
+            }
+            _ => name.to_owned(),
+        };
         crate::uzagarami::is_playable(&name).then_some(name)
     }
 
-    
     pub fn roll(&mut self, n: u32) -> u32 {
-        self.rng = self.rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.rng = self
+            .rng
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.rng >> 33) as u32) % n.max(1)
     }
 
-    
     pub fn pick_trauma(&mut self) -> u32 {
         let t = self.roll(5) + 1;
         self.trauma = Some(t);
         t
     }
 
-    
-    
     pub fn time_passing(&mut self, pass: i32, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
         self.moved = false;
         let max = self.status.get_max(StatusType::DayPart);
@@ -820,7 +856,6 @@ impl Game {
         }
     }
 
-    
     pub fn next_morning(&mut self, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
         self.moved = false;
         self.shortcuts_enabled = false;
@@ -846,7 +881,7 @@ impl Game {
             queue.extend(q);
             ev
         };
-        
+
         if had_event {
             self.pending_day_notifier = true;
         } else {
@@ -855,7 +890,6 @@ impl Game {
         queue
     }
 
-    
     pub fn day_passing(&mut self) {
         self.moved = false;
         self.status.set(StatusType::DayPart, 0);
@@ -866,8 +900,6 @@ impl Game {
         self.shortcuts_enabled = true;
     }
 
-    
-    
     pub fn start_haishin(&mut self, alpha: &'static str, level: i32) -> Option<Vec<String>> {
         if self.moved || !self.commands_enabled {
             return None;
@@ -876,7 +908,7 @@ impl Game {
         self.flags.alpha = Some(alpha.to_string());
         self.flags.alpha_level = level;
         self.neta.used_alpha.insert((alpha, level));
-        
+
         if alpha == "Angel" && level == 5 {
             self.has_angel5 = true;
         }
@@ -888,28 +920,20 @@ impl Game {
         self.this_turn_midoku = !self.notifications.is_empty();
         self.notifications.clean();
         self.status.set(StatusType::Tension, 20);
-        
+
         self.shortcuts_enabled = false;
         Some(vec!["Action_HaishinStart".into()])
     }
 
-    
-    
-    
     pub fn stream_started(&mut self) {
         self.status.is_today_haishined = true;
         self.status.update(StatusType::RenzokuHaishinCount, 1);
     }
 
-    
-    
-    
     pub fn neta_choose_enabled(&self) -> bool {
         self.shortcuts_enabled && self.flags.kyuusi_count <= 0 && self.status.get(StatusType::DayPart) == 2
     }
 
-    
-    
     pub fn after_tutorial_stream(&mut self, tweets: &crate::master::Table) {
         self.executing_action = None;
         self.add_tweet(tweets, "Day0_Poketter_001");
@@ -918,9 +942,11 @@ impl Game {
         self.status.delta_to_status();
     }
 
-    
-    
-    pub fn end_haishin(&mut self, tweets: &crate::master::Table, roll: &mut dyn FnMut(u32) -> u32) -> Result<Vec<String>, String> {
+    pub fn end_haishin(
+        &mut self,
+        tweets: &crate::master::Table,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) -> Result<Vec<String>, String> {
         let _ = roll;
         if self.begin_haishin_end(tweets)? {
             self.midoku_tweet();
@@ -958,7 +984,9 @@ impl Game {
             _ => return Err("нет выбранного типа стрима".into()),
         };
         let id = format!("{alpha}_{level}");
-        let c = cmd::find(&self.cmds, &id).ok_or_else(|| format!("нет команды {id}"))?.clone();
+        let c = cmd::find(&self.cmds, &id)
+            .ok_or_else(|| format!("нет команды {id}"))?
+            .clone();
         Ok((alpha, level, c))
     }
 
@@ -973,11 +1001,11 @@ impl Game {
         for s in &mut self.status.statuses {
             s.todays_delta = 0;
         }
-        
+
         self.executing_action = Some(id.clone());
         self.apply_command_deltas(&c);
         self.time_delta(c.passing_time);
-        
+
         for tid in after_tweets(&alpha, level) {
             self.add_tweet(tweets, tid);
         }
@@ -985,12 +1013,11 @@ impl Game {
         self.moved = true;
     }
 
-    
     pub fn choose_ending(&self) -> Ending {
         let followers = self.status.get(StatusType::Follower);
         let love = self.status.get(StatusType::Love);
         let yami = self.status.get(StatusType::Yami);
-        
+
         let angel5 = self.neta.used_alpha.contains(&("Angel", 5));
         if self.is_gedatsu {
             Ending::Kyouso
@@ -1013,9 +1040,6 @@ impl Game {
         }
     }
 
-    
-    
-    
     pub fn choose_ending_queue(&mut self) -> (Ending, Vec<String>) {
         self.shortcuts_enabled = false;
         if self.is_gedatsu {
@@ -1164,7 +1188,11 @@ mod tests {
 
     #[test]
     fn poketter_crossing_threshold_keeps_previous_hint_until_time_advances() {
-        for (followers, alpha, level) in [(9_999, "Gamejikkyou", 3), (99_999, "Zatudan", 4), (249_999, "Zatudan", 5)] {
+        for (followers, alpha, level) in [
+            (9_999, "Gamejikkyou", 3),
+            (99_999, "Zatudan", 4),
+            (249_999, "Zatudan", 5),
+        ] {
             let mut g = game_with(followers, 50, 0);
             g.status.set(StatusType::DayPart, 0);
             for l in 1..level {
@@ -1186,15 +1214,15 @@ mod tests {
     #[test]
     fn hinted_chip_requires_a_matching_hint() {
         let mut g = Game::new();
-        
+
         let before = g.neta.got_alpha.clone();
         assert!(g.get_hinted_chip("Haishin").is_empty());
         assert_eq!(g.neta.got_alpha, before, "без подсказки ничего не выдаётся");
-        
+
         let ev = g.get_hinted_chip("InternetPoketter");
         assert_eq!(ev.first().map(String::as_str), Some("SetJineSeparator"));
         assert!(g.neta.got_alpha.contains(&("Imbouron", 1)), "{ev:?}");
-        
+
         assert!(g.get_hinted_chip("InternetPoketter").is_empty());
     }
 
@@ -1202,9 +1230,12 @@ mod tests {
     fn scenario_chip_queues_blur_watching_randomize() {
         let mut g = Game::new();
         let ev = g.get_chip("Angel", 1);
-        assert_eq!(ev, vec!["SetJineSeparator", "ChipGet_Angel_1", "ChipGet_Show", "BlurWatchingSp"]);
+        assert_eq!(
+            ev,
+            vec!["SetJineSeparator", "ChipGet_Angel_1", "ChipGet_Show", "BlurWatchingSp"]
+        );
         assert!(g.neta.got_alpha.contains(&("Angel", 1)));
-        
+
         g.status.set(StatusType::Follower, 10_000);
         g.status.set(StatusType::DayIndex, 8);
         assert_eq!(g.day_event(), crate::events::DayEvent::Dialog);
@@ -1215,25 +1246,40 @@ mod tests {
         let mut g = Game::new();
         g.start_haishin("Zatudan", 1);
         let hints = crate::neta::next_hints(&g.neta, g.status.get(StatusType::Follower));
-        assert!(!hints.iter().any(|(_, a, l)| *a == "Zatudan" && *l == 1), "использованная не предлагается: {hints:?}");
-        assert!(hints.iter().any(|(act, a, l)| *a == "Zatudan" && *l == 2 && act == "Internet2ch"), "{hints:?}");
+        assert!(
+            !hints.iter().any(|(_, a, l)| *a == "Zatudan" && *l == 1),
+            "использованная не предлагается: {hints:?}"
+        );
+        assert!(
+            hints
+                .iter()
+                .any(|(act, a, l)| *a == "Zatudan" && *l == 2 && act == "Internet2ch"),
+            "{hints:?}"
+        );
     }
 
-    
-    
     #[test]
     fn internet_deai_grants_asmr_five() {
         let mut g = Game::new();
         g.status.set(StatusType::Follower, 500_000);
-        for l in 1..=4 { g.neta.got_alpha.insert(("ASMR", l)); g.neta.used_alpha.insert(("ASMR", l)); }
+        for l in 1..=4 {
+            g.neta.got_alpha.insert(("ASMR", l));
+            g.neta.used_alpha.insert(("ASMR", l));
+        }
         let hints = crate::neta::next_hints(&g.neta, g.status.get(StatusType::Follower));
-        assert!(hints.iter().any(|(act, a, l)| act == "InternetDeai" && *a == "ASMR" && *l == 5), "{hints:?}");
+        assert!(
+            hints
+                .iter()
+                .any(|(act, a, l)| act == "InternetDeai" && *a == "ASMR" && *l == 5),
+            "{hints:?}"
+        );
         let ev = g.get_hinted_chip("InternetDeai");
         assert!(ev.iter().any(|e| e == "ChipGet_ASMR_5"), "{ev:?}");
         assert!(g.neta.got_alpha.contains(&("ASMR", 5)));
-        
+
         assert!(!crate::neta::next_hints(&g.neta, g.status.get(StatusType::Follower))
-            .iter().any(|(_, a, l)| *a == "ASMR" && *l == 5));
+            .iter()
+            .any(|(_, a, l)| *a == "ASMR" && *l == 5));
     }
 
     #[test]
@@ -1253,7 +1299,7 @@ mod tests {
         assert_eq!(g.choose_ending(), Ending::Grand);
         g.is_gedatsu = true;
         assert_eq!(g.choose_ending(), Ending::Kyouso);
-        
+
         let mut g = game_with(1_000_000, 80, 80);
         g.neta.used_alpha.insert(("Angel", 5));
         assert!(!g.has_angel5);
@@ -1262,7 +1308,6 @@ mod tests {
 
     #[test]
     fn ending_thresholds_fall_through_in_order() {
-        
         assert_eq!(game_with(999_999, 80, 80).choose_ending(), Ending::Normal);
         assert_eq!(game_with(1_000_000, 80, 79).choose_ending(), Ending::Happy);
         assert_eq!(game_with(1_000_000, 79, 80).choose_ending(), Ending::Yarisute);
@@ -1274,8 +1319,6 @@ mod tests {
 
     #[test]
     fn ending_choice_queues_separator_and_gedatsu_night() {
-        
-        
         let mut g = game_with(1, 60, 15);
         assert!(g.shortcuts_enabled);
         let (e, pre) = g.choose_ending_queue();
@@ -1291,19 +1334,26 @@ mod tests {
         assert_eq!(pre, vec!["EndingSeparator".to_string()]);
         assert_eq!(g.status.get(StatusType::DayPart), 3);
         assert!(g.flags.is_gedatsu);
-        
+
         let ids = crate::dialogue::scenario_ids();
-        assert_eq!(ids.get("EndingSeparator").map(Vec::as_slice), Some(&["Jine_Label_BeforeEnd".to_string()][..]));
+        assert_eq!(
+            ids.get("EndingSeparator").map(Vec::as_slice),
+            Some(&["Jine_Label_BeforeEnd".to_string()][..])
+        );
         let lines = crate::master::line();
-        assert_eq!(lines.find("Jine_Label_BeforeEnd").map(|r| r.str("Speaker")), Some("separator"));
+        assert_eq!(
+            lines.find("Jine_Label_BeforeEnd").map(|r| r.str("Speaker")),
+            Some("separator")
+        );
     }
 
     #[test]
     fn angel5_stream_unlocks_grand_ending() {
-        
-        
         let mut g = Game::new();
-        assert_eq!(g.start_haishin("Angel", 5).as_deref(), Some(&["Action_HaishinStart".to_string()][..]));
+        assert_eq!(
+            g.start_haishin("Angel", 5).as_deref(),
+            Some(&["Action_HaishinStart".to_string()][..])
+        );
         assert!(g.has_angel5 && g.neta.used_alpha.contains(&("Angel", 5)));
         g.status.set(StatusType::Follower, 1_000_000);
         g.status.set(StatusType::Love, 80);
@@ -1316,10 +1366,16 @@ mod tests {
         let mut g = Game::new();
         let t = crate::master::tweet();
         g.status.set(StatusType::MadeLoveCounter, 0);
-        assert_eq!(g.love_tweet(&t, "PlayKimeLove", &mut |_| 0).as_deref(), Some("Tweet151"));
+        assert_eq!(
+            g.love_tweet(&t, "PlayKimeLove", &mut |_| 0).as_deref(),
+            Some("Tweet151")
+        );
         g.status.set(StatusType::MadeLoveCounter, 5);
-        assert_eq!(g.love_tweet(&t, "PlayKimeLove", &mut |_| 0).as_deref(), Some("Tweet156"));
-        
+        assert_eq!(
+            g.love_tweet(&t, "PlayKimeLove", &mut |_| 0).as_deref(),
+            Some("Tweet156")
+        );
+
         g.status.set(StatusType::MadeLoveCounter, 6);
         assert!(g.love_tweet(&t, "PlayKimeLove", &mut |_| 0).is_none());
     }
@@ -1347,8 +1403,12 @@ mod tests {
         assert!(!g.commands_enabled && !g.shortcuts_enabled);
         assert!(g.moved, "`NadeNade` уже занял ход");
         assert_eq!(g.executing_action.as_deref(), Some("PlayIchatukuKizu"));
-        
-        assert_eq!(g.status.get(StatusType::Stress), stress, "статы до конца `NadeNade` не меняются");
+
+        assert_eq!(
+            g.status.get(StatusType::Stress),
+            stress,
+            "статы до конца `NadeNade` не меняются"
+        );
         assert_eq!(g.status.get(StatusType::Love), favor);
         assert!(!g.awaiting_notification(), "время ещё не пошло");
         let rewards = g.finish_rest_body(body).unwrap();
@@ -1358,7 +1418,7 @@ mod tests {
         assert!(!g.awaiting_notification());
         g.finish_action_turn();
         assert!(!g.moved);
-        
+
         assert_eq!(g.status.get(StatusType::Stress), 40);
         assert_eq!(g.status.get(StatusType::Love), 26);
         assert!(g.awaiting_notification(), "после поглаживаний время идёт");
@@ -1366,11 +1426,11 @@ mod tests {
 
     #[test]
     fn action_closes_work_windows_but_keeps_webcam() {
-        
-        
         let mut g = Game::new();
         g.status.set(StatusType::DayPart, 0);
-        for app in ["Asobu", "Webcam", "Poketter", "TaskManager"] { g.windows.new_window(app, false); }
+        for app in ["Asobu", "Webcam", "Poketter", "TaskManager"] {
+            g.windows.new_window(app, false);
+        }
         assert_eq!(g.execute_action("EntameGame"), Some(ActionResult::Done));
         assert!(g.windows.is_app_open("Webcam"), "веб-камера остаётся");
         assert!(g.windows.is_app_open("TaskManager"));
@@ -1381,7 +1441,14 @@ mod tests {
     #[test]
     fn command_achievements_follow_committed_rewards_and_night_event() {
         let mut settings = crate::settings::Settings::default();
-        for (id, award) in [("OkusuriDaypassOverdoseY1", "Command_OD"), ("OkusuriPuronOverdoseY2", "Command_OD"), ("OkusuriHiPuronOverdoseY3", "Command_OD"), ("OkusuriHappaY4", "Command_Weed"), ("OkusuriHappaY5", "Command_Weed"), ("OkusuriPsyche", "Command_Psyche")] {
+        for (id, award) in [
+            ("OkusuriDaypassOverdoseY1", "Command_OD"),
+            ("OkusuriPuronOverdoseY2", "Command_OD"),
+            ("OkusuriHiPuronOverdoseY3", "Command_OD"),
+            ("OkusuriHappaY4", "Command_Weed"),
+            ("OkusuriHappaY5", "Command_Weed"),
+            ("OkusuriPsyche", "Command_Psyche"),
+        ] {
             let mut g = Game::new();
             let action = g.begin_staged_action(id, true, true).unwrap();
             assert!(g.command_achievements.is_empty());
@@ -1422,12 +1489,21 @@ mod tests {
         g.status.set(StatusType::DayPart, 0);
         assert!(!g.status.is_today_gangimari);
         assert_eq!(g.execute_action("OkusuriDaypassOverdoseY1"), Some(ActionResult::Done));
-        assert!(g.status.is_today_gangimari, "передоз открывает `Ginga` (`Odekake.Awake`)");
-        
-        assert!(!crate::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))));
+        assert!(
+            g.status.is_today_gangimari,
+            "передоз открывает `Ginga` (`Odekake.Awake`)"
+        );
+
+        assert!(!crate::goout::ginga_visible(
+            g.status.is_today_gangimari,
+            g.neta.used_alpha.contains(&("Kaidan", 5))
+        ));
         g.neta.used_alpha.insert(("Kaidan", 5));
-        assert!(crate::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))));
-        
+        assert!(crate::goout::ginga_visible(
+            g.status.is_today_gangimari,
+            g.neta.used_alpha.contains(&("Kaidan", 5))
+        ));
+
         g.day_passing();
         g.next_morning(&mut |_| 0);
         assert!(!g.status.is_today_gangimari);
@@ -1435,32 +1511,37 @@ mod tests {
 
     #[test]
     fn time_pass_dialog_only_confirm_changes_state() {
-        
         let mut g = Game::new();
-        let cmd = g.cmds.iter().find(|c| c.parent_act != "Haishin" && c.passing_time >= 1).unwrap().id.clone();
+        let cmd = g
+            .cmds
+            .iter()
+            .find(|c| c.parent_act != "Haishin" && c.passing_time >= 1)
+            .unwrap()
+            .id
+            .clone();
         let part = g.status.get(StatusType::DayPart);
         assert_eq!(g.execute_action(&cmd), Some(ActionResult::NeedsTimePassConfirm));
         assert!(!g.moved, "до OK ход не занят");
         assert!(!g.awaiting_notification(), "уведомления «дальше» ещё нет");
         assert_eq!(g.day_action_history.len(), 0);
         assert_eq!(g.status.get(StatusType::DayPart), part);
-        
+
         assert!(!g.moved && g.executing_action.is_none());
         assert_eq!(g.status.get(StatusType::DayPart), part);
-        
+
         assert!(g.confirm_action(&cmd));
         assert!(g.moved);
         assert_eq!(g.executing_action.as_deref(), Some(cmd.as_str()));
         assert_eq!(g.day_action_history, vec![cmd]);
         assert!(g.awaiting_notification());
-        
+
         assert_eq!(g.status.get(StatusType::DayPart), part);
     }
 
     #[test]
     fn action_time_rule_and_day_pass() {
         let mut g = Game::new();
-        
+
         let non_haishin = g
             .cmds
             .iter()
@@ -1470,15 +1551,15 @@ mod tests {
             .clone();
         assert_eq!(g.execute_action(&non_haishin), Some(ActionResult::NeedsTimePassConfirm));
         assert!(!g.moved);
-        
+
         assert_eq!(g.execute_action("Zatudan_1"), Some(ActionResult::Done));
         assert!(g.moved);
-        assert_eq!(g.execute_action("Zatudan_1"), None); 
+        assert_eq!(g.execute_action("Zatudan_1"), None);
         let day = g.status.get(StatusType::DayIndex);
         g.pass_day();
         assert_eq!(g.status.get(StatusType::DayIndex), day + 1);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
-        assert!(g.status.get(StatusType::Stress) > 5); 
+        assert!(g.status.get(StatusType::Stress) > 5);
         assert!(!g.moved);
     }
 
@@ -1490,7 +1571,11 @@ mod tests {
         for (part, twilight, night) in [(0, Yada, Yada), (1, Invisible, Yada), (2, Invisible, Invisible)] {
             g.status.set(StatusType::DayPart, part);
             let hidden = g.hidden_actions();
-            for (action, expected) in [("SleepToTwilight", twilight), ("SleepToNight", night), ("SleepToTomorrow", Yada)] {
+            for (action, expected) in [
+                ("SleepToTwilight", twilight),
+                ("SleepToNight", night),
+                ("SleepToTomorrow", Yada),
+            ] {
                 assert_eq!(g.action_status(action), expected, "{action} at part {part}");
                 assert_eq!(hidden.iter().any(|id| id == action), expected == Invisible);
             }
@@ -1500,7 +1585,7 @@ mod tests {
     #[test]
     fn action_status_reports_invisible_and_yada_instead_of_silence() {
         let mut g = Game::new();
-        
+
         g.status.set(StatusType::DayPart, 0);
         assert_eq!(g.action_status("SleepToTwilight"), ActionStatus::Executable);
         assert_eq!(g.action_status("SleepToNight"), ActionStatus::Executable);
@@ -1515,7 +1600,6 @@ mod tests {
         assert!(g.hidden_actions().contains(&"SleepToNight".to_string()));
         assert!(g.blocked_actions().contains(&"SleepToNight".to_string()));
 
-        
         g.status.set(StatusType::DayPart, 0);
         assert_eq!(g.try_action("EntameGame"), Ok(ActionResult::Done));
         assert!(g.moved && g.awaiting_notification());
@@ -1524,7 +1608,6 @@ mod tests {
         assert_eq!(g.try_action("EntameGame"), Err(ActionBlock::AwaitingTimePass));
         assert!(g.blocked_actions().contains(&"EntameGame".to_string()));
 
-        
         let id = g.notifications.list()[0].id;
         let mut notes = std::mem::take(&mut g.notifications);
         notes.click(id, &mut g).unwrap();
@@ -1532,16 +1615,15 @@ mod tests {
         g.run_time_passing_event(1);
         assert!(!g.moved && !g.awaiting_notification());
         assert_eq!(g.action_status("EntameGame"), ActionStatus::Executable);
-        
+
         assert_eq!(g.hidden_actions(), vec!["SleepToTwilight".to_string()]);
         assert!(!g.blocked_actions().contains(&"EntameGame".to_string()));
 
-        
         g.flags.now_ending = true;
         assert_eq!(g.action_status("EntameGame"), ActionStatus::Yada);
         assert_eq!(g.action_block("EntameGame"), Some(ActionBlock::Ending));
         g.flags.now_ending = false;
-        
+
         g.moved = true;
         assert_eq!(g.action_block("EntameGame"), Some(ActionBlock::Moved));
         g.moved = false;
@@ -1567,13 +1649,16 @@ mod tests {
     #[test]
     fn night_queue_on_day2_and_playable_dialogue() {
         let mut g = Game::new();
-        g.pass_day(); 
+        g.pass_day();
         let q = g.enter_night(&mut |_| 0);
         assert_eq!(g.status.get(StatusType::DayPart), 2);
-        assert_eq!(q, vec!["LineWeekDay003".to_string(), "Scenario_loop1_day1_night".to_string()]);
+        assert_eq!(
+            q,
+            vec!["LineWeekDay003".to_string(), "Scenario_loop1_day1_night".to_string()]
+        );
         assert_eq!(g.events_history, vec!["LineWeekDay003".to_string()]);
         let lines = crate::dialogue::load_lines();
-        
+
         assert!(crate::dialogue::Dialogue::for_event(&q[0], &lines, true).is_some());
         assert_eq!(crate::dialogue::event_tooltip(&q[1]), Some("tutorial_night"));
     }
@@ -1598,7 +1683,7 @@ mod tests {
         while let Some(id) = g.command_tweet(&tweets, "InternetYoutube", &mut |_| 0) {
             assert!(seen.insert(id));
         }
-        assert_eq!(seen.len(), 18); 
+        assert_eq!(seen.len(), 18);
         assert_eq!(g.tweet_history.len(), 18);
         assert!(g.command_tweet(&tweets, "Zatudan_1", &mut |_| 0).is_none());
     }
@@ -1622,7 +1707,7 @@ mod tests {
         g.status.set(StatusType::DayPart, 0);
         assert!(g.time_passing(1, &mut |_| 99).is_empty());
         assert_eq!(g.status.get(StatusType::DayPart), 1);
-        
+
         g.status.set(StatusType::DayIndex, 12);
         g.status.set(StatusType::RenzokuHaishinCount, 3);
         g.time_delta(2);
@@ -1630,14 +1715,12 @@ mod tests {
         assert_eq!(g.status.day_part_delta, 0);
         assert_eq!(g.status.get(StatusType::DayPart), 4);
         assert_eq!(q, vec!["DayPassing".to_string()]);
-        assert_eq!(g.status.get(StatusType::RenzokuHaishinCount), 0); 
+        assert_eq!(g.status.get(StatusType::RenzokuHaishinCount), 0);
         g.day_passing();
         assert_eq!(g.status.get(StatusType::DayIndex), 13);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
     }
 
-    
-    
     #[test]
     fn staged_sleep_waits_for_body_rewards_and_time_pass() {
         use StatusType::*;
@@ -1736,16 +1819,18 @@ mod tests {
         assert_eq!(g.status.get(StatusType::DayPart), 2);
         g.notifications.clean();
 
-        
         g.moved = false;
-        g.in_night_bonus = true; 
+        g.in_night_bonus = true;
         assert_eq!(g.execute_action("SleepToTomorrow1"), Some(ActionResult::Done));
         let day = g.status.get(StatusType::DayIndex);
         let q = g.run_time_passing_event(1);
         assert_eq!(g.status.get(StatusType::DayPart), 4, "`maxValue + 1` до `DayPassing`");
         assert_eq!(q, vec!["DayPassing".to_string()]);
         g.day_passing();
-        assert_eq!((g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart)), (day + 1, 0));
+        assert_eq!(
+            (g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart)),
+            (day + 1, 0)
+        );
     }
 
     #[test]
@@ -1759,7 +1844,7 @@ mod tests {
         assert_eq!(g.status.get(StatusType::RenzokuHaishinCount), 4);
         assert!(!g.status.is_today_haishined);
         assert_eq!(g.status.get(StatusType::SnsZizenKokutiBonus), 0);
-        
+
         assert_eq!(q, vec!["Scenario_Yachin_Aseri".to_string()]);
         assert!(g.pending_day_notifier);
         g.day_notifier_tick(false, true);
@@ -1767,11 +1852,11 @@ mod tests {
         g.day_notifier_tick(true, true);
         assert_eq!(g.notifications.len(), 1);
         assert!(!g.pending_day_notifier);
-        
+
         g.in_night_bonus = true;
         assert_eq!(g.next_morning(&mut |_| 99), vec!["DayPassing".to_string()]);
         assert!(!g.in_night_bonus);
-        
+
         g.flags.now_ending = true;
         let q = g.next_morning(&mut |_| 99);
         assert!(!q.iter().any(|e| e == "DayPassing"));
@@ -1781,7 +1866,7 @@ mod tests {
     #[test]
     fn neta_choose_opens_only_at_night() {
         let mut g = Game::new();
-        
+
         assert!(g.neta.got_alpha.contains(&("Zatudan", 1)));
         g.status.set(StatusType::DayPart, 0);
         assert!(!g.neta_choose_enabled());
@@ -1789,11 +1874,11 @@ mod tests {
         assert!(!g.neta_choose_enabled());
         g.status.set(StatusType::DayPart, 2);
         assert!(g.neta_choose_enabled(), "ночью ярлык «はいしん» доступен");
-        
+
         g.flags.kyuusi_count = 2;
         assert!(!g.neta_choose_enabled());
         g.flags.kyuusi_count = 0;
-        
+
         g.status.set(StatusType::DayPart, 0);
         g.moved = false;
         g.start_haishin("Zatudan", 1).unwrap();
@@ -1807,7 +1892,7 @@ mod tests {
     #[test]
     fn after_tweets_match_source() {
         let all = crate::master::tweet();
-        
+
         assert_eq!(AFTER_TWEETS.len(), 61);
         let mut seen = std::collections::HashSet::new();
         for (alpha, level, ids) in AFTER_TWEETS {
@@ -1815,15 +1900,30 @@ mod tests {
             assert!(!ids.is_empty());
             for id in *ids {
                 assert!(all.find(id).is_some(), "нет твита {id} в Tweet-таблице");
-                assert!(!crate::tweetfetch::valid_variants(&all, id).is_empty(), "{id} невалиден");
+                assert!(
+                    !crate::tweetfetch::valid_variants(&all, id).is_empty(),
+                    "{id} невалиден"
+                );
             }
         }
         assert_eq!(after_tweets("Zatudan", 1), vec!["AfterTweet_Zatudan1"]);
-        assert_eq!(after_tweets("Zatudan", 2), vec!["AfterTweet_Zatudan2_1", "AfterTweet_Zatudan2_2"]);
-        assert_eq!(after_tweets("Otakutalk", 3), vec!["AfterTweet_Otakutalk3_1", "AfterTweet_Otakutalk3_2"]);
-        assert_eq!(after_tweets("Hnahaisin", 1), vec!["AfterTweet_Hnahaisin1_1", "AfterTweet_Hnahaisin1_2"]);
+        assert_eq!(
+            after_tweets("Zatudan", 2),
+            vec!["AfterTweet_Zatudan2_1", "AfterTweet_Zatudan2_2"]
+        );
+        assert_eq!(
+            after_tweets("Otakutalk", 3),
+            vec!["AfterTweet_Otakutalk3_1", "AfterTweet_Otakutalk3_2"]
+        );
+        assert_eq!(
+            after_tweets("Hnahaisin", 1),
+            vec!["AfterTweet_Hnahaisin1_1", "AfterTweet_Hnahaisin1_2"]
+        );
         assert!(after_tweets("Hnahaisin", 5).is_empty(), "уровень 5 ведёт в `Ending_Av`");
-        assert!(after_tweets("Yamihaishin", 5).is_empty(), "уровень 5 ведёт в `Ending_Yami`");
+        assert!(
+            after_tweets("Yamihaishin", 5).is_empty(),
+            "уровень 5 ведёт в `Ending_Yami`"
+        );
         assert_eq!(after_tweets("Angel", 6), vec!["AfterTweet_Angel6"]);
         assert!(after_tweets("Nope", 1).is_empty());
     }
@@ -1835,21 +1935,21 @@ mod tests {
         g.status.set(StatusType::DayPart, 2);
         g.status.set(StatusType::Follower, 1000);
         g.moved = false;
-        
+
         g.start_haishin("Zatudan", 1).unwrap();
         g.stream_started();
         assert_eq!(g.status.get(StatusType::RenzokuHaishinCount), 1);
         assert_eq!(g.start_haishin("Zatudan", 2), None, "второй стрим за ход нельзя");
         g.end_haishin(&crate::master::tweet(), &mut |_| 0).unwrap();
         assert!(!g.neta_choose_enabled(), "после стрима ярлык ждёт `TimePassing`");
-        
+
         g.time_passing(1, &mut |_| 99);
         assert_eq!(g.status.get(StatusType::DayPart), 4);
         g.day_passing();
         assert_eq!(g.status.get(StatusType::DayIndex), 4);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
         assert_eq!(g.status.get(StatusType::RenzokuHaishinCount), 1);
-        
+
         assert!(!g.neta_choose_enabled());
         g.status.set(StatusType::DayPart, 1);
         assert!(!g.neta_choose_enabled());
@@ -1864,11 +1964,11 @@ mod tests {
         g.status.set(StatusType::DayIndex, 2);
         g.status.set(StatusType::DayPart, 2);
         g.moved = false;
-        
+
         g.stream_started();
         assert_eq!(g.status.get(StatusType::RenzokuHaishinCount), 1);
         g.day_passing();
-        
+
         g.status.set(StatusType::DayPart, 2);
         g.moved = false;
         g.start_haishin("Zatudan", 1).unwrap();
@@ -1876,7 +1976,7 @@ mod tests {
         assert_eq!(g.status.get(StatusType::RenzokuHaishinCount), 2);
         let before = g.status.get(StatusType::Follower);
         g.end_haishin(&crate::master::tweet(), &mut |_| 0).unwrap();
-        
+
         assert_eq!(g.status.get(StatusType::Follower), before + 30);
     }
 
@@ -1890,9 +1990,21 @@ mod tests {
         g.start_haishin("Zatudan", 2).unwrap();
         g.stream_started();
         g.end_haishin(&crate::master::tweet(), &mut |_| 0).unwrap();
-        
-        assert_eq!(g.tweet_queue.iter().filter(|(id, _, _)| id == "AfterTweet_Zatudan2_1").count(), 1);
-        assert_eq!(g.tweet_queue.iter().filter(|(id, _, _)| id == "AfterTweet_Zatudan2_2").count(), 2);
+
+        assert_eq!(
+            g.tweet_queue
+                .iter()
+                .filter(|(id, _, _)| id == "AfterTweet_Zatudan2_1")
+                .count(),
+            1
+        );
+        assert_eq!(
+            g.tweet_queue
+                .iter()
+                .filter(|(id, _, _)| id == "AfterTweet_Zatudan2_2")
+                .count(),
+            2
+        );
         assert_eq!(g.tweet_queue.len(), 3);
         assert_eq!(g.notifications.len(), 1);
         assert!(!g.shortcuts_enabled);
@@ -1909,7 +2021,10 @@ mod tests {
         assert!(g.executing_action.is_none(), "`executingAction = CmdType.None`");
         assert_eq!(g.status.get(StatusType::Follower), 1001);
         assert_eq!(g.status.get(StatusType::Stress), 15);
-        assert_eq!(g.tweet_queue.first().map(|(id, _, _)| id.as_str()), Some("Day0_Poketter_001"));
+        assert_eq!(
+            g.tweet_queue.first().map(|(id, _, _)| id.as_str()),
+            Some("Day0_Poketter_001")
+        );
     }
 
     #[test]
@@ -1929,12 +2044,15 @@ mod tests {
         g.status.set(StatusType::Follower, 1000);
         g.status.set(StatusType::DayPart, 0);
         g.status.set(StatusType::Tension, 90);
-        assert_eq!(g.start_haishin("Zatudan", 1), Some(vec!["Action_HaishinStart".to_string()]));
+        assert_eq!(
+            g.start_haishin("Zatudan", 1),
+            Some(vec!["Action_HaishinStart".to_string()])
+        );
         assert_eq!(g.status.get(StatusType::Tension), 20);
-        
+
         assert!(!g.shortcuts_enabled);
         assert!(!g.neta_choose_enabled());
-        
+
         assert!(!g.status.is_today_haishined);
         assert_eq!(g.status.get(StatusType::RenzokuHaishinCount), 0);
         g.stream_started();
@@ -1945,12 +2063,12 @@ mod tests {
         let tweets = crate::master::tweet();
         let q = g.end_haishin(&tweets, &mut |_| 99).unwrap();
         assert!(q.is_empty());
-        
+
         assert_eq!(
             g.tweet_queue.iter().map(|(id, _, _)| id.as_str()).collect::<Vec<_>>(),
             vec!["AfterTweet_Zatudan1", "AfterTweet_Zatudan1"]
         );
-        
+
         assert_eq!(g.status.get(StatusType::Stress), 25);
         assert!(g.status.get(StatusType::Follower) > 1000);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
@@ -2025,26 +2143,33 @@ mod tests {
         g.status.set(StatusType::DayPart, 0);
         g.status.set(StatusType::Stress, 10);
         g.status.set(StatusType::Love, 40);
-        
+
         act(&mut g);
         assert_eq!(g.midokumushi, 0);
         assert!(g.tweet_queue.is_empty());
-        
+
         unread_notification(&mut g);
-        g.notifications.list(); 
+        g.notifications.list();
         g.moved = false;
         g.notifications.clean();
         unread_notification(&mut g);
         act(&mut g);
         assert_eq!(g.midokumushi, 1);
-        
+
         assert_eq!(g.status.get(StatusType::Stress), 10 + 20 + 20 + 4 - 0);
         assert_eq!(g.status.get(StatusType::Love), 35);
-        assert_eq!(g.tweet_queue, vec![("Tweet_Midokumushi001".to_string(), false, g.status.get(StatusType::DayIndex))]);
+        assert_eq!(
+            g.tweet_queue,
+            vec![(
+                "Tweet_Midokumushi001".to_string(),
+                false,
+                g.status.get(StatusType::DayIndex)
+            )]
+        );
         assert!(g.windows.is_app_open("Result"));
         assert!(g.awaiting_notification(), "время всё ещё идёт через уведомление");
         assert!(!g.flags.now_ending);
-        
+
         g.notifications.clean();
         unread_notification(&mut g);
         act(&mut g);
@@ -2065,7 +2190,7 @@ mod tests {
         assert_eq!(g.tweet_queue.last().unwrap().0, "Tweet_Midokumushi005");
         assert!(g.notifications.clear_event_queue);
         assert!(!g.awaiting_notification(), "время не идёт: концовка");
-        
+
         assert!(!g.finish_jine_ending());
         let shown = g.shoot_all_tweets();
         assert_eq!(shown.len(), 1);
@@ -2076,8 +2201,12 @@ mod tests {
         assert_eq!(g.achievements, vec!["Ending_Jine".to_string()]);
         let sounds = g.windows.take_sounds().len();
         assert!(!g.finish_jine_ending(), "сцена одноразовая");
-        assert_eq!(g.windows.take_sounds().len(), 0, "повторного звука/окон нет (было {sounds})");
-        
+        assert_eq!(
+            g.windows.take_sounds().len(),
+            0,
+            "повторного звука/окон нет (было {sounds})"
+        );
+
         g.midoku_tweet();
         assert!(g.tweet_queue.is_empty());
     }
@@ -2090,7 +2219,7 @@ mod tests {
         unread_notification(&mut g);
         assert!(g.execute_event_command("Zatudan_1"));
         assert_eq!(g.midokumushi, 0, "команда события не считается");
-        
+
         let mut g = Game::new();
         g.status.set(StatusType::DayPart, 0);
         unread_notification(&mut g);
@@ -2098,7 +2227,7 @@ mod tests {
         assert!(g.this_turn_midoku && g.notifications.is_empty());
         g.end_haishin(&crate::master::tweet(), &mut |_| 0).unwrap();
         assert_eq!(g.midokumushi, 1);
-        
+
         assert_eq!(g.tweet_queue.len(), 3);
         assert_eq!(g.tweet_queue[0].0, "AfterTweet_Zatudan1");
         assert!(!g.this_turn_midoku);
@@ -2122,7 +2251,11 @@ mod tests {
         g.shoot_all_tweets();
         for single in [true, false] {
             g.add_tweet(&tweets, "Tweet_Midokumushi001");
-            if single { g.publish_queued_tweet(0); } else { g.shoot_all_tweets(); }
+            if single {
+                g.publish_queued_tweet(0);
+            } else {
+                g.shoot_all_tweets();
+            }
             g.tick_time_delta(1500);
             assert!(!g.notifications.take_poketter_retry());
         }
@@ -2141,7 +2274,10 @@ mod tests {
         assert_eq!(g.tweet_queue.len(), 1);
         let q = g.shoot_all_tweets();
         assert_eq!(q.len(), 1);
-        assert!(g.notifications.is_empty(), "после показа уведомление «новые твиты» убирается");
+        assert!(
+            g.notifications.is_empty(),
+            "после показа уведомление «новые твиты» убирается"
+        );
     }
 
     #[test]
@@ -2153,17 +2289,26 @@ mod tests {
         g.add_tweet(&tweets, "AfterTweet_Zatudan2_2");
         g.status.set(StatusType::Follower, 100_000);
         g.add_tweet(&tweets, "Tweet_Midokumushi001");
-        assert_eq!((0..5).map(|i| g.queued_tweet_followers(i)).collect::<Vec<_>>(),
-            [None, Some(9_999), Some(9_999), Some(100_000), None]);
+        assert_eq!(
+            (0..5).map(|i| g.queued_tweet_followers(i)).collect::<Vec<_>>(),
+            [None, Some(9_999), Some(9_999), Some(100_000), None]
+        );
         g.remove_queued_tweet(1);
         g.status.set(StatusType::Follower, 500_000);
         let posts = g.shoot_all_tweets_with_metadata();
-        assert_eq!(posts.iter().map(|post| post.4).collect::<Vec<_>>(), [None, Some(9_999), Some(100_000)]);
+        assert_eq!(
+            posts.iter().map(|post| post.4).collect::<Vec<_>>(),
+            [None, Some(9_999), Some(100_000)]
+        );
         assert!(g.tweet_followers.is_empty());
         assert_eq!(g.queued_tweet_followers(0), None);
         for drain in 0..2 {
             g.add_tweet(&tweets, "Tweet_Midokumushi001");
-            if drain == 0 { g.shoot_all_tweets(); } else { g.shoot_all_tweets_with_actions(); }
+            if drain == 0 {
+                g.shoot_all_tweets();
+            } else {
+                g.shoot_all_tweets_with_actions();
+            }
             assert!(g.tweet_followers.is_empty());
         }
         g.add_tweet(&tweets, "None");
@@ -2184,16 +2329,29 @@ mod tests {
         g.executing_action = Some("SleepToTomorrow".into());
         g.status.set(StatusType::DayIndex, 5);
         let posts = g.shoot_all_tweets_with_actions();
-        assert_eq!(posts.iter().map(|post| post.3.as_deref()).collect::<Vec<_>>(),
-            [Some("EntameGame"), Some("EntameGame"), Some("None"), Some("None")]);
+        assert_eq!(
+            posts.iter().map(|post| post.3.as_deref()).collect::<Vec<_>>(),
+            [Some("EntameGame"), Some("EntameGame"), Some("None"), Some("None")]
+        );
         assert!(posts.iter().all(|post| post.2 == 4));
         let mut timeline = crate::poketter::Timeline::default();
         for (id, public, day, action) in posts {
-            assert!(timeline.post_on((day, action.as_deref().unwrap()), &tweets, &crate::master::krep(), &id, &[], public,
-                crate::stream::Lang::Jp, 100, &mut |_| 0));
+            assert!(timeline.post_on(
+                (day, action.as_deref().unwrap()),
+                &tweets,
+                &crate::master::krep(),
+                &id,
+                &[],
+                public,
+                crate::stream::Lang::Jp,
+                100,
+                &mut |_| 0
+            ));
         }
-        assert_eq!(timeline.tweets.iter().map(|post| post.cmd.as_str()).collect::<Vec<_>>(),
-            ["", "", "EntameGame", "EntameGame"]);
+        assert_eq!(
+            timeline.tweets.iter().map(|post| post.cmd.as_str()).collect::<Vec<_>>(),
+            ["", "", "EntameGame", "EntameGame"]
+        );
         assert!(g.tweet_actions.is_empty());
         assert_eq!(g.tweet_history, ["AfterTweet_Zatudan2_2"]);
     }
@@ -2236,7 +2394,7 @@ mod tests {
         g.status.set(StatusType::DayIndex, 10);
         g.status.set(StatusType::DayPart, 1);
         g.status.set(StatusType::Stress, 120);
-        
+
         g.status.set_max(StatusType::Stress, 100);
         g.flags.is_hakkyo = true;
         assert_eq!(g.enter_night(&mut |_| 99), vec!["Status_Stress2_Night"]);
@@ -2245,18 +2403,33 @@ mod tests {
         let q = g.enter_night(&mut |_| 99);
         assert_eq!(q, vec!["Ending_Stressful".to_string()]);
         assert!(crate::uzagarami::is_playable(&q[0]), "концовка не выброшена очередью");
-        
+
         let mut p = Playback::start(&q[0]).expect("Ending_Stressful.startEvent");
         let mut cues = vec![];
         for _ in 0..30 {
-            if p.finished() { break; }
-            if let Some(c) = p.next(&mut g, &mut |_| 0) { cues.push(c); }
+            if p.finished() {
+                break;
+            }
+            if let Some(c) = p.next(&mut g, &mut |_| 0) {
+                cues.push(c);
+            }
         }
         assert!(p.finished());
         assert_eq!(g.flags.now_ending_name.as_deref(), Some("Stressful"));
         assert!(g.achievements.iter().any(|a| a == "Ending_Stressful"));
-        assert!(cues.iter().any(|c| matches!(c, Cue::Tweet { id, .. } if id == "Ending_Stressful_Tweet001")), "{cues:?}");
-        assert!(cues.iter().any(|c| matches!(c, Cue::Window(w) if w == "Poketter")), "{cues:?}");
-        assert!(cues.iter().any(|c| matches!(c, Cue::Bgm { id, .. } if id == "BGM_event_kincho")), "{cues:?}");
+        assert!(
+            cues.iter()
+                .any(|c| matches!(c, Cue::Tweet { id, .. } if id == "Ending_Stressful_Tweet001")),
+            "{cues:?}"
+        );
+        assert!(
+            cues.iter().any(|c| matches!(c, Cue::Window(w) if w == "Poketter")),
+            "{cues:?}"
+        );
+        assert!(
+            cues.iter()
+                .any(|c| matches!(c, Cue::Bgm { id, .. } if id == "BGM_event_kincho")),
+            "{cues:?}"
+        );
     }
 }

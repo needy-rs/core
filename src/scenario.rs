@@ -1,8 +1,6 @@
 use crate::events::{EventFlags, Neta};
 use crate::status::{StatusManager, StatusType};
 
-
-
 pub fn fetch_scenario_event(
     f: &mut EventFlags,
     st: &StatusManager,
@@ -82,7 +80,15 @@ pub fn fetch_scenario_event(
             return (true, out);
         }
         23 => {
-            f.love_diary = if love < 20 { 1 } else if love < 40 { 2 } else if love < 80 { 3 } else { 4 };
+            f.love_diary = if love < 20 {
+                1
+            } else if love < 40 {
+                2
+            } else if love < 80 {
+                3
+            } else {
+                4
+            };
             if love >= 80 {
                 out.push("Scenario_jikka".into());
                 return (true, out);
@@ -131,7 +137,7 @@ pub fn fetch_scenario_event(
         out.push("Ending_Ideon".into());
         return (true, out);
     }
-    
+
     let r = roll(100);
     match r {
         0..=4 => {
@@ -167,9 +173,15 @@ mod tests {
     #[test]
     fn fixed_days() {
         let mut f = EventFlags::default();
-        assert_eq!(run(8, 100, 0, 0, &mut f), (true, vec!["Scenario_Yachin_Aseri".to_string()]));
+        assert_eq!(
+            run(8, 100, 0, 0, &mut f),
+            (true, vec!["Scenario_Yachin_Aseri".to_string()])
+        );
         assert_eq!(run(8, 20_000, 0, 0, &mut f), (false, vec![]));
-        assert_eq!(run(10, 20_000, 0, 0, &mut f).1, vec!["NightKaiwaSeparator", "Scenario_Achieved_Aim"]);
+        assert_eq!(
+            run(10, 20_000, 0, 0, &mut f).1,
+            vec!["NightKaiwaSeparator", "Scenario_Achieved_Aim"]
+        );
         assert_eq!(run(10, 5, 0, 0, &mut f).1, vec!["Ending_Jikka"]);
         assert_eq!(run(23, 1, 85, 0, &mut f).1, vec!["Scenario_jikka"]);
         assert_eq!(f.love_diary, 4);
@@ -213,16 +225,28 @@ mod tests {
     #[test]
     fn day22_and_27() {
         let mut f = EventFlags::default();
-        assert_eq!(run(22, 300_000, 0, 0, &mut f).1[1], "Scenario_topstreamer_yadakenjoikeike");
+        assert_eq!(
+            run(22, 300_000, 0, 0, &mut f).1[1],
+            "Scenario_topstreamer_yadakenjoikeike"
+        );
         assert_eq!(run(22, 100, 0, 70, &mut f).1[1], "Scenario_topstreamer_trahappa");
         assert_eq!(run(22, 100, 0, 0, &mut f).1[1], "Scenario_topstreamer_trakenjo");
         assert_eq!(run(27, 100, 0, 0, &mut f).1[1], "Scenario_topstreamer_yadakenjo");
         assert_eq!(run(27, 600_000, 0, 0, &mut f).1[1], "Scenario_topstreamer_yadahappa");
         f.is_juncho = true;
-        assert_eq!(run(27, 2_000_000, 90, 70, &mut f).1[1], "Scenario_topstreamer_trahappaikeike");
+        assert_eq!(
+            run(27, 2_000_000, 90, 70, &mut f).1[1],
+            "Scenario_topstreamer_trahappaikeike"
+        );
         f.is_juncho = false;
-        assert_eq!(run(27, 2_000_000, 90, 10, &mut f).1[1], "Scenario_topstreamer_trakenjoikeikeatonobi");
-        assert_eq!(run(27, 2_000_000, 10, 10, &mut f).1[1], "Scenario_topstreamer_yadahappakeikeatonobi");
+        assert_eq!(
+            run(27, 2_000_000, 90, 10, &mut f).1[1],
+            "Scenario_topstreamer_trakenjoikeikeatonobi"
+        );
+        assert_eq!(
+            run(27, 2_000_000, 10, 10, &mut f).1[1],
+            "Scenario_topstreamer_yadahappakeikeatonobi"
+        );
     }
 
     #[test]
@@ -231,7 +255,7 @@ mod tests {
         assert_eq!(run(12, 1_500_000, 0, 0, &mut f).1, vec!["Event_150mil"]);
         assert!(f.is_150mil);
         assert!(!run(12, 1_500_000, 0, 0, &mut f).0, "второй раз не срабатывает");
-        
+
         assert_eq!(run(12, 9_999_999, 0, 0, &mut f).1, vec!["Event_300mil"]);
         assert_eq!(run(12, 9_999_999, 0, 0, &mut f).1, vec!["Event_500mil"]);
         assert_eq!(run(12, 9_999_999, 0, 0, &mut f).1, vec!["Ending_Ideon"]);

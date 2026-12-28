@@ -1,7 +1,6 @@
 use crate::master::{Row, Table};
 use crate::stream::{body, Lang};
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Res {
     pub handle: String,
@@ -14,7 +13,7 @@ pub struct Thread {
     pub title: String,
     pub replies: Vec<Res>,
     pub input: String,
-    
+
     pub read_only: bool,
 }
 
@@ -34,7 +33,6 @@ impl PostScroll {
         (self.from, elapsed as f32 / 4000.0)
     }
 }
-
 
 pub fn thread_rank(f: i32) -> &'static str {
     if f > 500_000 {
@@ -75,9 +73,9 @@ pub struct Ctx<'a> {
     pub day: i32,
     pub day_part: i32,
     pub horror: bool,
-    
+
     pub ending: Option<&'a str>,
-    
+
     pub jien: &'a str,
 }
 
@@ -86,16 +84,21 @@ fn text_of(kitune: &Table, id: &str, lang: Lang) -> String {
 }
 
 fn replies_for(kitune: &Table, rank: &str, sys: &Table, lang: Lang) -> Vec<Res> {
-    let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
+    let handle = sys
+        .find("Kitsune_Handle")
+        .map(|r| body(r, lang).to_string())
+        .unwrap_or_default();
     kitune
         .0
         .iter()
         .filter(|r: &&Row| r.str("FollowerRank") == rank)
-        .map(|r| Res { handle: handle.clone(), no: r.int("ResNumber"), text: text_of(kitune, r.id(), lang) })
+        .map(|r| Res {
+            handle: handle.clone(),
+            no: r.int("ResNumber"),
+            text: text_of(kitune, r.id(), lang),
+        })
         .collect()
 }
-
-
 
 fn select_thread(c: &Ctx, num: i32) -> Option<(&'static str, bool)> {
     let rank = match c.ending {
@@ -127,14 +130,20 @@ pub fn update_contents(c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lan
 
 impl Thread {
     pub fn refresh(&mut self, c: &Ctx, num: i32, sys: &Table, kitune: &Table, lang: Lang) -> bool {
-        let Some((rank, read_only)) = select_thread(c, num) else { return false };
+        let Some((rank, read_only)) = select_thread(c, num) else {
+            return false;
+        };
         let id = format!("Suretai_{}", rank.trim_end_matches(['1', '2', '3']));
         self.title = text_of(sys, &id, lang);
         self.read_only |= read_only;
         self.replies.extend(replies_for(kitune, rank, sys, lang));
         if !c.jien.is_empty() {
             let handle = text_of(sys, "Kitsune_Handle", lang);
-            self.replies.push(Res { handle, no: 11, text: c.jien.to_string() });
+            self.replies.push(Res {
+                handle,
+                no: 11,
+                text: c.jien.to_string(),
+            });
         }
         true
     }
@@ -156,8 +165,15 @@ fn jien_text(kitune: &Table, lang: Lang) -> String {
 }
 
 pub fn jien(sys: &Table, kitune: &Table, lang: Lang, roll: &mut dyn FnMut(u32) -> u32) -> Res {
-    let handle = sys.find("Kitsune_Handle").map(|r| body(r, lang).to_string()).unwrap_or_default();
-    Res { handle, no: roll(900) as i64 + 11, text: jien_text(kitune, lang) }
+    let handle = sys
+        .find("Kitsune_Handle")
+        .map(|r| body(r, lang).to_string())
+        .unwrap_or_default();
+    Res {
+        handle,
+        no: roll(900) as i64 + 11,
+        text: jien_text(kitune, lang),
+    }
 }
 
 #[cfg(test)]
@@ -166,7 +182,14 @@ mod tests {
     use crate::master;
 
     fn ctx(f: i32) -> Ctx<'static> {
-        Ctx { followers: f, day: 5, day_part: 0, horror: false, ending: None, jien: "" }
+        Ctx {
+            followers: f,
+            day: 5,
+            day_part: 0,
+            horror: false,
+            ending: None,
+            jien: "",
+        }
     }
 
     #[test]
@@ -185,9 +208,20 @@ mod tests {
     #[test]
     fn rank_thresholds() {
         let cases = [
-            (1, "Normal1"), (2000, "Normal1"), (2001, "Normal2"), (5001, "Normal3"), (10_000, "Normal3"),
-            (10_001, "Shuueki1"), (40_001, "Shuueki2"), (80_001, "Shuueki3"), (100_001, "Angel1"),
-            (200_001, "Angel2"), (400_001, "Angel3"), (500_001, "Legend1"), (750_001, "Legend2"), (1_000_001, "Legend3"),
+            (1, "Normal1"),
+            (2000, "Normal1"),
+            (2001, "Normal2"),
+            (5001, "Normal3"),
+            (10_000, "Normal3"),
+            (10_001, "Shuueki1"),
+            (40_001, "Shuueki2"),
+            (80_001, "Shuueki3"),
+            (100_001, "Angel1"),
+            (200_001, "Angel2"),
+            (400_001, "Angel3"),
+            (500_001, "Legend1"),
+            (750_001, "Legend2"),
+            (1_000_001, "Legend3"),
         ];
         for (f, r) in cases {
             assert_eq!(thread_rank(f), r, "{f}");
@@ -201,9 +235,12 @@ mod tests {
         assert_eq!(t.title, "Anyone here know KAngel?");
         assert!(!t.read_only);
         assert_eq!(t.replies.len(), 10);
-        assert_eq!(t.replies.iter().map(|r| r.no).collect::<Vec<_>>(), (1..=10).collect::<Vec<i64>>());
+        assert_eq!(
+            t.replies.iter().map(|r| r.no).collect::<Vec<_>>(),
+            (1..=10).collect::<Vec<i64>>()
+        );
         assert!(t.replies.iter().all(|r| r.handle == "Anonymous" && !r.text.is_empty()));
-        
+
         let l = update_contents(&ctx(2_000_000), -1, &sys, &k, Lang::En).unwrap();
         assert_eq!(l.title, "Bow down to our internet angel");
         assert_ne!(l.replies[0].text, t.replies[0].text);
@@ -225,12 +262,22 @@ mod tests {
         let mut c = ctx(1000);
         c.ending = Some("Yami");
         let t = update_contents(&c, -1, &sys, &k, Lang::En).unwrap();
-        assert_eq!((t.title.as_str(), t.replies.len(), t.read_only), ("Anyone here remember KAngel?", 21, true));
+        assert_eq!(
+            (t.title.as_str(), t.replies.len(), t.read_only),
+            ("Anyone here remember KAngel?", 21, true)
+        );
         c.ending = Some("Ideon");
         let t = update_contents(&c, -1, &sys, &k, Lang::En).unwrap();
         assert_eq!((t.replies.len(), t.read_only), (10, true));
         assert!(t.title.contains("World's Top Streamer"));
-        let mut h = Ctx { followers: 1000, day: 26, day_part: 0, horror: true, ending: None, jien: "" };
+        let mut h = Ctx {
+            followers: 1000,
+            day: 26,
+            day_part: 0,
+            horror: true,
+            ending: None,
+            jien: "",
+        };
         let before = update_contents(&h, -1, &sys, &k, Lang::En).unwrap();
         assert!(before.title.contains("pukes on ca"));
         h.day_part = 1;
@@ -238,7 +285,12 @@ mod tests {
         assert!(after.title.contains("in-toilet"));
         h.day = 27;
         assert!(update_contents(&h, -1, &sys, &k, Lang::En).is_none());
-        for (n, title) in [(0, "Ok honest opinions about puKAngel?"), (1, "OMGkawaiiAngel"), (2, "Favorite KAngel moments?"), (7, "Favorite KAngel moments?")] {
+        for (n, title) in [
+            (0, "Ok honest opinions about puKAngel?"),
+            (1, "OMGkawaiiAngel"),
+            (2, "Favorite KAngel moments?"),
+            (7, "Favorite KAngel moments?"),
+        ] {
             let t = update_contents(&h, n, &sys, &k, Lang::En).unwrap();
             assert_eq!(t.title, title);
             assert_eq!(t.replies.len(), 5);

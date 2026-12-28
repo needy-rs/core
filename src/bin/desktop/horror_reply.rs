@@ -43,10 +43,13 @@ fn horror_day29_prompts_match_source_and_focus_once() {
     use needy::{dialogue::Step, game::Game, runner::Runner};
 
     let source = std::fs::read_to_string("decomp/ngov3/Scenario_horror_day5_day.cs").unwrap();
-    let expected: Vec<_> = source.lines().filter_map(|line| {
-        let (_, option) = line.split_once("StartOption(new List<JineType> { JineType.")?;
-        option.strip_suffix(" });")
-    }).collect();
+    let expected: Vec<_> = source
+        .lines()
+        .filter_map(|line| {
+            let (_, option) = line.split_once("StartOption(new List<JineType> { JineType.")?;
+            option.strip_suffix(" });")
+        })
+        .collect();
     assert_eq!(expected.len(), 5);
     let mut g = Game::new();
     let mut runner = Runner::new();
@@ -54,7 +57,16 @@ fn horror_day29_prompts_match_source_and_focus_once() {
     runner.start_next(&mut g).unwrap();
     let mut touched = false;
     let mut replies = Vec::new();
-    while let Some(Step::Say(line)) = runner.current.as_ref().unwrap().dialogue.as_ref().unwrap().current().cloned() {
+    while let Some(Step::Say(line)) = runner
+        .current
+        .as_ref()
+        .unwrap()
+        .dialogue
+        .as_ref()
+        .unwrap()
+        .current()
+        .cloned()
+    {
         if line.id.ends_with("_pi") {
             g.windows.new_window("Jine", false);
             g.windows.new_window("Webcam", false);

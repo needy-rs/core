@@ -1,18 +1,7 @@
-
-
-
-
-
-
-
 use crate::master::Table;
 use crate::stream::Lang;
 
-pub const DAY_FOUR: [&str; 2] = [
-    "Ending_KowaiInternet_Day4_Poem1",
-    "Ending_KowaiInternet_Day4_Poem2",
-];
-
+pub const DAY_FOUR: [&str; 2] = ["Ending_KowaiInternet_Day4_Poem1", "Ending_KowaiInternet_Day4_Poem2"];
 
 pub const FADE_IN: f32 = 0.4;
 
@@ -27,18 +16,13 @@ pub const CLEAN_FADE: f32 = 1.4;
 
 pub const NOISE_START: f32 = 0.2;
 
-
-
-
 pub const COVER_COLOR: [f32; 4] = [0.14498971, 0.13697045, 0.16981131, 1.0];
 pub const TEXT_MARGIN: f32 = 150.0;
 pub const TEXT_SIZE: f32 = 64.0;
 
-
 pub fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
-
 
 pub fn reveal(s: &str, n: usize) -> String {
     let mut out = String::with_capacity(s.len());
@@ -54,7 +38,6 @@ pub fn reveal(s: &str, n: usize) -> String {
     out
 }
 
-
 pub fn last_char(s: &str, n: usize) -> Option<char> {
     let mut used = 0;
     let mut last = None;
@@ -69,27 +52,23 @@ pub fn last_char(s: &str, n: usize) -> Option<char> {
     last
 }
 
-
 pub fn typing_sound(s: &str, n: usize) -> bool {
     last_char(s, n).is_some_and(|c| !matches!(c, ' ' | '\u{3000}' | '\n'))
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Frame {
-    
     pub canvas: f32,
-    
+
     pub chars: usize,
     pub visible_chars: usize,
-    
+
     pub noise: f32,
-    
+
     pub typing: bool,
-    
+
     pub done: bool,
 }
-
 
 pub fn duration(poem: &str) -> f32 {
     FADE_IN + units(poem) as f32 * CHAR_SECS + NOISE_RAMP + HOLD
@@ -117,11 +96,17 @@ fn out_expo(x: f32) -> f32 {
     }
 }
 
-
 pub fn frame(poem: &str, t: f32) -> Frame {
     let total = units(poem);
     let typing_s = total as f32 * CHAR_SECS;
-    let mut f = Frame { canvas: 0.0, chars: 0, visible_chars: 0, noise: NOISE_START, typing: false, done: false };
+    let mut f = Frame {
+        canvas: 0.0,
+        chars: 0,
+        visible_chars: 0,
+        noise: NOISE_START,
+        typing: false,
+        done: false,
+    };
     if t < 0.0 {
         return f;
     }
@@ -155,7 +140,6 @@ pub fn frame(poem: &str, t: f32) -> Frame {
     f
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CleanFrame {
     pub canvas: f32,
@@ -165,13 +149,28 @@ pub struct CleanFrame {
 
 pub fn clean_frame(t: f32) -> CleanFrame {
     if t < 0.0 {
-        return CleanFrame { canvas: 1.0, noise: 1.0, done: false };
+        return CleanFrame {
+            canvas: 1.0,
+            noise: 1.0,
+            done: false,
+        };
     }
-    let noise = if t >= CLEAN_NOISE { 0.0 } else { 1.0 - out_expo(t / CLEAN_NOISE) };
-    let canvas = if t >= CLEAN_FADE { 0.0 } else { 1.0 - in_sine(t / CLEAN_FADE) };
-    CleanFrame { canvas, noise, done: t >= CLEAN_FADE }
+    let noise = if t >= CLEAN_NOISE {
+        0.0
+    } else {
+        1.0 - out_expo(t / CLEAN_NOISE)
+    };
+    let canvas = if t >= CLEAN_FADE {
+        0.0
+    } else {
+        1.0 - in_sine(t / CLEAN_FADE)
+    };
+    CleanFrame {
+        canvas,
+        noise,
+        done: t >= CLEAN_FADE,
+    }
 }
-
 
 pub fn text(t: &Table, id: &str, lang: Lang) -> String {
     crate::stream::talk(t, id, lang).unwrap_or_default().to_owned()
@@ -255,22 +254,22 @@ mod tests {
 
     #[test]
     fn start_poem_timeline_matches_source() {
-        let poem = "аб\nв"; 
+        let poem = "аб\nв";
         let d = duration(poem);
         assert!((d - (0.4 + 0.48 + 0.2 + 1.8)).abs() < 1e-5, "{d}");
-        
+
         let a = frame(poem, 0.0);
         assert_eq!((a.canvas, a.chars, a.noise), (0.0, 0, 0.2));
-        
+
         let mid = frame(poem, 0.2).canvas;
         assert!((mid - 0.292_893).abs() < 1e-4, "{mid}");
         assert_eq!(frame(poem, 0.4).canvas, 1.0);
-        
+
         assert_eq!(frame(poem, 0.53).chars, 1);
         assert_eq!(frame(poem, 0.65).chars, 2);
         assert!(frame(poem, 0.5).typing);
         assert_eq!(frame(poem, 0.4 + 0.48).chars, 4);
-        
+
         assert!(frame(poem, 0.9).noise < 0.25);
         assert!((frame(poem, 0.4 + 0.48 + 0.2).noise - 1.0).abs() < 1e-5);
         assert_eq!(frame(poem, d - 0.01).noise, 1.0);
@@ -285,14 +284,17 @@ mod tests {
         assert_eq!((a.canvas, a.noise), (1.0, 1.0));
         assert!(clean_frame(0.1).noise < 0.06, "OutExpo быстро гасит шум");
         assert_eq!(clean_frame(CLEAN_NOISE).noise, 0.0);
-        assert!(clean_frame(0.7).canvas > 0.6 && clean_frame(0.7).canvas < 1.0, "{}", clean_frame(0.7).canvas);
+        assert!(
+            clean_frame(0.7).canvas > 0.6 && clean_frame(0.7).canvas < 1.0,
+            "{}",
+            clean_frame(0.7).canvas
+        );
         assert_eq!(clean_frame(CLEAN_FADE).canvas, 0.0);
         assert!(clean_frame(CLEAN_FADE).done && !clean_frame(1.39).done);
     }
 
     #[test]
     fn long_poem_does_not_stall() {
-        
         let poem = "а".repeat(600);
         let d = duration(&poem);
         assert!((d - (0.4 + 600.0 * 0.12 + 2.0)).abs() < 1e-4, "{d}");

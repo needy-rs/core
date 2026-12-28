@@ -2,7 +2,6 @@ use crate::status::{StatusManager, StatusType};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-
 pub type Alpha = (&'static str, i32);
 
 #[derive(Debug, Clone)]
@@ -12,14 +11,15 @@ pub struct Neta {
 }
 
 impl Default for Neta {
-    
     fn default() -> Self {
         let mut got_alpha = HashSet::new();
         got_alpha.insert(("Zatudan", 1));
-        Self { got_alpha, used_alpha: HashSet::new() }
+        Self {
+            got_alpha,
+            used_alpha: HashSet::new(),
+        }
     }
 }
-
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct EventFlags {
@@ -32,12 +32,12 @@ pub struct EventFlags {
     pub is_shurokued: bool,
     pub wishlist: i32,
     pub ending_completed: bool,
-    
+
     pub now_ending: bool,
-    
+
     pub ending_meta: bool,
     pub psyche_count: i32,
-    
+
     pub now_ending_name: Option<String>,
     pub alpha: Option<String>,
     pub alpha_level: i32,
@@ -48,29 +48,26 @@ pub struct EventFlags {
     pub is_150mil: bool,
     pub is_300mil: bool,
     pub is_500mil: bool,
-    
+
     pub kyuusi_count: i32,
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DayEvent {
-    
     None,
-    
+
     Event(String),
-    
+
     ForceOdekakeZikka,
-    
+
     ChooseEnding,
-    
+
     Dialog,
 }
 
 fn ev(s: &str) -> DayEvent {
     DayEvent::Event(s.to_string())
 }
-
 
 pub fn fetch_day_event(f: &mut EventFlags, st: &StatusManager, neta: &Neta) -> DayEvent {
     use StatusType::*;
@@ -165,27 +162,30 @@ pub fn fetch_day_event(f: &mut EventFlags, st: &StatusManager, neta: &Neta) -> D
     }
 }
 
-
 pub struct NightCtx<'a> {
     pub mita_end_distinct: usize,
-    
+
     pub roll: &'a mut dyn FnMut(u32) -> u32,
 }
-
 
 pub fn fetch_uzagarami(f: &EventFlags, st: &StatusManager) -> Option<&'static str> {
     if f.is_gedatsu || f.ending_completed {
         return None;
     }
-    Some(if st.get(StatusType::Stress) >= 80 { "Event_CheckBGM" } else { "Event_Uzagarami_Dokuhaku" })
+    Some(if st.get(StatusType::Stress) >= 80 {
+        "Event_CheckBGM"
+    } else {
+        "Event_Uzagarami_Dokuhaku"
+    })
 }
-
 
 pub fn fetch_dialog(st: &StatusManager) -> &'static str {
-    if st.get(StatusType::Stress) >= 80 { "Event_CheckBGM" } else { "Event_Uzagarami_Kaiwa" }
+    if st.get(StatusType::Stress) >= 80 {
+        "Event_CheckBGM"
+    } else {
+        "Event_Uzagarami_Kaiwa"
+    }
 }
-
-
 
 pub fn night_due(part: i32, last_part: i32) -> bool {
     part == 2 && part != last_part
@@ -205,9 +205,7 @@ pub fn fetch_night_event(f: &mut EventFlags, st: &mut StatusManager, ctx: &mut N
         f.before_wrist_cut = false;
         return one("Status_Stress1_Night");
     }
-    
-    
-    
+
     if f.is_hakkyo && st.get_max(Stress) == 100 {
         st.set_max(Stress, 120);
         return one("Status_Stress2_Night");
@@ -255,13 +253,25 @@ mod tests {
         let n = Neta::default();
         let mut f = EventFlags::default();
         assert_eq!(fetch_day_event(&mut f, &at(1), &n), DayEvent::None);
-        assert_eq!(fetch_day_event(&mut f, &at(2), &n), DayEvent::Event("Scenario_loop1_day1_day".into()));
-        assert_eq!(fetch_day_event(&mut f, &at(3), &n), DayEvent::Event("Scenario_Yachin".into()));
+        assert_eq!(
+            fetch_day_event(&mut f, &at(2), &n),
+            DayEvent::Event("Scenario_loop1_day1_day".into())
+        );
+        assert_eq!(
+            fetch_day_event(&mut f, &at(3), &n),
+            DayEvent::Event("Scenario_Yachin".into())
+        );
         assert_eq!(fetch_day_event(&mut f, &at(4), &n), DayEvent::Dialog);
-        assert_eq!(fetch_day_event(&mut f, &at(20), &n), DayEvent::Event("Event_Day20".into()));
+        assert_eq!(
+            fetch_day_event(&mut f, &at(20), &n),
+            DayEvent::Event("Event_Day20".into())
+        );
         assert_eq!(fetch_day_event(&mut f, &at(30), &n), DayEvent::ChooseEnding);
         f.wishlist = 3;
-        assert_eq!(fetch_day_event(&mut f, &at(6), &n), DayEvent::Event("Event_Wishlist_day2_3".into()));
+        assert_eq!(
+            fetch_day_event(&mut f, &at(6), &n),
+            DayEvent::Event("Event_Wishlist_day2_3".into())
+        );
     }
 
     #[test]
@@ -273,7 +283,10 @@ mod tests {
         assert_eq!(fetch_day_event(&mut f, &s, &n), DayEvent::ForceOdekakeZikka);
         let mut s = at(8);
         s.set(StatusType::Follower, 10_000);
-        assert_eq!(fetch_day_event(&mut f, &s, &n), DayEvent::Event("Scenario_Angel1".into()));
+        assert_eq!(
+            fetch_day_event(&mut f, &s, &n),
+            DayEvent::Event("Scenario_Angel1".into())
+        );
         let mut n2 = Neta::default();
         n2.got_alpha.insert(("Angel", 1));
         assert_eq!(fetch_day_event(&mut f, &s, &n2), DayEvent::Dialog);
@@ -311,7 +324,10 @@ mod tests {
     #[test]
     fn day24_outing_preserves_pending_stress_until_love_falls_below_80() {
         let mut s = at(24);
-        let mut f = EventFlags { before_wrist_cut: true, ..Default::default() };
+        let mut f = EventFlags {
+            before_wrist_cut: true,
+            ..Default::default()
+        };
         let n = Neta::default();
         s.set(StatusType::Stress, 80);
         s.set(StatusType::Follower, 10_000);
@@ -327,7 +343,10 @@ mod tests {
     fn day25_stress_escalation_preempts_horror_and_active_horror_skips_recording() {
         use StatusType::*;
         let mut s = at(25);
-        let mut f = EventFlags { is_wrist_cut: true, ..Default::default() };
+        let mut f = EventFlags {
+            is_wrist_cut: true,
+            ..Default::default()
+        };
         let n = Neta::default();
         s.set(Follower, 500_000);
         s.set(Stress, 100);
@@ -381,31 +400,51 @@ mod tests {
         s.set(StatusType::Stress, 85);
         assert_eq!(fetch_day_event(&mut f, &s, &n), DayEvent::Dialog);
         assert!(f.before_wrist_cut);
-        assert_eq!(fetch_day_event(&mut f, &s, &n), DayEvent::Event("Status_Stress1_Day".into()));
+        assert_eq!(
+            fetch_day_event(&mut f, &s, &n),
+            DayEvent::Event("Status_Stress1_Day".into())
+        );
         assert!(f.is_wrist_cut);
         s.set(StatusType::Stress, 100);
-        assert_eq!(fetch_day_event(&mut f, &s, &n), DayEvent::Event("Status_Stress2_Day".into()));
+        assert_eq!(
+            fetch_day_event(&mut f, &s, &n),
+            DayEvent::Event("Status_Stress2_Day".into())
+        );
         assert!(f.is_hakkyo);
         let mut s = at(25);
         s.set(StatusType::Stress, 90);
-        assert_eq!(fetch_day_event(&mut f, &s, &n), DayEvent::Event("Scenario_horror_day1_day".into()));
+        assert_eq!(
+            fetch_day_event(&mut f, &s, &n),
+            DayEvent::Event("Scenario_horror_day1_day".into())
+        );
         assert!(f.is_horror);
-        assert_eq!(fetch_day_event(&mut f, &at(27), &n), DayEvent::Event("Scenario_horror_day3_day".into()));
+        assert_eq!(
+            fetch_day_event(&mut f, &at(27), &n),
+            DayEvent::Event("Scenario_horror_day3_day".into())
+        );
     }
 
     #[test]
     fn gedatsu_and_completed_override() {
         let n = Neta::default();
-        let mut f = EventFlags { is_gedatsu: true, ..Default::default() };
+        let mut f = EventFlags {
+            is_gedatsu: true,
+            ..Default::default()
+        };
         assert_eq!(fetch_day_event(&mut f, &at(7), &n), DayEvent::None);
         assert_eq!(fetch_day_event(&mut f, &at(30), &n), DayEvent::ChooseEnding);
-        let mut f = EventFlags { ending_completed: true, ..Default::default() };
-        assert_eq!(fetch_day_event(&mut f, &at(9), &n), DayEvent::Event("Ending_Completed_Day9".into()));
+        let mut f = EventFlags {
+            ending_completed: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            fetch_day_event(&mut f, &at(9), &n),
+            DayEvent::Event("Ending_Completed_Day9".into())
+        );
     }
 
     #[test]
     fn night_runs_after_load_and_only_once() {
-        
         assert!(night_due(2, -1), "загрузка ночью должна запросить ночное событие");
         assert!(!night_due(2, 2), "повторный кадр не дублирует событие");
         assert!(!night_due(1, -1));
@@ -414,17 +453,26 @@ mod tests {
     #[test]
     fn night_event_branches() {
         let mut never = |_n: u32| 99u32;
-        let mut ctx = NightCtx { mita_end_distinct: 0, roll: &mut never };
+        let mut ctx = NightCtx {
+            mita_end_distinct: 0,
+            roll: &mut never,
+        };
         let mut f = EventFlags::default();
         let mut s = at(1);
-        assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Scenario_loop1_day0_night"]);
+        assert_eq!(
+            fetch_night_event(&mut f, &mut s, &mut ctx),
+            vec!["Scenario_loop1_day0_night"]
+        );
         let mut s = at(2);
         assert_eq!(
             fetch_night_event(&mut f, &mut s, &mut ctx),
             vec!["Event_Uzagarami_Dokuhaku", "Scenario_loop1_day1_night"]
         );
         s.set(StatusType::Stress, 85);
-        assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Event_CheckBGM", "Scenario_loop1_day1_night"]);
+        assert_eq!(
+            fetch_night_event(&mut f, &mut s, &mut ctx),
+            vec!["Event_CheckBGM", "Scenario_loop1_day1_night"]
+        );
         let mut s = at(5);
         s.set(StatusType::Stress, 120);
         assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Ending_Stressful"]);
@@ -441,24 +489,37 @@ mod tests {
 
     #[test]
     fn pending_hakkyo_max_raise_precedes_stress_120() {
-        
-        
         let mut never = |_n: u32| 99u32;
-        let mut ctx = NightCtx { mita_end_distinct: 0, roll: &mut never };
-        let mut f = EventFlags { is_hakkyo: true, is_wrist_cut: true, ..Default::default() };
+        let mut ctx = NightCtx {
+            mita_end_distinct: 0,
+            roll: &mut never,
+        };
+        let mut f = EventFlags {
+            is_hakkyo: true,
+            is_wrist_cut: true,
+            ..Default::default()
+        };
         let mut s = at(10);
         s.set(StatusType::Stress, 120);
         assert_eq!(s.get_max(StatusType::Stress), 100);
-        assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Status_Stress2_Night"]);
+        assert_eq!(
+            fetch_night_event(&mut f, &mut s, &mut ctx),
+            vec!["Status_Stress2_Night"]
+        );
         assert_eq!(s.get_max(StatusType::Stress), 120);
         assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Ending_Stressful"]);
 
-        
-        
-        let mut f = EventFlags { is_hakkyo: true, is_wrist_cut: true, ..Default::default() };
+        let mut f = EventFlags {
+            is_hakkyo: true,
+            is_wrist_cut: true,
+            ..Default::default()
+        };
         let mut s = at(10);
         s.set(StatusType::Stress, 100);
-        assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Status_Stress2_Night"]);
+        assert_eq!(
+            fetch_night_event(&mut f, &mut s, &mut ctx),
+            vec!["Status_Stress2_Night"]
+        );
         assert_eq!(s.get_max(StatusType::Stress), 120);
         s.set(StatusType::Stress, 120);
         assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Ending_Stressful"]);
@@ -467,34 +528,56 @@ mod tests {
     #[test]
     fn night_stress_gates_megaten_and_meta() {
         let mut never = |_n: u32| 99u32;
-        let mut ctx = NightCtx { mita_end_distinct: 0, roll: &mut never };
-        let mut f = EventFlags { is_wrist_cut: true, before_wrist_cut: true, ..Default::default() };
+        let mut ctx = NightCtx {
+            mita_end_distinct: 0,
+            roll: &mut never,
+        };
+        let mut f = EventFlags {
+            is_wrist_cut: true,
+            before_wrist_cut: true,
+            ..Default::default()
+        };
         let mut s = at(10);
-        assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Status_Stress1_Night"]);
+        assert_eq!(
+            fetch_night_event(&mut f, &mut s, &mut ctx),
+            vec!["Status_Stress1_Night"]
+        );
         assert!(!f.before_wrist_cut);
         f.is_hakkyo = true;
-        assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Status_Stress2_Night"]);
+        assert_eq!(
+            fetch_night_event(&mut f, &mut s, &mut ctx),
+            vec!["Status_Stress2_Night"]
+        );
         assert_eq!(s.get_max(StatusType::Stress), 120);
-        
+
         let mut hit = |n: u32| if n == 100 { 66 } else { 0 };
-        let mut ctx2 = NightCtx { mita_end_distinct: 0, roll: &mut hit };
+        let mut ctx2 = NightCtx {
+            mita_end_distinct: 0,
+            roll: &mut hit,
+        };
         let mut f = EventFlags::default();
         let mut s = at(10);
         s.set(StatusType::Yami, 100);
         assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx2), vec!["Ending_Megaten"]);
-        
-        let mut f = EventFlags { psyche_count: 5, ..Default::default() };
+
+        let mut f = EventFlags {
+            psyche_count: 5,
+            ..Default::default()
+        };
         let mut s = at(10);
         assert_eq!(fetch_night_event(&mut f, &mut s, &mut ctx), vec!["Ending_Meta"]);
         assert!(f.ending_meta && f.now_ending);
-        
+
         assert!(fetch_night_event(&mut f, &mut s, &mut ctx).is_empty());
     }
 
     #[test]
     fn trauma_and_recording_preempt_stress_and_follower_events() {
         use StatusType::*;
-        let mut f = EventFlags { is_hear_trauma: true, ..Default::default() };
+        let mut f = EventFlags {
+            is_hear_trauma: true,
+            ..Default::default()
+        };
         let mut s = at(16);
         let neta = Neta::default();
         s.set(Stress, 80);

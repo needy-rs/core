@@ -27,7 +27,9 @@ fn value(node: &Node, attr: &str) -> Option<f32> {
         }
         "m_SizeDelta.y" => Some(node.xf.size.unwrap_or([0.0; 2])[1]),
         "x" | "y" => Some(node.xf.scale.unwrap_or([1.0; 2])[usize::from(attr == "y")]),
-        _ => attr.strip_prefix("m_Color.").and_then(|c| "rgba".find(c))
+        _ => attr
+            .strip_prefix("m_Color.")
+            .and_then(|c| "rgba".find(c))
             .and_then(|channel| node.image.as_ref().map(|image| image.color[channel])),
     }
 }
@@ -53,7 +55,9 @@ pub(super) fn apply(
     target: Option<f32>,
     weight: f32,
 ) {
-    let Some((node, default)) = binding(root, defaults, path) else { return };
+    let Some((node, default)) = binding(root, defaults, path) else {
+        return;
+    };
     let Some(base) = value(default, attr) else { return };
     let source = source.unwrap_or(base);
     let target = target.unwrap_or(base);

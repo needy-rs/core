@@ -1,7 +1,7 @@
-use macroquad::prelude::*;
 use super::get_time;
-use std::collections::HashMap;
 use super::viewport::{camera_for_rt, reset_scissor, Viewport};
+use macroquad::prelude::*;
+use std::collections::HashMap;
 
 use needy::postfx::{FX_VERT, PANEL_PROFILES};
 use needy::scene::gothic::PanelEffects;
@@ -16,8 +16,14 @@ pub(super) struct HorrorPanel {
 }
 
 impl HorrorPanel {
-    pub(super) fn after_line(&mut self, line: &str, active: &mut Vec<&'static str>, weight: &mut f32,
-                             tween: &mut Option<needy::postfx::Tween>, now: f64) -> bool {
+    pub(super) fn after_line(
+        &mut self,
+        line: &str,
+        active: &mut Vec<&'static str>,
+        weight: &mut f32,
+        tween: &mut Option<needy::postfx::Tween>,
+        now: f64,
+    ) -> bool {
         self.cue(line);
         match line.strip_prefix("Ending_KowaiInternet_Day5_LINE") {
             Some("003" | "008" | "012" | "021") => *weight = 0.0,
@@ -26,7 +32,13 @@ impl HorrorPanel {
             Some("026") => {
                 *weight = 0.02;
                 needy::postfx::switch_enable(active, "Yugami");
-                *tween = Some(needy::postfx::Tween::new(0.0, 1.0, 2.2, needy::postfx::Ease::OutExpo, now));
+                *tween = Some(needy::postfx::Tween::new(
+                    0.0,
+                    1.0,
+                    2.2,
+                    needy::postfx::Ease::OutExpo,
+                    now,
+                ));
                 return true;
             }
             _ => {}
@@ -66,7 +78,9 @@ impl HorrorPanel {
             self.waits = &self.waits[1..];
             self.start = None;
         }
-        if !waiting && std::mem::take(&mut self.clear_noise) { *weight = 0.0; }
+        if !waiting && std::mem::take(&mut self.clear_noise) {
+            *weight = 0.0;
+        }
         waiting
     }
 }
@@ -77,10 +91,23 @@ fn horror_day29_noise_changes_at_line_boundaries_before_yugami() {
     let mut active = vec!["SatujinNoise"];
     let mut weight = 0.02;
     let mut tween = None;
-    for (suffix, expected) in [("003", 0.0), ("005", 0.05), ("006", 0.05), ("006_pi", 0.05),
-                               ("008", 0.0), ("011", 0.02), ("012", 0.0), ("020", 0.02), ("021", 0.0), ("026", 0.02)] {
+    for (suffix, expected) in [
+        ("003", 0.0),
+        ("005", 0.05),
+        ("006", 0.05),
+        ("006_pi", 0.05),
+        ("008", 0.0),
+        ("011", 0.02),
+        ("012", 0.0),
+        ("020", 0.02),
+        ("021", 0.0),
+        ("026", 0.02),
+    ] {
         let id = format!("Ending_KowaiInternet_Day5_LINE{suffix}");
-        assert_eq!(panel.after_line(&id, &mut active, &mut weight, &mut tween, 10.0), suffix == "026");
+        assert_eq!(
+            panel.after_line(&id, &mut active, &mut weight, &mut tween, 10.0),
+            suffix == "026"
+        );
         assert_eq!(weight, expected);
         if suffix == "006" {
             assert!(panel.flipped(100) && panel.waiting(true, &mut weight));
@@ -105,8 +132,13 @@ fn horror_day29_clicks_consume_one_flip_or_delay_and_keep_noise_through_line_six
     assert_eq!(w, 0.05);
     assert!(!p.flipped(110) && !p.waiting(false, &mut w));
     assert_eq!(w, 0.0);
-    for (line, flips) in [("014_pi", &[true, false, true, false, false][..]), ("018", &[false, false]),
-                          ("024", &[false, false]), ("006_pi", &[false]), ("009_pi", &[false])] {
+    for (line, flips) in [
+        ("014_pi", &[true, false, true, false, false][..]),
+        ("018", &[false, false]),
+        ("024", &[false, false]),
+        ("006_pi", &[false]),
+        ("009_pi", &[false]),
+    ] {
         p.cue(&format!("Ending_KowaiInternet_Day5_LINE{line}"));
         for (i, &flip) in flips.iter().enumerate() {
             assert_eq!(p.flipped(i as u64), flip);
@@ -127,32 +159,58 @@ fn horror_panel_pulses_start_on_render() {
         assert!(!panel.flipped(500 + duration));
     }
     panel.cue("Ending_KowaiInternet_Day5_LINE014_pi");
-    assert_eq!([0, 99, 100, 199, 200, 299, 300].map(|t| panel.flipped(t)), [true, true, false, false, true, true, false]);
+    assert_eq!(
+        [0, 99, 100, 199, 200, 299, 300].map(|t| panel.flipped(t)),
+        [true, true, false, false, true, true, false]
+    );
 }
 
-
-pub(super) struct PostFx { mat: Material, panel: bool }
+pub(super) struct PostFx {
+    mat: Material,
+    panel: bool,
+}
 
 impl PostFx {
-
     pub(super) fn new(effect: &str) -> Option<Self> {
         let frag = needy::postfx::fragment_source(effect)?;
         let panel = PANEL_PROFILES.contains(&effect);
-        let mut uniforms = vec![UniformDesc::new("weight", UniformType::Float1), UniformDesc::new("time", UniformType::Float1)];
+        let mut uniforms = vec![
+            UniformDesc::new("weight", UniformType::Float1),
+            UniformDesc::new("time", UniformType::Float1),
+        ];
         if panel {
             uniforms.push(UniformDesc::new("panelScale", UniformType::Float1));
             uniforms.push(UniformDesc::new("panelExtra", UniformType::Float1));
         }
-        let mat = load_material(ShaderSource::Glsl { vertex: FX_VERT, fragment: &frag }, MaterialParams {
-            uniforms,
-            ..Default::default()
-        }).map_err(|error| eprintln!("PostFX {effect}: {error:?}")).ok()?;
+        let mat = load_material(
+            ShaderSource::Glsl {
+                vertex: FX_VERT,
+                fragment: &frag,
+            },
+            MaterialParams {
+                uniforms,
+                ..Default::default()
+            },
+        )
+        .map_err(|error| eprintln!("PostFX {effect}: {error:?}"))
+        .ok()?;
         Some(Self { mat, panel })
     }
 
     fn apply_to(&self, src: &Texture2D, weight: f32, tilt: f32) {
         self.bind(weight);
-        draw_texture_ex(src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), rotation: -tilt, flip_y: false, ..Default::default() });
+        draw_texture_ex(
+            src,
+            0.0,
+            0.0,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(screen_width(), screen_height())),
+                rotation: -tilt,
+                flip_y: false,
+                ..Default::default()
+            },
+        );
         gl_use_default_material();
     }
 
@@ -181,17 +239,23 @@ impl PanelFades {
     pub(super) fn sync_materials(&self, materials: &mut HashMap<&'static str, PostFx>) {
         let Some(effects) = &self.effects else { return };
         let profiles = || effects.volumes.iter().filter_map(|v| v.profile);
-        if profiles().all(|name| materials.contains_key(name)) { return; }
+        if profiles().all(|name| materials.contains_key(name)) {
+            return;
+        }
         materials.retain(|name, _| !PANEL_PROFILES.contains(name) || profiles().any(|p| p == *name));
         for name in profiles() {
             if !materials.contains_key(name) {
-                if let Some(fx) = PostFx::new(name) { materials.insert(name, fx); }
+                if let Some(fx) = PostFx::new(name) {
+                    materials.insert(name, fx);
+                }
             }
         }
     }
 
     fn passes(&self) -> impl Iterator<Item = (&'static str, f32)> + '_ {
-        self.effects.iter().flat_map(|effects| &effects.volumes)
+        self.effects
+            .iter()
+            .flat_map(|effects| &effects.volumes)
             .filter(|v| v.active && v.weight > 0.0)
             .filter_map(|v| Some((v.profile?, v.weight.min(1.0))))
     }
@@ -211,8 +275,12 @@ impl PanelFades {
     }
 
     pub(super) fn retain(&mut self, active: &[&str]) {
-        if !active.contains(&"Otona") { self.otona = None; }
-        if !active.contains(&"Noisy") { self.noisy = None; }
+        if !active.contains(&"Otona") {
+            self.otona = None;
+        }
+        if !active.contains(&"Noisy") {
+            self.noisy = None;
+        }
     }
 
     fn weight(&self, name: &str, shared: f32, now: f64) -> f32 {
@@ -220,7 +288,8 @@ impl PanelFades {
             "Otona" => self.otona,
             "Noisy" => self.noisy,
             _ => None,
-        }.map_or(shared, |t| t.sample(now).0)
+        }
+        .map_or(shared, |t| t.sample(now).0)
     }
 }
 
@@ -261,7 +330,13 @@ pub(super) struct Anmaku {
 impl Anmaku {
     pub(super) fn start(&mut self, active: &mut Vec<&'static str>, target: f32, now: f64) {
         needy::postfx::switch_enable(active, "Anmaku");
-        self.tween = Some(needy::postfx::Tween::new(0.0, target, 0.8, needy::postfx::Ease::OutQuad, now));
+        self.tween = Some(needy::postfx::Tween::new(
+            0.0,
+            target,
+            0.8,
+            needy::postfx::Ease::OutQuad,
+            now,
+        ));
     }
 
     pub(super) fn reset(&mut self) {
@@ -269,7 +344,9 @@ impl Anmaku {
     }
 
     pub(super) fn sample(&mut self, active: &[&str], now: f64) -> Option<f32> {
-        if !active.contains(&"Anmaku") { self.reset(); }
+        if !active.contains(&"Anmaku") {
+            self.reset();
+        }
         self.tween.map(|t| t.sample(now).0)
     }
 }
@@ -326,10 +403,7 @@ fn noise_passes_keep_the_last_twenty_ms_of_out_expo() {
     ] {
         assert!((day_tail - 1.0 / 512.0).abs() < 0.000001);
         assert!((poem_tail - 1.0 / 512.0).abs() < 0.000001);
-        assert!(noise_passes(day_tail, poem_tail).eq([
-            ("DayPassingNoise", day_tail),
-            ("PoemNoise", poem_tail),
-        ]));
+        assert!(noise_passes(day_tail, poem_tail).eq([("DayPassingNoise", day_tail), ("PoemNoise", poem_tail),]));
     }
     let poem_end = poem::clean_frame(poem::CLEAN_NOISE).noise;
     for day_end in [
@@ -367,14 +441,20 @@ pub(super) fn composite(
     for k in shader_active {
         let weight = fades.weight(k, pass_weight(k, shader_w, anmaku), now);
         if weight > 0.0 {
-            if let Some(fx) = post_fx.get(*k) { fx_list.push((fx, weight)); }
+            if let Some(fx) = post_fx.get(*k) {
+                fx_list.push((fx, weight));
+            }
         }
     }
     for (name, weight) in fades.passes() {
-        if let Some(fx) = post_fx.get(name) { fx_list.push((fx, weight)); }
+        if let Some(fx) = post_fx.get(name) {
+            fx_list.push((fx, weight));
+        }
     }
     for (name, weight) in noise_passes(daypass_noise, poem_noise) {
-        if let Some(fx) = post_fx.get(name) { fx_list.push((fx, weight)); }
+        if let Some(fx) = post_fx.get(name) {
+            fx_list.push((fx, weight));
+        }
     }
     if fx_list.len() < 2 && scratch.as_ref().is_some_and(|(_, last)| now - last > 10.) {
         *scratch = None;
@@ -387,7 +467,18 @@ pub(super) fn composite(
             copy.apply_to(&main.texture, 1.0, tilt);
             return;
         }
-        draw_texture_ex(&main.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), rotation: -tilt, flip_y: RT_PLAIN_FLIP, ..Default::default() });
+        draw_texture_ex(
+            &main.texture,
+            0.0,
+            0.0,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(sw, sh)),
+                rotation: -tilt,
+                flip_y: RT_PLAIN_FLIP,
+                ..Default::default()
+            },
+        );
     } else {
         let (second, last) = scratch.get_or_insert_with(|| (post_target(sw, sh), now));
         *last = now;
@@ -396,14 +487,34 @@ pub(super) fn composite(
         let mut dst_first = true;
         for (fx, w) in fx_list {
             let dst = targets[usize::from(dst_first)].clone();
-            set_camera(&camera_for_rt(sw, sh, Viewport { k: 1.0, ox: 0.0, oy: 0.0 }, dst.clone()));
+            set_camera(&camera_for_rt(
+                sw,
+                sh,
+                Viewport {
+                    k: 1.0,
+                    ox: 0.0,
+                    oy: 0.0,
+                },
+                dst.clone(),
+            ));
             clear_background(Color::new(0.0, 0.0, 0.0, 1.0));
             fx.apply_to(&src, w, 0.0);
             set_default_camera();
             src = dst.texture.clone();
             dst_first = !dst_first;
         }
-        draw_texture_ex(&src, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(sw, sh)), rotation: -tilt, flip_y: false, ..Default::default() });
+        draw_texture_ex(
+            &src,
+            0.0,
+            0.0,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(sw, sh)),
+                rotation: -tilt,
+                flip_y: false,
+                ..Default::default()
+            },
+        );
     }
 }
 
@@ -421,7 +532,10 @@ fn panel_passes_follow_sampled_volumes_without_shared_fades() {
     assert_eq!(sample("Yachin", "in", 0.0), [("grandendlv2", 1.0)]);
     assert_eq!(sample("Yachin", "win", 0.3), [("grandendlv2", 1.0)]);
     let passes = sample("Yachin", "win_stop", 10.0 / 60.0);
-    assert_eq!(passes.iter().map(|p| p.0).collect::<Vec<_>>(), ["grandend", "grandendlv2"]);
+    assert_eq!(
+        passes.iter().map(|p| p.0).collect::<Vec<_>>(),
+        ["grandend", "grandendlv2"]
+    );
     assert!(passes.iter().all(|p| (p.1 - 0.5).abs() < 0.00001));
     assert!(sample("Yachin", "out", 1.0).is_empty());
     assert_eq!(sample("Yachin", "idle", 0.0), [("grandend", 1.0), ("grandendlv2", 1.0)]);

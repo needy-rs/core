@@ -1,15 +1,15 @@
-use macroquad::prelude::*;
 use super::get_time;
+use super::{
+    audio::{sound_pcm_bytes, Audio},
+    fonts::{EMOJI_TEX, FONTS},
+};
+use macroquad::prelude::*;
 use needy::scene;
 use std::collections::{HashMap, HashSet};
-use super::{audio::{Audio, sound_pcm_bytes}, fonts::{EMOJI_TEX, FONTS}};
 
 pub(super) const TEX_MAX_COUNT: usize = 256;
 pub(super) const TEX_MAX_BYTES: usize = 96 * 1024 * 1024;
 const RETRY_FRAMES: u64 = 120;
-
-
-
 
 pub(super) struct TexCache {
     pub(super) map: HashMap<String, Option<Texture2D>>,
@@ -24,26 +24,44 @@ pub(super) struct TexCache {
 
 impl std::ops::Deref for TexCache {
     type Target = HashMap<String, Option<Texture2D>>;
-    fn deref(&self) -> &Self::Target { &self.map }
+    fn deref(&self) -> &Self::Target {
+        &self.map
+    }
 }
 impl std::ops::DerefMut for TexCache {
-    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.map }
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.map
+    }
 }
 
 impl TexCache {
     pub(super) fn new() -> Self {
-        Self { map: HashMap::new(), last_used: HashMap::new(), sizes: HashMap::new(), failed_at: HashMap::new(), bytes: 0, frame: 0 }
+        Self {
+            map: HashMap::new(),
+            last_used: HashMap::new(),
+            sizes: HashMap::new(),
+            failed_at: HashMap::new(),
+            bytes: 0,
+            frame: 0,
+        }
     }
 
-    pub(super) fn tick(&mut self) -> u64 { self.frame += 1; self.frame }
-
+    pub(super) fn tick(&mut self) -> u64 {
+        self.frame += 1;
+        self.frame
+    }
 
     pub(super) fn touch(&mut self, png: &str) {
-        if let Some(v) = self.last_used.get_mut(png) { *v = self.frame; }
+        if let Some(v) = self.last_used.get_mut(png) {
+            *v = self.frame;
+        }
     }
 
     pub(super) fn put(&mut self, png: String, t: Option<Texture2D>) {
-        let bytes = t.as_ref().map(|t| t.width() as usize * t.height() as usize * 4).unwrap_or(0);
+        let bytes = t
+            .as_ref()
+            .map(|t| t.width() as usize * t.height() as usize * 4)
+            .unwrap_or(0);
         self.insert_sized(png, t, bytes);
     }
 
@@ -54,30 +72,35 @@ impl TexCache {
         }
     }
 
-
     pub(super) fn insert_sized(&mut self, png: String, t: Option<Texture2D>, bytes: usize) {
         if t.is_none() && bytes == 0 {
             self.failed_at.insert(png.clone(), self.frame);
         } else {
             self.failed_at.remove(&png);
         }
-        if let Some(old) = self.sizes.insert(png.clone(), bytes) { self.bytes = self.bytes.saturating_sub(old); }
+        if let Some(old) = self.sizes.insert(png.clone(), bytes) {
+            self.bytes = self.bytes.saturating_sub(old);
+        }
         self.bytes += bytes;
         self.map.insert(png.clone(), t);
         self.last_used.insert(png, self.frame);
     }
 
     pub(super) fn remove(&mut self, png: &str) {
-        if let Some(b) = self.sizes.remove(png) { self.bytes = self.bytes.saturating_sub(b); }
+        if let Some(b) = self.sizes.remove(png) {
+            self.bytes = self.bytes.saturating_sub(b);
+        }
         self.map.remove(png);
         self.last_used.remove(png);
         self.failed_at.remove(png);
     }
 
-    pub(super) fn total_bytes(&self) -> usize { self.bytes }
-    pub(super) fn len(&self) -> usize { self.map.len() }
-
-
+    pub(super) fn total_bytes(&self) -> usize {
+        self.bytes
+    }
+    pub(super) fn len(&self) -> usize {
+        self.map.len()
+    }
 
     pub(super) fn evict_plan(&self, used: &HashSet<String>, pinned: &HashSet<String>) -> Vec<String> {
         let mut plan = Vec::new();
@@ -92,9 +115,13 @@ impl TexCache {
                 .collect();
             rest.sort_by_key(|(_, v)| *v);
             for (k, _) in rest {
-                if keep_count <= TEX_MAX_COUNT && keep_bytes <= TEX_MAX_BYTES { break; }
+                if keep_count <= TEX_MAX_COUNT && keep_bytes <= TEX_MAX_BYTES {
+                    break;
+                }
                 let bytes = self.sizes[k];
-                if keep_count <= TEX_MAX_COUNT && bytes == 0 { continue; }
+                if keep_count <= TEX_MAX_COUNT && bytes == 0 {
+                    continue;
+                }
                 keep_bytes = keep_bytes.saturating_sub(bytes);
                 keep_count = keep_count.saturating_sub(1);
                 plan.push(k.clone());
@@ -103,11 +130,14 @@ impl TexCache {
         plan
     }
 
-
     pub(super) fn finish_frame(&mut self, used: HashSet<String>, pinned: &HashSet<String>) -> usize {
-        for png in &used { self.touch(png); }
+        for png in &used {
+            self.touch(png);
+        }
         let plan = self.evict_plan(&used, pinned);
-        for k in &plan { self.remove(k); }
+        for k in &plan {
+            self.remove(k);
+        }
         self.tick();
         plan.len()
     }
@@ -123,17 +153,25 @@ pub(super) fn scene_asset_path(png: &str) -> String {
 }
 
 pub(super) async fn ensure_tex(tex: &mut TexCache, png: &str) {
-    if png == "__solid" { return; }
+    if png == "__solid" {
+        return;
+    }
     if !tex.needs_load(png) {
         tex.touch(png);
         return;
     }
-    if std::env::var("NEEDY_TEX_LOG").is_ok() { eprintln!("TEX load {png} t={:.3}", get_time()); }
-    let t = load_texture(needy::assets::resolve(&scene_asset_path(png))).await.ok().map(|t| { t.set_filter(FilterMode::Nearest); t });
+    if std::env::var("NEEDY_TEX_LOG").is_ok() {
+        eprintln!("TEX load {png} t={:.3}", get_time());
+    }
+    let t = load_texture(needy::assets::resolve(&scene_asset_path(png)))
+        .await
+        .ok()
+        .map(|t| {
+            t.set_filter(FilterMode::Nearest);
+            t
+        });
     tex.put(png.to_string(), t);
 }
-
-
 
 pub(super) async fn ensure_window_assets(items: &[scene::Item], tex: &mut TexCache) {
     let mut fonts = Vec::new();
@@ -142,50 +180,67 @@ pub(super) async fn ensure_window_assets(items: &[scene::Item], tex: &mut TexCac
             ensure_tex(tex, &sp.png).await;
         } else if matches!(item.kind, scene::Kind::Text { .. }) {
             if let Some(key) = super::fonts::label_font_key(&item.path) {
-                if !fonts.contains(&key) { fonts.push(key); }
+                if !fonts.contains(&key) {
+                    fonts.push(key);
+                }
             }
         }
     }
-    if !fonts.is_empty() { super::fonts::panel_fonts_used(); }
-    for key in fonts { super::fonts::ensure_font(key).await; }
+    if !fonts.is_empty() {
+        super::fonts::panel_fonts_used();
+    }
+    for key in fonts {
+        super::fonts::ensure_font(key).await;
+    }
 }
 
 pub(super) async fn ensure_item_tex(items: &[scene::Item], tex: &mut TexCache) {
     for it in items {
-        if let Some(sp) = it.sprite() { ensure_tex(tex, &sp.png).await; }
+        if let Some(sp) = it.sprite() {
+            ensure_tex(tex, &sp.png).await;
+        }
     }
 }
-
-
 
 pub(super) fn pinned_textures() -> HashSet<String> {
     let mut p: HashSet<String> = needy::notifications::TEXTURES.iter().map(|s| s.to_string()).collect();
     p.insert("icon_pinkheart.png".into());
-
 
     p
 }
 
 pub(super) fn read_vm_rss_kb() -> Option<u64> {
     let s = std::fs::read_to_string("/proc/self/status").ok()?;
-    s.lines().find_map(|l| l.strip_prefix("VmRSS:").and_then(|r| r.split_whitespace().next()?.parse().ok()))
+    s.lines().find_map(|l| {
+        l.strip_prefix("VmRSS:")
+            .and_then(|r| r.split_whitespace().next()?.parse().ok())
+    })
 }
-
 
 pub(super) fn mem_log(tex: &TexCache, audio: &Audio, clips: usize) {
     let Ok(v) = std::env::var("NEEDY_MEM_LOG") else { return };
     let interval: f64 = v.parse().unwrap_or(2.0_f64).max(0.25);
     let now = get_time();
     let last = MEM_LAST.with(|c| c.get());
-    if last.is_finite() && now - last < interval { return; }
+    if last.is_finite() && now - last < interval {
+        return;
+    }
     MEM_LAST.with(|c| c.set(now));
     let rss = read_vm_rss_kb().map(|kb| kb as f64 / 1024.0).unwrap_or(f64::NAN);
     #[cfg(not(target_arch = "wasm32"))]
     let audio_bytes: usize = audio.loaded.values().map(|s| s.pcm_bytes).sum();
     #[cfg(target_arch = "wasm32")]
     let audio_bytes: usize = audio.loaded.keys().map(|k| sound_pcm_bytes(k)).sum();
-    let bgm = audio.loaded.keys().filter(|k| sound_pcm_bytes(k) > 8 * 1024 * 1024).count();
-    let emoji_bytes = EMOJI_TEX.with(|t| t.borrow().as_ref().map_or(0, |t| t.width() as usize * t.height() as usize * 4));
+    let bgm = audio
+        .loaded
+        .keys()
+        .filter(|k| sound_pcm_bytes(k) > 8 * 1024 * 1024)
+        .count();
+    let emoji_bytes = EMOJI_TEX.with(|t| {
+        t.borrow()
+            .as_ref()
+            .map_or(0, |t| t.width() as usize * t.height() as usize * 4)
+    });
     let fonts = FONTS.with(|m| m.borrow().len());
     let managed_tex = macroquad::telemetry::textures_count();
     eprintln!(
@@ -195,7 +250,6 @@ pub(super) fn mem_log(tex: &TexCache, audio: &Audio, clips: usize) {
         emoji_bytes as f64 / 1048576.0,
     );
 }
-
 
 pub(super) fn finish_frame(tex: &mut TexCache, audio: &Audio, clips: usize) {
     super::input::discard_text();
@@ -211,7 +265,12 @@ pub(super) fn finish_frame(tex: &mut TexCache, audio: &Audio, clips: usize) {
     static PINNED: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(pinned_textures);
     let evicted = tex.finish_frame(used, &PINNED);
     if evicted > 0 && std::env::var("NEEDY_TEX_LOG").is_ok() {
-        eprintln!("TEX evict {evicted} t={:.3} left={} ({:.1}MB)", get_time(), tex.len(), tex.total_bytes() as f64 / 1048576.0);
+        eprintln!(
+            "TEX evict {evicted} t={:.3} left={} ({:.1}MB)",
+            get_time(),
+            tex.len(),
+            tex.total_bytes() as f64 / 1048576.0
+        );
     }
     mem_log(tex, audio, clips);
 }
@@ -226,8 +285,12 @@ fn trim_after_loading(frame: u64, decoding: bool) {
     if count != previous || pending != decoding {
         LAST.set((count, decoding, frame));
     } else if !decoding && frame == changed + 8 {
-        extern "C" { fn malloc_trim(pad: usize) -> i32; }
-        unsafe { malloc_trim(0); }
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        unsafe {
+            malloc_trim(0);
+        }
     }
 }
 
@@ -258,7 +321,10 @@ mod tests {
         }
         assert_eq!(loads, 192);
         cache.insert_sized("large".into(), None, TEX_MAX_BYTES);
-        assert_eq!(cache.finish_frame(HashSet::from(["large".into()]), &HashSet::new()), 192);
+        assert_eq!(
+            cache.finish_frame(HashSet::from(["large".into()]), &HashSet::new()),
+            192
+        );
         assert_eq!(cache.total_bytes(), TEX_MAX_BYTES);
     }
 
@@ -290,7 +356,9 @@ mod tests {
         assert_eq!(cache.finish_frame(HashSet::new(), &HashSet::new()), 1);
         assert!(!cache.needs_load("missing"));
         assert_eq!(cache.total_bytes(), 0);
-        for n in 0..TEX_MAX_COUNT { cache.insert_sized(n.to_string(), None, 4); }
+        for n in 0..TEX_MAX_COUNT {
+            cache.insert_sized(n.to_string(), None, 4);
+        }
         assert_eq!(cache.finish_frame(HashSet::new(), &HashSet::new()), 1);
         assert!(cache.needs_load("missing"));
     }

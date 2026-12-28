@@ -14,12 +14,6 @@ impl Sound {
         stop_target(&self.category) == StopTarget::Bgm
     }
 
-    
-    
-    
-    
-    
-    
     pub fn volume(&self) -> f32 {
         mixer_gain(&self.category)
     }
@@ -41,19 +35,18 @@ impl Sound {
 }
 
 fn slider_gain(value: f32) -> f32 {
-    if value == 0.0 { db_to_gain(-96.0) } else { value }
+    if value == 0.0 {
+        db_to_gain(-96.0)
+    } else {
+        value
+    }
 }
-
 
 pub fn db_to_gain(db: f32) -> f32 {
     10f32.powf(db / 20.0)
 }
 
-
 pub const MASTER_GAIN: f32 = 0.381_838_56;
-
-
-
 
 pub fn mixer_gain(category: &str) -> f32 {
     MASTER_GAIN * group_gain(category)
@@ -72,7 +65,6 @@ fn group_gain(category: &str) -> f32 {
     db_to_gain(db)
 }
 
-
 pub fn catalog() -> Vec<Sound> {
     serde_json::from_str(SOUNDS_JSON).expect("data/sounds.json invalid")
 }
@@ -84,8 +76,6 @@ pub fn find<'a>(all: &'a [Sound], id: &str) -> Option<&'a Sound> {
 pub fn path(s: &Sound) -> String {
     format!("assets/audio/{}", s.file)
 }
-
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopTarget {
@@ -101,15 +91,11 @@ pub fn stop_target(category: &str) -> StopTarget {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BgmUpdate {
     Unchanged,
     Switched { previous: Option<String> },
 }
-
-
-
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Channels {
@@ -124,7 +110,9 @@ impl Channels {
             return BgmUpdate::Unchanged;
         }
         self.stopped_bgm = None;
-        BgmUpdate::Switched { previous: self.bgm.replace(id.to_string()) }
+        BgmUpdate::Switched {
+            previous: self.bgm.replace(id.to_string()),
+        }
     }
 
     pub fn stop_bgm(&mut self) -> Option<String> {
@@ -154,9 +142,9 @@ impl Channels {
     pub fn stop_by_type(&mut self, id: &str, catalog: &[Sound]) -> Vec<String> {
         let target = find(catalog, id);
         let same_source = |playing: &str| {
-            playing == id || target.is_some_and(|sound| {
-                find(catalog, playing).is_some_and(|other| other.category == sound.category)
-            })
+            playing == id
+                || target
+                    .is_some_and(|sound| find(catalog, playing).is_some_and(|other| other.category == sound.category))
         };
         let mut stopped = Vec::new();
         if self.bgm.as_deref().is_some_and(same_source) {
@@ -179,32 +167,23 @@ impl Channels {
     }
 }
 
-
-
-
 pub const BGM_VOLUME_DEFAULT: i32 = 60;
-
 
 pub const SE_VOLUME_DEFAULT: i32 = 80;
 
-
-
-
 pub fn channel_gain(percent: i32) -> f32 {
-    if percent <= 0 { db_to_gain(-96.0) } else { percent.min(100) as f32 / 100.0 }
+    if percent <= 0 {
+        db_to_gain(-96.0)
+    } else {
+        percent.min(100) as f32 / 100.0
+    }
 }
 
-
-
-
 pub const SE_BLUESCREEN: &str = "SE_bluescreen";
-
-
 
 pub fn ending_screen_audio() -> (bool, &'static str) {
     (true, SE_BLUESCREEN)
 }
-
 
 pub const BOOT_SE_PIKO: &str = "SE_BIOS_piko";
 pub const BOOT_SE_HDD: &str = "SE_BIOS_HDD";
@@ -212,18 +191,12 @@ pub const BOOT_SE_BOOT: &str = "SE_Boot";
 pub const BOOT_SE_CAUTION: &str = "SE_Boot_Caution";
 pub const BOOT_BGM_PV: &str = "BGM_OP_PV";
 
-
 pub const BOOT_HDD_DELAY_MS: u32 = 1400;
-
-
 
 pub const MV_BGM_DELAY_MS: u32 = 2000;
 pub const MV_DURATION_MS: u32 = 224_000;
 
-
 pub type BgmOp = (u32, Option<&'static str>);
-
-
 
 pub fn mv_bgm_ops() -> [BgmOp; 3] {
     [
@@ -232,9 +205,6 @@ pub fn mv_bgm_ops() -> [BgmOp; 3] {
         (MV_DURATION_MS, Some("BGM_InternetOverdose8bit")),
     ]
 }
-
-
-
 
 pub fn start_cast_bgm(day: i32, followers: i32) -> &'static str {
     let mut id = "BGM_mainloop_kenjo";
@@ -252,7 +222,6 @@ pub fn start_cast_bgm(day: i32, followers: i32) -> &'static str {
     }
     id
 }
-
 
 pub fn mainloop_bgm(day: i32, followers: i32, horror: bool) -> Option<&'static str> {
     if day == 1 || (horror && day > 27) {
@@ -274,18 +243,7 @@ pub fn mainloop_bgm(day: i32, followers: i32, horror: bool) -> Option<&'static s
     Some(id)
 }
 
-
-
-
-
-
 pub const SHADER_AUDIO_EFFECTS: [&str; 8] = ["Weed", "Psyche", "OD", "OD2", "OD3", "WristCut", "GoCrazy", "Kyouizon"];
-
-
-
-
-
-
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AudioFx {
@@ -324,11 +282,12 @@ impl Default for AudioFx {
     }
 }
 
-
-
-
 pub fn comment_hover_fx() -> AudioFx {
-    AudioFx { pitch_shift: 0.8, lowpass_cutoff: 1200.0, ..Default::default() }
+    AudioFx {
+        pitch_shift: 0.8,
+        lowpass_cutoff: 1200.0,
+        ..Default::default()
+    }
 }
 
 pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
@@ -362,7 +321,6 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
             fx.flange_rate = 0.1 + w * 8.0;
             fx.pitch = 1.0 - w / 1.5;
             fx.lowpass_cutoff = 22_000.0;
-            
         }
         "WristCut" => {
             fx.distortion = w / 2.0;
@@ -381,7 +339,6 @@ pub fn shader_fx(effect: Option<&str>, weight: f32) -> AudioFx {
             fx.echo_wet = w;
             fx.echo_delay_ms = 150.0 - w * 10.0;
             fx.echo_decay = 0.6;
-            
         }
         _ => {}
     }
@@ -403,8 +360,7 @@ mod tests {
         assert_eq!(r.file, "Boot.wav");
         assert_eq!(path(r), "assets/audio/Boot.wav");
         assert!(find(&c, "BGM_InternetOverdose").unwrap().is_bgm());
-        
-        
+
         let loud = find(&c, "BGM_endng_normal").unwrap();
         assert_eq!(loud.category, "BGM_LOUD");
         assert!((loud.volume() - 0.1093).abs() < 0.001, "{}", loud.volume());
@@ -417,8 +373,6 @@ mod tests {
         assert_eq!(channel_gain(57), 0.57);
     }
 
-    
-    
     #[test]
     fn flange_follows_shader_weight_and_resets() {
         for (effect, weight, depth, rate) in [
@@ -436,7 +390,15 @@ mod tests {
             approx(fx.flange_rate, rate);
         }
         let reset = shader_fx(None, 1.0);
-        assert_eq!((reset.flange_dry, reset.flange_wet, reset.flange_depth, reset.flange_rate), (1.0, 0.0, 1.0, 0.1));
+        assert_eq!(
+            (
+                reset.flange_dry,
+                reset.flange_wet,
+                reset.flange_depth,
+                reset.flange_rate
+            ),
+            (1.0, 0.0, 1.0, 0.1)
+        );
     }
 
     #[test]
@@ -470,7 +432,11 @@ mod tests {
         for sound in catalog() {
             let full = sound.playback_gain(1.0, 1.0);
             let ratio = sound.playback_gain(0.0, 0.0) / full;
-            let expected = if sound.category == "CLICK" { 1.0 } else { 0.000_015_848_932 };
+            let expected = if sound.category == "CLICK" {
+                1.0
+            } else {
+                0.000_015_848_932
+            };
             assert!((ratio - expected).abs() < 1e-10, "{}", sound.id);
         }
     }
@@ -515,7 +481,7 @@ mod tests {
         assert!(approx(mixer_gain("BANK"), db_to_gain(-8.362404 - 9.833286)));
         assert!(mixer_gain("SE_LOUD") < mixer_gain("SE_REGULAR"), "SE_LOUD тише");
         assert!(mixer_gain("BGM_LOUD") < mixer_gain("BGM_REGULAR"), "BGM_LOUD тише");
-        
+
         let c = catalog();
         let mainloop = find(&c, "BGM_mainloop_kenjo").unwrap();
         assert_eq!(mainloop.category, "BGM_LOUD");
@@ -542,10 +508,9 @@ mod tests {
 
     #[test]
     fn start_cast_bgm_has_no_day_one_silence() {
-        
         assert_eq!(start_cast_bgm(1, 1), "BGM_mainloop_kenjo");
         assert_eq!(start_cast_bgm(1, 5000), "BGM_mainloop_normal");
-        
+
         assert_eq!(start_cast_bgm(2, 10_000), "BGM_mainloop_yami");
         assert_eq!(start_cast_bgm(11, 10_000), "BGM_mainloop_middle");
         assert_eq!(start_cast_bgm(20, 1), "BGM_mainloop_shuban");
@@ -561,23 +526,28 @@ mod tests {
     fn every_catalog_file_exists_on_disk() {
         let root = env!("CARGO_MANIFEST_DIR");
         for s in catalog() {
-            assert!(std::path::Path::new(&format!("{root}/{}", path(&s))).exists(), "нет файла {}", s.file);
+            assert!(
+                std::path::Path::new(&format!("{root}/{}", path(&s))).exists(),
+                "нет файла {}",
+                s.file
+            );
         }
     }
 
     #[test]
     fn ending_screen_plays_bluescreen_after_stop_all() {
-        
         let (stop_all, se) = ending_screen_audio();
         assert!(stop_all);
         assert_eq!(se, SE_BLUESCREEN);
         let c = catalog();
         assert_eq!(find(&c, se).unwrap().file, "bluescreen.ogg");
-        
+
         let mut ch = Channels::default();
         ch.switch_bgm("BGM_mainloop_kenjo");
         ch.play_se("SE_shop");
-        if stop_all { ch.stop_all(); }
+        if stop_all {
+            ch.stop_all();
+        }
         ch.play_se(se);
         assert_eq!(ch.bgm, None);
         assert_eq!(ch.se, vec![SE_BLUESCREEN.to_string()]);
@@ -598,11 +568,19 @@ mod tests {
         let mut ch = Channels::default();
         assert_eq!(ch.switch_bgm("BGM_OP_PV"), BgmUpdate::Switched { previous: None });
         assert_eq!(ch.switch_bgm("BGM_OP_PV"), BgmUpdate::Unchanged);
-        assert_eq!(ch.switch_bgm("BGM_mainloop_kenjo"), BgmUpdate::Switched { previous: Some("BGM_OP_PV".into()) });
-        
+        assert_eq!(
+            ch.switch_bgm("BGM_mainloop_kenjo"),
+            BgmUpdate::Switched {
+                previous: Some("BGM_OP_PV".into())
+            }
+        );
+
         assert_eq!(ch.stop_bgm().as_deref(), Some("BGM_mainloop_kenjo"));
         assert_eq!(ch.bgm, None);
-        assert_eq!(ch.switch_bgm("BGM_mainloop_kenjo"), BgmUpdate::Switched { previous: None });
+        assert_eq!(
+            ch.switch_bgm("BGM_mainloop_kenjo"),
+            BgmUpdate::Switched { previous: None }
+        );
     }
 
     #[test]
@@ -618,7 +596,10 @@ mod tests {
         assert_eq!(ch.bgm, None);
         assert!(ch.stop_by_type("BGM_Train", &c).is_empty());
         assert_eq!(ch.switch_bgm("BGM_Train"), BgmUpdate::Unchanged);
-        assert_eq!(ch.switch_bgm("BGM_mainloop_kenjo"), BgmUpdate::Switched { previous: None });
+        assert_eq!(
+            ch.switch_bgm("BGM_mainloop_kenjo"),
+            BgmUpdate::Switched { previous: None }
+        );
         assert!(ch.stop_by_type("BANK_bank", &c).is_empty());
         assert_eq!(ch.bgm.as_deref(), Some("BGM_mainloop_kenjo"));
         assert_eq!(ch.stop_by_type("SE_gamePlay", &c), ["SE_gamePlay", "SE_pill_guiiin"]);
@@ -664,7 +645,10 @@ mod tests {
         assert_eq!(ch.se, [BOOT_SE_PIKO, BOOT_SE_HDD]);
         ch.play_se(BOOT_SE_CAUTION);
         ch.switch_bgm(BOOT_BGM_PV);
-        assert_eq!(ch.stop_by_type(BOOT_SE_HDD, &c), [BOOT_SE_PIKO, BOOT_SE_HDD, BOOT_SE_CAUTION]);
+        assert_eq!(
+            ch.stop_by_type(BOOT_SE_HDD, &c),
+            [BOOT_SE_PIKO, BOOT_SE_HDD, BOOT_SE_CAUTION]
+        );
         ch.play_se("SE_piporo");
         assert_eq!(ch.bgm.as_deref(), Some(BOOT_BGM_PV), "BGM_OP_PV не остановлен");
         assert_eq!(ch.se, ["SE_piporo"]);
@@ -756,7 +740,6 @@ mod tests {
         }
         assert_eq!(shader_fx(Some("OD"), 0.0).pitch, 1.0);
 
-        
         for effect in SHADER_AUDIO_EFFECTS {
             let fx = shader_fx(Some(effect), 0.0);
             approx(fx.pitch, 1.0);
@@ -765,7 +748,6 @@ mod tests {
                 approx(fx.lowpass_cutoff, 22_000.0);
             }
             match effect {
-                
                 "Psyche" => approx(fx.highpass_cutoff, 1_000.0),
                 _ => approx(fx.highpass_cutoff, 10.0),
             }
@@ -784,13 +766,17 @@ mod tests {
         assert_eq!(ops[0], (0, None), "PlayMV: StopBgm перед роликом");
         assert_eq!(ops[1], (2000, Some("BGM_InternetOverdose")));
         assert_eq!(ops[2], (224_000, Some("BGM_InternetOverdose8bit")));
-        
+
         let mut ch = Channels::default();
         ch.switch_bgm("BGM_mainloop_kenjo");
         for (_, op) in ops {
             match op {
-                None => { ch.stop_bgm(); }
-                Some(id) => { ch.switch_bgm(id); }
+                None => {
+                    ch.stop_bgm();
+                }
+                Some(id) => {
+                    ch.switch_bgm(id);
+                }
             }
         }
         assert_eq!(ch.bgm.as_deref(), Some("BGM_InternetOverdose8bit"));

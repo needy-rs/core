@@ -31,8 +31,15 @@
                     last_saved_day = g.status.get(StatusType::DayIndex);
 
                     restore_history(&mut g, &mut jine_msgs, &mut jine_births, &mut jine_part, &mut timeline);
-                    timeline.restore_localized(g.status.get(StatusType::DayIndex), &tweets_t, &krep_t, needy::settings::current_lang(), &mut roll);
-                    last_day = -1; last_part = -1;
+                    timeline.restore_localized(
+                        g.status.get(StatusType::DayIndex),
+                        &tweets_t,
+                        &krep_t,
+                        needy::settings::current_lang(),
+                        &mut roll,
+                    );
+                    last_day = -1;
+                    last_part = -1;
 
                     let c = load_scene_windows(&mut g, &mut roll);
                     if g.wrist_event_pending() {

@@ -66,19 +66,38 @@ fn night_thresholds_and_priority() {
                         g.status.set(Love, love);
                         g.status.set(Yami, yami);
                         let mut expected = None;
-                        if psyche > 4 && !gedatsu { expected = Some("Ending_Meta"); }
-                        if love == 0 { expected = Some("Ending_Ntr"); }
-                        if yami == g.status.get_max(Yami) { expected = Some("Ending_Megaten"); }
-                        if love == g.status.get_max(Love) { expected = Some("Ending_Sukisuki"); }
-                        if yami == 0 { expected = Some("Ending_Healthy"); }
-                        if stress == 120 { expected = Some("Ending_Stressful"); }
+                        if psyche > 4 && !gedatsu {
+                            expected = Some("Ending_Meta");
+                        }
+                        if love == 0 {
+                            expected = Some("Ending_Ntr");
+                        }
+                        if yami == g.status.get_max(Yami) {
+                            expected = Some("Ending_Megaten");
+                        }
+                        if love == g.status.get_max(Love) {
+                            expected = Some("Ending_Sukisuki");
+                        }
+                        if yami == 0 {
+                            expected = Some("Ending_Healthy");
+                        }
+                        if stress == 120 {
+                            expected = Some("Ending_Stressful");
+                        }
                         let events = g.enter_night_with_history(16, &mut |n| {
                             assert_eq!(n, 100);
                             66
                         });
-                        let endings: Vec<_> = events.iter().map(String::as_str)
-                            .filter(|id| id.starts_with("Ending_")).collect();
-                        assert_eq!(endings, expected.as_slice(), "{stress} {love} {yami} {psyche} {gedatsu}");
+                        let endings: Vec<_> = events
+                            .iter()
+                            .map(String::as_str)
+                            .filter(|id| id.starts_with("Ending_"))
+                            .collect();
+                        assert_eq!(
+                            endings,
+                            expected.as_slice(),
+                            "{stress} {love} {yami} {psyche} {gedatsu}"
+                        );
                         let meta = expected == Some("Ending_Meta");
                         assert_eq!(g.flags.now_ending, meta);
                         assert_eq!(g.flags.ending_meta, meta);
@@ -108,7 +127,11 @@ fn megaten_roll_boundaries_before_ntr() {
                 let mut ranges = vec![];
                 let events = g.enter_night_with_history(seen, &mut |n| {
                     ranges.push(n);
-                    if n == 100 { first } else { second }
+                    if n == 100 {
+                        first
+                    } else {
+                        second
+                    }
                 });
                 let extra = seen > 15 && first != 66;
                 assert_eq!(ranges, if extra { vec![100, 20] } else { vec![100] });

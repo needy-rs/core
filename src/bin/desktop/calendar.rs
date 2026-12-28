@@ -1,13 +1,19 @@
-use macroquad::prelude::*;
-use super::get_time;
-use needy::{daypass, game::Game, scene::{self, CANVAS_W}, status::StatusType, stream::Lang};
-use super::{fonts::FONT, textures::TexCache};
-#[cfg(not(target_os = "android"))]
-use super::fonts::{measure_advance, text};
-#[cfg(target_os = "android")]
-use super::fonts::{calendar_text as text, calendar_width as measure_advance};
 #[cfg(target_os = "android")]
 use super::data_dir;
+#[cfg(target_os = "android")]
+use super::fonts::{calendar_text as text, calendar_width as measure_advance};
+#[cfg(not(target_os = "android"))]
+use super::fonts::{measure_advance, text};
+use super::get_time;
+use super::{fonts::FONT, textures::TexCache};
+use macroquad::prelude::*;
+use needy::{
+    daypass,
+    game::Game,
+    scene::{self, CANVAS_W},
+    status::StatusType,
+    stream::Lang,
+};
 
 #[derive(serde::Deserialize)]
 struct BitmapFont {
@@ -20,17 +26,27 @@ struct BitmapFont {
 
 impl BitmapFont {
     fn load_texture(&mut self) {
-        let Ok(bytes) = super::read_asset(&format!("assets/scene/{}", self.atlas)) else { return };
-        let Ok(image) = image::load_from_memory(&bytes) else { return };
+        let Ok(bytes) = super::read_asset(&format!("assets/scene/{}", self.atlas)) else {
+            return;
+        };
+        let Ok(image) = image::load_from_memory(&bytes) else {
+            return;
+        };
         let rgba = image.to_rgba8();
-        let pixels: Vec<_> = rgba.as_raw().chunks_exact(4).flat_map(|p| [255, 255, 255, p[3]]).collect();
+        let pixels: Vec<_> = rgba
+            .as_raw()
+            .chunks_exact(4)
+            .flat_map(|p| [255, 255, 255, p[3]])
+            .collect();
         let texture = Texture2D::from_rgba8(rgba.width() as u16, rgba.height() as u16, &pixels);
         texture.set_filter(FilterMode::Nearest);
         self.texture = Some(texture);
     }
 
     fn width(&self, label: &str, size: f32) -> Option<f32> {
-        label.chars().try_fold(0.0, |w, c| Some(w + self.glyphs.get(&c)?[6] * size / self.point))
+        label
+            .chars()
+            .try_fold(0.0, |w, c| Some(w + self.glyphs.get(&c)?[6] * size / self.point))
     }
 
     fn draw(&self, label: &str, center: f32, baseline: f32, size: f32, color: Color) {
@@ -44,11 +60,17 @@ impl BitmapFont {
         for ch in label.chars() {
             let [u, v, w, h, bx, by, advance] = self.glyphs[&ch];
             if w > 0.0 && h > 0.0 {
-                draw_texture_ex(tex, x + bx * scale, baseline - by * scale, color, DrawTextureParams {
-                    source: Some(Rect::new(u, v, w, h)),
-                    dest_size: Some(vec2(w * scale, h * scale)),
-                    ..Default::default()
-                });
+                draw_texture_ex(
+                    tex,
+                    x + bx * scale,
+                    baseline - by * scale,
+                    color,
+                    DrawTextureParams {
+                        source: Some(Rect::new(u, v, w, h)),
+                        dest_size: Some(vec2(w * scale, h * scale)),
+                        ..Default::default()
+                    },
+                );
             }
             x += advance * scale;
         }
@@ -62,7 +84,9 @@ thread_local! {
 pub(super) fn draw_digits(label: &str, center: f32, baseline: f32, size: f32, color: Color) -> bool {
     DIGITS.with(|slot| {
         let Some(font) = slot.get() else { return false };
-        if font.texture.is_none() || font.width(label, size).is_none() { return false; }
+        if font.texture.is_none() || font.width(label, size).is_none() {
+            return false;
+        }
         font.draw(label, center, baseline, size, color);
         true
     })
@@ -75,14 +99,21 @@ pub(super) struct CalendarFonts {
 
 impl CalendarFonts {
     fn metrics() -> Self {
-        let [dates, russian]: [BitmapFont; 2] = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/calendar_fonts.json"))).expect("calendar font metrics");
-        Self { dates: std::rc::Rc::new(dates), russian }
+        let [dates, russian]: [BitmapFont; 2] =
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/calendar_fonts.json")))
+                .expect("calendar font metrics");
+        Self {
+            dates: std::rc::Rc::new(dates),
+            russian,
+        }
     }
 
     pub(super) fn load() -> Self {
         let mut fonts = Self::metrics();
         std::rc::Rc::get_mut(&mut fonts.dates).unwrap().load_texture();
-        DIGITS.with(|slot| { let _ = slot.set(fonts.dates.clone()); });
+        DIGITS.with(|slot| {
+            let _ = slot.set(fonts.dates.clone());
+        });
         fonts.russian.load_texture();
         fonts
     }
@@ -161,7 +192,11 @@ pub(super) fn draw_calendar(
         let t = get_time() as f32 - t0;
         let f = needy::daypass::frame(prev, day, part, t);
         notify_once(t, &mut notified, want_se);
-        *daypass = if f.done { None } else { Some((prev, day, part, t0, notified)) };
+        *daypass = if f.done {
+            None
+        } else {
+            Some((prev, day, part, t0, notified))
+        };
         let a = f.alpha;
         let left = super::cover_left();
         draw_cover(a);
@@ -169,25 +204,41 @@ pub(super) fn draw_calendar(
         let label = scene::day_text(f.label_day, false);
 
         if g.flags.is_horror && horror_bakes.is_none() {
-            *horror_bakes = Some(needy::daypass::horror_calendar(g.status.get(StatusType::DayIndex) as u32));
+            *horror_bakes = Some(needy::daypass::horror_calendar(
+                g.status.get(StatusType::DayIndex) as u32
+            ));
         }
         for i in 1..=30 {
             let (center, markers) = date_positions(f.scroll, i);
             let cx = 960.0 * k + center * sc;
             let screen_x = cx - left;
-            if screen_x < -200.0 * k || screen_x > screen_width() + 200.0 * k { continue; }
+            if screen_x < -200.0 * k || screen_x > screen_width() + 200.0 * k {
+                continue;
+            }
             let n = if g.flags.is_horror {
-                horror_bakes.as_ref().and_then(|b| b.get((i - 1) as usize)).cloned().unwrap_or_else(|| i.to_string())
+                horror_bakes
+                    .as_ref()
+                    .and_then(|b| b.get((i - 1) as usize))
+                    .cloned()
+                    .unwrap_or_else(|| i.to_string())
             } else {
                 i.to_string()
             };
             let nsz = 64.0 * sc;
             let row_y = 540.0 * k + daypass::HEART_Y * sc;
-            fonts.dates.draw(&n, cx, row_y + 32.0 * sc, nsz, Color::new(1.0, 1.0, 1.0, a));
+            fonts
+                .dates
+                .draw(&n, cx, row_y + 32.0 * sc, nsz, Color::new(1.0, 1.0, 1.0, a));
             let gray = 142.0 / 255.0;
             for j in 0..3 {
                 let x = 960.0 * k + (markers + j as f32 * 2.0 * 24.0 * 1.012) * sc;
-                fonts.dates.draw("▶", x + 12.0 * sc, row_y + 80.0 * sc, 24.0 * sc, Color::new(gray, gray, gray, a));
+                fonts.dates.draw(
+                    "▶",
+                    x + 12.0 * sc,
+                    row_y + 80.0 * sc,
+                    24.0 * sc,
+                    Color::new(gray, gray, gray, a),
+                );
             }
         }
 
@@ -195,7 +246,16 @@ pub(super) fn draw_calendar(
             let hs = needy::daypass::HEART_SIZE * sc;
             let hx = (960.0 + needy::daypass::heart_x(f.scroll) * needy::daypass::COVER_SCALE) * k;
             let hy = (540.0 + needy::daypass::HEART_Y * needy::daypass::COVER_SCALE) * k;
-            draw_texture_ex(t, hx - hs / 2.0, hy - hs / 2.0, Color::new(1.0, 1.0, 1.0, a), DrawTextureParams { dest_size: Some(vec2(hs, hs)), ..Default::default() });
+            draw_texture_ex(
+                t,
+                hx - hs / 2.0,
+                hy - hs / 2.0,
+                Color::new(1.0, 1.0, 1.0, a),
+                DrawTextureParams {
+                    dest_size: Some(vec2(hs, hs)),
+                    ..Default::default()
+                },
+            );
         }
         draw_heading_and_arrow(fonts, &label, f.arrow_dy, a, k);
 
@@ -206,11 +266,14 @@ pub(super) fn draw_calendar(
         let t = get_time() as f32 - t0;
         let y = needy::daypass::years_frame(t);
 
-
         if t >= needy::daypass::YEARS_CALLBACK && g.status.get(StatusType::DayIndex) != 100 {
             g.status.set(StatusType::DayIndex, 100);
         }
-        if y.done { *yearspass = None; } else { *yearspass = Some((prev, t0, back)); }
+        if y.done {
+            *yearspass = None;
+        } else {
+            *yearspass = Some((prev, t0, back));
+        }
         let label = needy::daypass::years_label(&scene::day_text(prev, false), y.text, frame);
         draw_cover(y.alpha);
         draw_heading_and_arrow(fonts, &label, 0.0, y.alpha, k);
@@ -250,7 +313,12 @@ mod tests {
 
     #[test]
     fn calendar_years_arrow_stays_at_rest_and_fades_with_heading() {
-        for (t, alpha) in [(0.0, 0.5), (2.0, 1.0), (4.21, 0.707107), (daypass::YEARS_TOTAL + 1.0, 0.0)] {
+        for (t, alpha) in [
+            (0.0, 0.5),
+            (2.0, 1.0),
+            (4.21, 0.707107),
+            (daypass::YEARS_TOTAL + 1.0, 0.0),
+        ] {
             let (baseline, color) = arrow_metrics(0.0, daypass::years_frame(t).alpha);
             assert_eq!(baseline, 325.0);
             assert_eq!((color.r, color.g, color.b), (1.0, 1.0, 1.0));

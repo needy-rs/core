@@ -35,7 +35,9 @@ fn decoded_movie_onset() {
             let elapsed = origin.elapsed();
             video.frame(elapsed.as_secs_f64());
             let ms = elapsed.as_millis() as u64;
-            if clock.update(ms, skip && ms >= cue, false) == Cue::Start { break; }
+            if clock.update(ms, skip && ms >= cue, false) == Cue::Start {
+                break;
+            }
             std::thread::sleep(Duration::from_millis(1));
         }
         control.play(id, quad_snd::PlaySoundParams::default());
@@ -52,7 +54,11 @@ fn decoded_movie_onset() {
             assert!(frames < 44100 * 10);
         }
         let pts = video.shown as f64 * 1000.0 / video.fps as f64;
-        println!("cue={cue} ms frame={} pts={pts:.1} ms play={start:.1} ms signal={:.1} ms (PCM offset {frames} frames)", video.shown, start + frames as f64 / 44.1);
+        println!(
+            "cue={cue} ms frame={} pts={pts:.1} ms play={start:.1} ms signal={:.1} ms (PCM offset {frames} frames)",
+            video.shown,
+            start + frames as f64 / 44.1
+        );
         assert!((start - pts).abs() <= 1000.0 / video.fps as f64);
         assert!((start - cue as f64).abs() <= 1000.0 / video.fps as f64);
         assert_eq!(frames, 0);
@@ -65,17 +71,31 @@ fn decoded_movie_onset() {
 fn decoded_movie_full_timeline() {
     use std::time::{Duration, Instant};
     let path = "assets/videos/INTERNETOVERDOSE.m4v";
-    let probe = std::process::Command::new("ffprobe").args([
-        "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",
-        "-of", "csv=p=0", path,
-    ]).output().unwrap();
+    let probe = std::process::Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "packet=pts_time",
+            "-of",
+            "csv=p=0",
+            path,
+        ])
+        .output()
+        .unwrap();
     assert!(probe.status.success());
-    let mut pts: Vec<f64> = std::str::from_utf8(&probe.stdout).unwrap().lines()
-        .map(|s| s.parse().unwrap()).collect();
+    let mut pts: Vec<f64> = std::str::from_utf8(&probe.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| s.parse().unwrap())
+        .collect();
     pts.sort_by(f64::total_cmp);
     assert_eq!(pts.len(), 6683);
     let pcm = prepare_music(std::fs::read("assets/audio/InternetOverdose.ogg").unwrap())
-        .recv_timeout(Duration::from_secs(30)).unwrap();
+        .recv_timeout(Duration::from_secs(30))
+        .unwrap();
     let rate = 44100usize;
     let mut block = [0.0; 512];
     for cue in [2000usize, 500] {
@@ -102,7 +122,9 @@ fn decoded_movie_full_timeline() {
                 assert!(video.frame(seconds).is_none());
                 assert_eq!(video.shown, 6682);
             }
-            if frame == 0 { clock.first_frame(0); }
+            if frame == 0 {
+                clock.first_frame(0);
+            }
             let target = (frame * rate / 30).saturating_sub(cue * rate / 1000);
             while cursor < target {
                 let count = (target - cursor).min(block.len() / 2);
@@ -129,11 +151,19 @@ fn decoded_movie_full_timeline() {
                 assert!(error < 1.0 / rate as f64);
             }
             if matches!(frame, 900 | 1800 | 3600 | 5400 | 6600 | 6682) {
-                println!("cue={cue} frame={frame} pts={:.6} pcm_frames={}", pts[frame], cursor.min(pcm.len() / 2));
+                println!(
+                    "cue={cue} frame={frame} pts={:.6} pcm_frames={}",
+                    pts[frame],
+                    cursor.min(pcm.len() / 2)
+                );
             }
         }
         assert!(started && cursor >= pcm.len() / 2);
-        println!("cue={cue} end={end} audio_frames={} max_error_us={:.3}", pcm.len() / 2, max_error * 1e6);
+        println!(
+            "cue={cue} end={end} audio_frames={} max_error_us={:.3}",
+            pcm.len() / 2,
+            max_error * 1e6
+        );
     }
 }
 
@@ -147,7 +177,11 @@ pub(super) enum Clock {
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) enum Cue { Wait, Start, End }
+pub(super) enum Cue {
+    Wait,
+    Start,
+    End,
+}
 
 impl Clock {
     pub(super) fn prepared(&self) -> bool {

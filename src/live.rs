@@ -7,7 +7,6 @@ use std::collections::{HashMap, VecDeque};
 const SCENARIOS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/live_scenarios.json"));
 const READ_ANIM_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/read_anim.json"));
 
-
 pub const FAST: u32 = 1100;
 
 pub const MIDDLE: u32 = 2200;
@@ -21,10 +20,8 @@ pub const TOGGLED_BASE_SPEED: i32 = 3000;
 
 mod timing;
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Typing {
-    
     pub chars: usize,
     pub per_char_ms: u32,
 }
@@ -35,16 +32,14 @@ impl Typing {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub struct Step {
     pub outs: Vec<Out>,
-    
+
     pub delay_ms: u32,
-    
+
     pub typing: Option<Typing>,
 }
-
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "k", rename_all = "lowercase")]
@@ -81,10 +76,19 @@ pub enum Item {
         #[serde(default)]
         color: Option<String>,
     },
-    Mob { pos: String },
+    Mob {
+        pos: String,
+    },
     Read,
-    Sound { id: String, #[serde(rename = "loop")] looped: bool },
-    Effect { id: String, inout: String },
+    Sound {
+        id: String,
+        #[serde(rename = "loop")]
+        looped: bool,
+    },
+    Effect {
+        id: String,
+        inout: String,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -98,21 +102,20 @@ pub fn scenarios() -> HashMap<String, Scenario> {
     serde_json::from_str(SCENARIOS_JSON).expect("data/live_scenarios.json invalid")
 }
 
-
 pub fn read_animation(alpha: &str, level: i32) -> String {
     if level == 5 || alpha == "Angel" {
         return String::new();
     }
     let level = if alpha == "Kaisetu" { 1 } else { level };
     let m: HashMap<String, String> = serde_json::from_str(READ_ANIM_JSON).expect("data/read_anim.json invalid");
-    m.get(&format!("{alpha}_{level}")).cloned().unwrap_or_else(|| "stream_cho_reaction1".into())
+    m.get(&format!("{alpha}_{level}"))
+        .cloned()
+        .unwrap_or_else(|| "stream_cho_reaction1".into())
 }
-
 
 pub fn yomi_reaction_exists(alpha: &str, level: i32) -> bool {
     !(alpha == "Angel" || level == 5 || (alpha == "ASMR" && matches!(level, 1 | 3 | 4)))
 }
-
 
 pub struct StreamCtx<'a> {
     pub day: i32,
@@ -123,7 +126,6 @@ pub struct StreamCtx<'a> {
     pub alpha: &'a str,
     pub level: i32,
 }
-
 
 pub fn choose_scenario(c: &StreamCtx, all: &HashMap<String, Scenario>) -> Option<String> {
     let has = |n: &str| all.contains_key(n);
@@ -157,20 +159,18 @@ pub fn choose_scenario(c: &StreamCtx, all: &HashMap<String, Scenario>) -> Option
     has(&n).then_some(n)
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Comment {
     pub id: u32,
     pub text: String,
-    
-    
+
     pub stat: Option<(StatusType, i32)>,
     pub henji: Vec<String>,
-    
+
     pub henji_anim: Vec<String>,
-    
+
     pub color: Option<String>,
-    
+
     pub click: CommentKind,
     pub add_tension: i32,
     pub deleted: bool,
@@ -178,8 +178,6 @@ pub struct Comment {
 }
 
 impl Comment {
-    
-    
     pub fn kind(&self) -> CommentKind {
         self.click
     }
@@ -192,9 +190,6 @@ pub enum CommentKind {
     Super,
 }
 
-
-
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Superchat {
     pub kind: &'static str,
@@ -206,28 +201,88 @@ pub struct Superchat {
     pub fever: i32,
 }
 
-
 pub const SUPERCHATS: [Superchat; 8] = [
-    Superchat { kind: "Red", color: [231.0 / 255.0, 82.0 / 255.0, 82.0 / 255.0, 1.0], lifetime: 4.0, common: 0, super_chat: 1, angel: 1, fever: 5 },
-    Superchat { kind: "Blue", color: [161.0 / 255.0, 183.0 / 255.0, 240.0 / 255.0, 1.0], lifetime: 1.0, common: 0, super_chat: 8, angel: 21, fever: 15 },
-    Superchat { kind: "Cyan", color: [139.0 / 255.0, 213.0 / 255.0, 1.0, 1.0], lifetime: 1.2, common: 0, super_chat: 5, angel: 13, fever: 15 },
-    Superchat { kind: "LightGreen", color: [141.0 / 255.0, 1.0, 198.0 / 255.0, 1.0], lifetime: 2.0, common: 0, super_chat: 3, angel: 8, fever: 15 },
-    Superchat { kind: "Yellow", color: [250.0 / 255.0, 1.0, 141.0 / 255.0, 1.0], lifetime: 2.2, common: 0, super_chat: 2, angel: 5, fever: 15 },
-    Superchat { kind: "Orange", color: [1.0, 202.0 / 255.0, 16.0 / 255.0, 1.0], lifetime: 2.2, common: 0, super_chat: 1, angel: 3, fever: 15 },
-    Superchat { kind: "Magenta", color: [234.0 / 255.0, 160.0 / 255.0, 232.0 / 255.0, 1.0], lifetime: 3.0, common: 0, super_chat: 1, angel: 2, fever: 15 },
-    Superchat { kind: "Red", color: [231.0 / 255.0, 82.0 / 255.0, 82.0 / 255.0, 1.0], lifetime: 4.0, common: 0, super_chat: 1, angel: 1, fever: 5 },
+    Superchat {
+        kind: "Red",
+        color: [231.0 / 255.0, 82.0 / 255.0, 82.0 / 255.0, 1.0],
+        lifetime: 4.0,
+        common: 0,
+        super_chat: 1,
+        angel: 1,
+        fever: 5,
+    },
+    Superchat {
+        kind: "Blue",
+        color: [161.0 / 255.0, 183.0 / 255.0, 240.0 / 255.0, 1.0],
+        lifetime: 1.0,
+        common: 0,
+        super_chat: 8,
+        angel: 21,
+        fever: 15,
+    },
+    Superchat {
+        kind: "Cyan",
+        color: [139.0 / 255.0, 213.0 / 255.0, 1.0, 1.0],
+        lifetime: 1.2,
+        common: 0,
+        super_chat: 5,
+        angel: 13,
+        fever: 15,
+    },
+    Superchat {
+        kind: "LightGreen",
+        color: [141.0 / 255.0, 1.0, 198.0 / 255.0, 1.0],
+        lifetime: 2.0,
+        common: 0,
+        super_chat: 3,
+        angel: 8,
+        fever: 15,
+    },
+    Superchat {
+        kind: "Yellow",
+        color: [250.0 / 255.0, 1.0, 141.0 / 255.0, 1.0],
+        lifetime: 2.2,
+        common: 0,
+        super_chat: 2,
+        angel: 5,
+        fever: 15,
+    },
+    Superchat {
+        kind: "Orange",
+        color: [1.0, 202.0 / 255.0, 16.0 / 255.0, 1.0],
+        lifetime: 2.2,
+        common: 0,
+        super_chat: 1,
+        angel: 3,
+        fever: 15,
+    },
+    Superchat {
+        kind: "Magenta",
+        color: [234.0 / 255.0, 160.0 / 255.0, 232.0 / 255.0, 1.0],
+        lifetime: 3.0,
+        common: 0,
+        super_chat: 1,
+        angel: 2,
+        fever: 15,
+    },
+    Superchat {
+        kind: "Red",
+        color: [231.0 / 255.0, 82.0 / 255.0, 82.0 / 255.0, 1.0],
+        lifetime: 4.0,
+        common: 0,
+        super_chat: 1,
+        angel: 1,
+        fever: 5,
+    },
 ];
-
 
 pub fn superchat_color(kind: &str) -> [f32; 4] {
     SUPERCHATS.iter().find(|s| s.kind == kind).map_or([1.0; 4], |s| s.color)
 }
 
-
 pub fn random_superchat(index: usize) -> &'static Superchat {
     &SUPERCHATS[index % SUPERCHATS.len()]
 }
-
 
 pub fn read_panel_background(uncontrollable: bool, start_read: bool) -> [f32; 4] {
     if uncontrollable || start_read {
@@ -251,8 +306,6 @@ pub const SUPERCHAT_SHAKE_S: f32 = 2.0;
 pub const SUPERCHAT_FALL_S: f32 = 0.4;
 pub const SUPERCHAT_MOVE_S: f32 = SUPERCHAT_GROW_S + SUPERCHAT_SHAKE_S + SUPERCHAT_FALL_S;
 
-
-
 pub fn superchat_move(t: f32, parent_h: f32) -> (f32, f32, f32) {
     let rise = SUPERCHAT_RISE_S;
     let shake_end = SUPERCHAT_GROW_S + SUPERCHAT_SHAKE_S;
@@ -263,7 +316,7 @@ pub fn superchat_move(t: f32, parent_h: f32) -> (f32, f32, f32) {
     let scale = 1.0 - 0.5 * (1.0 - t / SUPERCHAT_GROW_S).max(0.0).powi(2);
     if t < rise {
         let x = t / rise;
-        let ease = 1.0 - (1.0 - x) * (1.0 - x); 
+        let ease = 1.0 - (1.0 - x) * (1.0 - x);
         return (60.0 * ease, scale, 0.0);
     }
     if t < SUPERCHAT_GROW_S {
@@ -275,23 +328,37 @@ pub fn superchat_move(t: f32, parent_h: f32) -> (f32, f32, f32) {
         return (60.0, scale, (phase * 20.0).sin() * strength);
     }
     let x = ((t - shake_end) / fall).min(1.0);
-    let ease = x * x; 
+    let ease = x * x;
     (60.0 - parent_h * ease, (1.0 - x).powi(2), 0.0)
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Out {
-    Jimaku { text: String, anim: String, anti: Option<String> },
+    Jimaku {
+        text: String,
+        anim: String,
+        anti: Option<String>,
+    },
     Comment(Comment),
-    Sound { id: String, looped: bool },
-    Effect { id: String, inout: String },
+    Sound {
+        id: String,
+        looped: bool,
+    },
+    Effect {
+        id: String,
+        inout: String,
+    },
 }
 
-
-
-pub fn stream_background(follower: i32, day: i32, alpha: &str, level: i32, ending: Option<&str>, horror: bool) -> &'static str {
-    let mut bg = "bg_stream.png"; 
+pub fn stream_background(
+    follower: i32,
+    day: i32,
+    alpha: &str,
+    level: i32,
+    ending: Option<&str>,
+    horror: bool,
+) -> &'static str {
+    let mut bg = "bg_stream.png";
     if follower > 100_000 && day > 14 {
         bg = "bg_stream_shield_silver.png";
     }
@@ -322,7 +389,6 @@ pub fn stream_background(follower: i32, day: i32, alpha: &str, level: i32, endin
     bg
 }
 
-
 pub fn stream_no_chair(day: i32, alpha: &str, level: i32) -> bool {
     day < 11 || (alpha == "Hnahaisin" && level == 4) || (alpha == "ASMR" && level == 5) || alpha == "Angel"
 }
@@ -343,49 +409,47 @@ pub struct Session {
     next_id: u32,
     alpha: String,
     level: i32,
-    
+
     lang: Lang,
-    
+
     pub speed: i32,
-    
+
     start_speed: i32,
-    
+
     hayakuti: bool,
-    
+
     base_speed: i32,
     clock: timing::CueClock,
-    
+
     scenario_len: usize,
-    
+
     pub watcher: i32,
-    
+
     pub progress: f32,
-    
+
     pub uncontrollable: bool,
-    
-    
+
     pub is_oiwai: bool,
-    
+
     pub delete_blocked: bool,
-    
+
     pub ending: Option<String>,
-    
+
     pub speed_locked: bool,
-    
+
     pub bgm: Option<&'static str>,
-    
+
     pub bgm_looped: bool,
-    
+
     pub bgm_started: bool,
 }
 
 fn join_texts(ids: &[String], t: &Table, lang: Lang) -> String {
-    ids.iter().filter_map(|i| stream::talk(t, i, lang)).collect::<Vec<_>>().join("___")
+    ids.iter()
+        .filter_map(|i| stream::talk(t, i, lang))
+        .collect::<Vec<_>>()
+        .join("___")
 }
-
-
-
-
 
 pub fn scenario_bgm(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -399,13 +463,20 @@ pub fn scenario_bgm(name: &str) -> Option<&'static str> {
         "Haishin_Happyend" => "BGM_event_happy",
         "haishin_horror_day3" => "BGM_zarazaranoise_lv2",
         "haishin_horror_day5" => "BGM_horrornoise_B",
-        "Netatip_Angel_Level1" | "Netatip_Angel_Level2" | "Netatip_Angel_Level3" | "Netatip_Angel_Level4" => "BGM_event_emo",
+        "Netatip_Angel_Level1" | "Netatip_Angel_Level2" | "Netatip_Angel_Level3" | "Netatip_Angel_Level4" => {
+            "BGM_event_emo"
+        }
         "Netatip_Angel_Level5" => "BGM_InternetOverdose8bit",
         "Netatip_Angel_Level6" => "BGM_ending_grand",
         "Netatip_ASMR_Level5" => "BGM_ending_kenjo",
         "Netatip_Darkness_Level1" => "BGM_event_kincho",
         "Netatip_Darkness_Level2" => "BGM_event_yami",
-        "Netatip_Gamejikkyou_Level5" | "Netatip_Kaidan_Level5" | "Netatip_Kaisetu_Level5" | "Netatip_Otakutalk_Level5" | "Netatip_Taiken_Level5" | "Netatip_Zatudan_Level5" => "BGM_endng_normal",
+        "Netatip_Gamejikkyou_Level5"
+        | "Netatip_Kaidan_Level5"
+        | "Netatip_Kaisetu_Level5"
+        | "Netatip_Otakutalk_Level5"
+        | "Netatip_Taiken_Level5"
+        | "Netatip_Zatudan_Level5" => "BGM_endng_normal",
         "Netatip_Imbouron_Level5" => "BGM_event_happy",
         "Netatip_PR_Level5" => "BGM_ending_kenjo",
         "Netatip_Yamihaishin_Level5" => "BGM_event_kincho",
@@ -413,20 +484,17 @@ pub fn scenario_bgm(name: &str) -> Option<&'static str> {
     })
 }
 
-
-
 pub fn scenario_bgm_looped(name: &str) -> bool {
-    !matches!(name, "Ending_Ginga_haishin" | "Ending_Ideon_haishin" | "Ending_Ntr_Haishin")
+    !matches!(
+        name,
+        "Ending_Ginga_haishin" | "Ending_Ideon_haishin" | "Ending_Ntr_Haishin"
+    )
 }
 
-
-
-
-
-
-
 pub fn dark_cast_active(ending: Option<&str>, windows: &crate::windows::Windows) -> bool {
-    matches!(ending, Some("Grand" | "Ginga" | "KowaiInternet")) && windows.is_app_open("LiveDark") && !windows.is_app_open("EndingDialog")
+    matches!(ending, Some("Grand" | "Ginga" | "KowaiInternet"))
+        && windows.is_app_open("LiveDark")
+        && !windows.is_app_open("EndingDialog")
 }
 
 pub fn finish_dark_cast(game: &mut crate::game::Game) {
@@ -442,7 +510,9 @@ pub fn finish_dark_cast(game: &mut crate::game::Game) {
     };
     game.windows.new_window("EndingDialog", true);
     game.windows.uncloseable("EndingDialog");
-    if !game.achievements.iter().any(|a| a == id) { game.achievements.push(id.into()); }
+    if !game.achievements.iter().any(|a| a == id) {
+        game.achievements.push(id.into());
+    }
 }
 
 pub fn finish_scenario(game: &mut crate::game::Game, scenario: Option<&str>) {
@@ -457,8 +527,11 @@ pub fn bind_cast_ending(game: &mut crate::game::Game, session: &mut Session) -> 
         game.flags.now_ending_name = Some("Kyouso".into());
     }
     let clip = crate::webcam::haishin_first_animation(
-        game.status.get(crate::status::StatusType::DayIndex), game.flags.now_ending_name.as_deref(),
-        game.flags.is_horror, &session.alpha, session.level,
+        game.status.get(crate::status::StatusType::DayIndex),
+        game.flags.now_ending_name.as_deref(),
+        game.flags.is_horror,
+        &session.alpha,
+        session.level,
     );
     if session.name == "haishin_horror_day2" {
         game.flags.now_ending_name = Some("KowaiInternet".into());
@@ -471,18 +544,9 @@ pub fn scenario_tick_ready(broadcast_open: bool, bank_ad: bool) -> bool {
     broadcast_open && !bank_ad
 }
 
-
-
-
-
-
 pub fn start_cast_bgm_after_bank(scenario_bgm_started: bool, day: i32, followers: i32) -> Option<&'static str> {
     (!scenario_bgm_started).then(|| crate::audio::start_cast_bgm(day, followers))
 }
-
-
-
-
 
 pub fn scenario_next(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -492,24 +556,22 @@ pub fn scenario_next(name: &str) -> Option<&'static str> {
         "Ending_Ntr_Haishin" => "Ending_Ntr_AfterHaishin",
         "haishin_horror_day1" => "TimePassing1",
         "haishin_horror_day2" => "Scenario_horror_day2_Afterhaisin",
-        
+
         "haishin_horror_day3" => "TimePassing1",
         "haishin_horror_day4" => "Scenario_horror_day4_Afterhaisin",
         _ => return None,
     })
 }
 
-
-
-
-
 pub fn stream_end_se(ending: Option<&str>, lang: Lang) -> bool {
-    if matches!(ending, Some("Meta" | "KowaiInternet" | "Kyouso" | "Grand" | "Sucide" | "Ginga" | "DarkAngel")) {
+    if matches!(
+        ending,
+        Some("Meta" | "KowaiInternet" | "Kyouso" | "Grand" | "Sucide" | "Ginga" | "DarkAngel")
+    ) {
         return false;
     }
     !(ending == Some("Yami") && lang == Lang::Jp)
 }
-
 
 pub fn scenario_uncontrollable(name: &str) -> bool {
     matches!(
@@ -527,7 +589,6 @@ pub fn scenario_uncontrollable(name: &str) -> bool {
             | "haishin_horror_day4"
     )
 }
-
 
 pub fn scenario_oiwai(name: &str) -> bool {
     matches!(
@@ -555,16 +616,32 @@ pub fn scenario_oiwai(name: &str) -> bool {
 }
 
 impl Session {
-    pub fn new(name: &str, all: &HashMap<String, Scenario>, ten: &Table, alpha: &str, level: i32, en: bool) -> Option<Self> {
+    pub fn new(
+        name: &str,
+        all: &HashMap<String, Scenario>,
+        ten: &Table,
+        alpha: &str,
+        level: i32,
+        en: bool,
+    ) -> Option<Self> {
         Self::new_lang(name, all, ten, alpha, level, if en { Lang::En } else { Lang::Jp })
     }
 
-    
-    pub fn new_lang(name: &str, all: &HashMap<String, Scenario>, ten: &Table, alpha: &str, level: i32, lang: Lang) -> Option<Self> {
+    pub fn new_lang(
+        name: &str,
+        all: &HashMap<String, Scenario>,
+        ten: &Table,
+        alpha: &str,
+        level: i32,
+        lang: Lang,
+    ) -> Option<Self> {
         let s = all.get(name)?;
         Some(Self {
             name: name.to_string(),
-            title: s.title_literal.clone().unwrap_or_else(|| join_texts(&s.title, ten, lang)),
+            title: s
+                .title_literal
+                .clone()
+                .unwrap_or_else(|| join_texts(&s.title, ten, lang)),
             anti: None,
             queue: s.items.iter().cloned().map(|item| Pending { item }).collect(),
             comments: vec![],
@@ -586,7 +663,7 @@ impl Session {
             is_oiwai: scenario_oiwai(name),
             delete_blocked: false,
             ending: None,
-            
+
             speed_locked: name == "Ending_Ideon_haishin",
             bgm: scenario_bgm(name),
             bgm_looped: scenario_bgm_looped(name),
@@ -594,12 +671,10 @@ impl Session {
         })
     }
 
-    
     pub fn update_detail(&mut self, roll: &mut dyn FnMut(u32) -> u32) {
         self.watcher += roll(3) as i32 - 1;
     }
 
-    
     pub fn init_watcher(&mut self, followers: i32) {
         self.watcher = (followers / 5).max(192);
         match self.ending.as_deref() {
@@ -609,11 +684,16 @@ impl Session {
         }
     }
 
-    
     pub fn start_with_speed(&mut self, saved: i32) {
         let speed = if self.name == "Ending_Ideon_haishin" {
-            if self.lang == Lang::En { 3 } else { 0 }
-        } else { saved };
+            if self.lang == Lang::En {
+                3
+            } else {
+                0
+            }
+        } else {
+            saved
+        };
         self.set_speed(speed);
     }
 
@@ -639,7 +719,6 @@ impl Session {
         }
     }
 
-    
     pub fn toggle_speed(&mut self) {
         if self.speed_locked {
             return;
@@ -653,16 +732,18 @@ impl Session {
         }
     }
 
-    
     pub fn skip(&mut self) {
         self.clock.skip_after_caption = self.clock.caption;
         self.base_speed = 1;
         self.queue.clear();
-        self.queue.push_back(Pending { item: Item::Sound { id: "SE_piyo".into(), looped: false } });
+        self.queue.push_back(Pending {
+            item: Item::Sound {
+                id: "SE_piyo".into(),
+                looped: false,
+            },
+        });
     }
 
-    
-    
     pub fn progress(&self) -> f32 {
         self.progress
     }
@@ -680,19 +761,52 @@ impl Session {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn new_comment(&mut self, text: String, stat: Option<(StatusType, i32)>, henji: Vec<String>, henji_anim: Vec<String>, color: Option<String>, click: CommentKind, add: i32) -> Comment {
-        let c = Comment { id: self.next_id, text, stat, henji, henji_anim, color, click, add_tension: add, deleted: false, picked: false };
+    fn new_comment(
+        &mut self,
+        text: String,
+        stat: Option<(StatusType, i32)>,
+        henji: Vec<String>,
+        henji_anim: Vec<String>,
+        color: Option<String>,
+        click: CommentKind,
+        add: i32,
+    ) -> Comment {
+        let c = Comment {
+            id: self.next_id,
+            text,
+            stat,
+            henji,
+            henji_anim,
+            color,
+            click,
+            add_tension: add,
+            deleted: false,
+            picked: false,
+        };
         self.next_id += 1;
         c
     }
 
-    
-    pub fn play_one(&mut self, followers: i32, ten: &Table, kuso: &Table, mobs: &Table, roll: &mut dyn FnMut(u32) -> u32) -> Option<Step> {
-        self.play_item(followers, ten, kuso, mobs, roll).map(|(outs, delay_ms, typing, _)| Step { outs, delay_ms, typing })
+    pub fn play_one(
+        &mut self,
+        followers: i32,
+        ten: &Table,
+        kuso: &Table,
+        mobs: &Table,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) -> Option<Step> {
+        self.play_item(followers, ten, kuso, mobs, roll)
+            .map(|(outs, delay_ms, typing, _)| Step { outs, delay_ms, typing })
     }
 
-    
-    pub fn play_to_next_serihu(&mut self, followers: i32, ten: &Table, kuso: &Table, mobs: &Table, roll: &mut dyn FnMut(u32) -> u32) -> Vec<Out> {
+    pub fn play_to_next_serihu(
+        &mut self,
+        followers: i32,
+        ten: &Table,
+        kuso: &Table,
+        mobs: &Table,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) -> Vec<Out> {
         let mut out = vec![];
         while let Some((outs, _, _, is_jimaku)) = self.play_item(followers, ten, kuso, mobs, roll) {
             out.extend(outs);
@@ -704,27 +818,40 @@ impl Session {
     }
 
     #[allow(clippy::type_complexity)]
-    fn play_item(&mut self, followers: i32, ten: &Table, kuso: &Table, mobs: &Table, roll: &mut dyn FnMut(u32) -> u32) -> Option<(Vec<Out>, u32, Option<Typing>, bool)> {
+    fn play_item(
+        &mut self,
+        followers: i32,
+        ten: &Table,
+        kuso: &Table,
+        mobs: &Table,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) -> Option<(Vec<Out>, u32, Option<Typing>, bool)> {
         let p = self.queue.pop_front()?;
         let lang = self.lang();
         let mut outs = vec![];
         let mut typing = None;
         let mut is_jimaku = false;
-        
+
         self.scenario_len = self.scenario_len.max(1);
         let delay_ms;
         match p.item {
-            Item::Jimaku { text, literal, anim, anti, .. } => {
+            Item::Jimaku {
+                text,
+                literal,
+                anim,
+                anti,
+                ..
+            } => {
                 let mut t = join_texts(&text, ten, lang);
                 if t.is_empty() {
                     t = literal.join("");
                 }
                 self.base_speed = self.start_speed;
                 let per_char_ms = if self.hayakuti { 20 } else { 50 };
-                
+
                 let chars = t.encode_utf16().count();
                 typing = Some(Typing { chars, per_char_ms });
-                
+
                 delay_ms = chars as u32 * per_char_ms + FAST / 8 + self.base_speed.max(1) as u32;
                 is_jimaku = true;
                 outs.push(Out::Jimaku {
@@ -733,25 +860,39 @@ impl Session {
                     anti: (!anti.is_empty()).then(|| join_texts(&anti, ten, lang)),
                 });
             }
-            Item::Comment { text, literal, bad, stat, delta, add, henji, henji_anim, color } => {
+            Item::Comment {
+                text,
+                literal,
+                bad,
+                stat,
+                delta,
+                add,
+                henji,
+                henji_anim,
+                color,
+            } => {
                 let mut t = join_texts(&text, kuso, lang);
                 if t.is_empty() {
                     t = literal.join("");
                 }
-                
-                
+
                 let st = if bad {
                     Some((StatusType::Stress, -1))
                 } else {
-                    stat.as_deref().and_then(StatusType::from_name).map(|s| (s, delta)).or(Some((StatusType::Tension, 1)))
+                    stat.as_deref()
+                        .and_then(StatusType::from_name)
+                        .map(|s| (s, delta))
+                        .or(Some((StatusType::Tension, 1)))
                 };
                 let reply = join_texts(&henji, ten, lang);
                 let hen = reply_lines(&reply);
-                let anims = henji_anim.iter().flat_map(|a| a.split("___")).map(str::to_owned).collect();
+                let anims = henji_anim
+                    .iter()
+                    .flat_map(|a| a.split("___"))
+                    .map(str::to_owned)
+                    .collect();
                 self.update_detail(roll);
-                
-                
-                
+
                 let color = color.filter(|kind| kind != "White");
                 let oiwai_pick = color.is_none() && (!reply.is_empty() || (self.is_oiwai && roll(3) < 2));
                 let click = if color.is_some() {
@@ -764,13 +905,17 @@ impl Session {
                 let color = if color.is_some() {
                     color
                 } else if click == CommentKind::Pickable {
-                    Some(random_superchat(roll(SUPERCHATS.len() as u32) as usize).kind.to_string())
+                    Some(
+                        random_superchat(roll(SUPERCHATS.len() as u32) as usize)
+                            .kind
+                            .to_string(),
+                    )
                 } else {
                     None
                 };
                 let c = self.new_comment(t.clone(), st, hen, anims, color, click, add);
                 self.comments.push(c.clone());
-                
+
                 if self.ending.as_deref() != Some("Meta") {
                     self.progress = (1.0 - (self.queue.len() + 1) as f32 / self.scenario_len as f32).max(0.0);
                 }
@@ -797,7 +942,6 @@ impl Session {
                 delay_ms = 1;
             }
             Item::Sound { id, looped } => {
-                
                 delay_ms = self.base_speed.max(1) as u32;
                 outs.push(Out::Sound { id, looped });
             }
@@ -810,14 +954,28 @@ impl Session {
         Some((outs, delay_ms, typing, is_jimaku))
     }
 
-    
-    
     fn add_mob(&mut self, pos: &str, followers: i32, mobs: &Table, roll: &mut dyn FnMut(u32) -> u32) -> Vec<Out> {
         if pos == "rainbow" {
-            for (i, c) in ["Blue", "Cyan", "LightGreen", "Yellow", "Orange", "Magenta", "Red"].iter().enumerate() {
-                self.queue.insert(i, Pending {
-                    item: Item::Comment { text: vec![], literal: vec![String::new()], bad: false, stat: None, delta: 1, add: 0, henji: vec![], henji_anim: vec![], color: Some(c.to_string()) },
-                });
+            for (i, c) in ["Blue", "Cyan", "LightGreen", "Yellow", "Orange", "Magenta", "Red"]
+                .iter()
+                .enumerate()
+            {
+                self.queue.insert(
+                    i,
+                    Pending {
+                        item: Item::Comment {
+                            text: vec![],
+                            literal: vec![String::new()],
+                            bad: false,
+                            stat: None,
+                            delta: 1,
+                            add: 0,
+                            henji: vec![],
+                            henji_anim: vec![],
+                            color: Some(c.to_string()),
+                        },
+                    },
+                );
             }
             return vec![];
         }
@@ -826,15 +984,27 @@ impl Session {
         for i in 0..n {
             if let Some(r) = stream::pick_mob(&pool, roll) {
                 let lit = body(r, self.lang()).to_string();
-                self.queue.insert(i, Pending {
-                    item: Item::Comment { text: vec![], literal: vec![lit], bad: false, stat: None, delta: 0, add: 0, henji: vec![], henji_anim: vec![], color: None },
-                });
+                self.queue.insert(
+                    i,
+                    Pending {
+                        item: Item::Comment {
+                            text: vec![],
+                            literal: vec![lit],
+                            bad: false,
+                            stat: None,
+                            delta: 0,
+                            add: 0,
+                            henji: vec![],
+                            henji_anim: vec![],
+                            color: None,
+                        },
+                    },
+                );
             }
         }
         vec![]
     }
 
-    
     fn read_comments(&mut self, ten: &Table, roll: &mut dyn FnMut(u32) -> u32) {
         self.is_start_read = true;
         self.clear_hover();
@@ -842,19 +1012,45 @@ impl Session {
             return;
         }
         let lang = self.lang();
-        let (open, close) = if self.lang == Lang::En { ("“", "”") } else { ("「", "」") };
+        let (open, close) = if self.lang == Lang::En {
+            ("“", "”")
+        } else {
+            ("「", "」")
+        };
         let mut list: Vec<Item> = vec![];
         if yomi_reaction_exists(&self.alpha, self.level) {
-            
             let id = format!("StartRead_{:03}", roll(9) + 1);
-            list.push(Item::Jimaku { text: vec![id], literal: vec![], anim: vec![read_animation(&self.alpha, self.level)], anti: vec![], add: 0 });
+            list.push(Item::Jimaku {
+                text: vec![id],
+                literal: vec![],
+                anim: vec![read_animation(&self.alpha, self.level)],
+                anti: vec![],
+                add: 0,
+            });
         }
         let _ = (ten, lang);
         for c in &self.read_list {
-            list.push(Item::Jimaku { text: vec![], literal: vec![format!("{open}{}{close}", c.text)], anim: vec![], anti: vec![], add: c.add_tension });
+            list.push(Item::Jimaku {
+                text: vec![],
+                literal: vec![format!("{open}{}{close}", c.text)],
+                anim: vec![],
+                anti: vec![],
+                add: c.add_tension,
+            });
             for (j, h) in c.henji.iter().enumerate() {
-                let anim = c.henji_anim.get(j).or_else(|| c.henji_anim.last()).cloned().unwrap_or_default();
-                list.push(Item::Jimaku { text: vec![], literal: vec![h.clone()], anim: vec![anim], anti: vec![], add: 0 });
+                let anim = c
+                    .henji_anim
+                    .get(j)
+                    .or_else(|| c.henji_anim.last())
+                    .cloned()
+                    .unwrap_or_default();
+                list.push(Item::Jimaku {
+                    text: vec![],
+                    literal: vec![h.clone()],
+                    anim: vec![anim],
+                    anti: vec![],
+                    add: 0,
+                });
             }
         }
         for (i, item) in list.into_iter().enumerate() {
@@ -884,7 +1080,9 @@ impl Session {
     }
 
     pub fn delete_comment(&mut self, id: u32, st: &mut StatusManager) -> bool {
-        let Some(c) = self.comment_for_action(id, CommentKind::Deletable) else { return false };
+        let Some(c) = self.comment_for_action(id, CommentKind::Deletable) else {
+            return false;
+        };
         c.deleted = true;
         if let Some((s, d)) = c.stat {
             if d != 0 && s != StatusType::Tension {
@@ -894,10 +1092,11 @@ impl Session {
         true
     }
 
-    
     pub fn pick_comment(&mut self, id: u32) -> bool {
         let pending = !self.queue.is_empty();
-        let Some(c) = self.comment_for_action(id, CommentKind::Pickable) else { return false };
+        let Some(c) = self.comment_for_action(id, CommentKind::Pickable) else {
+            return false;
+        };
         c.picked = true;
         if !pending {
             return false;
@@ -912,20 +1111,30 @@ impl Session {
     }
 }
 
-
 fn reply_lines(reply: &str) -> Vec<String> {
-    reply.split("___").filter(|line| !line.is_empty()).map(str::to_owned).collect()
+    reply
+        .split("___")
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 pub fn display_text(t: &str) -> String {
-    t.replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n").replace("\r\n", "\n").replace('\r', "\n")
+    t.replace("<br>", "\n")
+        .replace("<br/>", "\n")
+        .replace("<br />", "\n")
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
 }
 
 pub fn horror_comment_text(text: &str, lang: crate::stream::Lang) -> String {
     if lang == crate::stream::Lang::En {
         "縺溘☆縺代※".into()
     } else {
-        encoding_rs::SHIFT_JIS.decode_without_bom_handling(text.as_bytes()).0.into_owned()
+        encoding_rs::SHIFT_JIS
+            .decode_without_bom_handling(text.as_bytes())
+            .0
+            .into_owned()
     }
 }
 
@@ -935,18 +1144,15 @@ pub fn comment_delete_tint(elapsed: f32) -> [f32; 4] {
     [remaining, remaining, remaining, remaining]
 }
 
-
-
-
 pub fn slot_height_measured(text: &str, superchat: bool, measure: &dyn Fn(&str, f32) -> f32) -> f32 {
     if superchat {
         10.0
     } else {
-        
-        30.0 * crate::scene::wrap_measure(&display_text(text), 296.0, 24.0, measure).len().max(1) as f32
+        30.0 * crate::scene::wrap_measure(&display_text(text), 296.0, 24.0, measure)
+            .len()
+            .max(1) as f32
     }
 }
-
 
 pub fn slot_height(text: &str, superchat: bool) -> f32 {
     if superchat {
@@ -963,7 +1169,10 @@ mod cues_tests;
 mod tests {
     #[test]
     fn horror_hover_corrupts_utf8_as_shift_jis_except_english() {
-        assert_eq!(super::horror_comment_text("助けて", crate::stream::Lang::En), "縺溘☆縺代※");
+        assert_eq!(
+            super::horror_comment_text("助けて", crate::stream::Lang::En),
+            "縺溘☆縺代※"
+        );
         assert_eq!(super::horror_comment_text("test", crate::stream::Lang::Jp), "test");
         assert_eq!(super::horror_comment_text("あ", crate::stream::Lang::Jp), "縺�");
     }
@@ -979,7 +1188,15 @@ mod tests {
     use crate::master;
 
     fn ctx<'a>() -> StreamCtx<'a> {
-        StreamCtx { day: 5, loop_count: 0, now_ending: None, is_gedatsu: false, is_horror: false, alpha: "Zatudan", level: 1 }
+        StreamCtx {
+            day: 5,
+            loop_count: 0,
+            now_ending: None,
+            is_gedatsu: false,
+            is_horror: false,
+            alpha: "Zatudan",
+            level: 1,
+        }
     }
 
     #[test]
@@ -1032,12 +1249,14 @@ mod tests {
 
     #[test]
     fn scenario_waits_for_broadcast_window() {
-        
         assert!(!scenario_tick_ready(false, true), "банк + окна нет");
-        assert!(!scenario_tick_ready(false, false), "порт снял bank_ad, но startCast ещё не открыл окно");
+        assert!(
+            !scenario_tick_ready(false, false),
+            "порт снял bank_ad, но startCast ещё не открыл окно"
+        );
         assert!(!scenario_tick_ready(true, true), "банк ещё идёт");
         assert!(scenario_tick_ready(true, false), "окно открыто — можно");
-        
+
         let mut ch = crate::audio::Channels::default();
         ch.switch_bgm("BGM_mainloop_kenjo");
         assert!(!scenario_tick_ready(false, false));
@@ -1045,31 +1264,51 @@ mod tests {
         assert_eq!(ch.bgm.as_deref(), Some("BGM_event_emo"), "трек сценария последний");
     }
 
-    
-    
-    
     #[test]
     fn bank_click_does_not_restore_mainloop_over_holiday_bgm() {
-        let cast = crate::audio::start_cast_bgm(5, 10_000); 
+        let cast = crate::audio::start_cast_bgm(5, 10_000);
         let holiday = scenario_bgm("Netatip_Angel_Level1").unwrap();
         assert_eq!(holiday, "BGM_event_emo");
         let mut ch = crate::audio::Channels::default();
         ch.switch_bgm(cast);
-        
-        assert_eq!(ch.switch_bgm("BANK_bank"), crate::audio::BgmUpdate::Switched { previous: Some(cast.into()) });
+
+        assert_eq!(
+            ch.switch_bgm("BANK_bank"),
+            crate::audio::BgmUpdate::Switched {
+                previous: Some(cast.into())
+            }
+        );
         assert!(!scenario_tick_ready(false, false), "до окна Broadcast сценарий молчит");
-        
+
         assert_eq!(start_cast_bgm_after_bank(false, 5, 10_000), Some(cast));
-        assert_eq!(ch.switch_bgm(cast), crate::audio::BgmUpdate::Switched { previous: Some("BANK_bank".into()) });
-        assert_eq!(ch.switch_bgm(holiday), crate::audio::BgmUpdate::Switched { previous: Some(cast.into()) });
-        assert_eq!(ch.bgm.as_deref(), Some(holiday), "звучит ровно один трек — трек сценария");
-        
+        assert_eq!(
+            ch.switch_bgm(cast),
+            crate::audio::BgmUpdate::Switched {
+                previous: Some("BANK_bank".into())
+            }
+        );
+        assert_eq!(
+            ch.switch_bgm(holiday),
+            crate::audio::BgmUpdate::Switched {
+                previous: Some(cast.into())
+            }
+        );
+        assert_eq!(
+            ch.bgm.as_deref(),
+            Some(holiday),
+            "звучит ровно один трек — трек сценария"
+        );
+
         assert_eq!(start_cast_bgm_after_bank(true, 5, 10_000), None);
-        assert_eq!(ch.bgm.as_deref(), Some(holiday), "дневной mainloop не затирает праздничный трек");
-        
+        assert_eq!(
+            ch.bgm.as_deref(),
+            Some(holiday),
+            "дневной mainloop не затирает праздничный трек"
+        );
+
         assert_eq!(scenario_bgm("Haishin_Day0"), None);
         assert_eq!(start_cast_bgm_after_bank(false, 1, 1), Some("BGM_mainloop_kenjo"));
-        
+
         let c = crate::audio::catalog();
         let vol = |id: &str| crate::audio::find(&c, id).unwrap().volume();
         assert!(vol(holiday) > vol(cast), "{} vs {}", vol(holiday), vol(cast));
@@ -1077,27 +1316,26 @@ mod tests {
 
     #[test]
     fn scenario_bgm_matches_decomp() {
-        
         assert_eq!(scenario_bgm("Netatip_Darkness_Level1"), Some("BGM_event_kincho"));
         assert_eq!(scenario_bgm("Netatip_Darkness_Level2"), Some("BGM_event_yami"));
-        
+
         assert_eq!(scenario_bgm("Netatip_Angel_Level5"), Some("BGM_InternetOverdose8bit"));
         assert_eq!(scenario_bgm("Netatip_Angel_Level1"), Some("BGM_event_emo"));
         assert_eq!(scenario_bgm("Netatip_Angel_Level6"), Some("BGM_ending_grand"));
-        
+
         assert_eq!(scenario_bgm("Ending_Sucide_haishin"), Some("BGM_wind"));
         assert_eq!(scenario_bgm("Haishin_Happyend"), Some("BGM_event_happy"));
-        
+
         assert_eq!(scenario_bgm("haishin_horror_day3"), Some("BGM_zarazaranoise_lv2"));
         assert_eq!(scenario_bgm("haishin_horror_day5"), Some("BGM_horrornoise_B"));
-        
+
         assert_eq!(scenario_bgm("Netatip_Zatudan_Level5"), Some("BGM_endng_normal"));
         assert_eq!(scenario_bgm("Netatip_Zatudan_Level1"), None);
-        
+
         assert_eq!(scenario_bgm("Haishin_Day0"), None);
         assert_eq!(scenario_bgm("Ending_Meta_haishin"), None);
         assert_eq!(scenario_bgm("haishin_horror_day1"), None);
-        
+
         let catalog = crate::audio::catalog();
         let sound_ids: Vec<&str> = catalog.iter().map(|s| s.id.as_str()).collect();
         for name in scenarios().keys() {
@@ -1105,9 +1343,9 @@ mod tests {
                 assert!(sound_ids.contains(&b), "{name}: {b} нет в sounds.json");
             }
         }
-        
+
         assert_eq!(scenarios().keys().filter(|n| scenario_bgm(n).is_some()).count(), 28);
-        
+
         let (s, _ten, _kuso, _mobs) = session();
         assert_eq!(s.bgm, scenario_bgm(&s.name));
         assert!(!s.bgm_started);
@@ -1115,35 +1353,45 @@ mod tests {
 
     #[test]
     fn angel1_switches_start_cast_music_to_event_emo_once() {
-        
-        
-        
         let cast = crate::audio::start_cast_bgm(3, 10_000);
         assert_eq!(cast, "BGM_mainloop_yami");
         let scenario = scenario_bgm("Netatip_Angel_Level1").unwrap();
         assert_eq!(scenario, "BGM_event_emo");
         let mut ch = crate::audio::Channels::default();
-        assert_eq!(ch.switch_bgm(cast), crate::audio::BgmUpdate::Switched { previous: None });
-        assert_eq!(ch.switch_bgm(scenario), crate::audio::BgmUpdate::Switched { previous: Some(cast.into()) });
-        
+        assert_eq!(
+            ch.switch_bgm(cast),
+            crate::audio::BgmUpdate::Switched { previous: None }
+        );
+        assert_eq!(
+            ch.switch_bgm(scenario),
+            crate::audio::BgmUpdate::Switched {
+                previous: Some(cast.into())
+            }
+        );
+
         assert_eq!(ch.switch_bgm(scenario), crate::audio::BgmUpdate::Unchanged);
         assert_eq!(ch.bgm.as_deref(), Some("BGM_event_emo"));
-        
+
         assert_eq!(crate::audio::channel_gain(crate::audio::BGM_VOLUME_DEFAULT), 0.6);
     }
 
     #[test]
     fn scenario_bgm_loop_flag_matches_decomp() {
-        
-        
-        for n in ["Netatip_Angel_Level1", "Netatip_Angel_Level5", "Netatip_Angel_Level6", "Haishin_Happyend", "Netatip_Zatudan_Level5", "haishin_horror_day5"] {
+        for n in [
+            "Netatip_Angel_Level1",
+            "Netatip_Angel_Level5",
+            "Netatip_Angel_Level6",
+            "Haishin_Happyend",
+            "Netatip_Zatudan_Level5",
+            "haishin_horror_day5",
+        ] {
             assert!(scenario_bgm_looped(n), "{n}");
         }
-        
+
         for n in ["Ending_Ginga_haishin", "Ending_Ideon_haishin", "Ending_Ntr_Haishin"] {
             assert!(!scenario_bgm_looped(n), "{n}");
         }
-        
+
         let (s, _ten, _kuso, _mobs) = session();
         assert_eq!(s.bgm_looped, scenario_bgm_looped(&s.name));
         let all = scenarios();
@@ -1155,40 +1403,54 @@ mod tests {
 
     #[test]
     fn stream_end_se_follows_tenchan_on_end_stream() {
-        
         assert!(stream_end_se(None, Lang::Ru));
         assert!(stream_end_se(Some("Happy"), Lang::Ru));
-        assert!(!stream_end_se(Some("DarkAngel"), Lang::Ru), "DarkAngel показывает cover, без звука");
+        assert!(
+            !stream_end_se(Some("DarkAngel"), Lang::Ru),
+            "DarkAngel показывает cover, без звука"
+        );
         for e in ["Meta", "KowaiInternet", "Kyouso", "Grand", "Sucide", "Ginga"] {
             assert!(!stream_end_se(Some(e), Lang::Ru), "{e}");
         }
-        
+
         assert!(!stream_end_se(Some("Yami"), Lang::Jp));
         assert!(stream_end_se(Some("Yami"), Lang::Ru));
     }
 
     #[test]
     fn scenario_next_matches_decomp() {
-        
-        assert_eq!(scenario_next("Netatip_Yamihaishin_Level5"), Some("Ending_Yami_AfterHaishin"));
+        assert_eq!(
+            scenario_next("Netatip_Yamihaishin_Level5"),
+            Some("Ending_Yami_AfterHaishin")
+        );
         assert_eq!(scenario_next("Haishin_Happyend"), Some("Ending_Happy_AfterHaishin"));
         assert_eq!(scenario_next("Ending_Ideon_haishin"), Some("Ending_Ideon_afterHaishin"));
         assert_eq!(scenario_next("Ending_Ntr_Haishin"), Some("Ending_Ntr_AfterHaishin"));
-        
+
         assert_eq!(scenario_next("haishin_horror_day1"), Some("TimePassing1"));
-        assert_eq!(scenario_next("haishin_horror_day2"), Some("Scenario_horror_day2_Afterhaisin"));
-        
+        assert_eq!(
+            scenario_next("haishin_horror_day2"),
+            Some("Scenario_horror_day2_Afterhaisin")
+        );
+
         assert_eq!(scenario_next("haishin_horror_day3"), Some("TimePassing1"));
-        assert_eq!(scenario_next("haishin_horror_day4"), Some("Scenario_horror_day4_Afterhaisin"));
-        
+        assert_eq!(
+            scenario_next("haishin_horror_day4"),
+            Some("Scenario_horror_day4_Afterhaisin")
+        );
+
         assert_eq!(scenario_next("Netatip_Darkness_Level1"), None);
         assert_eq!(scenario_next("Netatip_Yamihaishin_Level1"), None);
         assert_eq!(scenario_next("Haishin_Day0"), None);
-        
+
         let all = scenarios();
         let scripts = std::fs::read_to_string("data/ending_scripts.json").unwrap();
-        let runner_events: Vec<&str> =
-            ["TimePassing1", "Scenario_horror_day2_Afterhaisin", "Scenario_horror_day4_Afterhaisin"].to_vec();
+        let runner_events: Vec<&str> = [
+            "TimePassing1",
+            "Scenario_horror_day2_Afterhaisin",
+            "Scenario_horror_day4_Afterhaisin",
+        ]
+        .to_vec();
         for n in all.keys() {
             if let Some(e) = scenario_next(n) {
                 assert!(
@@ -1205,7 +1467,7 @@ mod tests {
         assert_eq!(choose_scenario(&ctx(), &all).as_deref(), Some("Netatip_Zatudan_Level1"));
         let mut c = ctx();
         c.alpha = "Nope";
-        assert_eq!(choose_scenario(&c, &all), None); 
+        assert_eq!(choose_scenario(&c, &all), None);
         let mut c = ctx();
         c.day = 1;
         c.loop_count = 1;
@@ -1222,9 +1484,22 @@ mod tests {
         c.is_horror = true;
         c.day = 27;
         assert_eq!(choose_scenario(&c, &all).as_deref(), Some("haishin_horror_day3"));
-        c.day = 20; 
+        c.day = 20;
         assert_eq!(choose_scenario(&c, &all).as_deref(), Some("Netatip_Zatudan_Level1"));
-        for a in ["Zatudan", "Gamejikkyou", "Otakutalk", "Imbouron", "Kaidan", "ASMR", "Hnahaisin", "Kaisetu", "Taiken", "Yamihaishin", "PR", "Darkness"] {
+        for a in [
+            "Zatudan",
+            "Gamejikkyou",
+            "Otakutalk",
+            "Imbouron",
+            "Kaidan",
+            "ASMR",
+            "Hnahaisin",
+            "Kaisetu",
+            "Taiken",
+            "Yamihaishin",
+            "PR",
+            "Darkness",
+        ] {
             let mut c = ctx();
             c.alpha = a;
             let _ = choose_scenario(&c, &all);
@@ -1288,7 +1563,14 @@ mod tests {
             let name = format!("haishin_horror_day{}", day - 24);
             let mut cast = Session::new(&name, &all, &ten, "", 0, true).unwrap();
             let clip = bind_cast_ending(&mut g, &mut cast);
-            assert_eq!(clip, if day == 26 { "stream_cho_kashikoma" } else { "stream_cho_horror_iei" });
+            assert_eq!(
+                clip,
+                if day == 26 {
+                    "stream_cho_kashikoma"
+                } else {
+                    "stream_cho_horror_iei"
+                }
+            );
             assert_eq!(cast.ending.as_deref(), Some("KowaiInternet"));
             assert!(!stream_end_se(cast.ending.as_deref(), crate::stream::Lang::En));
             assert!(!g.flags.now_ending);
@@ -1326,10 +1608,12 @@ mod tests {
         assert!(!s.title.is_empty());
         let o = s.play_to_next_serihu(1000, &ten, &kuso, &mobs, &mut |_| 0);
         assert_eq!(o.len(), 1);
-        let Out::Jimaku { text, anim, .. } = &o[0] else { panic!() };
+        let Out::Jimaku { text, anim, .. } = &o[0] else {
+            panic!()
+        };
         assert!(!text.is_empty());
         assert_eq!(anim, "stream_cho_akaruku_superchat");
-        
+
         let o = s.play_to_next_serihu(1000, &ten, &kuso, &mobs, &mut |_| 0);
         assert_eq!(o.iter().filter(|x| matches!(x, Out::Comment(_))).count(), 3);
         assert!(matches!(o.last(), Some(Out::Jimaku { .. })));
@@ -1343,18 +1627,23 @@ mod tests {
         s.play_to_next_serihu(1000, &ten, &kuso, &mobs, &mut |_| 0);
         let mut st = StatusManager::new();
         st.set(StatusType::Stress, 20);
-        let bad = s.comments[0].clone(); 
+        let bad = s.comments[0].clone();
         assert_eq!(bad.stat, Some((StatusType::Stress, -1)));
         assert_eq!(bad.kind(), CommentKind::Deletable);
         assert!(s.delete_comment(bad.id, &mut st));
         assert_eq!(st.get(StatusType::Stress), 19);
         assert!(!s.delete_comment(bad.id, &mut st), "повторно нельзя");
-        
+
         let ok = s.comments[1].clone();
         assert!(s.delete_comment(ok.id, &mut st));
         assert_eq!(st.get(StatusType::Stress), 19);
-        
-        let pickable = s.comments.iter().find(|c| c.kind() == CommentKind::Pickable).cloned().expect("Kuso016 с ответом");
+
+        let pickable = s
+            .comments
+            .iter()
+            .find(|c| c.kind() == CommentKind::Pickable)
+            .cloned()
+            .expect("Kuso016 с ответом");
         assert!(!s.delete_comment(pickable.id, &mut st));
         assert_eq!(st.get(StatusType::Stress), 19);
     }
@@ -1367,11 +1656,15 @@ mod tests {
         assert!(!dark_cast_active(c.now_ending, &game.windows));
         for (ms, fx) in crate::actionfx::effects("OdekakeGinga", &game.status, false, &mut |_| 0) {
             match fx {
-                crate::actionfx::Fx::Window(app) => { game.windows.new_window(&app, false); }
+                crate::actionfx::Fx::Window(app) => {
+                    game.windows.new_window(&app, false);
+                }
                 crate::actionfx::Fx::Close(app) => game.windows.close_app(&app),
                 _ => {}
             }
-            if ms < 15000 { assert!(!dark_cast_active(c.now_ending, &game.windows)); }
+            if ms < 15000 {
+                assert!(!dark_cast_active(c.now_ending, &game.windows));
+            }
         }
         assert!(dark_cast_active(c.now_ending, &game.windows));
         let all = scenarios();
@@ -1381,9 +1674,15 @@ mod tests {
         stream.ending = Some("Ginga".into());
         let mut captions = 0;
         for _ in 0..1000 {
-            if stream.finished() { break; }
+            if stream.finished() {
+                break;
+            }
             let step = stream.play_one(10000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
-            captions += step.outs.iter().filter(|o| matches!(o, Out::Jimaku { text, .. } if !text.is_empty())).count();
+            captions += step
+                .outs
+                .iter()
+                .filter(|o| matches!(o, Out::Jimaku { text, .. } if !text.is_empty()))
+                .count();
         }
         assert!(stream.finished() && captions > 1);
         game.windows.new_window("EndingDialog", false);
@@ -1414,7 +1713,7 @@ mod tests {
         let mut st = StatusManager::new();
         st.set(StatusType::Stress, 20);
         let bad = s.comments[0].clone();
-        
+
         s.delete_blocked = true;
         assert!(!s.delete_comment(bad.id, &mut st));
         assert_eq!(st.get(StatusType::Stress), 20);
@@ -1426,23 +1725,52 @@ mod tests {
 
     #[test]
     fn stream_background_follows_live_bg_view() {
-        
         assert_eq!(stream_background(500, 5, "Zatudan", 1, None, false), "bg_stream.png");
-        
-        assert_eq!(stream_background(200_000, 15, "Zatudan", 1, None, false), "bg_stream_shield_silver.png");
-        assert_eq!(stream_background(2_000_000, 28, "Zatudan", 1, None, false), "bg_stream_shield_gold.png");
-        assert_eq!(stream_background(200_000, 14, "Zatudan", 1, None, false), "bg_stream.png");
-        
-        assert_eq!(stream_background(0, 3, "Angel", 2, None, false), "bg_stream_angel_lv2.png");
-        assert_eq!(stream_background(0, 3, "Angel", 6, None, false), "bg_stream_angel_lv5.png");
-        
-        assert_eq!(stream_background(0, 28, "Zatudan", 1, None, true), "bg_stream_horror.png");
+
+        assert_eq!(
+            stream_background(200_000, 15, "Zatudan", 1, None, false),
+            "bg_stream_shield_silver.png"
+        );
+        assert_eq!(
+            stream_background(2_000_000, 28, "Zatudan", 1, None, false),
+            "bg_stream_shield_gold.png"
+        );
+        assert_eq!(
+            stream_background(200_000, 14, "Zatudan", 1, None, false),
+            "bg_stream.png"
+        );
+
+        assert_eq!(
+            stream_background(0, 3, "Angel", 2, None, false),
+            "bg_stream_angel_lv2.png"
+        );
+        assert_eq!(
+            stream_background(0, 3, "Angel", 6, None, false),
+            "bg_stream_angel_lv5.png"
+        );
+
+        assert_eq!(
+            stream_background(0, 28, "Zatudan", 1, None, true),
+            "bg_stream_horror.png"
+        );
         assert_eq!(stream_background(0, 27, "Zatudan", 1, None, true), "bg_stream.png");
-        assert_eq!(stream_background(0, 28, "Zatudan", 1, Some("Kyouso"), true), "bg_stream_horror.png");
-        assert_eq!(stream_background(0, 28, "Zatudan", 1, Some("Ntr"), true), "stream_cho_ntr_011_0.png");
-        assert_eq!(stream_background(0, 5, "Zatudan", 1, Some("Happy"), false), "bg_stream_mansion.png");
-        assert_eq!(stream_background(0, 5, "Zatudan", 1, Some("Sucide"), false), "bg_stream_sayonara_002.png");
-        
+        assert_eq!(
+            stream_background(0, 28, "Zatudan", 1, Some("Kyouso"), true),
+            "bg_stream_horror.png"
+        );
+        assert_eq!(
+            stream_background(0, 28, "Zatudan", 1, Some("Ntr"), true),
+            "stream_cho_ntr_011_0.png"
+        );
+        assert_eq!(
+            stream_background(0, 5, "Zatudan", 1, Some("Happy"), false),
+            "bg_stream_mansion.png"
+        );
+        assert_eq!(
+            stream_background(0, 5, "Zatudan", 1, Some("Sucide"), false),
+            "bg_stream_sayonara_002.png"
+        );
+
         assert!(stream_no_chair(3, "Zatudan", 1));
         assert!(stream_no_chair(20, "Angel", 1));
         assert!(!stream_no_chair(20, "Zatudan", 1));
@@ -1452,19 +1780,23 @@ mod tests {
 
     #[test]
     fn slot_height_uses_real_font_metric_for_line_count() {
-        
         let measure = |s: &str, _size: f32| s.chars().count() as f32 * 10.0;
         assert_eq!(slot_height_measured("короткий", false, &measure), 30.0);
         assert_eq!(slot_height_measured(&"a".repeat(30), false, &measure), 60.0);
-        assert_eq!(slot_height_measured("любой", true, &measure), 10.0, "цветной суперчат — 10 px");
-        
+        assert_eq!(
+            slot_height_measured("любой", true, &measure),
+            10.0,
+            "цветной суперчат — 10 px"
+        );
+
         assert_eq!(slot_height_measured("раз<br>два", false, &measure), 60.0);
     }
 
     #[test]
-    fn pick_comment_then_reading_inserts_quote_and_reply() {        let (mut s, ten, kuso, mobs) = session();
+    fn pick_comment_then_reading_inserts_quote_and_reply() {
+        let (mut s, ten, kuso, mobs) = session();
         let mut seen_pickable = None;
-        
+
         for _ in 0..8 {
             s.play_to_next_serihu(1000, &ten, &kuso, &mobs, &mut |_| 0);
             if let Some(c) = s.comments.iter().find(|c| c.kind() == CommentKind::Pickable) {
@@ -1481,11 +1813,13 @@ mod tests {
         assert!(!s.read_list[0].deleted);
         let mut st = StatusManager::new();
         assert!(!s.delete_comment(c.id, &mut st), "подобранный уже не удалить");
-        
+
         let mut got_quote = false;
         let mut got_reply = false;
         for _ in 0..30 {
-            if s.finished() { break; }
+            if s.finished() {
+                break;
+            }
             for o in s.play_to_next_serihu(1000, &ten, &kuso, &mobs, &mut |_| 0) {
                 if let Out::Jimaku { text, .. } = o {
                     got_quote |= text.starts_with('“') && text.contains(&c.text);
@@ -1495,7 +1829,7 @@ mod tests {
         }
         assert!(s.is_start_read);
         assert!(got_quote && got_reply);
-        
+
         assert!(!s.delete_comment(1, &mut st));
     }
 
@@ -1512,14 +1846,14 @@ mod tests {
     #[test]
     fn mob_comments_count_follows_formula() {
         let (mut s, ten, kuso, mobs) = session();
-        
+
         let before = s.remaining();
         s.add_mob("middle", 1000, &mobs, &mut |_| 0);
         assert_eq!(s.remaining(), before + 1);
         let mut s2 = Session::new("Netatip_Zatudan_Level1", &scenarios(), &ten, "Zatudan", 4, true).unwrap();
         let b2 = s2.remaining();
         s2.add_mob("middle", 1_000_000, &mobs, &mut |_| 0);
-        assert_eq!(s2.remaining(), b2 + 12); 
+        assert_eq!(s2.remaining(), b2 + 12);
         s2.add_mob("rainbow", 1000, &mobs, &mut |_| 0);
         assert_eq!(s2.remaining(), b2 + 12 + 7);
         let _ = kuso;
@@ -1552,20 +1886,24 @@ mod tests {
     #[test]
     fn play_one_uses_source_timing() {
         let (mut s, ten, kuso, mobs) = session();
-        
+
         let step = s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
         assert_eq!(step.outs.len(), 1);
-        let Out::Jimaku { .. } = &step.outs[0] else { panic!("ждём реплику") };
+        let Out::Jimaku { .. } = &step.outs[0] else {
+            panic!("ждём реплику")
+        };
         let t = step.typing.expect("у реплики есть печать");
         assert_eq!(t.per_char_ms, 50);
         assert_eq!(step.delay_ms, t.chars as u32 * 50 + FAST / 8 + 3000);
-        
+
         let step = s.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
         assert_eq!(step.outs.len(), 1);
-        let Out::Comment(c) = &step.outs[0] else { panic!("ждём комментарий") };
+        let Out::Comment(c) = &step.outs[0] else {
+            panic!("ждём комментарий")
+        };
         assert!(step.typing.is_none());
         assert_eq!(step.delay_ms, (3000 / 14) * c.text.encode_utf16().count() as u32);
-        
+
         assert_eq!(s.watcher, -1);
         assert_eq!(s.progress(), 1.0 - (s.remaining() + 1) as f32 / 24.0);
     }
@@ -1573,7 +1911,15 @@ mod tests {
     #[test]
     fn ideon_uses_language_speed_instead_of_saved_speed() {
         for (lang, speed, delay) in [(Lang::En, 3, 2728), (Lang::Ru, 0, 3000), (Lang::Jp, 0, 3000)] {
-            let mut s = Session::new_lang("Ending_Ideon_haishin", &scenarios(), &master::ten_comment(), "Zatudan", 1, lang).unwrap();
+            let mut s = Session::new_lang(
+                "Ending_Ideon_haishin",
+                &scenarios(),
+                &master::ten_comment(),
+                "Zatudan",
+                1,
+                lang,
+            )
+            .unwrap();
             s.start_with_speed(2);
             s.toggle_speed();
             s.down_speed();
@@ -1618,7 +1964,7 @@ mod tests {
         assert_eq!(step.delay_ms, step.typing.unwrap().chars as u32 * 20 + FAST / 8 + 300);
         s.toggle_speed();
         assert_eq!(s.speed, 0, "Speed %= 3");
-        
+
         let ten_t = master::ten_comment();
         let mut ideon = Session::new("Ending_Ideon_haishin", &scenarios(), &ten_t, "Zatudan", 1, true).unwrap();
         ideon.set_speed(0);
@@ -1662,33 +2008,47 @@ mod tests {
     #[test]
     fn reading_reaction_is_random_from_source_list() {
         let (mut s, ten, kuso, mobs) = session();
-        
+
         for _ in 0..8 {
             s.play_to_next_serihu(1000, &ten, &kuso, &mobs, &mut |_| 0);
-            if let Some(id) = s.comments.iter().find(|c| c.kind() == CommentKind::Pickable).map(|c| c.id) {
+            if let Some(id) = s
+                .comments
+                .iter()
+                .find(|c| c.kind() == CommentKind::Pickable)
+                .map(|c| c.id)
+            {
                 assert!(s.pick_comment(id));
                 break;
             }
         }
-        
+
         let mut roll = |_n: u32| 4;
         let mut texts = vec![];
         for _ in 0..60 {
-            if s.finished() { break; }
+            if s.finished() {
+                break;
+            }
             let step = s.play_one(1000, &ten, &kuso, &mobs, &mut roll).unwrap();
             for o in step.outs {
-                if let Out::Jimaku { text, .. } = o { texts.push(text); }
+                if let Out::Jimaku { text, .. } = o {
+                    texts.push(text);
+                }
             }
         }
         let ten_t = master::ten_comment();
         let phrase = stream::talk(&ten_t, "StartRead_005", Lang::En).expect("StartRead_005");
-        assert!(texts.iter().any(|t| t == phrase), "реплика чтения StartRead_005: {texts:?}");
-        assert!(texts.iter().any(|t| t.starts_with('“')), "цитата подобранного комментария");
+        assert!(
+            texts.iter().any(|t| t == phrase),
+            "реплика чтения StartRead_005: {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|t| t.starts_with('“')),
+            "цитата подобранного комментария"
+        );
     }
 
     #[test]
     fn jimaku_text_breaks_like_show_jimaku() {
-        
         assert_eq!(display_text("a<br>b"), "a\nb");
         assert_eq!(display_text("a<br/>b\r\nc"), "a\nb\nc");
         assert_eq!(slot_height("a<br>b", false), 60.0, "две строки по 30");
@@ -1698,7 +2058,14 @@ mod tests {
     fn literal_and_inherited_titles_survive_language_changes() {
         let ten = master::ten_comment();
         let all = scenarios();
-        for name in ["Netatip_Hnahaisin_Level5", "TestScenario", "TestScenario2", "TestScenario3", "TestScenarioLast", "TestScenarioMiddle"] {
+        for name in [
+            "Netatip_Hnahaisin_Level5",
+            "TestScenario",
+            "TestScenario2",
+            "TestScenario3",
+            "TestScenarioLast",
+            "TestScenarioMiddle",
+        ] {
             let source = if name.starts_with("Test") { "LiveScenario" } else { name };
             let cs = std::fs::read_to_string(format!("decomp/ngov3/{source}.cs")).unwrap();
             let expected = cs.split_once("title = \"").unwrap().1.split_once('"').unwrap().0;
@@ -1715,8 +2082,15 @@ mod tests {
         let ten = master::ten_comment();
         let all = scenarios();
         let title = |name| Session::new_lang(name, &all, &ten, "None", 0, Lang::En).unwrap().title;
-        assert_eq!(title("Ending_Meta_haishin"), stream::talk(&ten, "Ending_Meta_Haisin_Title001", Lang::En).unwrap());
-        for name in ["Ending_DarkAngel_haishin", "Ending_Grand_haishin", "Netatip_Angel_Level6"] {
+        assert_eq!(
+            title("Ending_Meta_haishin"),
+            stream::talk(&ten, "Ending_Meta_Haisin_Title001", Lang::En).unwrap()
+        );
+        for name in [
+            "Ending_DarkAngel_haishin",
+            "Ending_Grand_haishin",
+            "Netatip_Angel_Level6",
+        ] {
             assert!(title(name).is_empty(), "{name}");
         }
     }
@@ -1728,7 +2102,10 @@ mod tests {
         let en = Session::new("Netatip_Zatudan_Level1", &all, &ten, "Zatudan", 1, true).unwrap();
         let ru = Session::new_lang("Netatip_Zatudan_Level1", &all, &ten, "Zatudan", 1, Lang::Ru).unwrap();
         assert_ne!(en.title, ru.title);
-        assert_eq!(ru.title.as_str(), stream::talk(&ten, "Zatudan1_Chouten001", Lang::Ru).unwrap());
+        assert_eq!(
+            ru.title.as_str(),
+            stream::talk(&ten, "Zatudan1_Chouten001", Lang::Ru).unwrap()
+        );
     }
 
     #[test]
@@ -1786,14 +2163,17 @@ mod tests {
         }
         let talk = |id| display_text(stream::talk(&ten, id, Lang::En).unwrap());
         let quote = |id| display_text(&format!("“{}”", stream::talk(&kuso, id, Lang::En).unwrap()));
-        assert_eq!(lines, [
-            talk("StartRead_001"),
-            quote("Zatudan1_Kuso015"),
-            talk("Zatudan1_Chouten008"),
-            talk("Zatudan1_Chouten009"),
-            quote("Zatudan1_Kuso014"),
-            talk("Zatudan1_Chouten007"),
-        ]);
+        assert_eq!(
+            lines,
+            [
+                talk("StartRead_001"),
+                quote("Zatudan1_Kuso015"),
+                talk("Zatudan1_Chouten008"),
+                talk("Zatudan1_Chouten009"),
+                quote("Zatudan1_Kuso014"),
+                talk("Zatudan1_Chouten007"),
+            ]
+        );
     }
 
     #[test]
@@ -1808,22 +2188,39 @@ mod tests {
         assert!(!s.pick_comment(id));
         s.uncontrollable = false;
         assert!(s.delete_comment(id, &mut st));
-        
+
         let (mut s2, ten, kuso, mobs) = session();
         for _ in 0..8 {
             s2.play_to_next_serihu(1000, &ten, &kuso, &mobs, &mut |_| 0);
-            if s2.comments.iter().any(|c| c.kind() == CommentKind::Pickable) { break; }
+            if s2.comments.iter().any(|c| c.kind() == CommentKind::Pickable) {
+                break;
+            }
         }
         s2.delete_blocked = true;
-        let del = s2.comments.iter().find(|c| c.kind() == CommentKind::Deletable).unwrap().id;
-        let pick = s2.comments.iter().find(|c| c.kind() == CommentKind::Pickable).unwrap().id;
+        let del = s2
+            .comments
+            .iter()
+            .find(|c| c.kind() == CommentKind::Deletable)
+            .unwrap()
+            .id;
+        let pick = s2
+            .comments
+            .iter()
+            .find(|c| c.kind() == CommentKind::Pickable)
+            .unwrap()
+            .id;
         let mut st2 = StatusManager::new();
         assert!(!s2.delete_comment(del, &mut st2));
         assert!(s2.pick_comment(pick));
     }
 
-    
-    fn one_comment(stat: Option<&str>, delta: i32, bad: bool, henji: Vec<String>, color: Option<String>) -> HashMap<String, Scenario> {
+    fn one_comment(
+        stat: Option<&str>,
+        delta: i32,
+        bad: bool,
+        henji: Vec<String>,
+        color: Option<String>,
+    ) -> HashMap<String, Scenario> {
         let item = Item::Comment {
             text: vec![],
             literal: vec!["тест".into()],
@@ -1836,7 +2233,14 @@ mod tests {
             color,
         };
         let mut all = HashMap::new();
-        all.insert("T".to_string(), Scenario { title: vec![], title_literal: None, items: vec![item] });
+        all.insert(
+            "T".to_string(),
+            Scenario {
+                title: vec![],
+                title_literal: None,
+                items: vec![item],
+            },
+        );
         all
     }
 
@@ -1867,7 +2271,6 @@ mod tests {
 
     #[test]
     fn sakujo_applies_delta_like_live_comment() {
-        
         let all = one_comment(Some("Stress"), -5, false, vec![], None);
         let mut s = play_comment(&all, false);
         let mut st = StatusManager::new();
@@ -1875,15 +2278,19 @@ mod tests {
         assert_eq!(s.comments[0].stat, Some((StatusType::Stress, -5)));
         assert!(s.delete_comment(s.comments[0].id, &mut st));
         assert_eq!(st.get(StatusType::Stress), 15);
-        
+
         let all = one_comment(None, 0, false, vec![], None);
         let mut s = play_comment(&all, false);
         let mut st = StatusManager::new();
         st.set(StatusType::Tension, 20);
-        assert_eq!(s.comments[0].stat, Some((StatusType::Tension, 1)), "дефолт конструктора Playing");
+        assert_eq!(
+            s.comments[0].stat,
+            Some((StatusType::Tension, 1)),
+            "дефолт конструктора Playing"
+        );
         assert!(s.delete_comment(s.comments[0].id, &mut st));
         assert_eq!(st.get(StatusType::Tension), 20);
-        
+
         let all = one_comment(Some("Stress"), 0, false, vec![], None);
         let mut s = play_comment(&all, false);
         let mut st = StatusManager::new();
@@ -1903,11 +2310,14 @@ mod tests {
         assert_eq!((SUPERCHATS[2].super_chat, SUPERCHATS[2].angel), (5, 13));
         assert_eq!(SUPERCHATS[1].angel, 21);
         assert_eq!(SUPERCHATS[7].fever, 5);
-        assert_eq!(superchat_color("Blue"), [161.0 / 255.0, 183.0 / 255.0, 240.0 / 255.0, 1.0]);
+        assert_eq!(
+            superchat_color("Blue"),
+            [161.0 / 255.0, 183.0 / 255.0, 240.0 / 255.0, 1.0]
+        );
         assert_eq!(superchat_color("Nope"), [1.0; 4]);
         assert_eq!(random_superchat(7).kind, "Red");
         assert_eq!(random_superchat(8).kind, "Red", "индекс по модулю 8");
-        
+
         for icon in SUPERCHAT_ICONS {
             assert!(std::path::Path::new("assets/scene").join(icon).is_file(), "{icon}");
         }
@@ -1941,10 +2351,13 @@ mod tests {
             }
         }
         let c = pick.expect("комментарий с ответом");
-        assert!(c.color.is_some(), "`SetContent`: henji != \"\" → случайный цвет _superchats");
+        assert!(
+            c.color.is_some(),
+            "`SetContent`: henji != \"\" → случайный цвет _superchats"
+        );
         assert!(SUPERCHATS.iter().any(|sc| Some(sc.kind) == c.color.as_deref()));
         assert!(c.kind() == CommentKind::Pickable);
-        
+
         let mut st = StatusManager::new();
         assert!(!s.delete_comment(c.id, &mut st));
         assert!(s.pick_comment(c.id));
@@ -1967,7 +2380,10 @@ mod tests {
         let ten = master::ten_comment();
         let make = |n: &str| Session::new(n, &all, &ten, "Zatudan", 1, true).unwrap();
         let angel = make("Netatip_Angel_Level1");
-        assert!(angel.is_oiwai && !angel.uncontrollable, "`Netatip_Angel_Level1`: isOiwai");
+        assert!(
+            angel.is_oiwai && !angel.uncontrollable,
+            "`Netatip_Angel_Level1`: isOiwai"
+        );
         assert!(!angel.active_reaction(), "`isActiveReaction`: isOiwai → нельзя кликать");
         assert!(make("Netatip_Zatudan_Level5").is_oiwai);
         assert!(!make("Netatip_Zatudan_Level1").is_oiwai);
@@ -1984,20 +2400,28 @@ mod tests {
 
     #[test]
     fn read_panel_keeps_last_two_and_consumes_late_pick_without_enqueueing() {
-        
         let mut all = HashMap::new();
-        let items: Vec<Item> = (0..4).map(|i| Item::Comment {
-            text: vec![],
-            literal: vec![format!("c{i}")],
-            bad: false,
-            stat: Some("Tension".into()),
-            delta: 0,
-            add: 0,
-            henji: vec!["Zatudan1_Chouten010".into()],
-            henji_anim: vec![],
-            color: None,
-        }).collect();
-        all.insert("T".to_string(), Scenario { title: vec![], title_literal: None, items });
+        let items: Vec<Item> = (0..4)
+            .map(|i| Item::Comment {
+                text: vec![],
+                literal: vec![format!("c{i}")],
+                bad: false,
+                stat: Some("Tension".into()),
+                delta: 0,
+                add: 0,
+                henji: vec!["Zatudan1_Chouten010".into()],
+                henji_anim: vec![],
+                color: None,
+            })
+            .collect();
+        all.insert(
+            "T".to_string(),
+            Scenario {
+                title: vec![],
+                title_literal: None,
+                items,
+            },
+        );
         let ten = master::ten_comment();
         let mut s = Session::new("T", &all, &ten, "Zatudan", 1, true).unwrap();
         let kuso = master::kusocomment_alias();
@@ -2019,7 +2443,6 @@ mod tests {
 
     #[test]
     fn oiwai_colors_two_thirds_of_comments() {
-        
         let all = one_comment(None, 0, false, vec![], None);
         let s0 = play_comment(&all, true);
         assert_eq!(s0.comments[0].click, CommentKind::Pickable);
@@ -2032,7 +2455,7 @@ mod tests {
         s2.play_one(1000, &ten, &kuso, &mobs, &mut |_| 2).unwrap();
         assert_eq!(s2.comments[0].click, CommentKind::Deletable);
         assert!(s2.comments[0].color.is_none());
-        
+
         let all = one_comment(None, 0, false, vec![], Some("Cyan".into()));
         let s3 = play_comment(&all, true);
         assert_eq!(s3.comments[0].click, CommentKind::Super);

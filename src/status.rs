@@ -26,18 +26,34 @@ pub enum StatusType {
 }
 
 impl StatusType {
-    
     pub fn from_index(i: i32) -> Option<Self> {
         use StatusType::*;
         const ALL: [StatusType; 21] = [
-            Tension, ThisLoopHaishinCount, Follower, Stress, Love, Yami, DayIndex, DayPart, Wadaisei, OkusuriedCounter, OirokeCounter,
-            MadeLoveCounter, RenzokuHaishinCount, SnsZizenKokutiBonus, GameCountBonus, CinePhillCountBonus, DougaTvShabekuriCountBonus,
-            Bonus, Harumagedo, OdekakeSpots, TestAlphaLevel,
+            Tension,
+            ThisLoopHaishinCount,
+            Follower,
+            Stress,
+            Love,
+            Yami,
+            DayIndex,
+            DayPart,
+            Wadaisei,
+            OkusuriedCounter,
+            OirokeCounter,
+            MadeLoveCounter,
+            RenzokuHaishinCount,
+            SnsZizenKokutiBonus,
+            GameCountBonus,
+            CinePhillCountBonus,
+            DougaTvShabekuriCountBonus,
+            Bonus,
+            Harumagedo,
+            OdekakeSpots,
+            TestAlphaLevel,
         ];
         usize::try_from(i).ok().and_then(|i| ALL.get(i).copied())
     }
 
-    
     pub fn from_name(n: &str) -> Option<Self> {
         use StatusType::*;
         Some(match n {
@@ -79,7 +95,14 @@ pub struct Status {
 
 impl Status {
     fn new(ty: StatusType, start: i32, max: i32, min: i32, pct: bool) -> Self {
-        Self { ty, current: start, todays_delta: 0, max, min, disp_as_percent: pct }
+        Self {
+            ty,
+            current: start,
+            todays_delta: 0,
+            max,
+            min,
+            disp_as_percent: pct,
+        }
     }
 }
 
@@ -105,7 +128,6 @@ impl Default for StatusManager {
 }
 
 impl StatusManager {
-    
     pub fn new() -> Self {
         use StatusType::*;
         let s = Status::new;
@@ -157,13 +179,11 @@ impl StatusManager {
         self.find(ty).todays_delta
     }
 
-    
     pub fn update(&mut self, ty: StatusType, diff: i32) {
         let s = self.find_mut(ty);
         s.current = (s.current + diff).clamp(s.min, s.max);
     }
 
-    
     pub fn set(&mut self, ty: StatusType, to: i32) {
         self.find_mut(ty).current = to;
     }
@@ -172,27 +192,62 @@ impl StatusManager {
         self.find_mut(ty).max = to;
     }
 
-    
     pub fn diffs(cmd: Option<&Cmd>, angel5_haishin_immunity: bool) -> Vec<StatusDiff> {
         use StatusType::*;
         let Some(c) = cmd else { return vec![] };
-        let stress = if angel5_haishin_immunity && c.parent_act == "Haishin" { 0 } else { c.stress_delta };
+        let stress = if angel5_haishin_immunity && c.parent_act == "Haishin" {
+            0
+        } else {
+            c.stress_delta
+        };
         vec![
-            StatusDiff { ty: Follower, delta: c.follower_delta },
-            StatusDiff { ty: Stress, delta: stress },
-            StatusDiff { ty: Love, delta: c.favor_delta },
-            StatusDiff { ty: Yami, delta: c.yami_delta },
-            StatusDiff { ty: OkusuriedCounter, delta: c.okusuri_count },
-            StatusDiff { ty: OirokeCounter, delta: c.oiroke_count },
-            StatusDiff { ty: SnsZizenKokutiBonus, delta: c.sns },
-            StatusDiff { ty: GameCountBonus, delta: c.game_count },
-            StatusDiff { ty: CinePhillCountBonus, delta: c.cine_phill_count },
-            StatusDiff { ty: DougaTvShabekuriCountBonus, delta: c.shabekuri_count },
-            StatusDiff { ty: Harumagedo, delta: c.harumagedo },
+            StatusDiff {
+                ty: Follower,
+                delta: c.follower_delta,
+            },
+            StatusDiff {
+                ty: Stress,
+                delta: stress,
+            },
+            StatusDiff {
+                ty: Love,
+                delta: c.favor_delta,
+            },
+            StatusDiff {
+                ty: Yami,
+                delta: c.yami_delta,
+            },
+            StatusDiff {
+                ty: OkusuriedCounter,
+                delta: c.okusuri_count,
+            },
+            StatusDiff {
+                ty: OirokeCounter,
+                delta: c.oiroke_count,
+            },
+            StatusDiff {
+                ty: SnsZizenKokutiBonus,
+                delta: c.sns,
+            },
+            StatusDiff {
+                ty: GameCountBonus,
+                delta: c.game_count,
+            },
+            StatusDiff {
+                ty: CinePhillCountBonus,
+                delta: c.cine_phill_count,
+            },
+            StatusDiff {
+                ty: DougaTvShabekuriCountBonus,
+                delta: c.shabekuri_count,
+            },
+            StatusDiff {
+                ty: Harumagedo,
+                delta: c.harumagedo,
+            },
         ]
     }
 
-    
     pub fn add_diff_to_delta(&mut self, diff: StatusDiff, c: &Cmd) {
         use StatusType::*;
         if diff.ty == Follower {
@@ -235,7 +290,6 @@ impl StatusManager {
         }
     }
 
-    
     pub fn delta_to_status(&mut self) {
         for s in &mut self.statuses {
             if s.todays_delta != 0 {
@@ -246,15 +300,11 @@ impl StatusManager {
     }
 }
 
-
-
 pub fn follower_arrows(diff: i32) -> String {
     let num = diff / 4 + 1;
     let count = (num - 1).clamp(0, 6) as usize;
     "↑".repeat(count)
 }
-
-
 
 pub fn diff_arrows(delta: i32) -> String {
     let (ch, count) = if delta > 0 {
@@ -264,8 +314,6 @@ pub fn diff_arrows(delta: i32) -> String {
     };
     ch.to_string().repeat(count as usize)
 }
-
-
 
 pub fn bonus_rows(st: &StatusManager, c: &Cmd) -> Vec<(StatusType, f32)> {
     use StatusType::*;
@@ -285,23 +333,28 @@ pub fn bonus_rows(st: &StatusManager, c: &Cmd) -> Vec<(StatusType, f32)> {
     if c.id.starts_with("ASMR") || c.id.starts_with("Hnahaisin") {
         rows.push((OirokeCounter, st.get(OirokeCounter) as f32 / 2.0 + 1.0));
     }
-    rows.push((DougaTvShabekuriCountBonus, st.get(DougaTvShabekuriCountBonus) as f32 / 10.0 + 1.0));
+    rows.push((
+        DougaTvShabekuriCountBonus,
+        st.get(DougaTvShabekuriCountBonus) as f32 / 10.0 + 1.0,
+    ));
     if st.get(Harumagedo) > 0 {
         rows.push((Harumagedo, (-st.get(Harumagedo)) as f32 / 100.0 + 1.0));
     }
     rows
 }
 
-
 pub fn ratio_text(ratio: f32) -> String {
     format!("{ratio}")
 }
 
-
-
 pub fn bonus_line_visible(c: &Cmd) -> bool {
-    c.okusuri_count > 0 || c.oiroke_count > 0 || c.sns > 0 || c.game_count > 0
-        || c.cine_phill_count > 0 || c.shabekuri_count > 0 || c.harumagedo > 0
+    c.okusuri_count > 0
+        || c.oiroke_count > 0
+        || c.sns > 0
+        || c.game_count > 0
+        || c.cine_phill_count > 0
+        || c.shabekuri_count > 0
+        || c.harumagedo > 0
 }
 
 #[cfg(test)]
@@ -325,26 +378,42 @@ mod tests {
     fn bonus_rows_follow_set_bonus() {
         let mut m = StatusManager::new();
         m.set(StatusType::RenzokuHaishinCount, 1);
-        let mut c = Cmd { parent_act: "Haishin".into(), id: "ASMR_1".into(), ..Default::default() };
-        
-        assert_eq!(bonus_rows(&m, &c), vec![
-            (StatusType::RenzokuHaishinCount, 2.0),
-            (StatusType::OirokeCounter, 1.0),
-            (StatusType::DougaTvShabekuriCountBonus, 1.0),
-        ]);
+        let mut c = Cmd {
+            parent_act: "Haishin".into(),
+            id: "ASMR_1".into(),
+            ..Default::default()
+        };
+
+        assert_eq!(
+            bonus_rows(&m, &c),
+            vec![
+                (StatusType::RenzokuHaishinCount, 2.0),
+                (StatusType::OirokeCounter, 1.0),
+                (StatusType::DougaTvShabekuriCountBonus, 1.0),
+            ]
+        );
         m.set(StatusType::SnsZizenKokutiBonus, 1);
         m.set(StatusType::OirokeCounter, 3);
         m.set(StatusType::Harumagedo, 5);
         c.okusuri_count = 0;
-        let rows: Vec<(StatusType, String)> = bonus_rows(&m, &c).into_iter().map(|(t, r)| (t, ratio_text(r))).collect();
-        assert_eq!(rows, vec![
-            (StatusType::RenzokuHaishinCount, "2".to_string()),
-            (StatusType::SnsZizenKokutiBonus, "1.2".to_string()),
-            (StatusType::OirokeCounter, "2.5".to_string()),
-            (StatusType::DougaTvShabekuriCountBonus, "1".to_string()),
-            (StatusType::Harumagedo, "0.95".to_string()),
-        ]);
-        assert!(bonus_line_visible(&Cmd { harumagedo: 1, ..Default::default() }));
+        let rows: Vec<(StatusType, String)> = bonus_rows(&m, &c)
+            .into_iter()
+            .map(|(t, r)| (t, ratio_text(r)))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (StatusType::RenzokuHaishinCount, "2".to_string()),
+                (StatusType::SnsZizenKokutiBonus, "1.2".to_string()),
+                (StatusType::OirokeCounter, "2.5".to_string()),
+                (StatusType::DougaTvShabekuriCountBonus, "1".to_string()),
+                (StatusType::Harumagedo, "0.95".to_string()),
+            ]
+        );
+        assert!(bonus_line_visible(&Cmd {
+            harumagedo: 1,
+            ..Default::default()
+        }));
         assert!(!bonus_line_visible(&Cmd::default()));
     }
 
@@ -390,8 +459,24 @@ mod tests {
         m.set(Stress, 95);
         m.set(Love, 3);
         m.day_part_delta = 2;
-        m.apply_cmd(&Cmd { stress_delta: 30, favor_delta: -8, yami_delta: 4, ..Default::default() }, false);
-        m.apply_cmd(&Cmd { stress_delta: -10, favor_delta: 6, yami_delta: -4, ..Default::default() }, false);
+        m.apply_cmd(
+            &Cmd {
+                stress_delta: 30,
+                favor_delta: -8,
+                yami_delta: 4,
+                ..Default::default()
+            },
+            false,
+        );
+        m.apply_cmd(
+            &Cmd {
+                stress_delta: -10,
+                favor_delta: 6,
+                yami_delta: -4,
+                ..Default::default()
+            },
+            false,
+        );
         assert_eq!((m.get(Stress), m.todays_delta(Stress)), (95, 20));
         assert_eq!((m.get(Love), m.todays_delta(Love)), (3, -2));
         m.set_max(Stress, 120);
@@ -407,10 +492,13 @@ mod tests {
 
     #[test]
     fn follower_gain_formula() {
-        
         let mut m = StatusManager::new();
         m.set(StatusType::Follower, 1000);
-        let c = Cmd { id: "X".into(), follower_delta: 3, ..Default::default() };
+        let c = Cmd {
+            id: "X".into(),
+            follower_delta: 3,
+            ..Default::default()
+        };
         m.apply_cmd(&c, false);
         assert_eq!(m.todays_delta(StatusType::Follower), 30);
         m.delta_to_status();
@@ -420,7 +508,10 @@ mod tests {
     #[test]
     fn follower_gain_switches_from_whole_hundreds_to_logarithmic_cap() {
         use StatusType::Follower;
-        let c = Cmd { follower_delta: 3, ..Default::default() };
+        let c = Cmd {
+            follower_delta: 3,
+            ..Default::default()
+        };
         for (followers, gain) in [(99, 0), (100, 3), (10_099, 300), (10_100, 301), (100_000, 375)] {
             let mut m = StatusManager::new();
             m.set(Follower, followers);
@@ -486,9 +577,15 @@ mod tests {
         let mut m = StatusManager::new();
         m.set(StatusType::Follower, 1000);
         m.set(StatusType::RenzokuHaishinCount, 1);
-        let c = Cmd { parent_act: "Haishin".into(), id: "ASMR_1".into(), follower_delta: 1, stress_delta: 7, ..Default::default() };
+        let c = Cmd {
+            parent_act: "Haishin".into(),
+            id: "ASMR_1".into(),
+            follower_delta: 1,
+            stress_delta: 7,
+            ..Default::default()
+        };
         m.apply_cmd(&c, true);
-        
+
         assert_eq!(m.todays_delta(StatusType::Follower), 20);
         assert_eq!(m.todays_delta(StatusType::Stress), 0);
     }

@@ -1,7 +1,7 @@
 use super::*;
-use needy::settings::Settings;
-use needy::events::DayEvent;
 use needy as api;
+use needy::events::DayEvent;
+use needy::settings::Settings;
 #[path = "../../../runner/fresh_route.rs"]
 mod fresh_route;
 
@@ -32,7 +32,9 @@ fn fresh_ntr_to_gallery() {
             assert_eq!(g.shoot_all_tweets()[0].0, post);
             fresh_route::advance_slots(&mut runner, &mut g, 2);
             assert_eq!((g.status.get(DayPart), g.status.get(Love)), (2, love));
-            if day == 6 { break; }
+            if day == 6 {
+                break;
+            }
             let night = g.enter_night(&mut |_| 0);
             assert!(!night.iter().any(|name| name.starts_with("Ending_")));
             for event in night {
@@ -47,10 +49,13 @@ fn fresh_ntr_to_gallery() {
         let night = g.enter_night(&mut |_| 0);
         assert_eq!(night, ["Ending_Ntr"]);
         let cues = through_gallery(&mut g, night, "Ntr", "Ending_Ntr");
-        let posts: Vec<_> = cues.iter().filter_map(|cue| match cue {
-            Cue::Tweet { id, .. } => Some(id.as_str()),
-            _ => None,
-        }).collect();
+        let posts: Vec<_> = cues
+            .iter()
+            .filter_map(|cue| match cue {
+                Cue::Tweet { id, .. } => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
         assert_eq!(posts, ["Ending_NTR_Haisin_Tweet001"]);
     }
 }
@@ -81,7 +86,9 @@ fn fresh_sukisuki_to_gallery() {
                 }
             }
             assert_eq!(g.status.get(Love), night_love);
-            if day == 7 { break; }
+            if day == 7 {
+                break;
+            }
             let night = g.enter_night(&mut |_| 0);
             assert!(!night.iter().any(|name| name.starts_with("Ending_")));
             for event in night {
@@ -154,12 +161,24 @@ fn fresh_healthy_to_gallery() {
         let night = g.enter_night(&mut |_| 0);
         assert_eq!(night, ["Ending_Healthy"]);
         let cues = through_gallery(&mut g, night, "Healthy", "Ending_Healthy");
-        let posts: Vec<_> = cues.iter().filter_map(|cue| match cue {
-            Cue::Tweet { id, .. } => Some(id.as_str()),
-            _ => None,
-        }).collect();
-        assert_eq!(posts, ["Ending_Kenjou_Tweet001", "Ending_Kenjou_Tweet002", "Ending_Kenjou_Tweet003"]);
-        assert!(cues.iter().any(|cue| matches!(cue, Cue::Bgm { id, .. } if id == "BGM_ending_kenjo")));
+        let posts: Vec<_> = cues
+            .iter()
+            .filter_map(|cue| match cue {
+                Cue::Tweet { id, .. } => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            posts,
+            [
+                "Ending_Kenjou_Tweet001",
+                "Ending_Kenjou_Tweet002",
+                "Ending_Kenjou_Tweet003"
+            ]
+        );
+        assert!(cues
+            .iter()
+            .any(|cue| matches!(cue, Cue::Bgm { id, .. } if id == "BGM_ending_kenjo")));
     }
 }
 
@@ -172,22 +191,38 @@ fn fresh_jikka_to_gallery() {
         assert!(g.status.get(Follower) < 10_000);
         assert!(!g.neta.got_alpha.contains(&("Angel", 1)));
         assert!(g.pending_day_notifier);
-        eprintln!("Jikka: tutorial choice {choice}, day 10 followers {}", g.status.get(Follower));
+        eprintln!(
+            "Jikka: tutorial choice {choice}, day 10 followers {}",
+            g.status.get(Follower)
+        );
         let id = runner.take_scripted_ending().unwrap();
         assert_eq!(id, "Ending_Jikka");
         assert!(runner.queued().is_empty());
         let mut queue = vec![];
         let cues = play(&mut g, &mut runner, &mut queue, Playback::start(&id).unwrap());
-        let lines: Vec<_> = cues.iter().filter_map(|cue| match cue {
-            Cue::Jine(line) => Some(line.as_str()),
-            _ => None,
-        }).collect();
-        assert_eq!(lines, ["Event_Aim_NotAchieved_Day14_LINE001", "Event_Aim_NotAchieved_Day14_LINE002"]);
+        let lines: Vec<_> = cues
+            .iter()
+            .filter_map(|cue| match cue {
+                Cue::Jine(line) => Some(line.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                "Event_Aim_NotAchieved_Day14_LINE001",
+                "Event_Aim_NotAchieved_Day14_LINE002"
+            ]
+        );
         assert!(cues.contains(&Cue::Anim("stream_ame_out_a".into())));
         assert!(queue.is_empty() && runner.queued().is_empty());
         let mut settings = Settings::default();
         check_gallery(&mut g, &mut settings, id, "Ending_Common");
-        let path = std::env::temp_dir().join(format!("fresh-jikka-{}-{choice}-{:?}.json", std::process::id(), std::thread::current().id()));
+        let path = std::env::temp_dir().join(format!(
+            "fresh-jikka-{}-{choice}-{:?}.json",
+            std::process::id(),
+            std::thread::current().id()
+        ));
         settings.save(&path).unwrap();
         let restored = Settings::load(&path).unwrap();
         std::fs::remove_file(path).unwrap();
@@ -205,7 +240,10 @@ fn fresh_bad_to_gallery() {
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
-    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
     let dir = std::env::temp_dir().join(format!("needy-bad-{}-{nonce}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let dir = TempDir(dir);
@@ -226,7 +264,9 @@ fn fresh_bad_to_gallery() {
         let color = |id: &str| {
             let path = format!("ending/block/{id}");
             let mut matching = items.iter().filter(|item| item.path == path);
-            let Kind::Image { color, .. } = &matching.next().unwrap().kind else { panic!() };
+            let Kind::Image { color, .. } = &matching.next().unwrap().kind else {
+                panic!()
+            };
             assert!(matching.next().is_none());
             *color
         };
@@ -241,7 +281,9 @@ fn play_fresh_bad(choice: usize, settings: &mut Settings) {
     assert!(g.status.get(Love) < 60 && g.status.get(Yami) < 60);
     let (ending, before) = g.choose_ending_queue();
     let mut queue = vec![];
-    for event in before { enq(&mut runner, &mut queue, &event); }
+    for event in before {
+        enq(&mut runner, &mut queue, &event);
+    }
     enq(&mut runner, &mut queue, needy::endings::class_id(ending));
     fresh_route::play(&mut runner, &mut g, "EndingSeparator", 0);
     assert_eq!(queue, ["Ending_Bad"]);
@@ -251,7 +293,9 @@ fn play_fresh_bad(choice: usize, settings: &mut Settings) {
     let mut posts = vec![];
     let mut night = false;
     for _ in 0..100 {
-        if g.windows.is_app_open("EndingDialog") { break; }
+        if g.windows.is_app_open("EndingDialog") {
+            break;
+        }
         match pb.next(&mut g, &mut |_| 0).unwrap() {
             Cue::WaitNight => {
                 assert!(!night && lines.len() == 7);
@@ -316,7 +360,8 @@ fn play_fresh_jine(choice: usize) {
         assert!(g.status.get(Stress) < 60);
         let expected = (3..=152)
             .map(|i| format!("LineWeekDay{i:03}"))
-            .find(|id| !g.events_history.contains(id)).unwrap();
+            .find(|id| !g.events_history.contains(id))
+            .unwrap();
         let event = g.afternoon_dialog(&mut |_| 0).unwrap();
         assert_eq!(event, expected);
         assert!(g.notifications.is_empty());
@@ -324,7 +369,9 @@ fn play_fresh_jine(choice: usize) {
         assert_eq!(runner.start_next(&mut g).unwrap().event, event);
         while !runner.current.as_ref().unwrap().finished() {
             let dialogue = runner.current.as_ref().unwrap().dialogue.as_ref().unwrap();
-            let Some(needy::dialogue::Step::Say(line)) = dialogue.current() else { panic!("{event}") };
+            let Some(needy::dialogue::Step::Say(line)) = dialogue.current() else {
+                panic!("{event}")
+            };
             assert!(line.speaker.to_lowercase().contains("ame"));
             assert_eq!(line.id, event);
             let token = jine_token(&lines, &line.id, &line.text);
@@ -334,7 +381,11 @@ fn play_fresh_jine(choice: usize) {
         }
         assert_eq!(runner.finish(&mut g), Some(event.clone()));
         assert!(!g.notifications.is_empty(), "{event}");
-        assert!(g.notifications.list().iter().all(|n| n.kind == Note::App("Jine".into()) && !n.text.is_empty()));
+        assert!(g
+            .notifications
+            .list()
+            .iter()
+            .all(|n| n.kind == Note::App("Jine".into()) && !n.text.is_empty()));
         assert_eq!(g.midokumushi, day - 3);
         assert_eq!(g.action_block("InternetYoutube"), None);
         let body = g.begin_staged_action("InternetYoutube", false, false).unwrap();
@@ -347,7 +398,9 @@ fn play_fresh_jine(choice: usize) {
         assert_eq!(g.status.get(Love), (love - 5).max(0));
         assert_eq!(g.midokumushi, day - 2);
         assert!(g.windows.is_app_open("Result"));
-        if day == 7 { break; }
+        if day == 7 {
+            break;
+        }
         assert_eq!(g.shoot_all_tweets()[0].0, format!("Tweet_Midokumushi{:03}", day - 2));
         g.prepare_hinted_chip("InternetYoutube");
         for event in g.get_hinted_chip("InternetYoutube") {
@@ -396,8 +449,14 @@ fn jine_result_to_gallery(early: bool) {
             assert_eq!(g.shoot_all_tweets()[0].0, "Tweet_Midokumushi004");
             assert!(g.execute_action("Zatudan_1").is_none());
             let mut notes = std::mem::take(&mut g.notifications);
-            let note = notes.list().iter().find(|n| matches!(n.kind, Note::TimePassing(_))).unwrap();
-            let Note::TimePassing(pass) = note.kind else { unreachable!() };
+            let note = notes
+                .list()
+                .iter()
+                .find(|n| matches!(n.kind, Note::TimePassing(_)))
+                .unwrap();
+            let Note::TimePassing(pass) = note.kind else {
+                unreachable!()
+            };
             let click = notes.click(note.id, &mut g).unwrap();
             assert_eq!(click.events, [format!("TimePassing{pass}")]);
             g.notifications = notes;
@@ -464,7 +523,9 @@ impl Dispatch {
         while !pb.finished() {
             assert!(cues.len() < 500, "{}", pb.class());
             cues.push(pb.next(g, &mut |_| 0).unwrap());
-            for event in pb.take_events() { self.push(&event); }
+            for event in pb.take_events() {
+                self.push(&event);
+            }
         }
         cues
     }
@@ -479,28 +540,38 @@ impl Dispatch {
         assert!(dark || g.windows.is_app_open("Broadcast"));
         let all = live::scenarios();
         let ctx = live::StreamCtx {
-            day: g.status.get(DayIndex), loop_count: 1,
-            now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu,
-            is_horror: g.flags.is_horror, alpha: g.flags.alpha.as_deref().unwrap_or_default(), level: g.flags.alpha_level,
+            day: g.status.get(DayIndex),
+            loop_count: 1,
+            now_ending: g.flags.now_ending_name.as_deref(),
+            is_gedatsu: g.is_gedatsu,
+            is_horror: g.flags.is_horror,
+            alpha: g.flags.alpha.as_deref().unwrap_or_default(),
+            level: g.flags.alpha_level,
         };
         let name = live::choose_scenario(&ctx, &all).unwrap();
         assert_eq!(name, expected);
         let ten = needy::master::ten_comment();
         let comments = needy::master::kuso_comment();
         let mobs = needy::master::mob_comment();
-        let mut cast = live::Session::new_lang(&name, &all, &ten, ctx.alpha, ctx.level, needy::stream::Lang::Ru).unwrap();
+        let mut cast =
+            live::Session::new_lang(&name, &all, &ten, ctx.alpha, ctx.level, needy::stream::Lang::Ru).unwrap();
         live::bind_cast_ending(g, &mut cast);
         assert!(!cast.finished());
         for _ in 0..2000 {
-            if cast.finished() { break; }
-            cast.play_one(g.status.get(Follower), &ten, &comments, &mobs, &mut |_| 0).unwrap();
+            if cast.finished() {
+                break;
+            }
+            cast.play_one(g.status.get(Follower), &ten, &comments, &mobs, &mut |_| 0)
+                .unwrap();
         }
         assert!(cast.finished());
         assert!(!g.windows.is_app_open("EndingDialog"));
         if dark {
             live::finish_dark_cast(g);
         } else if name == "Ending_kyouso_haishin" {
-            let CastExit::Picture(file) = finish_broadcast(g, Some(&name)) else { panic!("{name}") };
+            let CastExit::Picture(file) = finish_broadcast(g, Some(&name)) else {
+                panic!("{name}")
+            };
             assert_eq!(file, "kyouso_ending");
             assert_eq!(cast_tail_ms(&name), 4400);
             assert!(kyouso_picture_done(26400, false));
@@ -526,7 +597,9 @@ fn yami_command_to_gallery() {
 
 fn finish_yami_route(mut g: Game, runner: Runner) {
     let mut d = Dispatch { runner, queue: vec![] };
-    for event in g.start_haishin("Yamihaishin", 5).unwrap() { d.push(&event); }
+    for event in g.start_haishin("Yamihaishin", 5).unwrap() {
+        d.push(&event);
+    }
     let cues = d.script(&mut g, "Ending_Yami");
     assert_eq!(cues.iter().filter(|c| matches!(c, Cue::Tweet { .. })).count(), 6);
     g.stream_started();
@@ -545,7 +618,10 @@ fn ginga_train_to_gallery() {
     g.status.set(DayIndex, 20);
     g.status.is_today_gangimari = true;
     g.neta.used_alpha.insert(("Kaidan", 5));
-    assert!(needy::goout::ginga_visible(g.status.is_today_gangimari, g.neta.used_alpha.contains(&("Kaidan", 5))));
+    assert!(needy::goout::ginga_visible(
+        g.status.is_today_gangimari,
+        g.neta.used_alpha.contains(&("Kaidan", 5))
+    ));
     assert!(g.execute_event_command("OdekakeGinga"));
     finish_ginga(g, Runner::new());
 }
@@ -562,7 +638,9 @@ fn finish_ginga(mut g: Game, runner: Runner) {
             Fx::Window(app) => {
                 g.windows.new_window(&app, false);
                 train |= app == "Train_Ginga";
-                if app == "LiveDark" { assert!(train); }
+                if app == "LiveDark" {
+                    assert!(train);
+                }
             }
             Fx::Close(app) => g.windows.close_app(&app),
             _ => {}
@@ -587,14 +665,25 @@ fn horror_prepared_mornings_and_day29_to_gallery() {
         d.day(&mut g);
         let event = &d.runner.start_next(&mut g).unwrap().event;
         assert_eq!(event, &format!("Scenario_horror_day{}_day", day - 24));
-        if day < 29 { d.runner.clear(); }
+        if day < 29 {
+            d.runner.clear();
+        }
     }
     finish_horror_route(g, d);
 }
 
 fn finish_horror_route(mut g: Game, mut d: Dispatch) {
     let r = &mut d.runner;
-    while let Some(needy::dialogue::Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current().cloned() {
+    while let Some(needy::dialogue::Step::Say(line)) = r
+        .current
+        .as_ref()
+        .unwrap()
+        .dialogue
+        .as_ref()
+        .unwrap()
+        .current()
+        .cloned()
+    {
         if line.id == "Ending_KowaiInternet_Day5_LINE026" {
             assert!(r.horror_finale(&mut g));
         } else if line.id != "Ending_KowaiInternet_Day5_LINE023_pi" {
@@ -603,13 +692,20 @@ fn finish_horror_route(mut g: Game, mut d: Dispatch) {
         r.advance();
     }
     for (_, fx) in r.take_branch_fx() {
-        if let needy::actionfx::Fx::BranchState(op) = fx { r.apply_scheduled_state(&mut g, &op); }
+        if let needy::actionfx::Fx::BranchState(op) = fx {
+            r.apply_scheduled_state(&mut g, &op);
+        }
     }
     r.finish(&mut g).unwrap();
     assert_eq!(r.start_next(&mut g).unwrap().event, "Action_HaishinDark");
     assert!(!g.windows.get("LiveDark").unwrap().closeable);
     d.cast(&mut g, "haishin_horror_day5");
-    check_gallery(&mut g, &mut Settings::default(), "Ending_KowaiInternet".into(), "Ending_KowaiInternet");
+    check_gallery(
+        &mut g,
+        &mut Settings::default(),
+        "Ending_KowaiInternet".into(),
+        "Ending_KowaiInternet",
+    );
 }
 
 fn direct(g: &mut Game, expected: &str, award: &str) {
@@ -620,9 +716,14 @@ fn direct(g: &mut Game, expected: &str, award: &str) {
     let mut settings = Settings::default();
     let id = ending_full_id(name);
     assert_eq!(id, expected);
-    register_route(&mut settings, |settings| assert_eq!(record_ending(g, settings, id.clone()), id));
-    assert!(needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang())
-        .iter().any(|entry| entry.id == id && entry.achieved));
+    register_route(&mut settings, |settings| {
+        assert_eq!(record_ending(g, settings, id.clone()), id)
+    });
+    assert!(
+        needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang())
+            .iter()
+            .any(|entry| entry.id == id && entry.achieved)
+    );
     assert!(!can_start_event(g, false, true));
     assert!(can_start_event(g, false, false));
 }
@@ -641,8 +742,13 @@ fn finish_jisatu_route(mut g: Game, mut r: Runner) {
     let mut chosen = false;
     for _ in 0..50 {
         let a = r.current.as_ref().unwrap();
-        if a.finished() { break; }
-        if matches!(a.dialogue.as_ref().unwrap().current(), Some(needy::dialogue::Step::Choice(_))) {
+        if a.finished() {
+            break;
+        }
+        if matches!(
+            a.dialogue.as_ref().unwrap().current(),
+            Some(needy::dialogue::Step::Choice(_))
+        ) {
             assert_eq!(r.choose(&mut g, 2).unwrap().id, "Event_Jisatumisui002_Option003");
             chosen = true;
         } else {
@@ -654,7 +760,10 @@ fn finish_jisatu_route(mut g: Game, mut r: Runner) {
             assert!(r.advance());
         }
     }
-    assert_eq!(replies, ["Event_Jisatumisui006", "Event_Jisatumisui007", "Event_Jisatumisui008"]);
+    assert_eq!(
+        replies,
+        ["Event_Jisatumisui006", "Event_Jisatumisui007", "Event_Jisatumisui008"]
+    );
     assert!(r.current.as_ref().unwrap().finished());
     assert!(g.achievements.is_empty());
     r.finish(&mut g).unwrap();
@@ -663,7 +772,9 @@ fn finish_jisatu_route(mut g: Game, mut r: Runner) {
     r.enqueue("Event_Rentan_Comeback");
     r.start_next(&mut g).unwrap();
     for _ in 0..30 {
-        if r.current.as_ref().unwrap().finished() { break; }
+        if r.current.as_ref().unwrap().finished() {
+            break;
+        }
         assert!(r.advance());
     }
     assert!(r.current.as_ref().unwrap().finished());
@@ -679,7 +790,9 @@ fn meta_fifth_psyche_to_gallery() {
     for day in 2..=6 {
         g.status.set(DayIndex, day);
         assert!(g.execute_event_command("OkusuriPsyche"));
-        for event in g.enter_night(&mut |_| 0) { d.push(&event); }
+        for event in g.enter_night(&mut |_| 0) {
+            d.push(&event);
+        }
         if day < 6 {
             assert!(d.queue.is_empty());
             d.runner.clear();
@@ -699,8 +812,13 @@ fn finish_meta_route(mut g: Game, mut d: Dispatch) {
     let mut clicks = 0;
     for _ in 0..100_000 {
         m.tick(0.05);
-        if m.waiting_click { assert!(m.click(1)); clicks += 1; }
-        if m.finished { break; }
+        if m.waiting_click {
+            assert!(m.click(1));
+            clicks += 1;
+        }
+        if m.finished {
+            break;
+        }
     }
     assert!(m.finished && m.ending && m.hand);
     assert_eq!(clicks, 3);
@@ -710,11 +828,17 @@ fn finish_meta_route(mut g: Game, mut d: Dispatch) {
 
 #[test]
 fn needy_questions_to_gallery() {
-    use needy::needy_end::{NeedyEnding, Outcome, Prompt, odekake_label};
+    use needy::needy_end::{odekake_label, NeedyEnding, Outcome, Prompt};
     for route in ["alive", "wrong", "focus", "short"] {
         let mut g = Game::new();
         let mut d = Dispatch::default();
-        for (stat, value) in [(DayIndex, 29), (Follower, 100000), (Love, 70), (Yami, 70), (MadeLoveCounter, 4)] {
+        for (stat, value) in [
+            (DayIndex, 29),
+            (Follower, 100000),
+            (Love, 70),
+            (Yami, 70),
+            (MadeLoveCounter, 4),
+        ] {
             g.status.set(stat, value);
         }
         g.trauma = Some(3);
@@ -722,20 +846,28 @@ fn needy_questions_to_gallery() {
         g.day_passing();
         assert!(matches!(g.day_event(), DayEvent::ChooseEnding));
         let (ending, before) = g.choose_ending_queue();
-        for event in before { d.push(&event); }
+        for event in before {
+            d.push(&event);
+        }
         d.push(needy::endings::class_id(ending));
         assert_eq!(d.runner.start_next(&mut g).unwrap().event, "EndingSeparator");
-        while !d.runner.current.as_ref().unwrap().finished() { assert!(d.runner.advance()); }
+        while !d.runner.current.as_ref().unwrap().finished() {
+            assert!(d.runner.advance());
+        }
         d.runner.finish(&mut g).unwrap();
         assert_eq!(d.queue.remove(0), "Ending_Needy");
         let (mut e, _) = NeedyEnding::start(&mut g);
         click_note(&mut g, needy::notifications::Kind::Maturo);
         e.on_day_part(&g).unwrap();
-        let Some(Prompt::Options(places)) = e.choose(&g, 1, &mut |_| 0).unwrap().prompt else { panic!() };
+        let Some(Prompt::Options(places)) = e.choose(&g, 1, &mut |_| 0).unwrap().prompt else {
+            panic!()
+        };
         let place = odekake_label("OdekakeShibuya", needy::settings::current_lang());
         let idx = places.iter().position(|p| (*p == place) != (route == "wrong")).unwrap();
         let answer = e.choose(&g, idx, &mut |_| 0).unwrap();
-        let result = if route == "wrong" { answer } else {
+        let result = if route == "wrong" {
+            answer
+        } else {
             e.choose(&g, 3, &mut |_| 0).unwrap();
             assert_eq!(e.choose(&g, 2, &mut |_| 0).unwrap().prompt, Some(Prompt::Text));
             match route {
@@ -778,7 +910,9 @@ fn ideon_milestone_and_broadcast_to_gallery() {
     g.flags.is_300mil = true;
     g.flags.is_500mil = true;
     let mut d = Dispatch::default();
-    for event in needy::scenario::fetch_scenario_event(&mut g.flags, &g.status, &g.neta, &mut |_| 0).1 { d.push(&event); }
+    for event in needy::scenario::fetch_scenario_event(&mut g.flags, &g.status, &g.neta, &mut |_| 0).1 {
+        d.push(&event);
+    }
     finish_ideon(g, d);
 }
 
@@ -794,7 +928,15 @@ fn finish_ideon(mut g: Game, mut d: Dispatch) {
     assert!(submit_ending(&mut g, &mut settings).is_none());
     reveal_ideon_images(&mut settings);
     assert_eq!(settings.image_history.len(), 6);
-    for app in ["Ideon_taiki", "KeijibanMini", "Ideon_hutaba", "Ideon_nico", "Ideon_news", "Ideon_Insta", "Ideon_wiki"] {
+    for app in [
+        "Ideon_taiki",
+        "KeijibanMini",
+        "Ideon_hutaba",
+        "Ideon_nico",
+        "Ideon_news",
+        "Ideon_Insta",
+        "Ideon_wiki",
+    ] {
         assert!(g.windows.list().iter().any(|w| w.app == app && w.x < 1500.0));
     }
     g.windows.close_app("Ideon_taiki");
@@ -820,35 +962,56 @@ fn finish_ideon(mut g: Game, mut d: Dispatch) {
         assert!(!g.achievements.iter().any(|a| a == "Ending_Ideon"));
         assert!(submit_ending(&mut g, &mut settings).is_none());
     }
-    assert_eq!(pb.next(&mut g, &mut |_| 0), Some(Cue::Achievement("Ending_Ideon".into())));
+    assert_eq!(
+        pb.next(&mut g, &mut |_| 0),
+        Some(Cue::Achievement("Ending_Ideon".into()))
+    );
     assert!(submit_ending(&mut g, &mut settings).is_none());
     assert_eq!(d.drain(&mut g, pb), [Cue::Osimai, Cue::End]);
     assert!(g.windows.is_app_active("EndingDialog"));
     assert!(g.windows.is_app_open("Ideon_webcam"));
     assert!(settings.mita_end.is_empty());
     check_gallery(&mut g, &mut settings, "Ending_Ideon".into(), "Ending_Ideon");
-    let path = std::env::temp_dir().join(format!("ideon-{}-{}-{:?}.json", std::process::id(), g.status.get(DayIndex), std::thread::current().id()));
+    let path = std::env::temp_dir().join(format!(
+        "ideon-{}-{}-{:?}.json",
+        std::process::id(),
+        g.status.get(DayIndex),
+        std::thread::current().id()
+    ));
     settings.save(&path).unwrap();
     let restart = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "health_routes::special::ideon_milestone_and_broadcast_to_gallery"])
+        .args([
+            "--exact",
+            "health_routes::special::ideon_milestone_and_broadcast_to_gallery",
+        ])
         .env("NEEDY_TEST_IDEON_RELOAD", &path)
-        .output().unwrap();
+        .output()
+        .unwrap();
     std::fs::remove_file(path).unwrap();
     assert!(restart.status.success(), "{restart:?}");
-    assert!(String::from_utf8_lossy(&restart.stdout).contains("1 passed"), "{restart:?}");
+    assert!(
+        String::from_utf8_lossy(&restart.stdout).contains("1 passed"),
+        "{restart:?}"
+    );
 }
 
 #[test]
 fn completed_data0_to_secret_file() {
     let mut settings = Settings::default();
     for id in needy::boot::ENDING_TYPES {
-        if !matches!(id, "Ending_Completed" | "Ending_NetShut") { settings.add_mita_end(id); }
+        if !matches!(id, "Ending_Completed" | "Ending_NetShut") {
+            settings.add_mita_end(id);
+        }
     }
     completed_route(settings);
 }
 
 fn completed_route(mut settings: Settings) {
-    let path = std::env::temp_dir().join(format!("completed-route-{}-{:?}", std::process::id(), std::thread::current().id()));
+    let path = std::env::temp_dir().join(format!(
+        "completed-route-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     std::fs::create_dir(&path).unwrap();
     assert!(needy::boot::start(&settings, &path).1.data0_visible);
     let mut g = completed_game();
@@ -878,7 +1041,9 @@ fn completed_route(mut settings: Settings) {
     drop(settings);
     let settings = Settings::load(&file).unwrap();
     assert!(settings.all_endings_seen());
-    let Some(needy::boot::Action::Resume { slot: 0, file }) = needy::boot::start(&settings, &path).1.auto_resume else { panic!() };
+    let Some(needy::boot::Action::Resume { slot: 0, file }) = needy::boot::start(&settings, &path).1.auto_resume else {
+        panic!()
+    };
     let mut g = slots.load_file(&file).unwrap();
     assert_eq!(g.status.get(DayIndex), 30);
     assert!(completed_day_event(&mut g, -1, 30, true).is_none());
@@ -890,5 +1055,9 @@ fn completed_route(mut settings: Settings) {
     assert!(scene::shortcut_openable(&secret.app, g.flags.ending_completed));
     g.windows.new_window(&secret.app, true);
     assert!(g.windows.is_app_active("TextEditor"));
-    assert!(!needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang()).iter().any(|e| e.id == "Ending_Completed"));
+    assert!(
+        !needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang())
+            .iter()
+            .any(|e| e.id == "Ending_Completed")
+    );
 }

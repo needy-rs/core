@@ -5,7 +5,6 @@ use crate::settings::Settings;
 use crate::stream::{body_with, Lang};
 use std::path::{Path, PathBuf};
 
-
 pub fn internet_ok() -> bool {
     probe_url("https://weibo.com/", std::time::Duration::from_secs(4))
 }
@@ -16,19 +15,40 @@ fn probe_url(url: &str, timeout: std::time::Duration) -> bool {
         .proxy(None)
         .build()
         .into();
-    let Ok(mut response) = agent.get(url).call() else { return false };
-    response.status().is_success()
-        && std::io::copy(&mut response.body_mut().as_reader(), &mut std::io::sink()).is_ok()
+    let Ok(mut response) = agent.get(url).call() else {
+        return false;
+    };
+    response.status().is_success() && std::io::copy(&mut response.body_mut().as_reader(), &mut std::io::sink()).is_ok()
 }
 
-
 pub const ENDING_TYPES: [&str; 26] = [
-    "Ending_Completed", "Ending_Grand", "Ending_Happy", "Ending_Meta", "Ending_Normal", "Ending_Bad", "Ending_Work",
-    "Ending_Needy", "Ending_Yami", "Ending_Av", "Ending_Healthy", "Ending_Lust", "Ending_Ntr", "Ending_Sukisuki",
-    "Ending_Stressful", "Ending_Sucide", "Ending_Jine", "Ending_KowaiInternet", "Ending_Yarisute", "Ending_Kyouso",
-    "Ending_NetShut", "Ending_Jisatu", "Ending_Jikka", "Ending_Ginga", "Ending_DarkAngel", "Ending_Ideon",
+    "Ending_Completed",
+    "Ending_Grand",
+    "Ending_Happy",
+    "Ending_Meta",
+    "Ending_Normal",
+    "Ending_Bad",
+    "Ending_Work",
+    "Ending_Needy",
+    "Ending_Yami",
+    "Ending_Av",
+    "Ending_Healthy",
+    "Ending_Lust",
+    "Ending_Ntr",
+    "Ending_Sukisuki",
+    "Ending_Stressful",
+    "Ending_Sucide",
+    "Ending_Jine",
+    "Ending_KowaiInternet",
+    "Ending_Yarisute",
+    "Ending_Kyouso",
+    "Ending_NetShut",
+    "Ending_Jisatu",
+    "Ending_Jikka",
+    "Ending_Ginga",
+    "Ending_DarkAngel",
+    "Ending_Ideon",
 ];
-
 
 pub struct Slots {
     dir: PathBuf,
@@ -47,7 +67,6 @@ impl Slots {
         self.dir.join(Self::file_name(slot, day))
     }
 
-    
     pub fn exists(&self, slot: u32, day: u32) -> bool {
         self.path(slot, day).exists()
     }
@@ -74,7 +93,6 @@ impl Slots {
         Ok(game)
     }
 
-    
     pub fn days(&self, slot: u32) -> Vec<u32> {
         let mut v: Vec<u32> = (2..=30).rev().filter(|d| self.exists(slot, *d)).collect();
         v.push(1);
@@ -84,13 +102,22 @@ impl Slots {
 
 fn repair_intro_snapshot(game: &mut Game) {
     use crate::status::StatusType::{DayIndex, DayPart};
-    if game.status.get(DayIndex) != 1 || game.status.get(DayPart) != 2
-        || game.flags.now_ending || game.flags.is_horror || !game.day_action_history.is_empty()
+    if game.status.get(DayIndex) != 1
+        || game.status.get(DayPart) != 2
+        || game.flags.now_ending
+        || game.flags.is_horror
+        || !game.day_action_history.is_empty()
         || game.events_history != ["Scenario_loop1_day0_night"]
-        || !game.notifications.list().iter().all(|n| n.app == "Jine") {
+        || !game.notifications.list().iter().all(|n| n.app == "Jine")
+    {
         return;
     }
-    let intro = ["\u{1}day:1", "\u{1}part:2", "\u{1}line:Day0_JINE001", "\u{1}line:Event_Password_JINE001"];
+    let intro = [
+        "\u{1}day:1",
+        "\u{1}part:2",
+        "\u{1}line:Day0_JINE001",
+        "\u{1}line:Event_Password_JINE001",
+    ];
     let rows = &game.desktop_history.jine;
     if rows.len() <= intro.len() && rows.iter().zip(intro).all(|((ame, text), token)| *ame && text == token) {
         game.desktop_history.jine.clear();
@@ -105,7 +132,9 @@ fn first_night_slot_replays_intro_once_without_erasing_later_history() {
     let mut game = Game::new();
     assert_eq!((game.status.get(DayIndex), game.status.get(DayPart)), (1, 2));
     game.events_history.push("Scenario_loop1_day0_night".into());
-    game.desktop_history.jine = ["\u{1}day:1", "\u{1}part:2", "\u{1}line:Day0_JINE001"].map(|s| (true, s.into())).to_vec();
+    game.desktop_history.jine = ["\u{1}day:1", "\u{1}part:2", "\u{1}line:Day0_JINE001"]
+        .map(|s| (true, s.into()))
+        .to_vec();
     let mut notes = std::mem::take(&mut game.notifications);
     notes.on_jine_message(&mut game, false, "intro");
     game.notifications = notes;
@@ -113,7 +142,10 @@ fn first_night_slot_replays_intro_once_without_erasing_later_history() {
     repair_intro_snapshot(&mut loaded);
     assert!(loaded.desktop_history.jine.is_empty() && loaded.notifications.is_empty());
     assert!(loaded.events_history.is_empty());
-    assert_eq!(loaded.enter_night_with_history(0, &mut |_| 0), ["Scenario_loop1_day0_night"]);
+    assert_eq!(
+        loaded.enter_night_with_history(0, &mut |_| 0),
+        ["Scenario_loop1_day0_night"]
+    );
     game.desktop_history.jine.push((false, "reply".into()));
     repair_intro_snapshot(&mut game);
     assert_eq!(game.desktop_history.jine.len(), 4);
@@ -122,9 +154,8 @@ fn first_night_slot_replays_intro_once_without_erasing_later_history() {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
-    
     Ame,
-    
+
     Ten,
 }
 
@@ -139,22 +170,20 @@ pub enum Screen {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    
     NewGame { slot: u32 },
-    
+
     Resume { slot: u32, file: String },
     Quit,
 }
-
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DayMenu {
     pub days: Vec<u32>,
     pub chosen: u32,
     pub icon: Icon,
-    
+
     pub new_account_button: bool,
-    
+
     pub start_label: &'static str,
 }
 
@@ -165,14 +194,12 @@ pub struct Boot {
     day_index: usize,
 }
 
-
 #[derive(Debug, PartialEq, Eq)]
 pub struct StartInfo {
     pub hint: bool,
     pub data0_visible: bool,
     pub auto_resume: Option<Action>,
 }
-
 
 const BIOS_HDD_MS: u32 = 1400;
 const BIOS_TEXT_MS: u32 = 8000;
@@ -239,17 +266,31 @@ pub fn boot_timeline(app_data_cached: bool) -> Vec<(u32, &'static str)> {
 }
 
 pub fn start(settings: &Settings, slots_dir: &Path) -> (Boot, StartInfo) {
-    let mut info = StartInfo { hint: false, data0_visible: false, auto_resume: None };
+    let mut info = StartInfo {
+        hint: false,
+        data0_visible: false,
+        auto_resume: None,
+    };
     if settings.adieu {
-        info.auto_resume = Some(Action::Resume { slot: 0, file: Slots::file_name(0, 30) });
+        info.auto_resume = Some(Action::Resume {
+            slot: 0,
+            file: Slots::file_name(0, 30),
+        });
     }
     info.hint = settings.has_seen("Ending_Grand") && settings.has_seen("Ending_Happy");
     info.data0_visible = settings.all_endings_seen();
-    (Boot { screen: Screen::Caution, slots: Slots::new(slots_dir), chosen_day: 1, day_index: 0 }, info)
+    (
+        Boot {
+            screen: Screen::Caution,
+            slots: Slots::new(slots_dir),
+            chosen_day: 1,
+            day_index: 0,
+        },
+        info,
+    )
 }
 
 impl Boot {
-    
     pub fn accept(&mut self) -> bool {
         if self.screen == Screen::Caution {
             self.screen = Screen::ChooseUser;
@@ -258,17 +299,14 @@ impl Boot {
         false
     }
 
-    
     pub fn cancel(&mut self) -> Option<Action> {
         (self.screen == Screen::Caution).then_some(Action::Quit)
     }
 
-    
     pub fn slot_icons(&self) -> [Icon; 3] {
         [1, 2, 3].map(|s| if self.slots.exists(s, 1) { Icon::Ten } else { Icon::Ame })
     }
 
-    
     pub fn choose_slot(&mut self, slot: u32) -> Option<DayMenu> {
         if self.screen != Screen::ChooseUser || !(1..=3).contains(&slot) {
             return None;
@@ -289,12 +327,18 @@ impl Boot {
             chosen: self.chosen_day,
             icon: if has_game { Icon::Ten } else { Icon::Ame },
             new_account_button: has_game,
-            start_label: if has_game { "Start_Menu_Continue" } else { "Start_Menu_Newgame00" },
+            start_label: if has_game {
+                "Start_Menu_Continue"
+            } else {
+                "Start_Menu_Newgame00"
+            },
         }
     }
 
     pub fn choose_day(&mut self, day: u32) -> Option<DayMenu> {
-        let Screen::ChooseDay { slot } = self.screen else { return None };
+        let Screen::ChooseDay { slot } = self.screen else {
+            return None;
+        };
         let days = self.slots.days(slot);
         self.day_index = days.iter().position(|&d| d == day)?;
         Some(self.menu(slot, days))
@@ -308,20 +352,25 @@ impl Boot {
         false
     }
 
-    
     pub fn press_start(&mut self) -> Option<Action> {
-        let Screen::ChooseDay { slot } = self.screen else { return None };
+        let Screen::ChooseDay { slot } = self.screen else {
+            return None;
+        };
         self.screen = Screen::Welcome;
         Some(if self.chosen_day == 1 {
             Action::NewGame { slot }
         } else {
-            Action::Resume { slot, file: Slots::file_name(slot, self.chosen_day) }
+            Action::Resume {
+                slot,
+                file: Slots::file_name(slot, self.chosen_day),
+            }
         })
     }
 
-    
     pub fn press_new_account(&mut self) -> Option<Action> {
-        let Screen::ChooseDay { slot } = self.screen else { return None };
+        let Screen::ChooseDay { slot } = self.screen else {
+            return None;
+        };
         if !self.slots.exists(slot, 1) {
             return None;
         }
@@ -337,7 +386,6 @@ pub struct GalleryEntry {
     pub jisseki: String,
     pub achieved: bool,
 }
-
 
 pub fn ending_gallery(settings: &Settings, endings: &Table, lang: Lang) -> Vec<GalleryEntry> {
     ENDING_TYPES
@@ -377,7 +425,9 @@ mod tests {
                 let mut lines = BufReader::new(&stream).lines();
                 assert_eq!(lines.next().unwrap().unwrap(), "GET / HTTP/1.1");
                 for line in lines {
-                    if line.unwrap().is_empty() { break; }
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
                 }
                 write!(stream, "HTTP/1.1 {status} Test\r\nContent-Length: 2\r\n\r\n{body}").unwrap();
                 if stall {
@@ -424,7 +474,17 @@ mod tests {
         game.after_tutorial_stream(&tweets);
         let mut timeline = crate::poketter::Timeline::default();
         for (id, public, day) in game.shoot_all_tweets() {
-            assert!(timeline.post_on(day, &tweets, &master::krep(), &id, &[], public, Lang::En, game.status.get(Follower), &mut |_| 0));
+            assert!(timeline.post_on(
+                day,
+                &tweets,
+                &master::krep(),
+                &id,
+                &[],
+                public,
+                Lang::En,
+                game.status.get(Follower),
+                &mut |_| 0
+            ));
         }
         assert!(!timeline.tweets.is_empty());
         game.desktop_history.tweets = timeline.tweets;
@@ -481,7 +541,14 @@ mod tests {
     fn fresh_install_flow_to_new_game() {
         let d = tmp("fresh");
         let (mut b, info) = start(&Settings::default(), &d);
-        assert_eq!(info, StartInfo { hint: false, data0_visible: false, auto_resume: None });
+        assert_eq!(
+            info,
+            StartInfo {
+                hint: false,
+                data0_visible: false,
+                auto_resume: None
+            }
+        );
         assert_eq!(b.screen, Screen::Caution);
         assert!(b.choose_slot(1).is_none(), "нельзя пропустить предупреждение");
         assert!(b.accept());
@@ -511,14 +578,23 @@ mod tests {
         let m = b.choose_slot(1).unwrap();
         assert_eq!(m.days, vec![5, 3, 1]);
         assert_eq!(m.chosen, 5, "по умолчанию — самый поздний день");
-        assert_eq!((m.icon, m.new_account_button, m.start_label), (Icon::Ten, true, "Start_Menu_Continue"));
+        assert_eq!(
+            (m.icon, m.new_account_button, m.start_label),
+            (Icon::Ten, true, "Start_Menu_Continue")
+        );
         assert!(b.choose_day(4).is_none());
         let m = b.choose_day(3).unwrap();
         assert_eq!(m.chosen, 3);
-        assert_eq!(b.press_start(), Some(Action::Resume { slot: 1, file: "Data1_Day3.json".into() }));
-        
+        assert_eq!(
+            b.press_start(),
+            Some(Action::Resume {
+                slot: 1,
+                file: "Data1_Day3.json".into()
+            })
+        );
+
         assert!(slots.load_file("Data1_Day3.json").is_ok());
-        
+
         let mut b2 = start(&Settings::default(), &d).0;
         b2.accept();
         b2.choose_slot(1);
@@ -548,7 +624,13 @@ mod tests {
             assert!(boot.back());
             assert_eq!(boot.choose_slot(slot).unwrap().chosen, expected);
         }
-        assert_eq!(boot.press_start(), Some(Action::Resume { slot: 2, file: Slots::file_name(2, 12) }));
+        assert_eq!(
+            boot.press_start(),
+            Some(Action::Resume {
+                slot: 2,
+                file: Slots::file_name(2, 12)
+            })
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -561,13 +643,22 @@ mod tests {
         let (mut b, info) = start(&s, &d);
         assert!(info.hint && !info.data0_visible);
         assert_eq!(b.cancel(), Some(Action::Quit));
-        for e in ENDING_TYPES.iter().filter(|e| **e != "Ending_Completed" && **e != "Ending_NetShut") {
+        for e in ENDING_TYPES
+            .iter()
+            .filter(|e| **e != "Ending_Completed" && **e != "Ending_NetShut")
+        {
             s.add_mita_end(e);
         }
         s.add_mita_end("Ending_NetShut");
         assert!(start(&s, &d).1.data0_visible, "все 24 концовки открывают Data0");
         s.adieu = true;
-        assert_eq!(start(&s, &d).1.auto_resume, Some(Action::Resume { slot: 0, file: "Data0_Day30.json".into() }));
+        assert_eq!(
+            start(&s, &d).1.auto_resume,
+            Some(Action::Resume {
+                slot: 0,
+                file: "Data0_Day30.json".into()
+            })
+        );
         b.accept();
         assert!(b.cancel().is_none());
         std::fs::remove_dir_all(&d).ok();
@@ -586,7 +677,8 @@ mod tests {
 
     #[test]
     fn splash_fades_follow_exported_easing_and_hold() {
-        let settings = std::fs::read_to_string("assets_export/ExportedProject/Assets/Resources/DOTweenSettings.asset").unwrap();
+        let settings =
+            std::fs::read_to_string("assets_export/ExportedProject/Assets/Resources/DOTweenSettings.asset").unwrap();
         assert!(settings.lines().any(|line| line.trim() == "defaultEaseType: 6"));
         assert_eq!(splash_alpha(0), 0.0);
         assert_eq!(splash_alpha(1100), 0.75);

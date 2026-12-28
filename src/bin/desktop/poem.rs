@@ -27,11 +27,7 @@ impl PoemShow {
     }
 }
 
-pub(super) fn start_day_four_poems(
-    queue: &mut std::collections::VecDeque<String>,
-    lang: Lang,
-    now: f64,
-) -> PoemShow {
+pub(super) fn start_day_four_poems(queue: &mut std::collections::VecDeque<String>, lang: Lang, now: f64) -> PoemShow {
     let [first, second] = needy::poem::DAY_FOUR;
     queue.clear();
     queue.push_back(second.into());
@@ -78,9 +74,7 @@ fn advance_poem(
         if p.clean_t0.is_none() {
             let f = needy::poem::frame(&p.text, (now - p.t0) as f32);
             if !f.done {
-                if f.visible_chars > p.last_chars
-                    && needy::poem::typing_sound(&p.text, f.visible_chars)
-                {
+                if f.visible_chars > p.last_chars && needy::poem::typing_sound(&p.text, f.visible_chars) {
                     want_se.push("SE_per".into());
                 }
                 p.last_chars = f.visible_chars;
@@ -91,9 +85,7 @@ fn advance_poem(
                     *poem_show = Some(localized_poem(&next, current_lang(), now));
                 } else if *poem_morning_pending {
                     *poem_morning_pending = false;
-                    for (delay, fx) in
-                        needy::actionfx::shader_ops("Scenario_horror_day4_Afterhaisin")
-                    {
+                    for (delay, fx) in needy::actionfx::shader_ops("Scenario_horror_day4_Afterhaisin") {
                         fx_queue.push((now_ms + u64::from(delay), fx));
                     }
                     fx_queue.push((now_ms, needy::actionfx::Fx::Morning));
@@ -195,10 +187,7 @@ mod tests {
         let mut show = Some(start_day_four_poems(&mut queue, Lang::En, 1.0));
         let first = show.as_ref().unwrap();
         let table = needy::master::system_text_cached();
-        assert_eq!(
-            first.text,
-            needy::poem::text(table, needy::poem::DAY_FOUR[0], Lang::En)
-        );
+        assert_eq!(first.text, needy::poem::text(table, needy::poem::DAY_FOUR[0], Lang::En));
         assert_eq!(queue, [needy::poem::DAY_FOUR[1]]);
         let end = first.t0 + f64::from(needy::poem::duration(&first.text));
         let mut pending = true;

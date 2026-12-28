@@ -1,8 +1,8 @@
 use super::api;
-use api::{game::Game, runner::Runner};
 use api::events::DayEvent;
 use api::game::ActionStatus::{Executable, Invisible, Yada};
 use api::status::StatusType::*;
+use api::{game::Game, runner::Runner};
 
 pub(super) fn play(r: &mut Runner, g: &mut Game, name: &str, choice: usize) {
     assert_eq!(r.start_next(g).unwrap().event, name);
@@ -18,7 +18,10 @@ pub(super) fn play(r: &mut Runner, g: &mut Game, name: &str, choice: usize) {
                         match fx {
                             api::actionfx::Fx::BranchState(op) => r.apply_scheduled_state(g, &op),
                             api::actionfx::Fx::NotifyTime(n) => g.notifications.add_time_passing(
-                                n, g.status.get(DayPart), api::master::system_text_cached(), true,
+                                n,
+                                g.status.get(DayPart),
+                                api::master::system_text_cached(),
+                                true,
                             ),
                             _ => {}
                         }
@@ -36,7 +39,11 @@ pub(super) fn play(r: &mut Runner, g: &mut Game, name: &str, choice: usize) {
 pub(super) fn morning(r: &mut Runner, g: &mut Game, day: i32) {
     assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (day, 0));
     assert!(r.queued().is_empty());
-    assert!(g.shortcuts_enabled && !g.neta_choose_enabled(), "day {day}: {:?}", g.events_history.last());
+    assert!(
+        g.shortcuts_enabled && !g.neta_choose_enabled(),
+        "day {day}: {:?}",
+        g.events_history.last()
+    );
     assert_eq!(g.action_status("SleepToTwilight"), Executable, "day {day}");
     assert_eq!(g.action_status("SleepToNight"), Executable);
     assert!(!g.pending_day_notifier && g.notifications.is_empty());
@@ -52,7 +59,12 @@ pub(super) fn overnight(r: &mut Runner, g: &mut Game, expected: &[&str]) {
 
 pub(super) fn finish_night(r: &mut Runner, g: &mut Game, day: i32, expected: &[&str]) {
     assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (day, 4));
-    assert_eq!(g.pending_day_notifier, !expected.contains(&"DayPassing"), "day {day}: {:?}", r.queued());
+    assert_eq!(
+        g.pending_day_notifier,
+        !expected.contains(&"DayPassing"),
+        "day {day}: {:?}",
+        r.queued()
+    );
     assert_eq!(r.queued(), expected);
     for event in expected {
         g.day_notifier_tick(r.queued().is_empty(), g.tweet_queue.is_empty());
@@ -77,7 +89,6 @@ pub(super) fn finish_night(r: &mut Runner, g: &mut Game, day: i32, expected: &[&
     }
     morning(r, g, day + 1);
 }
-
 
 pub(super) fn fresh(choice: usize) -> (Runner, Game) {
     let mut g = Game::new();
@@ -211,7 +222,10 @@ pub(super) fn play_days(r: &mut Runner, g: &mut Game, last_stream_day: i32) {
             assert_eq!((g.status.get(DayIndex), g.status.get(DayPart)), (day, part + 1));
             assert_eq!(g.neta_choose_enabled(), part == 1);
             assert_eq!(g.action_status("SleepToTwilight"), Invisible);
-            assert_eq!(g.action_status("SleepToNight"), if part == 0 { Executable } else { Invisible });
+            assert_eq!(
+                g.action_status("SleepToNight"),
+                if part == 0 { Executable } else { Invisible }
+            );
             if part == 0 {
                 let name = g.afternoon_dialog(&mut |_| 0).unwrap();
                 r.enqueue(&name);

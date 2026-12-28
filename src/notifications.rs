@@ -4,15 +4,14 @@ use crate::scene::{layout_slots, Layout, Rect, SpriteRef};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
-    
     Maturo,
-    
+
     TimePassing(i32),
-    
+
     DayPassing,
-    
+
     App(String),
-    
+
     Poketter,
     Uraura,
 }
@@ -22,19 +21,18 @@ pub struct Notification {
     window_epoch: u64,
     pub id: u32,
     pub kind: Kind,
-    
+
     pub app: String,
-    
+
     pub icon: Option<SpriteRef>,
     pub text: String,
-    
+
     pub born: std::time::Instant,
 }
 
 impl Notification {
     fn is_current(&self, windows: &crate::windows::Windows) -> bool {
-        !matches!(self.kind, Kind::App(_) | Kind::Poketter)
-            || !windows.added_since(&self.app, self.window_epoch)
+        !matches!(self.kind, Kind::App(_) | Kind::Poketter) || !windows.added_since(&self.app, self.window_epoch)
     }
 
     pub fn animation(&self, age: f32) -> (f32, [f32; 4]) {
@@ -50,16 +48,14 @@ impl Notification {
     }
 }
 
-
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Click {
-    
     pub events: Vec<String>,
-    
+
     pub shoot_tweets: bool,
-    
+
     pub clear_event_queue: bool,
-    
+
     pub stop_bgm: bool,
 }
 
@@ -68,14 +64,13 @@ pub struct Notifications {
     list: Vec<Notification>,
     next_id: u32,
     poketter_retries_ms: Vec<u64>,
-    
+
     pub sounds: Vec<&'static str>,
-    
+
     pub clear_event_queue: bool,
-    
+
     pub lang: Option<crate::stream::Lang>,
 }
-
 
 fn daypart_icon(n: i32) -> &'static str {
     match n {
@@ -92,7 +87,9 @@ fn dest_text_lang(dest: i32, sys: &Table, lang: crate::stream::Lang) -> String {
         2 => "System_GO_Daypart2",
         _ => "System_GO_NextDay",
     };
-    sys.find(id).map(|r| crate::stream::body(r, lang).to_string()).unwrap_or_default()
+    sys.find(id)
+        .map(|r| crate::stream::body(r, lang).to_string())
+        .unwrap_or_default()
 }
 
 fn maturo_label(lang: crate::stream::Lang) -> &'static str {
@@ -104,7 +101,11 @@ fn maturo_label(lang: crate::stream::Lang) -> &'static str {
 }
 
 fn preview_text(text: String) -> String {
-    if text.contains('\r') { text.replace('\r', "\n") } else { text }
+    if text.contains('\r') {
+        text.replace('\r', "\n")
+    } else {
+        text
+    }
 }
 
 fn tweet_label(sys: &Table, lang: crate::stream::Lang, count: usize) -> String {
@@ -114,15 +115,25 @@ fn tweet_label(sys: &Table, lang: crate::stream::Lang, count: usize) -> String {
 }
 
 fn sprite(png: &str, rect: [f32; 4]) -> SpriteRef {
-    SpriteRef { png: png.into(), rect: Some(rect), border: [0.0; 4], pivot: [0.5, 0.5], ppu: 1.0 }
+    SpriteRef {
+        png: png.into(),
+        rect: Some(rect),
+        border: [0.0; 4],
+        pivot: [0.5, 0.5],
+        ppu: 1.0,
+    }
 }
-
-
 
 pub fn app_icon(app: &str) -> Option<SpriteRef> {
     match app {
-        "Jine" => Some(sprite("icon_desktop_jine2_0.png", [0.076120496, 0.076120496, 63.847755, 63.847755])),
-        "Poketter" | "Uratter" => Some(sprite("icon_desktop_twitter_0.png", [2.0761204, 4.0761204, 61.847755, 55.847755])),
+        "Jine" => Some(sprite(
+            "icon_desktop_jine2_0.png",
+            [0.076120496, 0.076120496, 63.847755, 63.847755],
+        )),
+        "Poketter" | "Uratter" => Some(sprite(
+            "icon_desktop_twitter_0.png",
+            [2.0761204, 4.0761204, 61.847755, 55.847755],
+        )),
         "Daypart0" => Some(sprite("icon_watch_noon_0.png", [0.0, 0.0, 20.0, 20.0])),
         "Daypart1" => Some(sprite("icon_watch_evening_0.png", [0.0, 0.0, 20.0, 20.0])),
         "Daypart2" | "Daypart3" => Some(sprite("icon_watch_night_0.png", [0.0, 0.0, 20.0, 20.0])),
@@ -131,7 +142,6 @@ pub fn app_icon(app: &str) -> Option<SpriteRef> {
         _ => None,
     }
 }
-
 
 pub const TEXTURES: [&str; 8] = [
     "tuuti.png",
@@ -144,17 +154,27 @@ pub const TEXTURES: [&str; 8] = [
     "windowbase_icon.png",
 ];
 
-
-
-
-
 pub fn slot_rects(count: usize) -> Vec<Rect> {
     desktop_slots(count, 0.0)
 }
 
 pub fn desktop_slots(count: usize, extra: f32) -> Vec<Rect> {
-    let parent = Rect { x: 242.0 - extra, y: 60.0, w: 1436.0 + extra * 2.0, h: 1020.0 };
-    let layout = Layout { vertical: true, pad: [0.0, 16.0, 0.0, 0.0], spacing: 8.0, align: 8, control_w: false, control_h: false, expand_w: false, expand_h: false };
+    let parent = Rect {
+        x: 242.0 - extra,
+        y: 60.0,
+        w: 1436.0 + extra * 2.0,
+        h: 1020.0,
+    };
+    let layout = Layout {
+        vertical: true,
+        pad: [0.0, 16.0, 0.0, 0.0],
+        spacing: 8.0,
+        align: 8,
+        control_w: false,
+        control_h: false,
+        expand_w: false,
+        expand_h: false,
+    };
     layout_slots(&layout, parent, &vec![[320.0, 52.0]; count])
 }
 
@@ -181,19 +201,25 @@ impl SavedNotifications {
     pub(crate) fn restore(&self) -> Notifications {
         let born = std::time::Instant::now();
         Notifications {
-            list: self.list.iter().map(|n| Notification {
-                window_epoch: 0,
-                id: n.id,
-                kind: n.kind.clone(),
-                app: n.app.clone(),
-                icon: app_icon(&n.app),
-                text: preview_text(n.text.clone()),
-                born,
-            }).collect(),
+            list: self
+                .list
+                .iter()
+                .map(|n| Notification {
+                    window_epoch: 0,
+                    id: n.id,
+                    kind: n.kind.clone(),
+                    app: n.app.clone(),
+                    icon: app_icon(&n.app),
+                    text: preview_text(n.text.clone()),
+                    born,
+                })
+                .collect(),
             next_id: self.next_id,
             clear_event_queue: self.clear_event_queue,
             poketter_retries_ms: match self.poketter_retry_ms {
-                Some(first) => std::iter::once(first).chain(self.later_poketter_retries_ms.iter().copied()).collect(),
+                Some(first) => std::iter::once(first)
+                    .chain(self.later_poketter_retries_ms.iter().copied())
+                    .collect(),
                 None => Vec::new(),
             },
             ..Notifications::default()
@@ -220,18 +246,25 @@ impl Notifications {
                 Kind::Poketter if queued > 0 => tweet_label(sys, lang, queued),
                 _ => continue,
             };
-            if !label.is_empty() { n.text = preview_text(label); }
+            if !label.is_empty() {
+                n.text = preview_text(label);
+            }
         }
     }
 
     pub(crate) fn capture(&self, windows: &crate::windows::Windows) -> SavedNotifications {
         SavedNotifications {
-            list: self.list.iter().filter(|n| n.is_current(windows)).map(|n| SavedNotification {
-                id: n.id,
-                kind: n.kind.clone(),
-                app: n.app.clone(),
-                text: n.text.clone(),
-            }).collect(),
+            list: self
+                .list
+                .iter()
+                .filter(|n| n.is_current(windows))
+                .map(|n| SavedNotification {
+                    id: n.id,
+                    kind: n.kind.clone(),
+                    app: n.app.clone(),
+                    text: n.text.clone(),
+                })
+                .collect(),
             next_id: self.next_id,
             clear_event_queue: self.clear_event_queue,
             poketter_retry_ms: self.poketter_retries_ms.first().copied(),
@@ -258,7 +291,15 @@ impl Notifications {
     fn push(&mut self, kind: Kind, app: &str, text: String) -> u32 {
         let text = preview_text(text);
         self.next_id += 1;
-        self.list.push(Notification { window_epoch: 0, id: self.next_id, kind, app: app.into(), icon: app_icon(app), text, born: std::time::Instant::now() });
+        self.list.push(Notification {
+            window_epoch: 0,
+            id: self.next_id,
+            kind,
+            app: app.into(),
+            icon: app_icon(app),
+            text,
+            born: std::time::Instant::now(),
+        });
         self.next_id
     }
 
@@ -266,44 +307,60 @@ impl Notifications {
         std::mem::take(&mut self.sounds)
     }
 
-    
-    
     pub fn take_time_passing(&mut self) -> bool {
         let before = self.list.len();
         self.list.retain(|n| !matches!(n.kind, Kind::TimePassing(_)));
         before != self.list.len()
     }
 
-    
     pub fn add_maturo(&mut self, en: bool) {
-        self.add_maturo_lang(if en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
+        self.add_maturo_lang(if en {
+            crate::stream::Lang::En
+        } else {
+            crate::stream::Lang::Jp
+        });
     }
 
-    
     pub fn add_maturo_lang(&mut self, lang: crate::stream::Lang) {
         self.sounds.push("SE_piyo");
         self.push(Kind::Maturo, "Daypart3", maturo_label(lang).into());
     }
 
-    
     pub fn add_time_passing(&mut self, time: i32, day_part: i32, sys: &Table, en: bool) {
-        self.add_time_passing_lang(time, day_part, sys, if en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
+        self.add_time_passing_lang(
+            time,
+            day_part,
+            sys,
+            if en {
+                crate::stream::Lang::En
+            } else {
+                crate::stream::Lang::Jp
+            },
+        );
     }
 
-    
     pub fn add_time_passing_lang(&mut self, time: i32, day_part: i32, sys: &Table, lang: crate::stream::Lang) {
         self.sounds.push("SE_piyo");
         let dest = time + day_part;
-        self.push(Kind::TimePassing(time), daypart_icon(dest), dest_text_lang(dest, sys, lang));
+        self.push(
+            Kind::TimePassing(time),
+            daypart_icon(dest),
+            dest_text_lang(dest, sys, lang),
+        );
         self.clear_event_queue = true;
     }
 
-    
     pub fn add_day_passing(&mut self, sys: &Table, en: bool) {
-        self.add_day_passing_lang(sys, if en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
+        self.add_day_passing_lang(
+            sys,
+            if en {
+                crate::stream::Lang::En
+            } else {
+                crate::stream::Lang::Jp
+            },
+        );
     }
 
-    
     pub fn add_day_passing_lang(&mut self, sys: &Table, lang: crate::stream::Lang) {
         self.sounds.push("SE_piyo");
         self.push(Kind::DayPassing, "Daypart0", dest_text_lang(3, sys, lang));
@@ -315,18 +372,14 @@ impl Notifications {
         self.push(Kind::Uraura, "None", text.into());
     }
 
-    
     pub fn clean(&mut self) {
         self.list.clear();
     }
 
-    
     fn add_app(&mut self, app: &str, text: String) -> u32 {
         self.push(Kind::App(app.into()), app, text)
     }
 
-    
-    
     pub fn on_jine_message(&mut self, g: &mut Game, from_player_or_separator: bool, text: &str) {
         if from_player_or_separator {
             self.sync_windows(&g.windows);
@@ -341,14 +394,22 @@ impl Notifications {
         self.sync_windows(&g.windows);
     }
 
-    
     pub fn on_tweet_queued(&mut self, g: &mut Game, queue_len: usize, sys: &Table, en: bool) -> bool {
-        let lang = if en { crate::stream::Lang::En } else { crate::stream::Lang::Jp };
+        let lang = if en {
+            crate::stream::Lang::En
+        } else {
+            crate::stream::Lang::Jp
+        };
         self.on_tweet_queued_lang(g, queue_len, sys, lang)
     }
 
-    
-    pub fn on_tweet_queued_lang(&mut self, g: &mut Game, queue_len: usize, sys: &Table, lang: crate::stream::Lang) -> bool {
+    pub fn on_tweet_queued_lang(
+        &mut self,
+        g: &mut Game,
+        queue_len: usize,
+        sys: &Table,
+        lang: crate::stream::Lang,
+    ) -> bool {
         let ending_blocks = matches!(g.flags.now_ending_name.as_deref(), Some("Yarisute") | Some("Av"));
         if g.executing_action.is_some() || ending_blocks || g.status.get(crate::status::StatusType::DayIndex) == 1 {
             self.sync_windows(&g.windows);
@@ -357,7 +418,7 @@ impl Notifications {
         if !g.windows.is_app_open("Poketter") || !g.windows.is_app_open("Result") {
             self.sync_windows(&g.windows);
             let text = tweet_label(sys, lang, queue_len);
-            
+
             if let Some(n) = self.list.iter_mut().find(|n| n.kind == Kind::Poketter) {
                 n.text = preview_text(text);
             } else {
@@ -382,7 +443,9 @@ impl Notifications {
     }
 
     pub fn take_poketter_retry(&mut self) -> bool {
-        if self.poketter_retries_ms.first() != Some(&0) { return false; }
+        if self.poketter_retries_ms.first() != Some(&0) {
+            return false;
+        }
         self.poketter_retries_ms.retain(|&remaining| remaining != 0);
         true
     }
@@ -391,13 +454,10 @@ impl Notifications {
         self.poketter_retries_ms.clear();
     }
 
-    
     pub fn on_tweet_queue_removed(&mut self) {
         self.list.retain(|n| n.kind != Kind::Poketter);
     }
 
-    
-    
     pub fn sync_windows(&mut self, windows: &crate::windows::Windows) {
         self.list.retain(|n| n.is_current(windows));
     }
@@ -410,7 +470,6 @@ impl Notifications {
         });
     }
 
-    
     pub fn click(&mut self, id: u32, g: &mut Game) -> Option<Click> {
         self.sync_windows(&g.windows);
         let i = self.list.iter().position(|n| n.id == id)?;
@@ -550,7 +609,7 @@ mod tests {
         let mut n = Notifications::new();
         n.add_maturo(true);
         assert_eq!(n.list()[0].text, "...");
-        
+
         let mut jp = Notifications::new();
         jp.add_maturo_lang(crate::stream::Lang::Jp);
         assert_eq!(jp.list()[0].text, "そして……");
@@ -571,16 +630,16 @@ mod tests {
     fn jine_notifier_only_when_window_closed_and_replaced_by_window() {
         let mut g = Game::new();
         let mut n = Notifications::new();
-        n.on_jine_message(&mut g, true, "от игрока"); 
+        n.on_jine_message(&mut g, true, "от игрока");
         assert!(n.is_empty());
         n.on_jine_message(&mut g, false, "hello");
         assert_eq!(n.len(), 1);
         assert_eq!(n.list()[0].kind, Kind::App("Jine".into()));
-        
+
         let id = n.list()[0].id;
         n.click(id, &mut g);
         assert!(g.windows.is_app_open("Jine") && n.is_empty());
-        
+
         n.on_jine_message(&mut g, false, "again");
         assert!(n.is_empty());
         assert_eq!(n.take_sounds().iter().filter(|s| **s == "SE_jine_recieve").count(), 2);
@@ -608,7 +667,7 @@ mod tests {
         g.executing_action = Some("Zatudan_1".into());
         n.on_tweet_queued(&mut g, 1, &sys, true);
         assert!(n.is_empty(), "во время выполнения команды твиты не уведомляют");
-        
+
         g.executing_action = None;
         g.windows.new_window("Poketter", false);
         g.windows.new_window("Result", false);
@@ -634,14 +693,14 @@ mod tests {
         assert_eq!(jine.png, "icon_desktop_jine2_0.png");
         let poke = app_icon("Poketter").expect("иконка Poketter");
         assert_eq!(poke.png, "icon_desktop_twitter_0.png");
-        
+
         assert_eq!(app_icon("Daypart0").unwrap().png, "icon_watch_noon_0.png");
         assert_eq!(app_icon("Daypart1").unwrap().png, "icon_watch_evening_0.png");
         assert_eq!(app_icon("Daypart2").unwrap().png, "icon_watch_night_0.png");
         assert_eq!(app_icon("Daypart3").unwrap().png, "icon_watch_night_0.png");
         assert_eq!(app_icon("None").unwrap().png, "CommentIcon_0.png");
         assert!(app_icon("TaskManager").is_none(), "без appIcon — пустая иконка");
-        
+
         let mut g = Game::new();
         let mut n = Notifications::new();
         n.on_jine_message(&mut g, false, "hi");
@@ -655,17 +714,17 @@ mod tests {
         n.on_jine_message(&mut g, false, "hello");
         let id = n.list()[0].id;
         assert!(n.list()[0].icon.is_some());
-        
+
         n.click(id, &mut g);
         assert!(g.windows.is_app_open("Jine"));
         assert!(n.is_empty());
-        
+
         g.windows.close_app("Jine");
         n.on_jine_message(&mut g, false, "again");
         assert_eq!(n.len(), 1);
         n.on_window_added("Jine");
         assert!(n.is_empty());
-        
+
         let sys = master::system_text();
         n.add_day_passing(&sys, true);
         n.on_window_added("Jine");
@@ -685,7 +744,7 @@ mod tests {
         n.on_tweet_queued(&mut g, 2, &sys, true);
         n.on_tweet_queue_removed();
         assert!(n.is_empty(), "`OnRemoveQueue` убирает плашку");
-        
+
         n.on_tweet_queued_lang(&mut g, 2, &sys, crate::stream::Lang::Ru);
         assert_eq!(n.list()[0].text, "Новых цвитов: 2");
     }
@@ -934,12 +993,15 @@ mod tests {
     fn uraura_notifier_slides_in_and_click_opens_uratter() {
         let mut g = Game::new();
         let mut n = Notifications::new();
-        
+
         n.add_uraura("У @raincandy_U новые подписчики.");
         assert_eq!(n.len(), 1);
         assert_eq!(n.list()[0].kind, Kind::Uraura);
         assert_eq!(n.list()[0].app, "None");
-        assert!(n.list()[0].icon.is_some(), "иконка `CommentIcon` как у AddUrauraNotifier");
+        assert!(
+            n.list()[0].icon.is_some(),
+            "иконка `CommentIcon` как у AddUrauraNotifier"
+        );
         assert_eq!(n.take_sounds(), vec!["SE_piyo"]);
         let id = n.list()[0].id;
         let c = n.click(id, &mut g).unwrap();
@@ -967,7 +1029,10 @@ mod tests {
             assert_eq!(note.animation(0.1).0, 0.0);
             assert_eq!(note.animation(0.4), (0.0, [1.0; 4]));
             if i < 3 {
-                assert_eq!(note.animation(0.2).1, [249.0 / 255.0, 227.0 / 255.0, 254.0 / 255.0, 1.0]);
+                assert_eq!(
+                    note.animation(0.2).1,
+                    [249.0 / 255.0, 227.0 / 255.0, 254.0 / 255.0, 1.0]
+                );
                 for age in [0.1, 0.3, 0.5] {
                     assert!((note.animation(age).1[1] - 234.0 / 255.0).abs() < 1e-6);
                 }
@@ -982,11 +1047,11 @@ mod tests {
         assert!(slot_rects(0).is_empty());
         let r = slot_rects(3);
         assert_eq!(r.len(), 3);
-        
+
         for s in &r {
             assert_eq!((s.x, s.w, s.h), (1342.0, 320.0, 52.0));
         }
-        
+
         assert_eq!(r[0].y, 180.0);
         assert_eq!(r[1].y, 120.0);
         assert_eq!(r[2].y, 60.0);

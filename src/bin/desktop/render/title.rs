@@ -13,7 +13,9 @@ pub(super) enum Frame {
 
 impl Frame {
     pub(super) fn from_path(path: &str) -> Option<Self> {
-        if path == "notif/text" { return Some(Self::Notification); }
+        if path == "notif/text" {
+            return Some(Self::Notification);
+        }
         let root = path.strip_suffix("/Header/Title")?;
         match root.strip_suffix("/Contents").unwrap_or(root) {
             "/WindowBase" => Some(Self::Normal),
@@ -35,13 +37,11 @@ impl Frame {
     }
 
     pub(super) fn draw(self, title: &str, x: f32, base: f32, width: f32, size: f32, color: Color) {
-        if self == Self::Normal && super::window::label(title, x.floor(), base, size, false, color) { return; }
+        if self == Self::Normal && super::window::label(title, x.floor(), base, size, false, color) {
+            return;
+        }
         let gap = self.spacing(needy::settings::current_lang(), size);
-        let limit = if self == Self::Normal {
-            f32::INFINITY
-        } else {
-            width
-        };
+        let limit = if self == Self::Normal { f32::INFINITY } else { width };
         let line = title.split(['\r', '\n']).next().unwrap_or_default();
         let preview = (self == Self::Notification && line.len() < title.trim_end_matches(['\r', '\n']).len())
             .then(|| format!("{}…", line.trim_end()));
@@ -77,9 +77,7 @@ fn layout(line: &str, width: f32, gap: f32, measure: impl Fn(&str) -> f32) -> Ve
     for segment in segments(line, map()) {
         let fits = match segment {
             Segment::Emoji { text, .. } => push(text),
-            Segment::Text(s) => s
-                .char_indices()
-                .all(|(i, ch)| push(&s[i..i + ch.len_utf8()])),
+            Segment::Text(s) => s.char_indices().all(|(i, ch)| push(&s[i..i + ch.len_utf8()])),
         };
         if !fits {
             break;
@@ -123,8 +121,16 @@ mod tests {
             ("CrashNakami", needy::windows::WinKind::Compact, Frame::Compact),
             ("Asobu", needy::windows::WinKind::NoInteractive, Frame::NoInteractive),
         ] {
-            let rect = needy::scene::Rect { x: 0.0, y: 0.0, w: 300.0, h: 400.0 };
-            let view = needy::scene::Dyn { win_kind: Some(kind), ..Default::default() };
+            let rect = needy::scene::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 300.0,
+                h: 400.0,
+            };
+            let view = needy::scene::Dyn {
+                win_kind: Some(kind),
+                ..Default::default()
+            };
             let (items, _) = needy::scene::window_layout_dyn(&prefabs, app, app, rect, &|_| None, &view);
             let title = items.iter().find(|it| it.path.ends_with("/Header/Title")).unwrap();
             assert!(Frame::from_path(&title.path) == Some(expected), "{}", title.path);
@@ -138,14 +144,8 @@ mod tests {
             "…" => 12.0,
             _ => 5.0,
         };
-        assert_eq!(
-            layout("Ж日", 15.0, 1.0, measure),
-            [("Ж", 0.0), ("日", 10.0)]
-        );
-        assert_eq!(
-            layout("Ж日本語", 22.0, 1.0, measure),
-            [("Ж", 0.0), ("…", 10.0)]
-        );
+        assert_eq!(layout("Ж日", 15.0, 1.0, measure), [("Ж", 0.0), ("日", 10.0)]);
+        assert_eq!(layout("Ж日本語", 22.0, 1.0, measure), [("Ж", 0.0), ("…", 10.0)]);
         assert_eq!(layout("Ж日本語", 21.0, 1.0, measure), [("…", 0.0)]);
         assert!(layout("Ж日", 11.0, 1.0, measure).is_empty());
     }

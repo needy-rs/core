@@ -22,14 +22,15 @@ struct StatusSave {
     todays_delta: i32,
 }
 
-
 fn flags_compat<'de, D>(d: D) -> Result<EventFlags, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let v = serde_json::Value::deserialize(d)?;
     let mut base = serde_json::to_value(EventFlags::default()).map_err(serde::de::Error::custom)?;
-    let saved = v.as_object().ok_or_else(|| serde::de::Error::custom("flags: ожидался объект"))?;
+    let saved = v
+        .as_object()
+        .ok_or_else(|| serde::de::Error::custom("flags: ожидался объект"))?;
     if let Some(base) = base.as_object_mut() {
         for (k, val) in saved {
             base.insert(k.clone(), val.clone());
@@ -143,8 +144,8 @@ fn alpha_from(v: &[(String, i32)]) -> std::collections::HashSet<Alpha> {
 
 impl SaveData {
     pub fn capture(g: &Game) -> Self {
-        let jine_confirmation = g.flags.now_ending_name.as_deref() == Some("Jine")
-            && g.windows.is_app_open("EndingDialog");
+        let jine_confirmation =
+            g.flags.now_ending_name.as_deref() == Some("Jine") && g.windows.is_app_open("EndingDialog");
         Self {
             version: VERSION,
             quick_slot: None,
@@ -191,11 +192,21 @@ impl SaveData {
             jine_confirmation,
             jine_webcam: jine_confirmation && g.windows.is_app_open("Webcam"),
             midokumushi: g.midokumushi,
-            tweet_queue: g.tweet_queue.iter().map(|(id, public, _)| (id.clone(), *public)).collect(),
+            tweet_queue: g
+                .tweet_queue
+                .iter()
+                .map(|(id, public, _)| (id.clone(), *public))
+                .collect(),
             tweet_days: g.tweet_queue.iter().map(|q| q.2).collect(),
-            tweet_actions: (0..g.tweet_queue.len()).map(|index| g.queued_tweet_action(index).map(str::to_owned)).collect(),
-            tweet_followers: (0..g.tweet_queue.len()).map(|index| g.queued_tweet_followers(index)).collect(),
-            tweet_engagement: (0..g.tweet_queue.len()).map(|index| g.queued_tweet_engagement(index).cloned()).collect(),
+            tweet_actions: (0..g.tweet_queue.len())
+                .map(|index| g.queued_tweet_action(index).map(str::to_owned))
+                .collect(),
+            tweet_followers: (0..g.tweet_queue.len())
+                .map(|index| g.queued_tweet_followers(index))
+                .collect(),
+            tweet_engagement: (0..g.tweet_queue.len())
+                .map(|index| g.queued_tweet_engagement(index).cloned())
+                .collect(),
             tweet_rng: g.tweet_rng,
             desktop_history: g.desktop_history.clone(),
         }
@@ -227,8 +238,10 @@ impl SaveData {
         g.status.day_part_remaining_ms = self.day_part_remaining_ms;
         g.status.is_today_haishined = self.is_today_haishined;
         g.flags = self.flags.clone();
-        if g.flags.is_horror && matches!(g.status.get(StatusType::DayIndex), 27..=29)
-            && !g.flags.now_ending && g.flags.now_ending_name.is_none()
+        if g.flags.is_horror
+            && matches!(g.status.get(StatusType::DayIndex), 27..=29)
+            && !g.flags.now_ending
+            && g.flags.now_ending_name.is_none()
         {
             g.flags.now_ending_name = Some("KowaiInternet".into());
         }
@@ -241,8 +254,7 @@ impl SaveData {
         g.is_gedatsu = self.is_gedatsu.unwrap_or(g.flags.is_gedatsu);
         g.flags.is_gedatsu = g.is_gedatsu;
         g.has_angel5 = g.neta.used_alpha.contains(&("Angel", 5));
-        
-        
+
         g.rng = self.rng.unwrap_or(g.rng);
         g.loop_count = self.loop_count.unwrap_or(g.loop_count);
         g.this_turn_midoku = self.this_turn_midoku;
@@ -256,7 +268,8 @@ impl SaveData {
             && self.day_part_remaining_ms == 0
             && !g.pending_day_notifier
             && !g.wrist_event_pending()
-            && g.executing_action.as_deref()
+            && g.executing_action
+                .as_deref()
                 .and_then(|id| crate::cmd::find(&g.cmds, id))
                 .is_some_and(|cmd| cmd.passing_time == self.day_part_delta)
         {
@@ -266,7 +279,12 @@ impl SaveData {
         g.day_action_history = self.day_action_history.clone();
         g.events_history = self.events_history.clone();
         g.tweet_history = self.tweet_history.clone().unwrap_or_else(|| {
-            self.desktop_history.tweets.iter().rev().map(|post| post.id.clone()).collect()
+            self.desktop_history
+                .tweets
+                .iter()
+                .rev()
+                .map(|post| post.id.clone())
+                .collect()
         });
         g.first_date = self.first_date.clone();
         g.trauma = self.trauma;
@@ -283,13 +301,24 @@ impl SaveData {
             && !g.flags.now_ending
             && !g.wrist_event_pending();
         g.moved = self.moved && !legacy_idle_morning;
-        g.tweet_queue = self.tweet_queue.iter().enumerate().map(|(i, (id, public))| {
-            let posted = self.tweet_days.get(i).copied().unwrap_or(day);
-            (id.clone(), *public, crate::poketter::publication_day(id, posted))
-        }).collect();
-        g.tweet_actions = (0..g.tweet_queue.len()).map(|index| self.tweet_actions.get(index).cloned().flatten()).collect();
-        g.tweet_followers = (0..g.tweet_queue.len()).map(|index| self.tweet_followers.get(index).copied().flatten()).collect();
-        g.tweet_engagement = (0..g.tweet_queue.len()).map(|index| self.tweet_engagement.get(index).cloned().flatten()).collect();
+        g.tweet_queue = self
+            .tweet_queue
+            .iter()
+            .enumerate()
+            .map(|(i, (id, public))| {
+                let posted = self.tweet_days.get(i).copied().unwrap_or(day);
+                (id.clone(), *public, crate::poketter::publication_day(id, posted))
+            })
+            .collect();
+        g.tweet_actions = (0..g.tweet_queue.len())
+            .map(|index| self.tweet_actions.get(index).cloned().flatten())
+            .collect();
+        g.tweet_followers = (0..g.tweet_queue.len())
+            .map(|index| self.tweet_followers.get(index).copied().flatten())
+            .collect();
+        g.tweet_engagement = (0..g.tweet_queue.len())
+            .map(|index| self.tweet_engagement.get(index).cloned().flatten())
+            .collect();
         g.tweet_rng = self.tweet_rng;
         if self.notifications.is_none() && !g.tweet_queue.is_empty() {
             let count = g.tweet_queue.len();
@@ -311,7 +340,7 @@ impl SaveData {
             g.windows.new_window("Darkness", false);
             g.windows.uncloseable("Darkness");
         }
-        let _ = StatusType::DayIndex; 
+        let _ = StatusType::DayIndex;
         g.capture_hint_followers();
         Ok(g)
     }
@@ -555,7 +584,10 @@ mod tests {
         assert!(!reload(&restored).notifications.take_poketter_retry());
 
         let mut legacy = serde_json::to_value(SaveData::capture(&game)).unwrap();
-        legacy["notifications"].as_object_mut().unwrap().remove("poketter_retry_ms");
+        legacy["notifications"]
+            .as_object_mut()
+            .unwrap()
+            .remove("poketter_retry_ms");
         let mut old = serde_json::from_value::<SaveData>(legacy).unwrap().restore().unwrap();
         old.tick_time_delta(1200);
         assert!(!old.notifications.take_poketter_retry());
@@ -615,9 +647,14 @@ mod tests {
         game.add_tweet(&tweets, "Tweet_Midokumushi001");
         game.status.set(StatusType::Follower, 500_000);
         let mut resumed = reload(&reload(&game));
-        assert_eq!((0..3).map(|i| resumed.queued_tweet_followers(i)).collect::<Vec<_>>(),
-            [Some(9_999), Some(9_999), Some(100_000)]);
-        assert_eq!(resumed.shoot_all_tweets_with_metadata(), game.shoot_all_tweets_with_metadata());
+        assert_eq!(
+            (0..3).map(|i| resumed.queued_tweet_followers(i)).collect::<Vec<_>>(),
+            [Some(9_999), Some(9_999), Some(100_000)]
+        );
+        assert_eq!(
+            resumed.shoot_all_tweets_with_metadata(),
+            game.shoot_all_tweets_with_metadata()
+        );
         assert!(reload(&resumed).shoot_all_tweets_with_metadata().is_empty());
     }
 
@@ -630,7 +667,10 @@ mod tests {
         let mut resumed = reload(&reload(&game));
         assert_eq!(resumed.tweet_rng, game.tweet_rng);
         assert_eq!(resumed.roll(10000), game.roll(10000));
-        assert_eq!(resumed.shoot_all_tweets_with_engagement(), game.shoot_all_tweets_with_engagement());
+        assert_eq!(
+            resumed.shoot_all_tweets_with_engagement(),
+            game.shoot_all_tweets_with_engagement()
+        );
         assert!(resumed.tweet_engagement.is_empty());
         assert!(reload(&resumed).shoot_all_tweets_with_engagement().is_empty());
         for next in ["Tweet009", "AfterTweet_Angel1"] {
@@ -638,7 +678,10 @@ mod tests {
             game.add_tweet(&crate::master::tweet(), next);
         }
         assert_eq!(resumed.tweet_rng, game.tweet_rng);
-        assert_eq!(resumed.shoot_all_tweets_with_engagement(), game.shoot_all_tweets_with_engagement());
+        assert_eq!(
+            resumed.shoot_all_tweets_with_engagement(),
+            game.shoot_all_tweets_with_engagement()
+        );
     }
 
     #[test]
@@ -647,11 +690,17 @@ mod tests {
         game.add_tweet(&crate::master::tweet(), "AfterTweet_Zatudan2_2");
         let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
         let public = json["tweet_engagement"][0].clone();
-        assert!(json["tweet_queue"].as_array().unwrap().iter().all(|q| q.as_array().unwrap().len() == 2));
+        assert!(json["tweet_queue"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|q| q.as_array().unwrap().len() == 2));
         for partial in [None, Some(serde_json::json!([public]))] {
             json.as_object_mut().unwrap().remove("tweet_engagement");
             json.as_object_mut().unwrap().remove("tweet_rng");
-            if let Some(value) = &partial { json["tweet_engagement"] = value.clone(); }
+            if let Some(value) = &partial {
+                json["tweet_engagement"] = value.clone();
+            }
             let data: SaveData = serde_json::from_value(json.clone()).unwrap();
             let restored = reload(&data.restore().unwrap());
             assert_eq!(restored.rng, game.rng);
@@ -666,16 +715,29 @@ mod tests {
         let mut game = Game::new();
         game.add_tweet(&crate::master::tweet(), "AfterTweet_Zatudan2_2");
         let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
-        assert!(json["tweet_queue"].as_array().unwrap().iter().all(|post| post.as_array().unwrap().len() == 2));
+        assert!(json["tweet_queue"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|post| post.as_array().unwrap().len() == 2));
         json.as_object_mut().unwrap().remove("tweet_followers");
         let legacy: SaveData = serde_json::from_value(json.clone()).unwrap();
         let mut restored = reload(&legacy.restore().unwrap());
-        assert!(restored.shoot_all_tweets_with_metadata().iter().all(|post| post.4.is_none()));
+        assert!(restored
+            .shoot_all_tweets_with_metadata()
+            .iter()
+            .all(|post| post.4.is_none()));
         json["tweet_followers"] = serde_json::json!([0]);
         let partial: SaveData = serde_json::from_value(json).unwrap();
         let mut restored = reload(&partial.restore().unwrap());
-        assert_eq!(restored.shoot_all_tweets_with_metadata().iter().map(|post| post.4).collect::<Vec<_>>(),
-            [Some(0), None]);
+        assert_eq!(
+            restored
+                .shoot_all_tweets_with_metadata()
+                .iter()
+                .map(|post| post.4)
+                .collect::<Vec<_>>(),
+            [Some(0), None]
+        );
     }
 
     #[test]
@@ -691,7 +753,10 @@ mod tests {
         assert_eq!(resumed.queued_tweet_action(0), Some("EntameGame"));
         assert_eq!(resumed.queued_tweet_action(1), Some("EntameGame"));
         assert_eq!(resumed.queued_tweet_action(2), Some("None"));
-        assert_eq!(resumed.shoot_all_tweets_with_actions(), game.shoot_all_tweets_with_actions());
+        assert_eq!(
+            resumed.shoot_all_tweets_with_actions(),
+            game.shoot_all_tweets_with_actions()
+        );
         assert!(reload(&resumed).shoot_all_tweets_with_actions().is_empty());
     }
 
@@ -701,12 +766,19 @@ mod tests {
         game.executing_action = Some("EntameGame".into());
         game.add_tweet(&crate::master::tweet(), "AfterTweet_Zatudan2_2");
         let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
-        assert!(json["tweet_queue"].as_array().unwrap().iter().all(|post| post.as_array().unwrap().len() == 2));
+        assert!(json["tweet_queue"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|post| post.as_array().unwrap().len() == 2));
         json.as_object_mut().unwrap().remove("tweet_actions");
         let legacy: SaveData = serde_json::from_value(json).unwrap();
         let mut restored = reload(&legacy.restore().unwrap());
         assert_eq!(restored.executing_action.as_deref(), Some("EntameGame"));
-        assert!(restored.shoot_all_tweets_with_actions().iter().all(|post| post.3.is_none()));
+        assert!(restored
+            .shoot_all_tweets_with_actions()
+            .iter()
+            .all(|post| post.3.is_none()));
     }
 
     #[test]
@@ -717,7 +789,16 @@ mod tests {
         let replies = crate::master::krep();
         for row in &rows[..2] {
             let public = crate::tweetfetch::valid_variants(&tweets, row.id())[0];
-            assert!(timeline.post(&tweets, &replies, row.id(), &[], public, crate::stream::Lang::En, 100, &mut |_| 0));
+            assert!(timeline.post(
+                &tweets,
+                &replies,
+                row.id(),
+                &[],
+                public,
+                crate::stream::Lang::En,
+                100,
+                &mut |_| 0
+            ));
         }
         let mut game = Game::new();
         game.desktop_history.tweets = timeline.tweets;
@@ -737,10 +818,23 @@ mod tests {
         let mut timeline = Timeline::default();
         let tweets = master::tweet();
         let replies = master::krep();
-        assert!(timeline.post_on(4, &tweets, &replies, "Tweet009", &["KusoRep001".into()], true, Lang::Jp, 1000, &mut |_| 0));
+        assert!(timeline.post_on(
+            4,
+            &tweets,
+            &replies,
+            "Tweet009",
+            &["KusoRep001".into()],
+            true,
+            Lang::Jp,
+            1000,
+            &mut |_| 0
+        ));
         game.desktop_history.tweets = timeline.tweets;
         let before = &game.desktop_history.tweets[0];
-        let mut restored = Timeline { tweets: reload(&game).desktop_history.tweets, ..Default::default() };
+        let mut restored = Timeline {
+            tweets: reload(&game).desktop_history.tweets,
+            ..Default::default()
+        };
         restored.restore_localized(12, &tweets, &replies, Lang::Ru, &mut |_| panic!("unexpected reroll"));
         let after = &restored.tweets[0];
         assert_ne!(before.text, after.text);
@@ -765,7 +859,12 @@ mod tests {
         live.status.set(DayPart, 0);
         live.try_action("EntameGame").unwrap();
         let mut json = serde_json::to_value(SaveData::capture(&live)).unwrap();
-        for field in ["notifications", "commands_enabled", "shortcuts_enabled", "day_part_remaining_ms"] {
+        for field in [
+            "notifications",
+            "commands_enabled",
+            "shortcuts_enabled",
+            "day_part_remaining_ms",
+        ] {
             json.as_object_mut().unwrap().remove(field);
         }
         let mut loaded = serde_json::from_value::<SaveData>(json).unwrap().restore().unwrap();
@@ -933,21 +1032,33 @@ mod tests {
         g.trauma = Some(3);
         g.desktop_history.jine.push((true, "\u{1}part:2".into()));
         let mut timeline = crate::poketter::Timeline::default();
-        assert!(timeline.post(&crate::master::tweet(), &crate::master::krep(), "Tweet019", &[], true, crate::stream::Lang::En, 12345, &mut |_| 0));
+        assert!(timeline.post(
+            &crate::master::tweet(),
+            &crate::master::krep(),
+            "Tweet019",
+            &[],
+            true,
+            crate::stream::Lang::En,
+            12345,
+            &mut |_| 0
+        ));
         g.desktop_history.tweets = timeline.tweets;
         let path = std::env::temp_dir().join("needy_save_test.json");
         save_to(&g, &path).unwrap();
         let r = load_from(&path).unwrap();
         assert_eq!(r.desktop_history, g.desktop_history);
         for (a, b) in g.status.statuses.iter().zip(&r.status.statuses) {
-            assert_eq!((a.ty, a.current, a.max, a.todays_delta), (b.ty, b.current, b.max, b.todays_delta));
+            assert_eq!(
+                (a.ty, a.current, a.max, a.todays_delta),
+                (b.ty, b.current, b.max, b.todays_delta)
+            );
         }
         assert_eq!(r.status.get(Follower), 12345);
         assert_eq!(r.status.get_max(Stress), 120);
         assert!(r.flags.is_wrist_cut && r.flags.wishlist == 2);
         assert!(r.neta.got_alpha.contains(&("Angel", 1)));
         assert!(r.neta.used_alpha.contains(&("PR", 1)));
-        
+
         assert!(r.has_angel5 && r.moved == g.moved);
         assert_eq!(r.day_action_history, g.day_action_history);
         assert_eq!(r.events_history, vec!["Event_Sea".to_string()]);
@@ -968,7 +1079,11 @@ mod tests {
         std::fs::remove_file(path).ok();
         assert_eq!((r.status.get(DayIndex), r.status.get(DayPart)), (23, 0));
         assert!(r.moved, "moved восстанавливается, а не сбрасывается");
-        assert_ne!(r.day_event(), crate::events::DayEvent::Event("Scenario_loop1_day1_day".into()), "загрузка 23-го дня не начинает сценарий первого дня");
+        assert_ne!(
+            r.day_event(),
+            crate::events::DayEvent::Event("Scenario_loop1_day1_day".into()),
+            "загрузка 23-го дня не начинает сценарий первого дня"
+        );
     }
 
     #[test]
@@ -1018,12 +1133,30 @@ mod tests {
         game.loop_count = 2;
         let mut json = serde_json::to_value(SaveData::capture(&game)).unwrap();
         let all = crate::live::scenarios();
-        for (field, expected) in [("loop_count", "Netatip_Zatudan_Level1"), ("loop", "Netatip_Zatudan_Level1"), ("", "Haishin_Day0")] {
-            if field == "loop" { json["loop"] = json.as_object_mut().unwrap().remove("loop_count").unwrap(); }
-            if field.is_empty() { json.as_object_mut().unwrap().remove("loop"); }
-            let restored = serde_json::from_value::<SaveData>(json.clone()).unwrap().restore().unwrap();
-            let ctx = crate::live::StreamCtx { day: restored.status.get(crate::status::StatusType::DayIndex),
-                loop_count: restored.loop_count, now_ending: None, is_gedatsu: false, is_horror: false, alpha: "Zatudan", level: 1 };
+        for (field, expected) in [
+            ("loop_count", "Netatip_Zatudan_Level1"),
+            ("loop", "Netatip_Zatudan_Level1"),
+            ("", "Haishin_Day0"),
+        ] {
+            if field == "loop" {
+                json["loop"] = json.as_object_mut().unwrap().remove("loop_count").unwrap();
+            }
+            if field.is_empty() {
+                json.as_object_mut().unwrap().remove("loop");
+            }
+            let restored = serde_json::from_value::<SaveData>(json.clone())
+                .unwrap()
+                .restore()
+                .unwrap();
+            let ctx = crate::live::StreamCtx {
+                day: restored.status.get(crate::status::StatusType::DayIndex),
+                loop_count: restored.loop_count,
+                now_ending: None,
+                is_gedatsu: false,
+                is_horror: false,
+                alpha: "Zatudan",
+                level: 1,
+            };
             assert_eq!(crate::live::choose_scenario(&ctx, &all).as_deref(), Some(expected));
         }
     }
@@ -1035,8 +1168,25 @@ mod tests {
         let obj = v.as_object_mut().unwrap();
         obj.remove("is_today_gangimari");
         obj.remove("is_today_haishined");
-        for k in ["in_night_bonus", "is_gedatsu", "has_angel5", "moved", "tweet_queue", "achievements", "midokumushi", "day_action_history", "events_history", "tweet_history", "first_date", "trauma",
-            "rng", "this_turn_midoku", "pending_day_notifier", "executing_action", "notifications"] {
+        for k in [
+            "in_night_bonus",
+            "is_gedatsu",
+            "has_angel5",
+            "moved",
+            "tweet_queue",
+            "achievements",
+            "midokumushi",
+            "day_action_history",
+            "events_history",
+            "tweet_history",
+            "first_date",
+            "trauma",
+            "rng",
+            "this_turn_midoku",
+            "pending_day_notifier",
+            "executing_action",
+            "notifications",
+        ] {
             obj.remove(k);
         }
         let flags = obj.get_mut("flags").unwrap().as_object_mut().unwrap();
@@ -1092,7 +1242,10 @@ mod tests {
         assert!(d.restore().unwrap_err().contains("Bogus"));
         let mut d = SaveData::capture(&g);
         d.statuses.clear();
-        assert!(d.restore().unwrap_err().contains("DayIndex"), "сейв без дня не должен молча начинать первый день");
+        assert!(
+            d.restore().unwrap_err().contains("DayIndex"),
+            "сейв без дня не должен молча начинать первый день"
+        );
     }
 
     #[test]

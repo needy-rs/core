@@ -1,14 +1,6 @@
-
-
-
-
-
-
-
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Sprite {
@@ -21,7 +13,7 @@ pub struct Sprite {
 #[derive(Debug, Default)]
 pub struct EmojiMap {
     by_key: HashMap<String, Sprite>,
-    
+
     by_norm: HashMap<String, Sprite>,
     max_len: usize,
     exact: EmojiTrie,
@@ -41,15 +33,19 @@ struct EmojiNode {
 
 impl EmojiTrie {
     fn from_keys(keys: &HashMap<String, Sprite>) -> Self {
-        let mut trie = Self { nodes: vec![EmojiNode::default()] };
+        let mut trie = Self {
+            nodes: vec![EmojiNode::default()],
+        };
         for (key, sprite) in keys {
             let chars: Option<Vec<char>> = if key.is_empty() {
                 Some(vec![])
             } else {
-                key.split('-').map(|cp| {
-                    let ch = char::from_u32(u32::from_str_radix(cp, 16).ok()?)?;
-                    (format!("{:04x}", ch as u32) == cp).then_some(ch)
-                }).collect()
+                key.split('-')
+                    .map(|cp| {
+                        let ch = char::from_u32(u32::from_str_radix(cp, 16).ok()?)?;
+                        (format!("{:04x}", ch as u32) == cp).then_some(ch)
+                    })
+                    .collect()
             };
             let Some(chars) = chars else { continue };
             let mut node = 0;
@@ -78,12 +74,10 @@ impl EmojiTrie {
 }
 
 impl EmojiMap {
-    
     pub fn from_json(json: &str) -> Self {
         let raw: HashMap<String, Sprite> = serde_json::from_str(json).unwrap_or_default();
         let mut map = Self::default();
-        
-        
+
         let mut rows: Vec<(String, Sprite)> = raw.into_iter().collect();
         rows.sort_by(|a, b| canonical_key(&a.0).cmp(&canonical_key(&b.0)));
         for (name, sprite) in rows {
@@ -125,7 +119,9 @@ impl EmojiMap {
             if !matches!(ch, '\u{fe0e}' | '\u{fe0f}') {
                 normalized = self.normalized.step(normalized, ch);
             }
-            if exact.is_none() && normalized.is_none() { return None; }
+            if exact.is_none() && normalized.is_none() {
+                return None;
+            }
         }
         self.exact.sprite(exact).or_else(|| self.normalized.sprite(normalized))
     }
@@ -138,7 +134,9 @@ impl EmojiMap {
             if !matches!(ch, '\u{fe0e}' | '\u{fe0f}') {
                 normalized = self.normalized.step(normalized, ch);
             }
-            if exact.is_none() && normalized.is_none() { break; }
+            if exact.is_none() && normalized.is_none() {
+                break;
+            }
             if let Some(sprite) = self.exact.sprite(exact).or_else(|| self.normalized.sprite(normalized)) {
                 found = Some((offset + ch.len_utf8(), sprite));
             }
@@ -147,21 +145,16 @@ impl EmojiMap {
     }
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Segment<'a> {
     Text(&'a str),
     Emoji { text: &'a str, sprite: Sprite },
 }
 
-
 pub fn map() -> &'static EmojiMap {
     static MAP: OnceLock<EmojiMap> = OnceLock::new();
     MAP.get_or_init(|| EmojiMap::from_json(include_str!(concat!(env!("OUT_DIR"), "/data/emoji.json"))))
 }
-
-
-
 
 pub fn segments<'a>(text: &'a str, map: &EmojiMap) -> Vec<Segment<'a>> {
     let mut out = Vec::new();
@@ -174,7 +167,10 @@ pub fn segments<'a>(text: &'a str, map: &EmojiMap) -> Vec<Segment<'a>> {
             if start > text_start {
                 out.push(Segment::Text(&text[text_start..start]));
             }
-            out.push(Segment::Emoji { text: &text[start..end], sprite });
+            out.push(Segment::Emoji {
+                text: &text[start..end],
+                sprite,
+            });
             text_start = end;
             i = end;
         } else {
@@ -186,8 +182,6 @@ pub fn segments<'a>(text: &'a str, map: &EmojiMap) -> Vec<Segment<'a>> {
     }
     out
 }
-
-
 
 pub fn wrap_text(text: &str, max_w: f32, measure: &dyn Fn(&str) -> f32) -> Vec<String> {
     let mut out = Vec::new();
@@ -203,7 +197,15 @@ pub fn wrap_text(text: &str, max_w: f32, measure: &dyn Fn(&str) -> f32) -> Vec<S
                 Segment::Text(s) => {
                     for c in s.chars() {
                         let mut buf = [0u8; 4];
-                        push_unit(&mut out, &mut line, &mut line_w, c.encode_utf8(&mut buf), max_w, measure, c == ' ');
+                        push_unit(
+                            &mut out,
+                            &mut line,
+                            &mut line_w,
+                            c.encode_utf8(&mut buf),
+                            max_w,
+                            measure,
+                            c == ' ',
+                        );
                     }
                 }
                 Segment::Emoji { text: e, .. } => {
@@ -253,9 +255,7 @@ fn push_unit(
 }
 
 fn canonical_key(name: &str) -> String {
-    name.trim()
-        .trim_matches(|c| c == '"' || c == '\'')
-        .to_ascii_lowercase()
+    name.trim().trim_matches(|c| c == '"' || c == '\'').to_ascii_lowercase()
 }
 
 fn normalize_key(key: &str) -> String {
@@ -270,8 +270,15 @@ mod tests {
     use super::*;
 
     fn reference_get(map: &EmojiMap, raw: &str) -> Option<Sprite> {
-        let key = raw.chars().map(|ch| format!("{:04x}", ch as u32)).collect::<Vec<_>>().join("-");
-        map.by_key.get(&key).or_else(|| map.by_norm.get(&normalize_key(&key))).copied()
+        let key = raw
+            .chars()
+            .map(|ch| format!("{:04x}", ch as u32))
+            .collect::<Vec<_>>()
+            .join("-");
+        map.by_key
+            .get(&key)
+            .or_else(|| map.by_norm.get(&normalize_key(&key)))
+            .copied()
     }
 
     fn reference_segments<'a>(text: &'a str, map: &EmojiMap) -> Vec<Segment<'a>> {
@@ -286,15 +293,22 @@ mod tests {
             });
             if let Some((n, end, sprite)) = found {
                 let start = chars[i].0;
-                if start > text_start { out.push(Segment::Text(&text[text_start..start])); }
-                out.push(Segment::Emoji { text: &text[start..end], sprite });
+                if start > text_start {
+                    out.push(Segment::Text(&text[text_start..start]));
+                }
+                out.push(Segment::Emoji {
+                    text: &text[start..end],
+                    sprite,
+                });
                 text_start = end;
                 i += n;
             } else {
                 i += 1;
             }
         }
-        if text_start < text.len() { out.push(Segment::Text(&text[text_start..])); }
+        if text_start < text.len() {
+            out.push(Segment::Text(&text[text_start..]));
+        }
         out
     }
 
@@ -302,10 +316,21 @@ mod tests {
     fn trie_matches_reference_for_exported_keys_and_variations() {
         let map = map();
         for key in map.by_key.keys() {
-            let raw: Option<String> = key.split('-').map(|cp| char::from_u32(u32::from_str_radix(cp, 16).ok()?)).collect();
+            let raw: Option<String> = key
+                .split('-')
+                .map(|cp| char::from_u32(u32::from_str_radix(cp, 16).ok()?))
+                .collect();
             let Some(raw) = raw else { continue };
-            let stripped: String = raw.chars().filter(|ch| !matches!(ch, '\u{fe0e}' | '\u{fe0f}')).collect();
-            for text in [raw.clone(), stripped, format!("\u{fe0e}{raw}\u{fe0f}\u{fe0f}"), format!("x{raw}\u{200d}\u{10ffff}💙!")] {
+            let stripped: String = raw
+                .chars()
+                .filter(|ch| !matches!(ch, '\u{fe0e}' | '\u{fe0f}'))
+                .collect();
+            for text in [
+                raw.clone(),
+                stripped,
+                format!("\u{fe0e}{raw}\u{fe0f}\u{fe0f}"),
+                format!("x{raw}\u{200d}\u{10ffff}💙!"),
+            ] {
                 assert_eq!(map.get(&text), reference_get(map, &text), "{key}: {text:?}");
                 assert_eq!(segments(&text, map), reference_segments(&text, map), "{key}: {text:?}");
             }
@@ -314,16 +339,25 @@ mod tests {
 
     #[test]
     fn trie_preserves_exact_priority_unknown_sequences_and_length_limit() {
-        let map = EmojiMap::from_json(r#"{
+        let map = EmojiMap::from_json(
+            r#"{
             "2764": {"x":1,"y":0,"w":1,"h":1},
             "2764-fe0f": {"x":2,"y":0,"w":1,"h":1},
             "fe0e": {"x":3,"y":0,"w":1,"h":1},
             "1f468-200d-1f469": {"x":4,"y":0,"w":1,"h":1},
             "00002764": {"x":5,"y":0,"w":1,"h":1}
-        }"#);
+        }"#,
+        );
         assert_eq!(map.get("❤").unwrap().x, 1.0);
         assert_eq!(map.get("❤️").unwrap().x, 2.0);
-        for text in ["", "plain Ж漢", "❤\u{fe0e}\u{fe0f}\u{fe0e}", "\u{fe0f}\u{fe0e}", "👨‍👩‍👧", "❤\u{200d}\u{10ffff}"] {
+        for text in [
+            "",
+            "plain Ж漢",
+            "❤\u{fe0e}\u{fe0f}\u{fe0e}",
+            "\u{fe0f}\u{fe0e}",
+            "👨‍👩‍👧",
+            "❤\u{200d}\u{10ffff}",
+        ] {
             assert_eq!(map.get(text), reference_get(&map, text), "{text:?}");
             assert_eq!(segments(text, &map), reference_segments(text, &map), "{text:?}");
         }
@@ -348,15 +382,35 @@ mod tests {
     fn json_mapping_reads_sprite_rects() {
         let map = sample();
         assert_eq!(map.len(), 5);
-        assert_eq!(map.get("💙"), Some(Sprite { x: 10.0, y: 20.0, w: 64.0, h: 64.0 }));
-        assert_eq!(map.get("🔑"), Some(Sprite { x: 30.0, y: 40.0, w: 64.0, h: 64.0 }));
+        assert_eq!(
+            map.get("💙"),
+            Some(Sprite {
+                x: 10.0,
+                y: 20.0,
+                w: 64.0,
+                h: 64.0
+            })
+        );
+        assert_eq!(
+            map.get("🔑"),
+            Some(Sprite {
+                x: 30.0,
+                y: 40.0,
+                w: 64.0,
+                h: 64.0
+            })
+        );
     }
 
     #[test]
     fn variation_selectors_are_optional() {
         let map = sample();
         assert_eq!(map.get("❤"), map.get("❤️"), "без fe0f должен находиться вариант с fe0f");
-        assert_eq!(map.get("🏃‍♀"), map.get("🏃‍♀️"), "fe0f необязателен и в ZWJ-последовательности");
+        assert_eq!(
+            map.get("🏃‍♀"),
+            map.get("🏃‍♀️"),
+            "fe0f необязателен и в ZWJ-последовательности"
+        );
         assert_eq!(map.get("💙️"), map.get("💙"), "лишний fe0f не мешает базовому эмодзи");
     }
 
@@ -367,11 +421,35 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                Segment::Emoji { text: "💙", sprite: Sprite { x: 10.0, y: 20.0, w: 64.0, h: 64.0 } },
+                Segment::Emoji {
+                    text: "💙",
+                    sprite: Sprite {
+                        x: 10.0,
+                        y: 20.0,
+                        w: 64.0,
+                        h: 64.0
+                    }
+                },
                 Segment::Text(" амэ "),
-                Segment::Emoji { text: "💙", sprite: Sprite { x: 10.0, y: 20.0, w: 64.0, h: 64.0 } },
+                Segment::Emoji {
+                    text: "💙",
+                    sprite: Sprite {
+                        x: 10.0,
+                        y: 20.0,
+                        w: 64.0,
+                        h: 64.0
+                    }
+                },
                 Segment::Text(" "),
-                Segment::Emoji { text: "🔑", sprite: Sprite { x: 30.0, y: 40.0, w: 64.0, h: 64.0 } },
+                Segment::Emoji {
+                    text: "🔑",
+                    sprite: Sprite {
+                        x: 30.0,
+                        y: 40.0,
+                        w: 64.0,
+                        h: 64.0
+                    }
+                },
             ]
         );
     }
@@ -385,7 +463,12 @@ mod tests {
             vec![
                 Segment::Emoji {
                     text: "👨‍👩‍👧",
-                    sprite: Sprite { x: 70.0, y: 80.0, w: 64.0, h: 64.0 },
+                    sprite: Sprite {
+                        x: 70.0,
+                        y: 80.0,
+                        w: 64.0,
+                        h: 64.0
+                    },
                 },
                 Segment::Text("!"),
             ]
@@ -398,7 +481,15 @@ mod tests {
         assert_eq!(
             segments("❤x", &map),
             vec![
-                Segment::Emoji { text: "❤", sprite: Sprite { x: 50.0, y: 60.0, w: 64.0, h: 64.0 } },
+                Segment::Emoji {
+                    text: "❤",
+                    sprite: Sprite {
+                        x: 50.0,
+                        y: 60.0,
+                        w: 64.0,
+                        h: 64.0
+                    }
+                },
                 Segment::Text("x"),
             ]
         );

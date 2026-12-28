@@ -7,16 +7,24 @@ const SCENARIOS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/scenar
 pub const PINOJIEN_REPLY_DELAY_MS: u32 = 1600;
 
 pub fn pinojien_reply(body: &str) -> Line {
-    Line { id: "Event_Pinojien_Tweet001".into(), speaker: "ame".into(), text: body.into() }
+    Line {
+        id: "Event_Pinojien_Tweet001".into(),
+        speaker: "ame".into(),
+        text: body.into(),
+    }
 }
-
 
 pub fn scenario_ids() -> HashMap<String, Vec<String>> {
     serde_json::from_str::<HashMap<String, Value>>(SCENARIOS_JSON)
         .expect("data/scenarios.json invalid")
         .into_iter()
         .map(|(k, v)| {
-            let ids = v.as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+            let ids = v
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_str().unwrap().to_string())
+                .collect();
             (k, ids)
         })
         .collect()
@@ -32,27 +40,35 @@ pub struct Line {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
     Say(Line),
-    
+
     Choice(Vec<Line>),
 }
 
 fn line_of(r: &Row, lang_en: bool) -> Line {
-    
     let text = match crate::settings::selected_lang() {
         Some(l) => crate::stream::body(r, l),
-        None => if lang_en { r.str("BodyEn") } else { r.str("BodyJp") },
+        None => {
+            if lang_en {
+                r.str("BodyEn")
+            } else {
+                r.str("BodyJp")
+            }
+        }
     };
-    Line { id: r.id().to_string(), speaker: r.str("Speaker").to_string(), text: text.replace("\r\n", "\n") }
+    Line {
+        id: r.id().to_string(),
+        speaker: r.str("Speaker").to_string(),
+        text: text.replace("\r\n", "\n"),
+    }
 }
 
 pub struct Dialogue {
     steps: Vec<Step>,
     pos: usize,
     pub event: String,
-    
+
     skip_ids: Vec<String>,
-    
-    
+
     shown_since_choice: Vec<String>,
 }
 
@@ -60,18 +76,31 @@ impl Dialogue {
     pub(crate) fn pc_chat(event: &str, lines: &Table, en: bool) -> Option<Self> {
         if event.starts_with("LineWeekDay") {
             let mut d = Self::single(event, lines, en)?;
-            d.steps.insert(0, Step::Say(line_of(lines.find("Jine_Label_days")?, en)));
+            d.steps
+                .insert(0, Step::Say(line_of(lines.find("Jine_Label_days")?, en)));
             return Some(d);
         }
-        if event == "Event_Dialog" { return Self::start(event, lines, en); }
+        if event == "Event_Dialog" {
+            return Self::start(event, lines, en);
+        }
         if matches!(event, "Event_Suki10" | "Event_Pinojien") {
             let mut d = Self::start(event, lines, en)?;
-            if event == "Event_Suki10" { d.steps.pop(); }
+            if event == "Event_Suki10" {
+                d.steps.pop();
+            }
             d.steps.push(Step::Choice(vec![]));
             return Some(d);
         }
-        if !matches!(event, "Event_Fetish" | "Event_Haikuwoyome" | "Event_Instead" | "Event_Kurorekishi"
-            | "StressHi_FollowHi_1" | "YamiHi_SukiHi_4" | "Event_Yandeiru") {
+        if !matches!(
+            event,
+            "Event_Fetish"
+                | "Event_Haikuwoyome"
+                | "Event_Instead"
+                | "Event_Kurorekishi"
+                | "StressHi_FollowHi_1"
+                | "YamiHi_SukiHi_4"
+                | "Event_Yandeiru"
+        ) {
             return None;
         }
         let mut ids = scenario_ids().remove(event)?;
@@ -79,16 +108,32 @@ impl Dialogue {
         let mut steps = build_steps(&ids, lines, en);
         crate::jine::FreeformPrompt::after_line(ids.last()?)?;
         steps.push(Step::Choice(vec![]));
-        Some(Self { steps, pos: 0, event: event.into(), skip_ids: vec![], shown_since_choice: vec![] })
+        Some(Self {
+            steps,
+            pos: 0,
+            event: event.into(),
+            skip_ids: vec![],
+            shown_since_choice: vec![],
+        })
     }
 
     pub fn pc_prompt(&self) -> Option<crate::jine::FreeformPrompt> {
-        if !matches!(self.current(), Some(Step::Choice(opts)) if opts.is_empty()) { return None; }
-        let Step::Say(line) = self.steps.get(self.pos.checked_sub(1)?)? else { return None };
+        if !matches!(self.current(), Some(Step::Choice(opts)) if opts.is_empty()) {
+            return None;
+        }
+        let Step::Say(line) = self.steps.get(self.pos.checked_sub(1)?)? else {
+            return None;
+        };
         crate::jine::FreeformPrompt::after_line(&line.id)
     }
 
-    pub(crate) fn resolve_pc(&mut self, elapsed: u64, body: Option<&str>, lines: &Table, en: bool) -> Option<crate::jine::FreeformReply> {
+    pub(crate) fn resolve_pc(
+        &mut self,
+        elapsed: u64,
+        body: Option<&str>,
+        lines: &Table,
+        en: bool,
+    ) -> Option<crate::jine::FreeformReply> {
         use crate::jine::FreeformPrompt::*;
         let prompt = self.pc_prompt()?;
         let reply = prompt.poll(elapsed, body)?;
@@ -96,14 +141,21 @@ impl Dialogue {
         if prompt == KuroSecond {
             let scenario = scenario_ids().remove(&self.event)?;
             let start = scenario.iter().position(|id| id == "Event_Kurorekisi009_Option001")?;
-            ids.extend(scenario[start..].iter().take_while(|id| *id != "Jine_Label_days").cloned());
+            ids.extend(
+                scenario[start..]
+                    .iter()
+                    .take_while(|id| *id != "Jine_Label_days")
+                    .cloned(),
+            );
         }
         self.steps.truncate(self.pos);
         self.steps.extend(build_steps(&ids, lines, en));
-        if prompt == KuroFirst { self.steps.push(Step::Choice(vec![])); }
+        if prompt == KuroFirst {
+            self.steps.push(Step::Choice(vec![]));
+        }
         Some(reply)
     }
-    
+
     pub fn start(event: &str, lines: &Table, en: bool) -> Option<Self> {
         let mut ids = scenario_ids().remove(event)?;
         if event == "Event_Pudding" {
@@ -125,24 +177,38 @@ impl Dialogue {
         if steps.is_empty() {
             return None;
         }
-        Some(Self { steps, pos: 0, event: event.to_string(), skip_ids: vec![], shown_since_choice: vec![] })
+        Some(Self {
+            steps,
+            pos: 0,
+            event: event.to_string(),
+            skip_ids: vec![],
+            shown_since_choice: vec![],
+        })
     }
 
-    
     pub fn single(line_id: &str, lines: &Table, en: bool) -> Option<Self> {
         let row = lines.find(line_id)?;
         Some(Self::one_line(line_of(row, en)))
     }
 
     pub(crate) fn ame_message(event: &str, text: String) -> Self {
-        Self::one_line(Line { id: event.into(), speaker: "ame".into(), text })
+        Self::one_line(Line {
+            id: event.into(),
+            speaker: "ame".into(),
+            text,
+        })
     }
 
     fn one_line(line: Line) -> Self {
-        Self { event: line.id.clone(), steps: vec![Step::Say(line)], pos: 0, skip_ids: vec![], shown_since_choice: vec![] }
+        Self {
+            event: line.id.clone(),
+            steps: vec![Step::Say(line)],
+            pos: 0,
+            skip_ids: vec![],
+            shown_since_choice: vec![],
+        }
     }
 
-    
     pub fn for_event(name: &str, lines: &Table, en: bool) -> Option<Self> {
         Self::start(name, lines, en).or_else(|| Self::single(name, lines, en))
     }
@@ -163,7 +229,6 @@ impl Dialogue {
         self.steps.is_empty()
     }
 
-    
     pub fn advance(&mut self) -> bool {
         if matches!(self.current(), Some(Step::Choice(_))) {
             return false;
@@ -178,7 +243,6 @@ impl Dialogue {
         true
     }
 
-    
     fn skip_foreign(&mut self) {
         while let Some(Step::Say(l)) = self.steps.get(self.pos) {
             if self.skip_ids.iter().any(|s| *s == l.id) || self.shown_since_choice.iter().any(|s| *s == l.id) {
@@ -189,7 +253,6 @@ impl Dialogue {
         }
     }
 
-    
     pub fn choice_ids(&self) -> Option<Vec<String>> {
         match self.current() {
             Some(Step::Choice(v)) => Some(v.iter().map(|l| l.id.clone()).collect()),
@@ -206,16 +269,18 @@ impl Dialogue {
             return None;
         }
         self.pos = self.steps.len();
-        Some(Line { id: String::new(), speaker: "pi".into(), text: body.into() })
+        Some(Line {
+            id: String::new(),
+            speaker: "pi".into(),
+            text: body.into(),
+        })
     }
 
-    
     pub fn set_skip_ids(&mut self, ids: Vec<String>) {
         self.skip_ids = ids;
         self.skip_foreign();
     }
 
-    
     pub fn choose(&mut self, idx: usize) -> Option<Line> {
         if let Some(Step::Choice(opts)) = self.current() {
             let picked = opts.get(idx)?.clone();
@@ -234,18 +299,32 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
     for id in ids {
         let Some(row) = lines.find(id) else { continue };
         let l = line_of(row, en);
-        if id.contains("_Option") || id.starts_with("Event_Yandeiru001_Optuion")
-            || matches!(id.as_str(), "Scenario_jikka_LINE004_pi" | "Scenario_topstreamer_trakenjoikeike_LINE004_pi")
+        if id.contains("_Option")
+            || id.starts_with("Event_Yandeiru001_Optuion")
+            || matches!(
+                id.as_str(),
+                "Scenario_jikka_LINE004_pi" | "Scenario_topstreamer_trakenjoikeike_LINE004_pi"
+            )
             || (id.starts_with("Ending_KowaiInternet_Day4_LINE") && id.ends_with("_pi"))
-            || id.starts_with("Event_NextDate006_Optuion") || id == "Event_NextDate013_Optuin001"
-            || id.starts_with("Day0_JINE023_Oprtion") || matches!(id.as_str(), "Event_Song_LINE004_pi" | "Ending_KowaiInternet_Day1_LINE009_pi") {
+            || id.starts_with("Event_NextDate006_Optuion")
+            || id == "Event_NextDate013_Optuin001"
+            || id.starts_with("Day0_JINE023_Oprtion")
+            || matches!(
+                id.as_str(),
+                "Event_Song_LINE004_pi" | "Ending_KowaiInternet_Day1_LINE009_pi"
+            )
+        {
             if seen_opts.contains(id) {
-                continue; 
+                continue;
             }
             seen_opts.push(id.clone());
             match out.last_mut() {
                 Some(Step::Choice(v)) => v.push(l),
-                _ if matches!(id.as_str(), "Event_NextDate013_Optuin001" | "Event_Yutabon004_Option001") => {
+                _ if matches!(
+                    id.as_str(),
+                    "Event_NextDate013_Optuin001" | "Event_Yutabon004_Option001"
+                ) =>
+                {
                     out.push(Step::Choice(vec![l; 3]));
                 }
                 _ => out.push(Step::Choice(vec![l])),
@@ -257,14 +336,12 @@ fn build_steps(ids: &[String], lines: &Table, en: bool) -> Vec<Step> {
     out
 }
 
-
 pub fn event_tooltip(event: &str) -> Option<&'static str> {
     match event {
         "Scenario_loop1_day1_night" => Some("tutorial_night"),
         _ => None,
     }
 }
-
 
 pub fn load_lines() -> Table {
     master::line()
@@ -293,18 +370,30 @@ mod tests {
         for (index, tail, delta) in [(0, 10..=10, -1), (1, 11..=12, -2), (2, 13..=14, -2)] {
             g.status.set(Stress, 40);
             r.enqueue(event);
-            let active = if pc { r.start_next_pc(&mut g) } else { r.start_next(&mut g) }.unwrap();
+            let active = if pc {
+                r.start_next_pc(&mut g)
+            } else {
+                r.start_next(&mut g)
+            }
+            .unwrap();
             assert_eq!(active.is_pc_chat(), pc);
             let say = |r: &mut crate::runner::Runner, expected: &str| {
                 let d = r.current.as_ref().unwrap().dialogue.as_ref().unwrap();
-                assert!(matches!(d.current(), Some(Step::Say(line)) if line.id == expected), "{expected}: {:?}", d.current());
+                assert!(
+                    matches!(d.current(), Some(Step::Say(line)) if line.id == expected),
+                    "{expected}: {:?}",
+                    d.current()
+                );
                 assert!(r.advance());
             };
             say(&mut r, "Jine_Label_days");
             say(&mut r, "Event_Kurorekisi001");
             for (prompt, first) in [(KuroFirst, 2), (KuroSecond, 6)] {
                 if pc {
-                    assert_eq!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().pc_prompt(), Some(prompt));
+                    assert_eq!(
+                        r.current.as_ref().unwrap().dialogue.as_ref().unwrap().pc_prompt(),
+                        Some(prompt)
+                    );
                     assert!(!r.advance());
                     assert!(r.choose(&mut g, 0).is_none());
                     assert!(r.finish(&mut g).is_none());
@@ -388,7 +477,10 @@ mod tests {
             ("Event_Kurorekishi", &["Event_Kurorekisi001", "Event_Kurorekisi005"][..]),
         ] {
             let source = std::fs::read_to_string(format!("decomp/ngov3/{event}.cs")).unwrap();
-            let consumer = source.split_once("private async UniTask ConsumerStartEvent()").unwrap().1;
+            let consumer = source
+                .split_once("private async UniTask ConsumerStartEvent()")
+                .unwrap()
+                .1;
             let mut options = consumer.split(".StartOption(").skip(1);
             for prompt in prompts {
                 let buttons = option_ids(options.next().unwrap());
@@ -422,7 +514,9 @@ mod tests {
         let mut d = Dialogue::pc_chat("Event_Pinojien", &load_lines(), true).unwrap();
         assert!(!d.awaiting_freeform());
         assert!(d.submit_freeform("too early").is_none());
-        while matches!(d.current(), Some(Step::Say(_))) { d.advance(); }
+        while matches!(d.current(), Some(Step::Say(_))) {
+            d.advance();
+        }
         assert!(d.awaiting_freeform());
         assert!(!d.advance());
         assert_eq!(d.choice_ids(), Some(vec![]));
@@ -453,10 +547,12 @@ mod tests {
             while matches!(d.current(), Some(Step::Say(_))) {
                 d.advance();
             }
-            let expected: Vec<_> = (1..=3).map(|button| {
-                let reply = if prompt == 4 { 1 } else { button };
-                format!("Event_Yutabon00{prompt}_Option00{reply}")
-            }).collect();
+            let expected: Vec<_> = (1..=3)
+                .map(|button| {
+                    let reply = if prompt == 4 { 1 } else { button };
+                    format!("Event_Yutabon00{prompt}_Option00{reply}")
+                })
+                .collect();
             assert_eq!(d.choice_ids().unwrap(), expected);
             assert!(!d.advance());
             assert_eq!(d.choose(2).unwrap().id, expected[2]);
@@ -471,10 +567,12 @@ mod tests {
             while matches!(d.current(), Some(Step::Say(_))) {
                 d.advance();
             }
-            let expected: Vec<_> = (1..=3).map(|i| {
-                let n = if prefix == "013_Optuin" { 1 } else { i };
-                format!("Event_NextDate{prefix}00{n}")
-            }).collect();
+            let expected: Vec<_> = (1..=3)
+                .map(|i| {
+                    let n = if prefix == "013_Optuin" { 1 } else { i };
+                    format!("Event_NextDate{prefix}00{n}")
+                })
+                .collect();
             assert!(!d.advance());
             assert_eq!(d.choice_ids().unwrap(), expected);
             assert_eq!(d.choose(2).unwrap().id, expected[2]);
@@ -486,8 +584,14 @@ mod tests {
     fn freeform_events_match_pc_prompts_and_consumer_alternatives() {
         let lines = crate::master::line();
         let mut counts = [0; 2];
-        for event in ["Event_Pinojien", "Event_Instead", "Event_Kurorekishi", "Event_Yandeiru",
-            "StressHi_FollowHi_1", "YamiHi_SukiHi_4"] {
+        for event in [
+            "Event_Pinojien",
+            "Event_Instead",
+            "Event_Kurorekishi",
+            "Event_Yandeiru",
+            "StressHi_FollowHi_1",
+            "YamiHi_SukiHi_4",
+        ] {
             let source = std::fs::read_to_string(format!("decomp/ngov3/{event}.cs")).unwrap();
             let (pc, consumer) = source.split_once("private async UniTask Consumer").unwrap();
             let mut expected = Vec::new();
@@ -503,13 +607,17 @@ mod tests {
             let mut actual = Vec::new();
             let mut alternatives = consumer.split(".StartOption(").skip(1);
             while !d.finished() {
-                if d.advance() { continue; }
+                if d.advance() {
+                    continue;
+                }
                 actual.push(d.choice_ids().unwrap());
                 if !d.awaiting_freeform() {
                     d.choose(0).unwrap();
                     continue;
                 }
-                let Step::Say(previous) = &d.steps[d.pos - 1] else { panic!("{event}") };
+                let Step::Say(previous) = &d.steps[d.pos - 1] else {
+                    panic!("{event}")
+                };
                 let buttons = option_ids(alternatives.next().expect(event));
                 let ids = if event == "YamiHi_SukiHi_4" {
                     vec![format!("{}_pi", previous.id)]
@@ -535,9 +643,17 @@ mod tests {
     }
 
     fn option_ids(call: &str) -> Vec<&str> {
-        call.split_once(");").unwrap().0.split("JineType.").skip(1).map(|s| {
-            s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').next().unwrap()
-        }).collect()
+        call.split_once(");")
+            .unwrap()
+            .0
+            .split("JineType.")
+            .skip(1)
+            .map(|s| {
+                s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .next()
+                    .unwrap()
+            })
+            .collect()
     }
 
     #[test]
@@ -547,27 +663,46 @@ mod tests {
         let mut events = 0;
         for entry in std::fs::read_dir("decomp/ngov3").unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_none_or(|ext| ext != "cs") { continue; }
+            if path.extension().is_none_or(|ext| ext != "cs") {
+                continue;
+            }
             let event = path.file_stem().unwrap().to_str().unwrap();
             let source = std::fs::read_to_string(&path).unwrap();
             let mut expected = vec![];
             for call in source.split(".StartOption(").skip(1) {
                 let ids = option_ids(call);
-                if event.starts_with("Ending_") { counts[1] += 1; }
-                else if event == "Scenario_horror_day5_day" { counts[2] += 1; }
-                else if matches!(event, "Event_Pinojien" | "Event_Instead" | "Event_Kurorekishi" | "Event_Yandeiru" | "StressHi_FollowHi_1" | "YamiHi_SukiHi_4") { counts[3] += 1; }
-                else {
+                if event.starts_with("Ending_") {
+                    counts[1] += 1;
+                } else if event == "Scenario_horror_day5_day" {
+                    counts[2] += 1;
+                } else if matches!(
+                    event,
+                    "Event_Pinojien"
+                        | "Event_Instead"
+                        | "Event_Kurorekishi"
+                        | "Event_Yandeiru"
+                        | "StressHi_FollowHi_1"
+                        | "YamiHi_SukiHi_4"
+                ) {
+                    counts[3] += 1;
+                } else {
                     assert!(!ids.is_empty(), "{event}");
                     expected.push(ids);
                     counts[0] += 1;
                 }
             }
-            if expected.is_empty() { continue; }
+            if expected.is_empty() {
+                continue;
+            }
             let dialogue = Dialogue::start(event, &lines, true).expect(event);
-            let actual: Vec<_> = dialogue.steps.iter().filter_map(|step| match step {
-                Step::Choice(options) => Some(options.iter().map(|line| line.id.as_str()).collect::<Vec<_>>()),
-                _ => None,
-            }).collect();
+            let actual: Vec<_> = dialogue
+                .steps
+                .iter()
+                .filter_map(|step| match step {
+                    Step::Choice(options) => Some(options.iter().map(|line| line.id.as_str()).collect::<Vec<_>>()),
+                    _ => None,
+                })
+                .collect();
             assert_eq!(actual, expected, "{event}");
             for button in 0..expected.iter().map(Vec::len).max().unwrap() {
                 check_static_replies(event, &source, &expected, button);
@@ -634,13 +769,18 @@ mod tests {
             assert_eq!(row.str("BodyEn"), "No");
             assert_eq!(row.str("BodySp"), "No");
         }
-        assert_eq!(lines.find("Event_Dialog_JINE005_Option002").unwrap().str("BodyIt"), "No");
+        assert_eq!(
+            lines.find("Event_Dialog_JINE005_Option002").unwrap().str("BodyIt"),
+            "No"
+        );
     }
 
     #[test]
     fn ordinary_choices_reject_freeform() {
         let mut d = Dialogue::start("Event_Hairstyle", &load_lines(), true).unwrap();
-        while matches!(d.current(), Some(Step::Say(_))) { d.advance(); }
+        while matches!(d.current(), Some(Step::Say(_))) {
+            d.advance();
+        }
         assert!(matches!(d.current(), Some(Step::Choice(_))));
         assert!(!d.awaiting_freeform());
         assert!(d.submit_freeform("custom text").is_none());
@@ -674,7 +814,10 @@ mod tests {
             assert!(matches!(d.current(), Some(Step::Say(line)) if line.id == format!("Day0_JINE{i:03}")));
             assert!(d.advance());
         }
-        assert_eq!(d.choice_ids().unwrap(), ["Day0_JINE023_Oprtion001", "Day0_JINE023_Oprtion002"]);
+        assert_eq!(
+            d.choice_ids().unwrap(),
+            ["Day0_JINE023_Oprtion001", "Day0_JINE023_Oprtion002"]
+        );
         assert!(!d.advance());
     }
 
@@ -689,7 +832,7 @@ mod tests {
             }
             _ => panic!("первая реплика — Say"),
         }
-        
+
         for _ in 0..7 {
             assert!(d.advance());
         }
@@ -710,7 +853,12 @@ mod tests {
         let d = Dialogue::for_event("LineWeekDay003", &lines, true).unwrap();
         assert_eq!(d.len(), 1);
         assert!(matches!(d.current(), Some(Step::Say(l)) if l.speaker == "ame" && l.text.contains("woke up")));
-        assert!(Dialogue::for_event("Scenario_loop1_day1_day", &lines, true).unwrap().len() > 1);
+        assert!(
+            Dialogue::for_event("Scenario_loop1_day1_day", &lines, true)
+                .unwrap()
+                .len()
+                > 1
+        );
         assert!(Dialogue::for_event("Scenario_loop1_day1_night", &lines, true).is_none());
         let tip = event_tooltip("Scenario_loop1_day1_night").unwrap();
         assert!(master::tooltip().find(tip).is_some());
@@ -728,12 +876,16 @@ mod tests {
         while !matches!(d.current(), Some(Step::Choice(_))) {
             assert!(d.advance());
         }
-        
+
         let mut shared = 0;
         let picked = d.choose(1).unwrap();
         assert_eq!(picked.id, "Event_Hairstyle_JINE001_Option002");
         while !d.finished() {
-            assert!(matches!(d.current(), Some(Step::Say(l)) if l.id == "Event_Hairstyle_JINE002"), "{:?}", d.current());
+            assert!(
+                matches!(d.current(), Some(Step::Say(l)) if l.id == "Event_Hairstyle_JINE002"),
+                "{:?}",
+                d.current()
+            );
             shared += 1;
             d.advance();
         }
@@ -748,9 +900,12 @@ mod tests {
             assert!(d.advance());
         }
         assert_eq!(d.choice_ids().unwrap().len(), 3);
-        d.choose(0).unwrap(); 
-        
-        d.set_skip_ids(vec!["Event_Dialog_JINE001_Reply002".into(), "Event_Dialog_JINE001_Reply003".into()]);
+        d.choose(0).unwrap();
+
+        d.set_skip_ids(vec![
+            "Event_Dialog_JINE001_Reply002".into(),
+            "Event_Dialog_JINE001_Reply003".into(),
+        ]);
         assert!(matches!(d.current(), Some(Step::Say(l)) if l.id == "Event_Dialog_JINE001_Reply001"));
         assert!(d.advance());
         assert!(matches!(d.current(), Some(Step::Say(l)) if l.id == "Event_Dialog_JINE002"));

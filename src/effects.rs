@@ -6,14 +6,12 @@ const EFFECTS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/effects.
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct EventEffects {
-    
     pub always: Vec<(String, i32)>,
-    
+
     pub options: HashMap<String, Vec<(String, i32)>>,
-    
+
     pub time: HashMap<String, i32>,
 }
-
 
 pub fn load() -> HashMap<String, EventEffects> {
     let mut map: HashMap<String, EventEffects> = serde_json::from_str(EFFECTS_JSON).expect("data/effects.json invalid");
@@ -40,13 +38,14 @@ pub fn load() -> HashMap<String, EventEffects> {
         let Some(e) = map.get_mut(event) else { continue };
         if let Some(shared) = e.options.get(&format!("{prefix}003")).cloned() {
             for i in first..3 {
-                e.options.entry(format!("{prefix}{i:03}")).or_insert_with(|| shared.clone());
+                e.options
+                    .entry(format!("{prefix}{i:03}"))
+                    .or_insert_with(|| shared.clone());
             }
         }
     }
     map
 }
-
 
 fn apply_list(st: &mut StatusManager, list: &[(String, i32)]) -> usize {
     let mut n = 0;
@@ -59,12 +58,9 @@ fn apply_list(st: &mut StatusManager, list: &[(String, i32)]) -> usize {
     n
 }
 
-
-
 fn apply_time(st: &mut StatusManager, pass: i32) {
     st.update(StatusType::DayPart, pass);
 }
-
 
 pub fn on_event_start(map: &HashMap<String, EventEffects>, event: &str, st: &mut StatusManager) -> usize {
     let Some(e) = map.get(event) else { return 0 };
@@ -73,7 +69,6 @@ pub fn on_event_start(map: &HashMap<String, EventEffects>, event: &str, st: &mut
     }
     apply_list(st, &e.always)
 }
-
 
 pub fn on_option(map: &HashMap<String, EventEffects>, event: &str, option_id: &str, st: &mut StatusManager) -> usize {
     let Some(e) = map.get(event) else { return 0 };
@@ -97,7 +92,10 @@ mod tests {
     fn extracted_effects_cover_events() {
         let m: HashMap<String, EventEffects> = serde_json::from_str(EFFECTS_JSON).unwrap();
         assert_eq!(m.len(), 77);
-        let total: usize = m.values().map(|e| e.always.len() + e.options.values().map(Vec::len).sum::<usize>()).sum();
+        let total: usize = m
+            .values()
+            .map(|e| e.always.len() + e.options.values().map(Vec::len).sum::<usize>())
+            .sum();
         assert_eq!(total, 163);
     }
 
@@ -144,7 +142,7 @@ mod tests {
         st.set(StatusType::Stress, 50);
         st.set(StatusType::DayPart, 0);
         assert_eq!(on_event_start(&m, "Event_Sea", &mut st), 0);
-        assert_eq!(on_option(&m, "Event_Sea", "Event_Sea_JINE002_Option002", &mut st), 0); 
+        assert_eq!(on_option(&m, "Event_Sea", "Event_Sea_JINE002_Option002", &mut st), 0);
         assert_eq!(on_option(&m, "Event_Sea", "Event_Sea_JINE002_Option001", &mut st), 2);
         assert_eq!(st.get(StatusType::Stress), 35);
         assert_eq!(st.get(StatusType::Love), 46);
@@ -157,7 +155,10 @@ mod tests {
         let mut st = StatusManager::new();
         assert_eq!(on_event_start(&m, "NoSuchEvent", &mut st), 0);
         st.set(StatusType::Stress, 3);
-        let e = EventEffects { always: vec![("Stress".into(), -15), ("Bogus".into(), 1)], ..Default::default() };
+        let e = EventEffects {
+            always: vec![("Stress".into(), -15), ("Bogus".into(), 1)],
+            ..Default::default()
+        };
         let mut mm = HashMap::new();
         mm.insert("X".to_string(), e);
         assert_eq!(on_event_start(&mm, "X", &mut st), 1);

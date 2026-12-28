@@ -1,5 +1,8 @@
 use macroquad::prelude::*;
-use needy::{cursor, scene::{Rect as SRect, CANVAS_H, CANVAS_W}};
+use needy::{
+    cursor,
+    scene::{Rect as SRect, CANVAS_H, CANVAS_W},
+};
 use std::collections::HashMap;
 
 pub(super) const ADAPTIVE: bool = cfg!(target_os = "android");
@@ -11,9 +14,15 @@ pub(super) fn sidebar_bounds(view: Viewport, extra: f32) -> (f32, f32) {
 }
 
 pub(super) fn fit_effect_panels(items: &mut [needy::scene::Item], margin: f32, width: f32) {
-    for (group, target, fallback) in [("LeftGroup", -margin, 0.0), ("RightGroup", CANVAS_W + margin - width, CANVAS_W - 240.0)] {
-        let (origin, span) = items.iter().find(|i| i.path.ends_with(group) && i.rect.w.abs() > 0.0)
-            .map(|i| (i.rect.x.min(i.rect.x + i.rect.w), i.rect.w.abs())).unwrap_or((fallback, 240.0));
+    for (group, target, fallback) in [
+        ("LeftGroup", -margin, 0.0),
+        ("RightGroup", CANVAS_W + margin - width, CANVAS_W - 240.0),
+    ] {
+        let (origin, span) = items
+            .iter()
+            .find(|i| i.path.ends_with(group) && i.rect.w.abs() > 0.0)
+            .map(|i| (i.rect.x.min(i.rect.x + i.rect.w), i.rect.w.abs()))
+            .unwrap_or((fallback, 240.0));
         let scale = width / span;
         for item in items.iter_mut().filter(|i| i.path.split('/').any(|s| s == group)) {
             item.rect.x = target + (item.rect.x - origin) * scale;
@@ -71,7 +80,12 @@ pub(super) fn screen_rect(view: Viewport) -> SRect {
 
 pub(super) fn screen_rect_for(view: Viewport, sw: f32, sh: f32) -> SRect {
     let k = view.k.max(1e-4);
-    SRect { x: -view.ox / k, y: -view.oy / k, w: sw / k, h: sh / k }
+    SRect {
+        x: -view.ox / k,
+        y: -view.oy / k,
+        w: sw / k,
+        h: sh / k,
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -83,7 +97,11 @@ pub(super) struct Viewport {
 
 pub(super) fn viewport_for(sw: f32, sh: f32) -> Viewport {
     if sw < 1.0 || sh < 1.0 {
-        return Viewport { k: 1.0, ox: 0.0, oy: 0.0 };
+        return Viewport {
+            k: 1.0,
+            ox: 0.0,
+            oy: 0.0,
+        };
     }
     let (kx, ky) = (sw / CANVAS_W, sh / CANVAS_H);
     let k = kx.min(ky);
@@ -130,12 +148,18 @@ fn landscape_camera_matches_touches_on_both_sides_after_resize() {
             (sw - 32.0 * scale, sh - top - 64.0 * scale, CANVAS_W - left - 32.0, 64.0),
         ] {
             let touch = view.to_canvas(sx, sy);
-            assert!((touch.0 - x).abs() < 0.001 && (touch.1 - y).abs() < 0.001, "{sw}x{sh}: {touch:?}");
+            assert!(
+                (touch.0 - x).abs() < 0.001 && (touch.1 - y).abs() < 0.001,
+                "{sw}x{sh}: {touch:?}"
+            );
             assert!(view.playable_bounds(true).contains(touch));
             assert_eq!(view.playable_bounds(false).contains(touch), left == 0.0);
             let px = (1.0 + (x * view.k - cam.target.x) * cam.zoom.x) * sw * 0.5;
             let py = (1.0 + ((CANVAS_H - y) * view.k - cam.target.y) * cam.zoom.y) * sh * 0.5;
-            assert!((px - sx).abs() < 0.001 && (py - sy).abs() < 0.001, "{sw}x{sh}: {px},{py}");
+            assert!(
+                (px - sx).abs() < 0.001 && (py - sy).abs() < 0.001,
+                "{sw}x{sh}: {px},{py}"
+            );
         }
     }
 }
@@ -144,7 +168,11 @@ pub(super) fn camera_for(sw: f32, sh: f32, v: Viewport) -> Camera2D {
     if sw < 1.0 || sh < 1.0 {
         return Camera2D::default();
     }
-    Camera2D { target: vec2(sw * 0.5 - v.ox, sh * 0.5 - v.oy), zoom: vec2(2.0 / sw, 2.0 / sh), ..Default::default() }
+    Camera2D {
+        target: vec2(sw * 0.5 - v.ox, sh * 0.5 - v.oy),
+        zoom: vec2(2.0 / sw, 2.0 / sh),
+        ..Default::default()
+    }
 }
 
 pub(super) fn camera_for_rt(sw: f32, sh: f32, v: Viewport, rt: RenderTarget) -> Camera2D {
@@ -154,11 +182,18 @@ pub(super) fn camera_for_rt(sw: f32, sh: f32, v: Viewport, rt: RenderTarget) -> 
 }
 
 impl Viewport {
-    fn cover_origin(self) -> f32 { -self.ox }
+    fn cover_origin(self) -> f32 {
+        -self.ox
+    }
 
     pub(super) fn playable_bounds(self, adaptive: bool) -> SRect {
         let extra = if adaptive { self.ox.max(0.0) / self.k } else { 0.0 };
-        SRect { x: -extra, y: 0.0, w: CANVAS_W + 2.0 * extra, h: CANVAS_H }
+        SRect {
+            x: -extra,
+            y: 0.0,
+            w: CANVAS_W + 2.0 * extra,
+            h: CANVAS_H,
+        }
     }
 
     pub(super) fn to_canvas(self, x: f32, y: f32) -> (f32, f32) {
@@ -184,7 +219,9 @@ pub(super) fn draw_letterbox(v: Viewport) {
 }
 
 pub(super) fn reset_scissor() {
-    unsafe { get_internal_gl().quad_gl.scissor(None); }
+    unsafe {
+        get_internal_gl().quad_gl.scissor(None);
+    }
 }
 
 pub(super) fn mouse_in_canvas_rect(r: SRect) -> bool {
@@ -194,9 +231,20 @@ pub(super) fn mouse_in_canvas_rect(r: SRect) -> bool {
 }
 
 pub(super) fn draw_cursor(tex: &HashMap<cursor::Kind, Texture2D>, kind: cursor::Kind, at: (f32, f32)) {
-    if cfg!(target_os = "android") { return; }
+    if cfg!(target_os = "android") {
+        return;
+    }
     if let Some(t) = tex.get(&kind) {
         let (x, y) = cursor::top_left(at, kind.hotspot(), 1.0);
-        draw_texture_ex(t, x, y, WHITE, DrawTextureParams { dest_size: Some(vec2(cursor::SIZE, cursor::SIZE)), ..Default::default() });
+        draw_texture_ex(
+            t,
+            x,
+            y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(cursor::SIZE, cursor::SIZE)),
+                ..Default::default()
+            },
+        );
     }
 }

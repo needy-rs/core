@@ -15,7 +15,9 @@ pub(super) struct UnreadSounds(Vec<(u64, StatusType, i32)>);
 
 impl UnreadSounds {
     pub fn begin(&mut self, g: &mut Game, now: u64, sounds: &mut Vec<String>) {
-        if g.flags.now_ending { return; }
+        if g.flags.now_ending {
+            return;
+        }
         for ty in [StatusType::Stress, StatusType::Love] {
             self.0.push((now + 1250, ty, g.status.get(ty)));
             sounds.push("SE_renewal".into());
@@ -25,7 +27,9 @@ impl UnreadSounds {
 
     pub fn tick(&mut self, g: &Game, now: u64, sounds: &mut Vec<String>) {
         self.0.retain(|&(due, ty, before)| {
-            if now < due { return true; }
+            if now < due {
+                return true;
+            }
             if let Some(id) = cue(ty, g.status.get(ty) - before) {
                 sounds.push(id.into());
             }
@@ -59,7 +63,12 @@ impl<T> Reveal<T> {
     pub fn start(g: &mut Game, rewards: T, now: u64, sounds: &mut Vec<String>) -> Self {
         sounds.push("SE_renewal".into());
         g.windows.new_window("TaskManager", true);
-        Self { rewards, next: 0, sounding: None, due: now + 1250 }
+        Self {
+            rewards,
+            next: 0,
+            sounding: None,
+            due: now + 1250,
+        }
     }
 
     pub fn tick(&mut self, g: &mut Game, now: u64, sounds: &mut Vec<String>) -> bool {
@@ -67,10 +76,14 @@ impl<T> Reveal<T> {
             if let Some(index) = self.sounding.take() {
                 g.status.statuses[index].todays_delta = 0;
             }
-            let Some(stat) = g.status.statuses.get_mut(self.next) else { return true };
+            let Some(stat) = g.status.statuses.get_mut(self.next) else {
+                return true;
+            };
             self.next += 1;
             let delta = stat.todays_delta;
-            if delta == 0 { continue; }
+            if delta == 0 {
+                continue;
+            }
             stat.current = (stat.current + delta).clamp(stat.min, stat.max);
             if let Some(id) = cue(stat.ty, delta) {
                 sounds.push(id.into());
@@ -134,7 +147,14 @@ mod tests {
     fn audible_deltas_clear_after_their_wait_and_silent_changes_do_not_wait() {
         let mut g = Game::new();
         g.status.set(Stress, 99);
-        for (ty, delta) in [(Follower, 2), (Wadaisei, 3), (Stress, 19), (Love, -2), (Yami, 11), (GameCountBonus, 1)] {
+        for (ty, delta) in [
+            (Follower, 2),
+            (Wadaisei, 3),
+            (Stress, 19),
+            (Love, -2),
+            (Yami, 11),
+            (GameCountBonus, 1),
+        ] {
             g.status.statuses.iter_mut().find(|s| s.ty == ty).unwrap().todays_delta = delta;
         }
         let mut sounds = vec![];
@@ -154,7 +174,9 @@ mod tests {
             assert_eq!(g.status.todays_delta(ty), delta);
             assert_eq!(g.status.get(Wadaisei), if ty == Follower { 100 } else { 103 });
             assert_eq!(g.status.get(GameCountBonus), 0);
-            if ty == Stress { assert_eq!(g.status.todays_delta(Follower), 0); }
+            if ty == Stress {
+                assert_eq!(g.status.todays_delta(Follower), 0);
+            }
         }
         assert!(reveal.tick(&mut g, 4450, &mut sounds));
         assert_eq!(g.status.get(GameCountBonus), 1);
@@ -210,9 +232,12 @@ mod tests {
     fn status_sound_tiers_match_original_and_catalog() {
         let catalog = needy::audio::catalog();
         for (ty, delta, id) in [
-            (Follower, 1, "SE_status_up"), (Love, -1, "SE_status_down"),
-            (Stress, -2, "SE_stress_down"), (Yami, 10, "SE_stress_up_lv1"),
-            (Stress, 11, "SE_stress_up_lv2"), (Yami, 18, "SE_stress_up_lv2"),
+            (Follower, 1, "SE_status_up"),
+            (Love, -1, "SE_status_down"),
+            (Stress, -2, "SE_stress_down"),
+            (Yami, 10, "SE_stress_up_lv1"),
+            (Stress, 11, "SE_stress_up_lv2"),
+            (Yami, 18, "SE_stress_up_lv2"),
             (Stress, 19, "SE_stress_up_lv3"),
         ] {
             assert_eq!(cue(ty, delta), Some(id));
@@ -226,22 +251,35 @@ mod tests {
         use needy::scene::{self, Dyn, GraphHistory, Kind, Rect};
         let prefabs = scene::prefabs();
         let mut history = GraphHistory::new();
-        let mut verify = |g: &Game, stress: &str, love: &str| {
-            let values = |index| {
-                let ty = StatusType::from_index(index).unwrap();
-                (g.status.get(ty), g.status.get_max(ty))
+        let mut verify =
+            |g: &Game, stress: &str, love: &str| {
+                let values = |index| {
+                    let ty = StatusType::from_index(index).unwrap();
+                    (g.status.get(ty), g.status.get_max(ty))
+                };
+                for dt in [0.0, 0.81] {
+                    scene::update_graphs(&mut history, values, |_| String::new(), dt, false);
+                }
+                let bounds = Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 600.0,
+                    h: 400.0,
+                };
+                let view = Dyn {
+                    graph: Some(&history),
+                    ..Default::default()
+                };
+                let (items, _) = scene::window_layout_dyn(&prefabs, "TaskManager", "TM", bounds, &|_| None, &view);
+                for (name, expected) in [("Stress", stress), ("Love", love)] {
+                    let path = format!("/{name}/Moji/Value");
+                    assert!(
+                        items.iter().any(|i| i.path.ends_with(&path)
+                            && matches!(&i.kind, Kind::Text { text, .. } if text == expected)),
+                        "{path}: {expected}"
+                    );
+                }
             };
-            for dt in [0.0, 0.81] {
-                scene::update_graphs(&mut history, values, |_| String::new(), dt, false);
-            }
-            let bounds = Rect { x: 0.0, y: 0.0, w: 600.0, h: 400.0 };
-            let view = Dyn { graph: Some(&history), ..Default::default() };
-            let (items, _) = scene::window_layout_dyn(&prefabs, "TaskManager", "TM", bounds, &|_| None, &view);
-            for (name, expected) in [("Stress", stress), ("Love", love)] {
-                let path = format!("/{name}/Moji/Value");
-                assert!(items.iter().any(|i| i.path.ends_with(&path) && matches!(&i.kind, Kind::Text { text, .. } if text == expected)), "{path}: {expected}");
-            }
-        };
         let mut g = Game::new();
         g.status.set(Stress, 3);
         g.status.set(Love, 98);

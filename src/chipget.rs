@@ -1,11 +1,3 @@
-
-
-
-
-
-
-
-
 pub const FADE_IN_S: f32 = 0.4;
 
 pub const FADE_OUT_S: f32 = 0.2;
@@ -14,28 +6,25 @@ pub const SE_FADE_IN: &str = "SE_Tetehen";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
-    
     FadingIn,
-    
+
     Shown,
-    
+
     FadingOut,
-    
+
     Done,
 }
 
-
 #[derive(Debug, Clone)]
 pub struct ChipGet {
-    
     pub alpha: String,
     pub level: i32,
     pub phase: Phase,
-    
+
     t0: f32,
-    
+
     from: f32,
-    
+
     sound_at: Option<f32>,
 }
 
@@ -51,7 +40,6 @@ impl ChipGet {
         }
     }
 
-    
     pub fn cover_alpha(&self, now: f32) -> f32 {
         let t = (now - self.t0).max(0.0);
         match self.phase {
@@ -62,18 +50,14 @@ impl ChipGet {
         }
     }
 
-    
     pub fn is_getting(&self) -> bool {
         self.phase != Phase::Done
     }
 
-    
     pub fn blocks_clicks(&self) -> bool {
         self.phase != Phase::Done
     }
 
-    
-    
     pub fn update(&mut self, now: f32) -> Option<&'static str> {
         if self.phase == Phase::FadingOut && now >= self.t0 + FADE_OUT_S {
             self.phase = Phase::Done;
@@ -88,7 +72,6 @@ impl ChipGet {
         None
     }
 
-    
     pub fn begin_close(&mut self, now: f32) {
         if matches!(self.phase, Phase::FadingOut | Phase::Done) {
             return;
@@ -106,8 +89,6 @@ impl ChipGet {
         self.sound_at
     }
 }
-
-
 
 pub fn parse_chip_event(name: &str) -> Option<(String, i32)> {
     let rest = name.strip_prefix("ChipGet_")?;
@@ -144,7 +125,10 @@ mod tests {
         assert_eq!(c.cover_alpha(11.0), 1.0);
         assert_eq!(c.update(11.0), None, "звук не повторяется");
         c.begin_close(11.0);
-        assert!(c.is_getting() && c.blocks_clicks(), "пока гаснет, клики ещё блокируются");
+        assert!(
+            c.is_getting() && c.blocks_clicks(),
+            "пока гаснет, клики ещё блокируются"
+        );
         assert!((c.cover_alpha(11.1) - 0.25).abs() < 1e-5);
         assert_eq!(c.update(11.2), None);
         assert!(c.finished());

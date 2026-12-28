@@ -1,17 +1,32 @@
-use macroquad::prelude::*;
 use super::super::{calendar, fonts};
+use macroquad::prelude::*;
 use needy::stream::Lang;
 
 pub(super) fn label(value: &str, x: f32, baseline: f32, size: f32, small: bool, color: Color) -> bool {
     if !matches!(needy::settings::current_lang(), Lang::Ru | Lang::En)
-        || !value.chars().all(|c| c.is_ascii_graphic() || c == ' ' || ('А'..='я').contains(&c) || matches!(c, 'ё' | 'Ё')) {
+        || !value
+            .chars()
+            .all(|c| c.is_ascii_graphic() || c == ' ' || ('А'..='я').contains(&c) || matches!(c, 'ё' | 'Ё'))
+    {
         return false;
     }
     let (key, px) = if small { ("dinkie7", 8) } else { ("caution9", 10) };
-    let Some(font) = fonts::caution_font(key, value) else { return false };
-    fonts::draw_label(key, value, x.round(), baseline.round(), TextParams {
-        font: font.as_ref(), font_size: px, font_scale: size / px as f32, color, ..Default::default()
-    });
+    let Some(font) = fonts::caution_font(key, value) else {
+        return false;
+    };
+    fonts::draw_label(
+        key,
+        value,
+        x.round(),
+        baseline.round(),
+        TextParams {
+            font: font.as_ref(),
+            font_size: px,
+            font_scale: size / px as f32,
+            color,
+            ..Default::default()
+        },
+    );
     true
 }
 
@@ -21,7 +36,9 @@ fn digits(path: &str, value: &str, rect: Rect, size: f32) -> Option<(f32, f32)> 
         rect.x + half
     } else if path.ends_with("/Moji/Value") {
         rect.x + rect.w - half
-    } else { return None };
+    } else {
+        return None;
+    };
     let baseline = if path.ends_with("/Follower/Moji/Value") {
         rect.y + rect.h + size * 0.4
     } else {
@@ -34,7 +51,9 @@ pub(super) fn status(path: &str, value: &str, rect: Rect, size: f32, color: Colo
     if path.ends_with("/Moji/Label") {
         return label(value, rect.x, rect.y + size * 0.75, size, true, color);
     }
-    let Some((center, baseline)) = digits(path, value, rect, size) else { return false };
+    let Some((center, baseline)) = digits(path, value, rect, size) else {
+        return false;
+    };
     calendar::draw_digits(value, center, baseline, size, color)
 }
 

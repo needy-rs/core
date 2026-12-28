@@ -5,7 +5,6 @@ use std::collections::HashMap;
 
 const ENDING_BGM_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/ending_bgm.json"));
 
-
 pub fn class_id(e: Ending) -> &'static str {
     match e {
         Ending::Kyouso => "Ending_Kyouso",
@@ -20,35 +19,31 @@ pub fn class_id(e: Ending) -> &'static str {
     }
 }
 
-
 pub fn bgm_table() -> HashMap<String, Vec<String>> {
     serde_json::from_str(ENDING_BGM_JSON).expect("data/ending_bgm.json invalid")
 }
-
 
 pub fn title(t: &Table, id: &str, lang: Lang) -> Option<String> {
     t.find(id).map(|r| body_with(r, "EndingName", lang).to_string())
 }
 
-
 pub fn reason(t: &Table, id: &str, lang: Lang) -> Option<String> {
     t.find(id).map(|r| body_with(r, "Reason", lang).to_string())
 }
 
-
 pub fn first_bgm<'a>(table: &'a HashMap<String, Vec<String>>, id: &str) -> Option<&'a str> {
-    table.get(id)?.iter().find(|s| s.starts_with("BGM_")).map(String::as_str)
+    table
+        .get(id)?
+        .iter()
+        .find(|s| s.starts_with("BGM_"))
+        .map(String::as_str)
 }
 
-
 pub const LOVE_COUNT: usize = 200;
-
 
 pub fn love_delay_ms(i: usize) -> u32 {
     41u32.saturating_sub(i as u32 / 10)
 }
-
-
 
 pub fn love_position(parent: (f32, f32), size: (f32, f32), rx: f32, ry: f32) -> (f32, f32) {
     let x = rx.clamp(0.0, 1.0) * (parent.0 - size.0).max(0.0);
@@ -56,11 +51,9 @@ pub fn love_position(parent: (f32, f32), size: (f32, f32), rx: f32, ry: f32) -> 
     (x, y)
 }
 
-
 pub const DIE_COUNT: usize = 40;
 
 pub const DIE_DELAY_MS: u32 = 20;
-
 
 pub fn die_position(parent: (f32, f32), size: (f32, f32), rx: f32, ry: f32) -> (f32, f32) {
     love_position(parent, size, rx, ry)
@@ -85,7 +78,17 @@ mod tests {
         let t = master::ending();
         let bgm = bgm_table();
         let sounds = audio::catalog();
-        for e in [Ending::Kyouso, Ending::Grand, Ending::Happy, Ending::Normal, Ending::Yarisute, Ending::Needy, Ending::Sucide, Ending::Work, Ending::Bad] {
+        for e in [
+            Ending::Kyouso,
+            Ending::Grand,
+            Ending::Happy,
+            Ending::Normal,
+            Ending::Yarisute,
+            Ending::Needy,
+            Ending::Sucide,
+            Ending::Work,
+            Ending::Bad,
+        ] {
             let id = class_id(e);
             assert!(title(&t, id, Lang::En).is_some(), "{id}");
         }
@@ -100,7 +103,7 @@ mod tests {
     fn love_movable_positions_stay_inside_parent() {
         let parent = (1920.0, 1080.0);
         let size = (200.0, 40.0);
-        
+
         assert_eq!(love_position(parent, size, 0.0, 0.0), (0.0, 40.0));
         assert_eq!(love_position(parent, size, 1.0, 1.0), (1720.0, 1080.0));
         for (rx, ry) in [(0.13, 0.77), (0.5, 0.5), (0.999, 0.001)] {
@@ -108,7 +111,7 @@ mod tests {
             assert!((0.0..=parent.0 - size.0).contains(&x), "x={x}");
             assert!((size.1..=parent.1).contains(&y), "y={y}");
         }
-        
+
         let (x, y) = love_position((100.0, 30.0), size, 0.5, 0.5);
         assert_eq!(x, 0.0);
         assert_eq!(y, size.1);
@@ -116,7 +119,6 @@ mod tests {
 
     #[test]
     fn die_out_spawns_forty_labels_inside_parent() {
-        
         assert_eq!(DIE_COUNT, 40);
         assert_eq!(DIE_DELAY_MS, 20);
         let parent = (1436.0, 1080.0);
@@ -134,6 +136,6 @@ mod tests {
         assert_eq!(love_delay_ms(0), 41);
         assert_eq!(love_delay_ms(9), 41);
         assert_eq!(love_delay_ms(10), 40);
-        assert_eq!(love_delay_ms(199), 22); 
+        assert_eq!(love_delay_ms(199), 22);
     }
 }

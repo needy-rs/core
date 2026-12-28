@@ -4,13 +4,11 @@ use std::collections::{HashMap, HashSet};
 const APPS_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/apps.json"));
 const APP_TYPES_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/app_types.json"));
 
-
 pub const CANVAS: (f32, f32) = (1920.0, 1080.0);
 
 const MAX_ORDER: i32 = 30;
 const FOREGROUND_ORDER: i32 = 40;
 const MIN_ORDER: i32 = 1;
-
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppData {
@@ -22,13 +20,12 @@ pub struct AppData {
     pub y: f32,
     pub only: bool,
     pub is2d: bool,
-    
+
     #[serde(default)]
     pub sys: String,
 }
 
 impl AppData {
-    
     pub fn title(&self) -> String {
         crate::scene::sys_text(&self.sys).unwrap_or_else(|| self.name_jp.clone())
     }
@@ -36,7 +33,7 @@ impl AppData {
 
 pub fn app_data() -> HashMap<String, AppData> {
     let v: Vec<AppData> = serde_json::from_str(APPS_JSON).expect("data/apps.json invalid");
-    
+
     let mut m = HashMap::new();
     for a in v {
         m.entry(a.app.clone()).or_insert(a);
@@ -44,34 +41,24 @@ pub fn app_data() -> HashMap<String, AppData> {
     m
 }
 
-
 pub fn app_types() -> Vec<String> {
     serde_json::from_str(APP_TYPES_JSON).expect("data/app_types.json invalid")
 }
 
-
-
-
-
-
-
-
 pub fn topmost_containing(rects: &[(f32, f32, f32, f32)], x: f32, y: f32) -> Option<usize> {
-    rects.iter().rposition(|&(rx, ry, rw, rh)| x >= rx && x <= rx + rw && y >= ry && y <= ry + rh)
+    rects
+        .iter()
+        .rposition(|&(rx, ry, rw, rh)| x >= rx && x <= rx + rw && y >= ry && y <= ry + rh)
 }
-
 
 pub const MIN_W: f32 = 120.0;
 pub const MIN_H: f32 = 60.0;
-
-
 
 const BORDER_W: f32 = CANVAS.0 - 2.0 * crate::scene::SIDE_BAR_W;
 const BORDER_BOTTOM: f32 = 60.0;
 const BORDER_H: f32 = 1080.0;
 
 pub const PARENT2D: (f32, f32) = (1432.7327, 1041.4048);
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Edge {
@@ -86,54 +73,85 @@ impl Edge {
         let px = x.clamp(0.0, w);
         let py = y.clamp(0.0, h);
         let distance = (x - px).hypot(y - py);
-        if distance == 0.0 || distance > 20.0 { return None; }
+        if distance == 0.0 || distance > 20.0 {
+            return None;
+        }
         Self::hit(false, w, h, px, py)
     }
-    
-    
-    
+
     pub fn hit(is2d: bool, w: f32, h: f32, lx: f32, ly: f32) -> Option<Edge> {
-        
         type Z = (f32, f32, f32, f32);
         let (corners, edges): ([Z; 4], [Z; 4]) = if is2d {
-            
             let ey = 7.27;
             (
-                [(-16.0, 24.0, -16.6, 23.4), (w - 32.0, w + 8.0, -12.7, 27.3), (-20.0, 20.0, h - 20.0, h + 20.0), (w - 32.0, w + 8.0, h - 20.0, h + 20.0)],
                 [
-                    (-28.1, 20.0, ey + 8.0, h - 8.0),   
-                    (w - 20.0, w + 19.4, ey + 8.0, h - 8.0), 
-                    (8.0, w - 20.0, h - 8.0, h + 22.0), 
-                    (8.0, w - 20.0, -7.7, 34.7),        
+                    (-16.0, 24.0, -16.6, 23.4),
+                    (w - 32.0, w + 8.0, -12.7, 27.3),
+                    (-20.0, 20.0, h - 20.0, h + 20.0),
+                    (w - 32.0, w + 8.0, h - 20.0, h + 20.0),
+                ],
+                [
+                    (-28.1, 20.0, ey + 8.0, h - 8.0),
+                    (w - 20.0, w + 19.4, ey + 8.0, h - 8.0),
+                    (8.0, w - 20.0, h - 8.0, h + 22.0),
+                    (8.0, w - 20.0, -7.7, 34.7),
                 ],
             )
         } else {
             (
-                [(-10.0, 10.0, -10.0, 10.0), (w - 10.0, w + 10.0, -10.0, 10.0), (-10.0, 10.0, h - 10.0, h + 10.0), (w - 10.0, w + 10.0, h - 10.0, h + 10.0)],
-                [(-4.0, 4.0, 8.0, h - 8.0), (w - 4.0, w + 4.0, 8.0, h - 8.0), (8.0, w - 8.0, h - 4.0, h + 4.0), (8.0, w - 8.0, -4.0, 4.0)],
+                [
+                    (-10.0, 10.0, -10.0, 10.0),
+                    (w - 10.0, w + 10.0, -10.0, 10.0),
+                    (-10.0, 10.0, h - 10.0, h + 10.0),
+                    (w - 10.0, w + 10.0, h - 10.0, h + 10.0),
+                ],
+                [
+                    (-4.0, 4.0, 8.0, h - 8.0),
+                    (w - 4.0, w + 4.0, 8.0, h - 8.0),
+                    (8.0, w - 8.0, h - 4.0, h + 4.0),
+                    (8.0, w - 8.0, -4.0, 4.0),
+                ],
             )
         };
         let inside = |z: &Z| lx >= z.0 && lx <= z.1 && ly >= z.2 && ly <= z.3;
-        let flags = [(true, false, false, true), (false, true, false, true), (true, false, true, false), (false, true, true, false)];
+        let flags = [
+            (true, false, false, true),
+            (false, true, false, true),
+            (true, false, true, false),
+            (false, true, true, false),
+        ];
         for (z, f) in corners.iter().zip(flags) {
             if inside(z) {
-                return Some(Edge { left: f.0, right: f.1, top: f.2, bottom: f.3 });
+                return Some(Edge {
+                    left: f.0,
+                    right: f.1,
+                    top: f.2,
+                    bottom: f.3,
+                });
             }
         }
-        let eflags = [(true, false, false, false), (false, true, false, false), (false, false, true, false), (false, false, false, true)];
+        let eflags = [
+            (true, false, false, false),
+            (false, true, false, false),
+            (false, false, true, false),
+            (false, false, false, true),
+        ];
         for (z, f) in edges.iter().zip(eflags) {
             if inside(z) {
-                return Some(Edge { left: f.0, right: f.1, top: f.2, bottom: f.3 });
+                return Some(Edge {
+                    left: f.0,
+                    right: f.1,
+                    top: f.2,
+                    bottom: f.3,
+                });
             }
         }
         None
     }
 
-    
-    
     pub fn apply(self, orig: (f32, f32, f32, f32), tdx: f32, tdy: f32, is2d: bool) -> (f32, f32, f32, f32) {
         let (x, y, w, h) = orig;
-        
+
         let (mut l, mut r) = if is2d { (x - w / 2.0, x + w / 2.0) } else { (x, x + w) };
         let (mut b, mut t) = if is2d { (y - h / 2.0, y + h / 2.0) } else { (y - h, y) };
         if self.left {
@@ -149,10 +167,13 @@ impl Edge {
             t = (t + tdy).max(b + MIN_H);
         }
         let (nw, nh) = (r - l, t - b);
-        if is2d { ((l + r) / 2.0, (b + t) / 2.0, nw, nh) } else { (l, t, nw, nh) }
+        if is2d {
+            ((l + r) / 2.0, (b + t) / 2.0, nw, nh)
+        } else {
+            (l, t, nw, nh)
+        }
     }
 
-    
     pub fn cursor_kind(self) -> u8 {
         match (self.left || self.right, self.top || self.bottom) {
             (true, false) => 0,
@@ -170,16 +191,13 @@ pub enum State {
     Closed,
 }
 
-
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WinKind {
-    
     #[default]
     Normal,
-    
+
     Compact,
-    
+
     NoInteractive,
 }
 
@@ -192,16 +210,16 @@ pub struct Window {
     pub active: bool,
     pub closeable: bool,
     pub movable: bool,
-    
+
     pub kind: WinKind,
-    
+
     pub task_button: bool,
     pub task_order: u64,
     pub x: f32,
     pub y: f32,
     pub w: f32,
     pub h: f32,
-    
+
     pub tag: Option<String>,
 }
 
@@ -215,16 +233,13 @@ impl Window {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CachedWindow {
     pub app: String,
-    
+
     pub number: i32,
     pub open: bool,
 }
-
-
 
 #[derive(Debug, Clone, Default)]
 pub struct CachedWindowStore {
@@ -232,17 +247,23 @@ pub struct CachedWindowStore {
 }
 
 impl CachedWindowStore {
-    
     pub fn new(apps: &[&str]) -> Self {
-        Self { windows: apps.iter().map(|a| CachedWindow { app: (*a).to_string(), number: 0, open: false }).collect() }
+        Self {
+            windows: apps
+                .iter()
+                .map(|a| CachedWindow {
+                    app: (*a).to_string(),
+                    number: 0,
+                    open: false,
+                })
+                .collect(),
+        }
     }
 
-    
     pub fn pop(&self) -> Option<usize> {
         self.windows.iter().position(|w| !w.open)
     }
 
-    
     pub fn open(&mut self, i: usize, number: i32) -> bool {
         let Some(w) = self.windows.get_mut(i) else { return false };
         if w.open {
@@ -253,7 +274,6 @@ impl CachedWindowStore {
         true
     }
 
-    
     pub fn close(&mut self, i: usize) -> bool {
         let Some(w) = self.windows.get_mut(i) else { return false };
         if !w.open {
@@ -291,17 +311,15 @@ pub struct Windows {
     list: Vec<Window>,
     latest_add: HashMap<String, u64>,
     data: HashMap<String, AppData>,
-    
+
     pub sounds: Vec<&'static str>,
-    
+
     maximized: HashSet<u64>,
-    
-    
+
     storage: Vec<String>,
-    
+
     stored: HashMap<String, (f32, f32, f32, f32)>,
-    
-    
+
     pub events: u64,
 }
 
@@ -313,8 +331,6 @@ impl Default for Windows {
 
 impl Windows {
     pub fn new() -> Self {
-        
-        
         Self {
             list: vec![],
             latest_add: HashMap::new(),
@@ -329,12 +345,18 @@ impl Windows {
     }
 
     fn maximized_width(extra: f32) -> f32 {
-        if extra > 0.0 { BORDER_W + 2.0 * extra } else { 1440.0 }
+        if extra > 0.0 {
+            BORDER_W + 2.0 * extra
+        } else {
+            1440.0
+        }
     }
 
     pub fn extend_desktop(&mut self, extra: f32) {
         let extra = extra.max(0.0);
-        if self.margin_extension == extra { return; }
+        if self.margin_extension == extra {
+            return;
+        }
         let delta = extra - self.margin_extension;
         let jine_shift = Self::jine_offset(extra) - Self::jine_offset(self.margin_extension);
         self.margin_extension = extra;
@@ -350,7 +372,9 @@ impl Windows {
                 continue;
             }
             win.x += Self::anchor_offset(&win.app, delta);
-            if win.app == "Jine" { win.y += jine_shift; }
+            if win.app == "Jine" {
+                win.y += jine_shift;
+            }
             if delta < 0.0 && win.movable {
                 if is2d {
                     win.w = win.w.min(PARENT2D.0 + 2.0 * extra / 0.926);
@@ -363,7 +387,11 @@ impl Windows {
     }
 
     fn jine_offset(extra: f32) -> f32 {
-        if extra > 0.0 { -54.0 } else { 0.0 }
+        if extra > 0.0 {
+            -54.0
+        } else {
+            0.0
+        }
     }
 
     fn anchor_offset(app: &str, extra: f32) -> f32 {
@@ -384,7 +412,11 @@ impl Windows {
     }
 
     pub fn app_info(&self, app: &str) -> Option<&AppData> {
-        let name = if app.starts_with("ImageViewer#") { &self.get(app)?.app } else { app };
+        let name = if app.starts_with("ImageViewer#") {
+            &self.get(app)?.app
+        } else {
+            app
+        };
         self.data.get(name)
     }
 
@@ -399,22 +431,23 @@ impl Windows {
     fn idx(&self, app: &str) -> Option<usize> {
         if let Some(suffix) = app.strip_prefix("ImageViewer#") {
             let id = suffix.parse::<u64>().ok()?;
-            if suffix.starts_with('+') || (suffix.len() > 1 && suffix.starts_with('0')) { return None; }
+            if suffix.starts_with('+') || (suffix.len() > 1 && suffix.starts_with('0')) {
+                return None;
+            }
             return self.list.iter().position(|w| w.id == id && w.app == "ImageViewer");
         }
         self.list.iter().position(|w| w.app == app)
     }
 
-    
     pub fn is_app_open(&self, app: &str) -> bool {
-        self.get(app).is_some_and(|w| !matches!(w.state, State::Minimized | State::Closed))
+        self.get(app)
+            .is_some_and(|w| !matches!(w.state, State::Minimized | State::Closed))
     }
 
     pub fn is_app_active(&self, app: &str) -> bool {
         self.is_app_open(app) && self.get(app).is_some_and(|w| w.active)
     }
 
-    
     fn activate_first(&mut self) {
         for w in &mut self.list {
             w.active = false;
@@ -425,7 +458,6 @@ impl Windows {
         }
     }
 
-    
     fn set_foreground(&mut self, i: usize) {
         let order = self.list[i].order;
         for w in &mut self.list {
@@ -436,8 +468,6 @@ impl Windows {
         self.list[i].order = FOREGROUND_ORDER;
     }
 
-    
-    
     pub(crate) fn added_since(&self, app: &str, epoch: u64) -> bool {
         self.latest_add.get(app).is_some_and(|&event| event >= epoch)
     }
@@ -458,7 +488,23 @@ impl Windows {
                 self.touched(app);
                 return self.get(app);
             }
-            self.append_window(Window { id: self.events, app: app.into(), state: State::Opened, order: FOREGROUND_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, task_order: self.events, x: 0.0, y: 0.0, w: 0.0, h: 0.0, tag: None });
+            self.append_window(Window {
+                id: self.events,
+                app: app.into(),
+                state: State::Opened,
+                order: FOREGROUND_ORDER,
+                active: false,
+                closeable: true,
+                movable: true,
+                kind: WinKind::Normal,
+                task_button: true,
+                task_order: self.events,
+                x: 0.0,
+                y: 0.0,
+                w: 0.0,
+                h: 0.0,
+                tag: None,
+            });
             self.activate_first();
             return self.list.last();
         }
@@ -467,12 +513,36 @@ impl Windows {
             self.touched(app);
             return self.get(app);
         }
-        
+
         self.stored.remove(app);
-        let x = if d.is2d { d.x } else { d.x.clamp(0.0, (BORDER_W - d.w).max(0.0)) };
+        let x = if d.is2d {
+            d.x
+        } else {
+            d.x.clamp(0.0, (BORDER_W - d.w).max(0.0))
+        };
         let x = x + Self::anchor_offset(app, self.margin_extension);
-        let y = if app == "Jine" { d.y + Self::jine_offset(self.margin_extension) } else { d.y };
-        self.append_window(Window { id: self.events, app: app.into(), state: State::Opened, order: MIN_ORDER, active: false, closeable: true, movable: true, kind: WinKind::Normal, task_button: true, task_order: self.events, x, y, w: d.w, h: d.h, tag: None });
+        let y = if app == "Jine" {
+            d.y + Self::jine_offset(self.margin_extension)
+        } else {
+            d.y
+        };
+        self.append_window(Window {
+            id: self.events,
+            app: app.into(),
+            state: State::Opened,
+            order: MIN_ORDER,
+            active: false,
+            closeable: true,
+            movable: true,
+            kind: WinKind::Normal,
+            task_button: true,
+            task_order: self.events,
+            x,
+            y,
+            w: d.w,
+            h: d.h,
+            tag: None,
+        });
         if app == "ManualHaishin" {
             let w = self.list.last_mut().unwrap();
             w.movable = false;
@@ -488,13 +558,12 @@ impl Windows {
         self.list.last()
     }
 
-    
     fn push_window(&mut self, app: &str, d: &AppData, kind: WinKind, play_se: bool, task_button: bool) -> &Window {
         let (closeable, movable) = match kind {
             WinKind::Normal => (true, true),
-            
+
             WinKind::Compact => (true, false),
-            
+
             WinKind::NoInteractive => (false, false),
         };
         self.stored.remove(app);
@@ -522,8 +591,6 @@ impl Windows {
         self.list.last().expect("только что добавлено")
     }
 
-    
-    
     pub fn new_window_compact(&mut self, app: &str, play_se: bool, make_task_button: bool) -> Option<&Window> {
         let d = self.data.get(app)?.clone();
         if d.only && self.idx(app).is_some() {
@@ -533,12 +600,15 @@ impl Windows {
         Some(self.push_window(app, &d, WinKind::Compact, play_se, make_task_button))
     }
 
-    
-    
-    pub fn new_window_compact_tagged(&mut self, app: &str, tag: &str, play_se: bool, make_task_button: bool) -> Option<&Window> {
+    pub fn new_window_compact_tagged(
+        &mut self,
+        app: &str,
+        tag: &str,
+        play_se: bool,
+        make_task_button: bool,
+    ) -> Option<&Window> {
         let d = self.data.get(app)?.clone();
         if d.only && self.idx(app).is_some() {
-            
             self.touched(app);
             let w = self.get_tagged_or_last_mut(app)?;
             w.tag = Some(tag.to_string());
@@ -551,27 +621,37 @@ impl Windows {
     }
 
     fn get_tagged_or_last_mut(&mut self, app: &str) -> Option<&mut Window> {
-        
         let i = self.list.iter().rposition(|w| w.app == app)?;
         self.list.get_mut(i)
     }
 
-    
     pub fn get_tagged(&self, app: &str, tag: &str) -> Option<&Window> {
         self.list.iter().find(|w| w.app == app && w.tag.as_deref() == Some(tag))
     }
 
-    
     pub fn move_tagged(&mut self, app: &str, tag: &str, dx: f32, dy: f32) -> bool {
-        match self.list.iter_mut().find(|w| w.app == app && w.tag.as_deref() == Some(tag)) {
-            Some(w) => { w.x += dx; w.y += dy; true }
+        match self
+            .list
+            .iter_mut()
+            .find(|w| w.app == app && w.tag.as_deref() == Some(tag))
+        {
+            Some(w) => {
+                w.x += dx;
+                w.y += dy;
+                true
+            }
             None => false,
         }
     }
 
-    
     pub(crate) fn reveal_compact(&mut self, app: &str, tag: &str, offset: f32) {
-        let Some(i) = self.list.iter().position(|w| w.app == app && w.tag.as_deref() == Some(tag)) else { return };
+        let Some(i) = self
+            .list
+            .iter()
+            .position(|w| w.app == app && w.tag.as_deref() == Some(tag))
+        else {
+            return;
+        };
         let w = &mut self.list[i];
         w.x -= offset;
         w.y -= offset;
@@ -581,13 +661,17 @@ impl Windows {
         self.sounds.push("SE_kari");
     }
 
-    
     pub fn touched_tagged(&mut self, app: &str, tag: &str) {
-        let Some(i) = self.list.iter().position(|w| w.app == app && w.tag.as_deref() == Some(tag)) else { return };
+        let Some(i) = self
+            .list
+            .iter()
+            .position(|w| w.app == app && w.tag.as_deref() == Some(tag))
+        else {
+            return;
+        };
         self.touch_at(i);
     }
 
-    
     pub fn new_window_nointeractive(&mut self, app: &str) -> Option<&Window> {
         let d = self.data.get(app)?.clone();
         if d.only && self.idx(app).is_some() {
@@ -597,17 +681,14 @@ impl Windows {
         Some(self.push_window(app, &d, WinKind::NoInteractive, true, true))
     }
 
-    
     pub fn is_target_window(&self, app: &str) -> bool {
         self.storage.iter().any(|a| a == app)
     }
 
-    
     pub fn pick_window_from_storage(&mut self, app: &str) -> bool {
         self.stored.remove(app).is_some()
     }
 
-    
     pub fn store_window_in_storage(&mut self, app: &str) -> bool {
         if !self.is_target_window(app) {
             return false;
@@ -621,12 +702,10 @@ impl Windows {
         true
     }
 
-    
     pub fn was_stored(&self, app: &str) -> bool {
         self.stored.contains_key(app)
     }
 
-    
     pub fn touched(&mut self, app: &str) {
         let Some(i) = self.idx(app) else { return };
         self.touch_at(i);
@@ -651,7 +730,9 @@ impl Windows {
     }
 
     pub fn close_instance(&mut self, id: u64) {
-        if let Some(i) = self.list.iter().position(|w| w.id == id) { self.close_at(i); }
+        if let Some(i) = self.list.iter().position(|w| w.id == id) {
+            self.close_at(i);
+        }
     }
 
     fn close_at(&mut self, i: usize) {
@@ -665,7 +746,6 @@ impl Windows {
         self.activate_first();
     }
 
-    
     pub fn maximize(&mut self, app: &str) {
         if self.get(app).is_some_and(|w| !self.maximized.contains(&w.id)) {
             self.toggle_maximize(app);
@@ -676,15 +756,17 @@ impl Windows {
         let Some(i) = self.idx(app) else { return false };
         let id = self.list[i].id;
         self.touched(app);
-        let Some(i) = self.list.iter().position(|w| w.id == id) else { return false };
+        let Some(i) = self.list.iter().position(|w| w.id == id) else {
+            return false;
+        };
         if self.maximized.remove(&self.list[i].id) {
-            let Some(d) = self.data.get(&self.list[i].app) else { return false };
+            let Some(d) = self.data.get(&self.list[i].app) else {
+                return false;
+            };
             let win = &mut self.list[i];
             (win.w, win.h) = (d.w, d.h);
             self.sounds.push("SE_pirodown");
         } else {
-            
-            
             let is2d = self.data.get(&self.list[i].app).is_some_and(|d| d.is2d);
             let win = &mut self.list[i];
             self.maximized.insert(win.id);
@@ -692,25 +774,28 @@ impl Windows {
             if is2d {
                 (win.x, win.y, win.w, win.h) = (0.0, 0.0, 1440.0 + 2.0 * self.margin_extension / 0.926, 1030.0);
             } else {
-                (win.x, win.y, win.w, win.h) = (-self.margin_extension, CANVAS.1, Self::maximized_width(self.margin_extension), 1030.0);
+                (win.x, win.y, win.w, win.h) = (
+                    -self.margin_extension,
+                    CANVAS.1,
+                    Self::maximized_width(self.margin_extension),
+                    1030.0,
+                );
             }
         }
         true
     }
 
-    
-    
-    
     pub fn place_window(&mut self, app: &str, x: f32, y: f32) -> bool {
         match self.idx(app) {
-            Some(i) => { self.list[i].x = x; self.list[i].y = y; true }
+            Some(i) => {
+                self.list[i].x = x;
+                self.list[i].y = y;
+                true
+            }
             None => false,
         }
     }
 
-    
-    
-    
     pub fn reset_size(&mut self, app: &str) -> bool {
         match self.idx(app) {
             Some(i) => {
@@ -724,11 +809,6 @@ impl Windows {
         }
     }
 
-    
-    
-    
-    
-    
     pub fn clamp_position(is2d: bool, w: f32, h: f32, x: f32, y: f32) -> (f32, f32) {
         Self::clamp_in_desktop(is2d, w, h, x, y, 0.0)
     }
@@ -740,19 +820,24 @@ impl Windows {
             (x.round().clamp(-hw, hw), y.round().clamp(-hh, hh))
         } else {
             let x_max = (BORDER_W + extra - w).max(-extra);
-            
-            
-            
+
             let y_min = (h + BORDER_BOTTOM).min(CANVAS.1);
-            (x.round_ties_even().clamp(-extra, x_max), y.round_ties_even().clamp(y_min, CANVAS.1))
+            (
+                x.round_ties_even().clamp(-extra, x_max),
+                y.round_ties_even().clamp(y_min, CANVAS.1),
+            )
         }
     }
 
-    
-    
     fn resize_axis(
-        start: f32, size: f32, delta: f32, low: bool, high: bool,
-        min_size: f32, lower: f32, upper: f32,
+        start: f32,
+        size: f32,
+        delta: f32,
+        low: bool,
+        high: bool,
+        min_size: f32,
+        lower: f32,
+        upper: f32,
     ) -> (f32, f32) {
         if low {
             let end = (start + size).clamp(lower + min_size, upper);
@@ -775,13 +860,28 @@ impl Windows {
         }
         let is2d = self.data.get(&self.list[i].app).is_some_and(|d| d.is2d);
         let (w, h) = (self.list[i].w, self.list[i].h);
-        let (x, y) = Self::clamp_in_desktop(is2d, w, h, self.list[i].x + dx, self.list[i].y + dy, self.margin_extension);
+        let (x, y) = Self::clamp_in_desktop(
+            is2d,
+            w,
+            h,
+            self.list[i].x + dx,
+            self.list[i].y + dy,
+            self.margin_extension,
+        );
         self.list[i].x = x;
         self.list[i].y = y;
         true
     }
 
-    pub fn resize_window(&mut self, app: &str, orig: (f32, f32, f32, f32), edge: Edge, tdx: f32, tdy: f32, is2d: bool) -> bool {
+    pub fn resize_window(
+        &mut self,
+        app: &str,
+        orig: (f32, f32, f32, f32),
+        edge: Edge,
+        tdx: f32,
+        tdy: f32,
+        is2d: bool,
+    ) -> bool {
         let Some(i) = self.idx(app) else { return false };
         if !is2d && !self.list[i].movable {
             return false;
@@ -814,17 +914,16 @@ impl Windows {
         true
     }
 
-    
     pub fn close_app(&mut self, app: &str) {
         if self.is_app_open(app) {
             self.close(app);
         }
     }
 
-    
-    
     pub fn close_button(&mut self, app: &str) {
-        if !self.get(app).is_some_and(|w| w.closeable) { return; }
+        if !self.get(app).is_some_and(|w| w.closeable) {
+            return;
+        }
         if app == "Webcam" {
             self.minify_app(app);
         } else {
@@ -851,7 +950,9 @@ impl Windows {
         let hide = self.list.iter().any(|w| eligible(w) && w.state == State::Opened);
         for i in 0..self.list.len() {
             let w = &self.list[i];
-            if !eligible(w) { continue; }
+            if !eligible(w) {
+                continue;
+            }
             match (hide, w.state) {
                 (true, State::Opened) if w.closeable && w.kind == WinKind::Normal => self.minimize_at(i),
                 (false, State::Minimized) => self.list[i].state = State::Opened,
@@ -864,11 +965,17 @@ impl Windows {
     }
 
     pub fn cycle_task(&mut self, backwards: bool) {
-        let mut tasks: Vec<_> = self.list.iter().enumerate()
-            .filter(|(_, w)| w.task_button && w.state != State::Closed).collect();
+        let mut tasks: Vec<_> = self
+            .list
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| w.task_button && w.state != State::Closed)
+            .collect();
         tasks.sort_unstable_by_key(|(_, w)| w.task_order);
         let count = self.list.len();
-        if count == 0 { return; }
+        if count == 0 {
+            return;
+        }
         let next = match tasks.iter().position(|(_, w)| w.active) {
             Some(i) if backwards => (i + count - 1) % count,
             Some(i) => (i + 1) % count,
@@ -881,7 +988,9 @@ impl Windows {
     }
 
     pub fn toggle_task_button(&mut self, id: u64) {
-        let Some(i) = self.list.iter().position(|w| w.id == id && w.task_button) else { return };
+        let Some(i) = self.list.iter().position(|w| w.id == id && w.task_button) else {
+            return;
+        };
         if self.is_app_open("EndingDialog") && self.list[i].app != "EndingDialog" {
             return;
         }
@@ -892,7 +1001,6 @@ impl Windows {
         }
     }
 
-    
     pub fn minify_app(&mut self, app: &str) {
         if self.is_app_open(app) {
             self.minimize(app);
@@ -934,13 +1042,18 @@ impl Windows {
         }
     }
 
-    
-    
     pub fn clean_on_command(&mut self, is_2ch: bool, is_deai: bool) {
         let keep = |app: &str| {
-            matches!(app, "Webcam" | "TaskManager" | "MediaPlayer") || (is_2ch && app == "Keijiban") || (is_deai && app == "Dinder")
+            matches!(app, "Webcam" | "TaskManager" | "MediaPlayer")
+                || (is_2ch && app == "Keijiban")
+                || (is_deai && app == "Dinder")
         };
-        let kill: Vec<String> = self.list.iter().filter(|w| !keep(&w.app)).map(|w| w.app.clone()).collect();
+        let kill: Vec<String> = self
+            .list
+            .iter()
+            .filter(|w| !keep(&w.app))
+            .map(|w| w.app.clone())
+            .collect();
         for a in kill {
             self.close(&a);
         }
@@ -953,7 +1066,6 @@ impl Windows {
         }
     }
 
-    
     pub fn clean(&mut self) {
         self.minify_app("Poketter");
         if !self.is_app_open("WebcamMini") {
@@ -961,7 +1073,6 @@ impl Windows {
         }
     }
 
-    
     pub fn open_basic_window(&mut self, horror: bool) {
         if !horror {
             self.new_window("TaskManager", false);
@@ -969,20 +1080,19 @@ impl Windows {
         self.new_window("Webcam", false);
     }
 
-    
     pub fn clean_on_load(&mut self, horror: bool) {
         self.clean_all();
         self.open_basic_window(horror);
     }
 
-    
     pub fn random_position(w: f32, h: f32, roll: &mut dyn FnMut(u32) -> u32) -> (f32, f32) {
         Self::random_window_position(w, h, roll)
     }
 
-    
     pub fn new_window_random(&mut self, app: &str, roll: &mut dyn FnMut(u32) -> u32) -> bool {
-        let Some(w) = self.new_window(app, false) else { return false };
+        let Some(w) = self.new_window(app, false) else {
+            return false;
+        };
         let id = w.id;
         self.randomize_instance(id, roll);
         true
@@ -994,15 +1104,12 @@ impl Windows {
         }
     }
 
-    
     pub fn random_window_position(w: f32, h: f32, roll: &mut dyn FnMut(u32) -> u32) -> (f32, f32) {
         let x = roll(((BORDER_W - w).max(1.0)) as u32) as f32;
         let y = h + roll(((BORDER_H - h).max(1.0)) as u32) as f32;
         (x, y)
     }
 
-    
-    
     pub fn new_window_tagged(&mut self, app: &str, tag: &str, roll: &mut dyn FnMut(u32) -> u32) -> Option<&Window> {
         let window = self.new_window(app, false)?;
         let (id, w, h) = (window.id, window.w, window.h);
@@ -1014,7 +1121,6 @@ impl Windows {
         Some(last)
     }
 
-    
     pub fn crash_burst(&mut self, n: usize, roll: &mut dyn FnMut(u32) -> u32) -> usize {
         (0..n).filter(|_| self.new_window_random("CrashNakami", roll)).count()
     }
@@ -1042,7 +1148,12 @@ mod tests {
         assert!(!data.only && !data.is2d);
         let orig = (second.x, second.y, second.w, second.h);
         assert_eq!(orig, (300., 780., 700., 480.));
-        let frame = crate::scene::Rect { x: 242. + second.x, y: second.y - second.h, w: second.w, h: second.h };
+        let frame = crate::scene::Rect {
+            x: 242. + second.x,
+            y: second.y - second.h,
+            w: second.w,
+            h: second.h,
+        };
         let area = crate::scene::nakami_rect(&crate::scene::prefabs(), &second.app, frame).unwrap();
         assert_eq!((area.x, area.y, area.w, area.h), (550., 322., 680., 416.));
 
@@ -1151,7 +1262,9 @@ mod tests {
     fn closing_above_a_minimized_task_keeps_it_as_the_cycle_origin() {
         for (backwards, expected) in [(false, "TaskManager"), (true, "Webcam")] {
             let mut w = Windows::new();
-            for app in ["Webcam", "Jine", "TaskManager"] { w.new_window(app, false).unwrap(); }
+            for app in ["Webcam", "Jine", "TaskManager"] {
+                w.new_window(app, false).unwrap();
+            }
             w.touched("Jine");
             w.minimize("Jine");
             w.new_window("Asobu", false).unwrap();
@@ -1168,7 +1281,7 @@ mod tests {
     #[test]
     fn app_data_matches_assets() {
         let d = app_data();
-        
+
         assert_eq!(d.len(), 84);
         assert_eq!(app_types().len(), 92);
         let w = &d["Webcam"];
@@ -1181,7 +1294,7 @@ mod tests {
     #[test]
     fn bank_and_broadcast_windows_keep_assets_rects() {
         let d = app_data();
-        
+
         let b = &d["Bank"];
         assert_eq!((b.x, b.y, b.w, b.h), (353.0, 850.0, 740.0, 540.0));
         let s = &d["Broadcast"];
@@ -1215,10 +1328,10 @@ mod tests {
         assert!(w.is_app_active("Webcam") && !w.is_app_active("Jine"));
         assert_eq!(w.get("Webcam").unwrap().order, FOREGROUND_ORDER);
         assert!(w.get("Jine").unwrap().order <= MAX_ORDER);
-        
+
         assert_eq!(w.take_sounds(), vec!["SE_kari", "SE_kari"]);
         assert!(w.new_window("NoSuchApp", true).is_none());
-        
+
         w.new_window("MediaPlayer", true);
         w.new_window("MediaPlayer", true);
         assert_eq!(w.list().iter().filter(|x| x.app == "MediaPlayer").count(), 1);
@@ -1228,13 +1341,20 @@ mod tests {
     fn maximize_toggles_and_restores() {
         let mut w = Windows::new();
         w.new_window("Asobu", false);
-        let before = { let a = w.get("Asobu").unwrap(); (a.x, a.y, a.w, a.h) };
+        let before = {
+            let a = w.get("Asobu").unwrap();
+            (a.x, a.y, a.w, a.h)
+        };
         assert!(w.toggle_maximize("Asobu"));
         let a = w.get("Asobu").unwrap();
         assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, 1440.0, 1030.0));
         assert!(w.toggle_maximize("Asobu"));
         let a = w.get("Asobu").unwrap();
-        assert_eq!((a.x, a.y, a.w, a.h), (0.0, CANVAS.1, before.2, before.3), "размер возвращается, позиция остаётся");
+        assert_eq!(
+            (a.x, a.y, a.w, a.h),
+            (0.0, CANVAS.1, before.2, before.3),
+            "размер возвращается, позиция остаётся"
+        );
         assert!(!w.toggle_maximize("Nope"));
     }
 
@@ -1293,7 +1413,10 @@ mod tests {
         windows.new_window_tagged("Asobu", "reuse", &mut |_| 0).unwrap();
         assert_eq!(windows.get("Asobu").unwrap().tag.as_deref(), Some("reuse"));
         let after = windows.get("EndingDialog").unwrap();
-        assert_eq!((after.x, after.y, after.tag.as_ref()), (dialog.x, dialog.y, dialog.tag.as_ref()));
+        assert_eq!(
+            (after.x, after.y, after.tag.as_ref()),
+            (dialog.x, dialog.y, dialog.tag.as_ref())
+        );
         assert_eq!(windows.list().last().unwrap().app, "EndingDialog");
     }
 
@@ -1323,7 +1446,10 @@ mod tests {
             windows.touched("Poketter");
             assert!(windows.is_app_active("Poketter"));
             if task_button {
-                assert_eq!(windows.take_sounds(), ["SE_pirodown", "SE_kari", "SE_pirodown", "SE_kari"]);
+                assert_eq!(
+                    windows.take_sounds(),
+                    ["SE_pirodown", "SE_kari", "SE_pirodown", "SE_kari"]
+                );
             } else {
                 assert!(windows.take_sounds().is_empty());
             }
@@ -1348,7 +1474,10 @@ mod tests {
     #[test]
     fn touched_tagged_restores_minimized_instance() {
         let mut windows = Windows::new();
-        let id = windows.new_window_tagged("CrashNakami", "first", &mut |_| 0).unwrap().id;
+        let id = windows
+            .new_window_tagged("CrashNakami", "first", &mut |_| 0)
+            .unwrap()
+            .id;
         windows.new_window_tagged("CrashNakami", "second", &mut |_| 0);
         windows.toggle_task_button(id);
         windows.touched_tagged("CrashNakami", "first");
@@ -1376,7 +1505,10 @@ mod tests {
     fn dragging_moves_only_movable_windows() {
         let mut w = Windows::new();
         w.new_window("Asobu", false);
-        let (x0, y0) = { let a = w.get("Asobu").unwrap(); (a.x, a.y) };
+        let (x0, y0) = {
+            let a = w.get("Asobu").unwrap();
+            (a.x, a.y)
+        };
         assert!(w.move_window("Asobu", 10.0, -5.0));
         let a = w.get("Asobu").unwrap();
         assert_eq!((a.x, a.y), (x0 + 10.0, y0 - 5.0));
@@ -1386,47 +1518,86 @@ mod tests {
     }
 
     fn edge(l: bool, r: bool, t: bool, b: bool) -> Edge {
-        Edge { left: l, right: r, top: t, bottom: b }
+        Edge {
+            left: l,
+            right: r,
+            top: t,
+            bottom: b,
+        }
     }
 
     #[test]
     fn resize_keeps_opposite_edge_fixed() {
-        
         let o = (100.0, 500.0, 300.0, 200.0);
-        assert_eq!(edge(false, true, false, false).apply(o, 50.0, 7.0, false), (100.0, 500.0, 350.0, 200.0), "правый край: растёт ширина");
-        assert_eq!(edge(true, false, false, false).apply(o, -40.0, 0.0, false), (60.0, 500.0, 340.0, 200.0), "левый край сдвигает x, правый стоит");
-        assert_eq!(edge(false, false, true, false).apply(o, 0.0, 30.0, false), (100.0, 530.0, 300.0, 230.0), "верхний край вверх");
-        assert_eq!(edge(false, false, false, true).apply(o, 0.0, -30.0, false), (100.0, 500.0, 300.0, 230.0), "нижний край вниз: верх на месте");
-        let (x, y, w, h) = edge(true, false, true, false).apply(o, 10.0, 10.0, false); 
+        assert_eq!(
+            edge(false, true, false, false).apply(o, 50.0, 7.0, false),
+            (100.0, 500.0, 350.0, 200.0),
+            "правый край: растёт ширина"
+        );
+        assert_eq!(
+            edge(true, false, false, false).apply(o, -40.0, 0.0, false),
+            (60.0, 500.0, 340.0, 200.0),
+            "левый край сдвигает x, правый стоит"
+        );
+        assert_eq!(
+            edge(false, false, true, false).apply(o, 0.0, 30.0, false),
+            (100.0, 530.0, 300.0, 230.0),
+            "верхний край вверх"
+        );
+        assert_eq!(
+            edge(false, false, false, true).apply(o, 0.0, -30.0, false),
+            (100.0, 500.0, 300.0, 230.0),
+            "нижний край вниз: верх на месте"
+        );
+        let (x, y, w, h) = edge(true, false, true, false).apply(o, 10.0, 10.0, false);
         assert_eq!((x, y, w, h), (110.0, 510.0, 290.0, 210.0));
         assert_eq!((x + w, y - h), (400.0, 300.0), "правый нижний угол не сдвинулся");
-        
+
         let o2 = (0.0, 0.0, 400.0, 200.0);
-        assert_eq!(edge(false, true, false, false).apply(o2, 100.0, 0.0, true), (50.0, 0.0, 500.0, 200.0));
-        assert_eq!(edge(true, false, false, false).apply(o2, -100.0, 0.0, true), (-50.0, 0.0, 500.0, 200.0));
-        assert_eq!(edge(false, false, true, false).apply(o2, 0.0, 40.0, true), (0.0, 20.0, 400.0, 240.0));
-        assert_eq!(edge(false, false, false, true).apply(o2, 0.0, -40.0, true), (0.0, -20.0, 400.0, 240.0));
+        assert_eq!(
+            edge(false, true, false, false).apply(o2, 100.0, 0.0, true),
+            (50.0, 0.0, 500.0, 200.0)
+        );
+        assert_eq!(
+            edge(true, false, false, false).apply(o2, -100.0, 0.0, true),
+            (-50.0, 0.0, 500.0, 200.0)
+        );
+        assert_eq!(
+            edge(false, false, true, false).apply(o2, 0.0, 40.0, true),
+            (0.0, 20.0, 400.0, 240.0)
+        );
+        assert_eq!(
+            edge(false, false, false, true).apply(o2, 0.0, -40.0, true),
+            (0.0, -20.0, 400.0, 240.0)
+        );
     }
 
     #[test]
     fn resize_respects_minimum_size_and_fixed_edge() {
         let o = (100.0, 500.0, 300.0, 200.0);
-        
-        assert_eq!(edge(false, true, false, false).apply(o, -1000.0, 0.0, false), (100.0, 500.0, MIN_W, 200.0));
-        
+
+        assert_eq!(
+            edge(false, true, false, false).apply(o, -1000.0, 0.0, false),
+            (100.0, 500.0, MIN_W, 200.0)
+        );
+
         let (x, _, w, _) = edge(true, false, false, false).apply(o, 1000.0, 0.0, false);
         assert_eq!((x, w), (400.0 - MIN_W, MIN_W));
-        
+
         let (_, y, _, h) = edge(false, false, true, false).apply(o, 0.0, -1000.0, false);
         assert_eq!((y, h), (300.0 + MIN_H, MIN_H));
-        
+
         let (_, y, _, h) = edge(false, false, false, true).apply(o, 0.0, 1000.0, false);
         assert_eq!((y, h), (500.0, MIN_H));
-        
+
         let (x, y, w, h) = edge(true, false, false, true).apply((0.0, 0.0, 400.0, 200.0), 1000.0, 1000.0, true);
         assert_eq!((w, h), (MIN_W, MIN_H));
-        assert_eq!((x + w / 2.0, y + h / 2.0), (200.0, 100.0), "правый верхний угол не сдвинулся");
-        
+        assert_eq!(
+            (x + w / 2.0, y + h / 2.0),
+            (200.0, 100.0),
+            "правый верхний угол не сдвинулся"
+        );
+
         assert_eq!(edge(false, true, false, false).apply(o, 0.0, 0.0, false), o);
     }
 
@@ -1446,16 +1617,24 @@ mod tests {
         let (w, h) = (300.0, 200.0);
         let hit = |x, y| Edge::hit(false, w, h, x, y);
         assert_eq!(hit(150.0, 100.0), None, "середина окна — не зона");
-        assert_eq!(hit(w + 3.0, 100.0), Some(edge(false, true, false, false)), "правое ребро: 8 px по границе");
+        assert_eq!(
+            hit(w + 3.0, 100.0),
+            Some(edge(false, true, false, false)),
+            "правое ребро: 8 px по границе"
+        );
         assert_eq!(hit(w + 6.0, 100.0), None);
         assert_eq!(hit(-3.0, 100.0), Some(edge(true, false, false, false)));
         assert_eq!(hit(150.0, h + 3.0), Some(edge(false, false, true, false)));
         assert_eq!(hit(150.0, -3.0), Some(edge(false, false, false, true)));
-        assert_eq!(hit(w + 8.0, h + 8.0), Some(edge(false, true, true, false)), "угол 20×20 приоритетнее ребра");
+        assert_eq!(
+            hit(w + 8.0, h + 8.0),
+            Some(edge(false, true, true, false)),
+            "угол 20×20 приоритетнее ребра"
+        );
         assert_eq!(hit(-8.0, -8.0), Some(edge(true, false, false, true)));
         assert_eq!(hit(5.0, h - 5.0), Some(edge(true, false, true, false)));
         assert_eq!(hit(w - 5.0, 5.0), Some(edge(false, true, false, true)));
-        
+
         let hit2 = |x, y| Edge::hit(true, w, h, x, y);
         assert_eq!(hit2(150.0, 100.0), None);
         assert_eq!(hit2(150.0, h + 15.0), Some(edge(false, false, true, false)));
@@ -1479,27 +1658,48 @@ mod tests {
     fn resize_window_updates_model_and_obeys_unmovable() {
         let mut w = Windows::new();
         w.new_window("Asobu", false);
-        let o = { let a = w.get("Asobu").unwrap(); (a.x, a.y, a.w, a.h) };
+        let o = {
+            let a = w.get("Asobu").unwrap();
+            (a.x, a.y, a.w, a.h)
+        };
         assert!(w.resize_window("Asobu", o, edge(false, true, false, true), 20.0, -10.0, false));
         let a = w.get("Asobu").unwrap();
         assert_eq!((a.x, a.y, a.w, a.h), (o.0, o.1, o.2 + 20.0, o.3 + 10.0));
-        
+
         w.resize_window("Asobu", o, edge(false, true, false, true), 20.0, -10.0, false);
         assert_eq!(w.get("Asobu").unwrap().w, o.2 + 20.0);
         w.unmovable("Asobu");
-        assert!(!w.resize_window("Asobu", o, edge(false, true, false, false), 5.0, 0.0, false), "UnMovable: обычное окно не растягивается");
-        assert!(w.resize_window("Asobu", o, edge(false, true, false, false), 5.0, 0.0, true), "2D-окно растягивается всегда");
+        assert!(
+            !w.resize_window("Asobu", o, edge(false, true, false, false), 5.0, 0.0, false),
+            "UnMovable: обычное окно не растягивается"
+        );
+        assert!(
+            w.resize_window("Asobu", o, edge(false, true, false, false), 5.0, 0.0, true),
+            "2D-окно растягивается всегда"
+        );
         assert!(!w.resize_window("Nope", o, edge(false, true, false, false), 5.0, 0.0, false));
     }
 
     #[test]
     fn resize_preserves_app_content_and_fixed_corner() {
         let mut windows = Windows::new();
-        for app in ["Webcam", "Jine", "TaskManager", "Poketter", "Internet", "Asobu", "ControlPanel"] {
+        for app in [
+            "Webcam",
+            "Jine",
+            "TaskManager",
+            "Poketter",
+            "Internet",
+            "Asobu",
+            "ControlPanel",
+        ] {
             let is2d = windows.data[app].is2d;
             let (mw, mh) = (windows.data[app].w, windows.data[app].h);
             windows.new_window(app, false).unwrap();
-            let orig = if is2d { (0.0, 0.0, 900.0, 800.0) } else { (100.0, 900.0, 900.0, 800.0) };
+            let orig = if is2d {
+                (0.0, 0.0, 900.0, 800.0)
+            } else {
+                (100.0, 900.0, 900.0, 800.0)
+            };
             for left in [true, false] {
                 let delta = if left { 5000.0 } else { -5000.0 };
                 assert!(windows.resize_window(app, orig, edge(left, !left, left, !left), delta, -delta, is2d));
@@ -1527,31 +1727,44 @@ mod tests {
 
     #[test]
     fn dragging_clamps_window_inside_parent() {
-        
         let mut w = Windows::new();
         w.new_window("Asobu", false);
-        let (aw, ah) = { let a = w.get("Asobu").unwrap(); (a.w, a.h) };
+        let (aw, ah) = {
+            let a = w.get("Asobu").unwrap();
+            (a.w, a.h)
+        };
         assert!(w.move_window("Asobu", 5000.0, 5000.0));
         let a = w.get("Asobu").unwrap();
-        assert_eq!((a.x, a.y), (BORDER_W - aw, CANVAS.1), "правый/верхний предел: верх окна у верха экрана");
-        assert!(a.x + a.w <= BORDER_W + 0.01 && a.y <= CANVAS.1 + 0.01, "окно не уезжает за холст");
+        assert_eq!(
+            (a.x, a.y),
+            (BORDER_W - aw, CANVAS.1),
+            "правый/верхний предел: верх окна у верха экрана"
+        );
+        assert!(
+            a.x + a.w <= BORDER_W + 0.01 && a.y <= CANVAS.1 + 0.01,
+            "окно не уезжает за холст"
+        );
         assert!(w.move_window("Asobu", -5000.0, -5000.0));
         let a = w.get("Asobu").unwrap();
-        assert_eq!((a.x, a.y), (0.0, ah + BORDER_BOTTOM), "левый/нижний предел: низ над панелью задач");
-        
+        assert_eq!(
+            (a.x, a.y),
+            (0.0, ah + BORDER_BOTTOM),
+            "левый/нижний предел: низ над панелью задач"
+        );
+
         w.new_window("Poketter", false);
         assert!(w.move_window("Poketter", 9999.0, 9999.0));
         let p = w.get("Poketter").unwrap();
         let hw = (PARENT2D.0 - p.w) / 2.0;
         let hh = (PARENT2D.1 - p.h) / 2.0;
         assert_eq!((p.x, p.y), (hw, hh));
-        
+
         assert!(p.x + p.w / 2.0 <= PARENT2D.0 / 2.0 + 0.51 && p.y + p.h / 2.0 <= PARENT2D.1 / 2.0 + 0.51);
         assert!(w.move_window("Poketter", -9999.0, -9999.0));
         let p = w.get("Poketter").unwrap();
         assert_eq!((p.x, p.y), (-hw, -hh));
         assert!(p.x - p.w / 2.0 >= -PARENT2D.0 / 2.0 - 0.51 && p.y - p.h / 2.0 >= -PARENT2D.1 / 2.0 - 0.51);
-        
+
         for _ in 0..100 {
             w.move_window("Asobu", 50.0, 0.0);
         }
@@ -1561,7 +1774,7 @@ mod tests {
     #[test]
     fn dragging_normal_window_reaches_desktop_top() {
         let mut w = Windows::new();
-        
+
         w.new_window("ControlPanel", false);
         assert_eq!(
             Windows::clamp_position(false, 680.0, 700.0, 337.0, 880.0),
@@ -1569,7 +1782,11 @@ mod tests {
             "стартовая позиция не должна прыгать при первом сдвиге"
         );
         assert!(w.move_window("ControlPanel", 0.0, 1.0));
-        assert_eq!(w.get("ControlPanel").unwrap().y, 881.0, "первый сдвиг не зажимает окно вниз");
+        assert_eq!(
+            w.get("ControlPanel").unwrap().y,
+            881.0,
+            "первый сдвиг не зажимает окно вниз"
+        );
 
         assert!(w.move_window("ControlPanel", 0.0, 5000.0));
         let a = w.get("ControlPanel").unwrap();
@@ -1580,35 +1797,45 @@ mod tests {
         assert!(w.move_window("ControlPanel", 0.0, -5000.0));
         let a = w.get("ControlPanel").unwrap();
         assert_eq!(a.y, 700.0 + BORDER_BOTTOM, "вниз — до панели задач");
-        assert!((a.y - a.h - BORDER_BOTTOM).abs() < 0.01, "низ упирается в BORDER_BOTTOM");
+        assert!(
+            (a.y - a.h - BORDER_BOTTOM).abs() < 0.01,
+            "низ упирается в BORDER_BOTTOM"
+        );
     }
 
     #[test]
     fn window_taller_than_desktop_clamps_sanely() {
-        
-        assert_eq!(Windows::clamp_position(false, 800.0, 1300.0, 100.0, 5000.0), (100.0, CANVAS.1));
-        assert_eq!(Windows::clamp_position(false, 800.0, 1300.0, 100.0, -5000.0), (100.0, CANVAS.1));
-        
-        assert_eq!(Windows::clamp_position(false, 800.0, CANVAS.1, 100.0, 0.0), (100.0, CANVAS.1));
+        assert_eq!(
+            Windows::clamp_position(false, 800.0, 1300.0, 100.0, 5000.0),
+            (100.0, CANVAS.1)
+        );
+        assert_eq!(
+            Windows::clamp_position(false, 800.0, 1300.0, 100.0, -5000.0),
+            (100.0, CANVAS.1)
+        );
+
+        assert_eq!(
+            Windows::clamp_position(false, 800.0, CANVAS.1, 100.0, 0.0),
+            (100.0, CANVAS.1)
+        );
     }
 
     #[test]
     fn topmost_hover_ignores_windows_under_another() {
-        
         let rects = [
-            (1280.0, 703.0, 400.0, 357.0), 
-            (969.0, 120.0, 574.0, 630.0),  
-            (500.0, 500.0, 200.0, 200.0),  
+            (1280.0, 703.0, 400.0, 357.0),
+            (969.0, 120.0, 574.0, 630.0),
+            (500.0, 500.0, 200.0, 200.0),
         ];
-        
+
         assert_eq!(topmost_containing(&rects, 1400.0, 800.0), Some(0));
-        
+
         assert_eq!(topmost_containing(&rects, 1300.0, 600.0), Some(1));
-        
+
         assert_eq!(topmost_containing(&rects, 600.0, 600.0), Some(2));
-        
+
         assert_eq!(topmost_containing(&rects, 100.0, 400.0), None);
-        
+
         assert_eq!(topmost_containing(&rects, 500.0, 500.0), Some(2));
         assert_eq!(topmost_containing(&rects, 1680.0, 1060.0), Some(0));
     }
@@ -1618,7 +1845,10 @@ mod tests {
         let hw = (PARENT2D.0 - 820.0) / 2.0;
         let hh = (PARENT2D.1 - 600.0) / 2.0;
         assert_eq!(Windows::clamp_position(true, 820.0, 600.0, 5000.0, 5000.0), (hw, hh));
-        assert_eq!(Windows::clamp_position(true, 820.0, 600.0, -5000.0, -5000.0), (-hw, -hh));
+        assert_eq!(
+            Windows::clamp_position(true, 820.0, 600.0, -5000.0, -5000.0),
+            (-hw, -hh)
+        );
     }
 
     #[test]
@@ -1627,13 +1857,11 @@ mod tests {
         w.new_window("ControlPanel", false);
         let o = (337.0, 880.0, 680.0, 700.0);
 
-        
         assert!(w.resize_window("ControlPanel", o, edge(false, false, true, false), 0.0, 5000.0, false));
         let a = w.get("ControlPanel").unwrap();
         assert_eq!(a.y, CANVAS.1, "{a:?}");
         assert!((a.y - a.h - (o.1 - o.3)).abs() < 0.01, "нижний край не прыгает: {a:?}");
 
-        
         assert!(w.resize_window("ControlPanel", o, edge(false, false, false, true), 0.0, -5000.0, false));
         let a = w.get("ControlPanel").unwrap();
         assert_eq!(a.y, o.1, "верхний край не прыгает: {a:?}");
@@ -1644,30 +1872,39 @@ mod tests {
     fn resize_keeps_window_inside_parent() {
         let mut w = Windows::new();
         w.new_window("Asobu", false);
-        let o = { let a = w.get("Asobu").unwrap(); (a.x, a.y, a.w, a.h) };
-        
+        let o = {
+            let a = w.get("Asobu").unwrap();
+            (a.x, a.y, a.w, a.h)
+        };
+
         assert!(w.resize_window("Asobu", o, edge(true, false, false, false), -5000.0, 0.0, false));
         let a = w.get("Asobu").unwrap();
         assert_eq!(a.x, 0.0);
         assert!(a.x + a.w <= BORDER_W + 0.01, "{a:?}");
-        
+
         assert!(w.resize_window("Asobu", o, edge(false, true, false, false), 5000.0, 0.0, false));
         let a = w.get("Asobu").unwrap();
         assert!((a.x + a.w - BORDER_W).abs() < 0.01, "{a:?}");
-        
+
         assert!(w.resize_window("Asobu", o, edge(false, false, false, true), 0.0, -5000.0, false));
         let a = w.get("Asobu").unwrap();
         assert!(a.y - a.h >= -0.01, "{a:?}");
-        
+
         assert!(w.resize_window("Asobu", o, edge(false, false, true, false), 0.0, 5000.0, false));
         let a = w.get("Asobu").unwrap();
         assert!(a.y <= 1080.0 + 0.01 && a.y - a.h >= -0.01, "{a:?}");
-        
+
         w.new_window("Poketter", false);
-        let o = { let p = w.get("Poketter").unwrap(); (p.x, p.y, p.w, p.h) };
+        let o = {
+            let p = w.get("Poketter").unwrap();
+            (p.x, p.y, p.w, p.h)
+        };
         assert!(w.resize_window("Poketter", o, edge(true, false, true, false), -5000.0, 5000.0, true));
         let p = w.get("Poketter").unwrap();
-        assert!(p.x - p.w / 2.0 >= -PARENT2D.0 / 2.0 - 0.01 && p.y + p.h / 2.0 <= PARENT2D.1 / 2.0 + 0.01, "{p:?}");
+        assert!(
+            p.x - p.w / 2.0 >= -PARENT2D.0 / 2.0 - 0.01 && p.y + p.h / 2.0 <= PARENT2D.1 / 2.0 + 0.01,
+            "{p:?}"
+        );
         assert!(p.w >= MIN_W && p.h >= MIN_H);
     }
 
@@ -1678,14 +1915,14 @@ mod tests {
         w.new_window("Jine", false);
         w.minify_app("Jine");
         assert!(!w.is_app_open("Jine"));
-        w.minify_app("Jine"); 
+        w.minify_app("Jine");
         assert_eq!(w.take_sounds(), vec!["SE_pirodown"]);
-        w.touched("Jine"); 
+        w.touched("Jine");
         assert!(w.is_app_open("Jine"));
         assert_eq!(w.list().last().unwrap().app, "Jine");
         w.close_app("Poketter");
         assert!(w.get("Poketter").is_none());
-        w.close_app("Poketter"); 
+        w.close_app("Poketter");
         assert!(w.take_sounds().contains(&"SE_window_close"));
         w.uncloseable("Jine");
         assert!(!w.get("Jine").unwrap().closeable);
@@ -1697,7 +1934,9 @@ mod tests {
     #[test]
     fn desktop_toggle_preserves_camera_and_restores_every_task_in_order() {
         let mut w = Windows::new();
-        for app in ["Webcam", "Jine", "Poketter", "TaskManager"] { w.new_window(app, false).unwrap(); }
+        for app in ["Webcam", "Jine", "Poketter", "TaskManager"] {
+            w.new_window(app, false).unwrap();
+        }
         w.minimize("Jine");
         w.maximize("Poketter");
         let order: Vec<_> = w.list().iter().map(|w| w.id).collect();
@@ -1754,10 +1993,18 @@ mod tests {
     fn cycle_tasks_uses_button_order_and_respects_modal_focus() {
         let mut w = Windows::new();
         w.cycle_task(true);
-        for app in ["Webcam", "Jine", "TaskManager"] { w.new_window(app, false).unwrap(); }
+        for app in ["Webcam", "Jine", "TaskManager"] {
+            w.new_window(app, false).unwrap();
+        }
         w.minimize("Jine");
         w.new_window_compact("Asobu", false, false).unwrap();
-        for (backwards, app) in [(false, "Webcam"), (true, "Webcam"), (false, "Jine"), (false, "TaskManager"), (false, "TaskManager")] {
+        for (backwards, app) in [
+            (false, "Webcam"),
+            (true, "Webcam"),
+            (false, "Jine"),
+            (false, "TaskManager"),
+            (false, "TaskManager"),
+        ] {
             w.cycle_task(backwards);
             assert!(w.is_app_active(app), "{app}");
         }
@@ -1778,7 +2025,11 @@ mod tests {
         let chat = windows.new_window("Jine", false).unwrap().id;
         let manager = windows.new_window("TaskManager", false).unwrap().id;
         let stack = |windows: &Windows| {
-            windows.list().iter().map(|w| (w.id, w.order, w.active)).collect::<Vec<_>>()
+            windows
+                .list()
+                .iter()
+                .map(|w| (w.id, w.order, w.active))
+                .collect::<Vec<_>>()
         };
         let slots = |windows: &Windows| {
             let mut tasks: Vec<_> = windows.list().iter().map(|w| (w.task_order, w.id)).collect();
@@ -1789,10 +2040,16 @@ mod tests {
         for _ in 0..2 {
             windows.toggle_task_button(camera);
             assert_eq!(windows.get("Webcam").unwrap().state, State::Minimized);
-            assert_eq!(stack(&windows), [(camera, 29, false), (chat, 30, false), (manager, 40, true)]);
+            assert_eq!(
+                stack(&windows),
+                [(camera, 29, false), (chat, 30, false), (manager, 40, true)]
+            );
             windows.toggle_task_button(camera);
             assert!(windows.is_app_active("Webcam"));
-            assert_eq!(stack(&windows), [(chat, 29, false), (manager, 30, false), (camera, 40, true)]);
+            assert_eq!(
+                stack(&windows),
+                [(chat, 29, false), (manager, 30, false), (camera, 40, true)]
+            );
             assert_eq!(slots(&windows), original_slots);
             windows.touched("Jine");
             windows.touched("TaskManager");
@@ -1862,7 +2119,7 @@ mod tests {
         assert_eq!(wc.state, State::Minimized);
         assert!(!w.is_app_open("Webcam"), "свёрнутая веб-камера не считается открытой");
         assert_eq!(w.count(), 3, "крестик не удаляет окно из панели задач");
-        
+
         w.close_button("TaskManager");
         assert!(w.get("TaskManager").is_none());
         w.close_button("Jine");
@@ -1883,10 +2140,16 @@ mod tests {
             w.new_window(a, false);
         }
         w.clean_on_command(true, false);
-        assert_eq!(w.list().iter().map(|x| x.app.as_str()).collect::<Vec<_>>(), vec!["Webcam", "Keijiban"]);
+        assert_eq!(
+            w.list().iter().map(|x| x.app.as_str()).collect::<Vec<_>>(),
+            vec!["Webcam", "Keijiban"]
+        );
         w.new_window("Dinder", false);
         w.clean_on_command(false, true);
-        assert_eq!(w.list().iter().map(|x| x.app.as_str()).collect::<Vec<_>>(), vec!["Webcam", "Dinder"]);
+        assert_eq!(
+            w.list().iter().map(|x| x.app.as_str()).collect::<Vec<_>>(),
+            vec!["Webcam", "Dinder"]
+        );
     }
 
     #[test]
@@ -1894,11 +2157,14 @@ mod tests {
         let mut w = Windows::new();
         w.open_basic_window(false);
         assert_eq!(w.count(), 2);
-        w.clean_on_load(true); 
-        assert_eq!(w.list().iter().map(|x| x.app.as_str()).collect::<Vec<_>>(), vec!["Webcam"]);
+        w.clean_on_load(true);
+        assert_eq!(
+            w.list().iter().map(|x| x.app.as_str()).collect::<Vec<_>>(),
+            vec!["Webcam"]
+        );
         w.new_window("Poketter", false);
         w.minify_app("Webcam");
-        w.clean(); 
+        w.clean();
         assert!(!w.is_app_open("Poketter"));
         assert!(w.is_app_open("Webcam") || w.count() > 1);
         w.clean_all();
@@ -1918,11 +2184,19 @@ mod tests {
             (seq >> 8) % m.max(1)
         });
         assert_eq!(n, 30);
-        assert_eq!(w.list().iter().filter(|x| x.app == "CrashNakami").count(), 30, "CrashNakami — не одиночное окно");
+        assert_eq!(
+            w.list().iter().filter(|x| x.app == "CrashNakami").count(),
+            30,
+            "CrashNakami — не одиночное окно"
+        );
         for c in w.list() {
-            assert!(c.x >= 0.0 && c.x + c.w <= BORDER_W && c.y >= c.h && c.y <= CANVAS.1, "{c:?}");
+            assert!(
+                c.x >= 0.0 && c.x + c.w <= BORDER_W && c.y >= c.h && c.y <= CANVAS.1,
+                "{c:?}"
+            );
         }
-        let distinct: std::collections::HashSet<(i32, i32)> = w.list().iter().map(|c| (c.x as i32, c.y as i32)).collect();
+        let distinct: std::collections::HashSet<(i32, i32)> =
+            w.list().iter().map(|c| (c.x as i32, c.y as i32)).collect();
         assert!(distinct.len() > 20, "позиции случайны");
         assert_eq!(w.take_sounds().len(), 0, "без звука открытия");
     }
@@ -1934,7 +2208,11 @@ mod tests {
         w.new_window("Jine", false);
         w.new_window("EndingDialog", false);
         w.touched("Webcam");
-        assert_eq!(w.list().last().unwrap().app, "EndingDialog", "пока открыт EndingDialog остальные не поднимаются");
+        assert_eq!(
+            w.list().last().unwrap().app,
+            "EndingDialog",
+            "пока открыт EndingDialog остальные не поднимаются"
+        );
         w.touched("EndingDialog");
         assert_eq!(w.list().last().unwrap().app, "EndingDialog");
     }
@@ -1945,27 +2223,42 @@ mod tests {
         let c = w.new_window_compact("Asobu", false, false).expect("окно из Apps.asset");
         assert_eq!(c.kind, WinKind::Compact);
         assert!(c.closeable, "`Window_Compact` умеет закрываться");
-        assert!(!c.movable, "`Window_Compact.UnMovable()` — пустой метод, края/хедер не двигают окно");
+        assert!(
+            !c.movable,
+            "`Window_Compact.UnMovable()` — пустой метод, края/хедер не двигают окно"
+        );
         assert!(!c.task_button, "makeTaskButton: false");
         assert_eq!(w.take_sounds(), Vec::<&str>::new(), "playSe: false");
-        
+
         w.new_window_compact("Asobu", true, true);
         assert_eq!(w.count(), 1);
-        assert_eq!(w.take_sounds(), Vec::<&str>::new(), "повторное открытие — `Touched` без нового окна и без SE");
+        assert_eq!(
+            w.take_sounds(),
+            Vec::<&str>::new(),
+            "повторное открытие — `Touched` без нового окна и без SE"
+        );
         assert_eq!(w.get("Asobu").unwrap().kind, WinKind::Compact);
     }
 
     #[test]
     fn nointeractive_window_blocks_close_and_drag() {
         let mut w = Windows::new();
-        let n = w.new_window_nointeractive("PillPuron_Horror").expect("окно из Apps.asset");
+        let n = w
+            .new_window_nointeractive("PillPuron_Horror")
+            .expect("окно из Apps.asset");
         assert_eq!(n.kind, WinKind::NoInteractive);
         assert!(!n.closeable && !n.movable);
         assert!(n.task_button, "NewWindow_NoInteractive создаёт кнопку панели задач");
-        assert_eq!(w.take_sounds(), vec!["SE_kari"], "NewWindow_NoInteractive всегда играет SE_kari");
-        assert!(!w.move_window("PillPuron_Horror", 10.0, 10.0), "UnMovable: сдвиг отклонён");
-        
-        
+        assert_eq!(
+            w.take_sounds(),
+            vec!["SE_kari"],
+            "NewWindow_NoInteractive всегда играет SE_kari"
+        );
+        assert!(
+            !w.move_window("PillPuron_Horror", 10.0, 10.0),
+            "UnMovable: сдвиг отклонён"
+        );
+
         w.new_window_nointeractive("PillPuron_Horror");
         assert_eq!(w.count(), 2);
         assert!(w.list().iter().all(|x| x.kind == WinKind::NoInteractive));
@@ -1973,7 +2266,6 @@ mod tests {
 
     #[test]
     fn cached_window_store_pops_each_once_like_horror_day3() {
-        
         let mut store = CachedWindowStore::new(&vec!["ImageViewer"; 22]);
         assert_eq!(store.len(), 22);
         let mut opened = vec![];
@@ -1986,7 +2278,7 @@ mod tests {
         }
         assert_eq!(store.pop(), None, "все 22 открыты — свободных нет");
         assert_eq!(store.open_count(), 22);
-        
+
         assert!(store.close(opened[0]));
         assert!(!store.is_open(opened[0]));
         assert_eq!(store.open_count(), 21);
@@ -2010,16 +2302,19 @@ mod tests {
         assert_eq!(w.count(), 0, "как и оригинал, закрытое окно уходит из WindowList");
         assert!(w.was_stored("Poketter"), "экземпляр сохранён в Window2DStorage");
         assert!(w.take_sounds().contains(&"SE_window_close"));
-        
-        assert!(w.pick_window_from_storage("Poketter"), "PickWindowFromStorage нашёл окно");
+
+        assert!(
+            w.pick_window_from_storage("Poketter"),
+            "PickWindowFromStorage нашёл окно"
+        );
         w.new_window("Poketter", false);
         assert_eq!(w.count(), 1);
         assert!(!w.was_stored("Poketter"));
-        
+
         w.new_window("Asobu", false);
         w.close("Asobu");
         assert!(!w.was_stored("Asobu"));
-        
+
         w.new_window("Jine", false);
         assert!(w.store_window_in_storage("Jine"));
         assert_eq!(w.count(), 1, "осталось открытое Poketter");
@@ -2028,7 +2323,6 @@ mod tests {
         assert!(!w.store_window_in_storage("Asobu"));
     }
 
-    
     #[test]
     fn resize_bounds_preserve_anchors_and_recover_offscreen_origins() {
         let mut windows = Windows::new();
@@ -2052,13 +2346,14 @@ mod tests {
         assert_eq!((w.x, w.y, w.w, w.h), (0.0, CANVAS.1, 578.0, 321.0));
     }
 
-    
-    
     #[test]
     fn maximize_2d_window_is_centered() {
         let mut w = Windows::new();
         w.new_window("Poketter", false);
-        let o = { let p = w.get("Poketter").unwrap(); (p.x, p.y, p.w, p.h) };
+        let o = {
+            let p = w.get("Poketter").unwrap();
+            (p.x, p.y, p.w, p.h)
+        };
         assert!(w.toggle_maximize("Poketter"));
         let p = w.get("Poketter").unwrap();
         assert_eq!((p.x, p.y), (0.0, 0.0));

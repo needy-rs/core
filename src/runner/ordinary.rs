@@ -1,10 +1,10 @@
 use crate as api;
 #[path = "fresh_route.rs"]
 mod fresh_route;
-use fresh_route::*;
 use super::{Game, Runner};
 use crate::events::DayEvent;
 use crate::status::StatusType::*;
+use fresh_route::*;
 
 #[test]
 fn wishlist_commits_each_gift_only_after_the_shared_reply() {
@@ -16,8 +16,10 @@ fn wishlist_commits_each_gift_only_after_the_shared_reply() {
         r.start_next(&mut g).unwrap();
         while r.advance() {}
         r.choose(&mut g, choice).unwrap();
-        assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
-            Some(crate::dialogue::Step::Say(line)) if line.id == "Event_Wishlist_JINE003"));
+        assert!(
+            matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(crate::dialogue::Step::Say(line)) if line.id == "Event_Wishlist_JINE003")
+        );
         for (_, fx) in r.take_branch_fx() {
             if let crate::actionfx::Fx::BranchState(op) = fx {
                 r.apply_scheduled_state(&mut g, &op);
@@ -29,7 +31,10 @@ fn wishlist_commits_each_gift_only_after_the_shared_reply() {
         assert_eq!(r.finish(&mut g).as_deref(), Some("Event_Wishlist_day1"));
         assert!(r.finish(&mut g).is_none());
         g.status.set(DayIndex, 6);
-        assert_eq!(g.day_event(), DayEvent::Event(format!("Event_Wishlist_day2_{}", choice + 1)));
+        assert_eq!(
+            g.day_event(),
+            DayEvent::Event(format!("Event_Wishlist_day2_{}", choice + 1))
+        );
     }
 }
 
@@ -40,11 +45,16 @@ fn hairstyle_waits_for_the_reply_on_all_four_branches() {
         let mut r = Runner::new();
         r.enqueue("Event_Hairstyle");
         r.start_next(&mut g).unwrap();
-        while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(crate::dialogue::Step::Say(_))) {
+        while matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(crate::dialogue::Step::Say(_))
+        ) {
             assert!(r.advance());
         }
         r.choose(&mut g, choice).unwrap();
-        assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(crate::dialogue::Step::Say(line)) if line.id == "Event_Hairstyle_JINE002"));
+        assert!(
+            matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(crate::dialogue::Step::Say(line)) if line.id == "Event_Hairstyle_JINE002")
+        );
         assert!(r.finish(&mut g).is_none());
         assert!(r.advance());
         assert_eq!(r.finish(&mut g).as_deref(), Some("Event_Hairstyle"));
@@ -60,8 +70,11 @@ fn sleepless_night_unlocks_bonus_only_after_both_messages() {
     r.enqueue(event);
     r.start_next(&mut g).unwrap();
     let mut messages = Vec::new();
-    while let Some(crate::dialogue::Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
-        if line.id.starts_with(event) { messages.push(line.id.clone()); }
+    while let Some(crate::dialogue::Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current()
+    {
+        if line.id.starts_with(event) {
+            messages.push(line.id.clone());
+        }
         assert!(!g.in_night_bonus && !g.shortcuts_enabled);
         assert!(r.finish(&mut g).is_none());
         assert!(r.advance());
@@ -109,18 +122,23 @@ fn tutorial_pc_defers_rewards_and_dialogue_until_result() {
     assert!(fx.iter().all(|(_, f)| matches!(f, Fx::Se(_))));
     assert!(r.wait_for_tutorial_result(&mut g, 7850, false, &mut fx));
     fx.retain(|(_, f)| !matches!(f, Fx::Se(_)));
-    assert_eq!(fx, [
-        (7850, Fx::Clean { all: false }),
-        (7850, Fx::Window("Webcam".into())),
-        (7850, Fx::AnimBase("stream_ame_egosearching".into())),
-    ]);
+    assert_eq!(
+        fx,
+        [
+            (7850, Fx::Clean { all: false }),
+            (7850, Fx::Window("Webcam".into())),
+            (7850, Fx::AnimBase("stream_ame_egosearching".into())),
+        ]
+    );
     for now in [10050, 12249] {
         assert!(r.wait_for_tutorial_result(&mut g, now, false, &mut fx));
         assert!(!r.advance());
     }
     assert!(!r.wait_for_tutorial_result(&mut g, 12250, false, &mut fx));
-    assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
-        Some(crate::dialogue::Step::Say(line)) if line.id == "Day0_JINE017"));
+    assert!(
+        matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+        Some(crate::dialogue::Step::Say(line)) if line.id == "Day0_JINE017")
+    );
     assert!(r.advance());
 }
 
@@ -143,7 +161,11 @@ fn tutorial_pc_closed_result_still_publishes_once_before_both_replies() {
             assert!(!r.advance() && r.queued().is_empty());
             assert!(fx.is_empty());
         }
-        let at = if choice == 0 { 2202 } else { 4401 + 4400 * g.tweet_queue.len() as u64 };
+        let at = if choice == 0 {
+            2202
+        } else {
+            4401 + 4400 * g.tweet_queue.len() as u64
+        };
         if choice == 1 {
             assert!(r.wait_for_tutorial_result(&mut g, at - 1, false, &mut fx));
             assert!(fx.is_empty());
@@ -181,8 +203,10 @@ fn tutorial_reply_waits_only_for_fast_before_day_passing() {
         r.enqueue(event);
         r.start_next(&mut g).unwrap();
         for i in 17..=23 {
-            assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
-                Some(crate::dialogue::Step::Say(line)) if line.id == format!("Day0_JINE{i:03}")));
+            assert!(
+                matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+                Some(crate::dialogue::Step::Say(line)) if line.id == format!("Day0_JINE{i:03}"))
+            );
             assert!(r.finish(&mut g).is_none());
             assert!(r.advance());
         }
@@ -192,17 +216,31 @@ fn tutorial_reply_waits_only_for_fast_before_day_passing() {
         let reply = r.choose(&mut g, choice).unwrap();
         assert!(r.choose(&mut g, choice).is_none());
         assert_eq!(reply.id, format!("Day0_JINE023_Oprtion00{}", choice + 1));
-        assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), super::wait_ms("Constants.FAST"));
+        assert_eq!(
+            r.current.as_ref().unwrap().branch_duration_ms(),
+            super::wait_ms("Constants.FAST")
+        );
         let mut lines = Vec::new();
         while let Some(step) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
-            let crate::dialogue::Step::Say(line) = step else { panic!() };
+            let crate::dialogue::Step::Say(line) = step else {
+                panic!()
+            };
             assert!(r.queued().is_empty());
             lines.push(line.id.clone());
             assert!(r.finish(&mut g).is_none());
             assert!(r.advance());
         }
-        assert_eq!(lines, [if choice == 0 { "Day0_JINE024" } else { "Day0_JINE025" },
-            "Day0_JINE026", "Day0_JINE027", "Day0_JINE028", "Day0_JINE029", "Day0_JINE030"]);
+        assert_eq!(
+            lines,
+            [
+                if choice == 0 { "Day0_JINE024" } else { "Day0_JINE025" },
+                "Day0_JINE026",
+                "Day0_JINE027",
+                "Day0_JINE028",
+                "Day0_JINE029",
+                "Day0_JINE030"
+            ]
+        );
         assert_eq!(r.finish(&mut g).as_deref(), Some(event));
         assert!(r.finish(&mut g).is_none());
         assert_eq!(r.queued(), ["DayPassing"]);
@@ -224,8 +262,10 @@ fn tutorial_day1_separates_fast_reply_from_middle() {
     assert!(r.finish(&mut g).is_none());
     assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), crate::live::FAST);
     assert!(r.take_branch_fx().is_empty());
-    assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
-        Some(crate::dialogue::Step::Say(line)) if line.id == "Day1_JINE009"));
+    assert!(
+        matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+        Some(crate::dialogue::Step::Say(line)) if line.id == "Day1_JINE009")
+    );
     assert_eq!(r.advance_with_reply(&mut g), crate::live::MIDDLE);
     assert_eq!(r.advance_with_reply(&mut g), 0);
     assert!(!r.current.as_mut().unwrap().prompt_first_stamp(&mut g));
@@ -243,7 +283,9 @@ fn tutorial_day1_blocks_early_stamps_only_until_the_prompt_or_reset() {
     g.status.set(Follower, 10_000);
     assert!(!r.stamp_tutorial_pending(&g, 1));
     g.status.set(Follower, 1001);
-    let DayEvent::Event(event) = g.day_event() else { panic!() };
+    let DayEvent::Event(event) = g.day_event() else {
+        panic!()
+    };
     r.enqueue(&event);
     assert!(r.stamp_tutorial_pending(&g, 2));
     r.start_next_pc(&mut g).unwrap();
@@ -350,7 +392,9 @@ fn ignored_jine_otakutalk_card_then_next_action() {
     assert!(!g.neta.got_alpha.contains(&("Otakutalk", 1)));
     let events = g.get_hinted_chip(action);
     assert_eq!(events, ["SetJineSeparator", "ChipGet_Otakutalk_1", "ChipGet_Show"]);
-    for event in &events { r.enqueue(event); }
+    for event in &events {
+        r.enqueue(event);
+    }
     for event in &events {
         assert!(g.moved && !g.awaiting_notification());
         play(&mut r, &mut g, event, 0);
@@ -372,7 +416,11 @@ fn rent_warning_to_goal() {
         let mut r = Runner::new();
         g.status.set(DayIndex, 8);
         g.status.set(Follower, followers);
-        let warning = if followers < 10000 { "Scenario_Yachin_Aseri" } else { "DayPassing" };
+        let warning = if followers < 10000 {
+            "Scenario_Yachin_Aseri"
+        } else {
+            "DayPassing"
+        };
         overnight(&mut r, &mut g, &[warning]);
         overnight(&mut r, &mut g, &["DayPassing"]);
         g.status.set(Follower, 10000);
@@ -383,11 +431,46 @@ fn rent_warning_to_goal() {
 #[test]
 fn ordinary_milestone_days_arrive_through_event_queue() {
     let cases = [
-        (14, 200_000, 0, 0, false, &["Scenario_start_follower_high", "DayPassing"][..]),
-        (15, 0, 70, 70, false, &["Event_LongLine", "Scenario_trauma_bimyou", "DayPassing"][..]),
-        (17, 300_001, 70, 70, false, &["NightKaiwaSeparator", "Scenario_happa_yamitoraikeike"][..]),
-        (22, 250_000, 0, 0, false, &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjoikeike"][..]),
-        (27, 600_000, 0, 0, false, &["NightKaiwaSeparator", "Scenario_topstreamer_yadahappa"][..]),
+        (
+            14,
+            200_000,
+            0,
+            0,
+            false,
+            &["Scenario_start_follower_high", "DayPassing"][..],
+        ),
+        (
+            15,
+            0,
+            70,
+            70,
+            false,
+            &["Event_LongLine", "Scenario_trauma_bimyou", "DayPassing"][..],
+        ),
+        (
+            17,
+            300_001,
+            70,
+            70,
+            false,
+            &["NightKaiwaSeparator", "Scenario_happa_yamitoraikeike"][..],
+        ),
+        (
+            22,
+            250_000,
+            0,
+            0,
+            false,
+            &["NightKaiwaSeparator", "Scenario_topstreamer_yadakenjoikeike"][..],
+        ),
+        (
+            27,
+            600_000,
+            0,
+            0,
+            false,
+            &["NightKaiwaSeparator", "Scenario_topstreamer_yadahappa"][..],
+        ),
         (29, 0, 0, 0, true, &["DayPassing"][..]),
     ];
 

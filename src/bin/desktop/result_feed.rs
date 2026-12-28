@@ -1,6 +1,6 @@
 use super::PokeFeed;
-use needy::{poketter::TweetView, scene};
 use needy::{game::Game, poketter::Timeline};
+use needy::{poketter::TweetView, scene};
 
 #[derive(Default)]
 pub(super) struct ResultView {
@@ -18,11 +18,15 @@ impl ResultView {
     }
 
     pub fn discard_pending(&mut self, feed: Option<&mut PokeFeed>) {
-        if self.pending.is_empty() { return; }
+        if self.pending.is_empty() {
+            return;
+        }
         let count = self.pending.drain(..).flatten().count();
         self.entries.drain(..count);
         self.posts.tweets.drain(..count);
-        if let Some(feed) = feed { feed.queue.clear(); }
+        if let Some(feed) = feed {
+            feed.queue.clear();
+        }
     }
 
     pub fn prepare(&mut self, game: &Game, mut build: impl FnMut(usize, &mut Timeline)) {
@@ -40,8 +44,16 @@ impl ResultView {
         }
     }
 
-    pub fn advance(&mut self, game: &mut Game, feed: &mut PokeFeed, timeline: &mut Timeline,
-        sounds: &mut Vec<String>, now: f64, clicked: bool, frame: u64) -> Option<(String, bool)> {
+    pub fn advance(
+        &mut self,
+        game: &mut Game,
+        feed: &mut PokeFeed,
+        timeline: &mut Timeline,
+        sounds: &mut Vec<String>,
+        now: f64,
+        clicked: bool,
+        frame: u64,
+    ) -> Option<(String, bool)> {
         while self.pending.first() == Some(&None) {
             self.pending.remove(0);
             game.publish_queued_tweet(0);
@@ -83,18 +95,34 @@ fn first_daypass_overdose_publishes_private_tweet187_in_result_after_taps() {
     let mut sounds = vec![];
     view.prepare(&game, |i, posts| {
         let (id, public, day) = &game.tweet_queue[i];
-        super::poketter_publication::post_queued(posts, &tweets, &master::krep(),
-            &needy::poketter::pools(), id, *public, *day, game.queued_tweet_action(i),
-            game.queued_tweet_followers(i).unwrap(), game.queued_tweet_engagement(i), Lang::Ru, &mut |_| 0);
+        super::poketter_publication::post_queued(
+            posts,
+            &tweets,
+            &master::krep(),
+            &needy::poketter::pools(),
+            id,
+            *public,
+            *day,
+            game.queued_tweet_action(i),
+            game.queued_tweet_followers(i).unwrap(),
+            game.queued_tweet_engagement(i),
+            Lang::Ru,
+            &mut |_| 0,
+        );
     });
-    assert_eq!(view.advance(&mut game, &mut feed, &mut timeline, &mut sounds, 0., true, 0), Some((id, false)));
+    assert_eq!(
+        view.advance(&mut game, &mut feed, &mut timeline, &mut sounds, 0., true, 0),
+        Some((id, false))
+    );
     assert!(game.tweet_queue.is_empty());
     assert_eq!(game.tweet_history, ["Tweet187"]);
     assert_eq!(timeline.tweets.len(), 1);
     assert_eq!(timeline.tweets[0].day, Some(2));
     let now = f64::from(scene::poke_cell_show_duration(0)) + 0.001;
     for (frame, time) in [(1, 0.01), (2, now)] {
-        assert!(view.advance(&mut game, &mut feed, &mut timeline, &mut sounds, time, true, frame).is_none());
+        assert!(view
+            .advance(&mut game, &mut feed, &mut timeline, &mut sounds, time, true, frame)
+            .is_none());
     }
     assert!(game.windows.is_app_open("Result"));
     assert_eq!(view.posts.tweets, timeline.tweets);
@@ -130,37 +158,60 @@ fn repeated_result_cells_spawn_once_each_with_separate_metadata_and_reading_time
     let mut sounds = vec![];
     view.prepare(&game, |i, posts| {
         let (id, public, day) = &game.tweet_queue[i];
-        super::poketter_publication::post_queued(posts, &tweets, &replies, &pools, id, *public,
-            *day, game.queued_tweet_action(i), game.queued_tweet_followers(i).unwrap(),
-            game.queued_tweet_engagement(i), Lang::Jp, &mut |_| 0);
+        super::poketter_publication::post_queued(
+            posts,
+            &tweets,
+            &replies,
+            &pools,
+            id,
+            *public,
+            *day,
+            game.queued_tweet_action(i),
+            game.queued_tweet_followers(i).unwrap(),
+            game.queued_tweet_engagement(i),
+            Lang::Jp,
+            &mut |_| 0,
+        );
     });
     let first = view.entries[1].clone();
     let second = view.entries[0].clone();
     assert_ne!(first, second);
     assert_ne!(view.posts.tweets[0].fav, view.posts.tweets[1].fav);
     let fast = f64::from(scene::POKE_SPAWN_S);
-    assert!(view.advance(&mut game, &mut feed, &mut timeline, &mut sounds, 0., false, 0).is_none());
+    assert!(view
+        .advance(&mut game, &mut feed, &mut timeline, &mut sounds, 0., false, 0)
+        .is_none());
     game.windows.minimize("Result");
-    assert!(view.advance(&mut game, &mut feed, &mut timeline, &mut sounds, fast, false, 1).is_some());
+    assert!(view
+        .advance(&mut game, &mut feed, &mut timeline, &mut sounds, fast, false, 1)
+        .is_some());
     assert_eq!(timeline.tweets, view.posts.tweets[1..]);
     assert!(!feed.births.contains_key(&second));
     view.prepare(&game, |_, _| panic!("recreated pending preview"));
     let skip = fast + f64::from(scene::poke_cell_show_duration(0)) + 0.001;
-    assert!(view.advance(&mut game, &mut feed, &mut timeline, &mut sounds, skip, true, 2).is_none());
+    assert!(view
+        .advance(&mut game, &mut feed, &mut timeline, &mut sounds, skip, true, 2)
+        .is_none());
     assert!(feed.reading_skips[&first] > 0.);
     game.windows.touched("Result");
-    assert!(view.advance(&mut game, &mut feed, &mut timeline, &mut sounds, skip + fast, false, 3).is_some());
+    assert!(view
+        .advance(&mut game, &mut feed, &mut timeline, &mut sounds, skip + fast, false, 3)
+        .is_some());
     assert_eq!(feed.births[&first], fast);
     assert_eq!(feed.births[&second], skip + fast);
     assert!(!feed.reading_skips.contains_key(&second));
     assert_eq!(timeline.tweets, view.posts.tweets);
     assert!(game.tweet_queue.is_empty());
-    assert!(view.advance(&mut game, &mut feed, &mut timeline, &mut sounds, 100., false, 4).is_none());
+    assert!(view
+        .advance(&mut game, &mut feed, &mut timeline, &mut sounds, 100., false, 4)
+        .is_none());
     assert_eq!(sounds, ["SE_tweet_load", "SE_tweet_load"]);
 }
 
 pub(super) fn running(game: &needy::game::Game, feed: Option<&PokeFeed>, now: f64) -> bool {
-    game.windows.get("Result").is_some_and(|w| w.state != needy::windows::State::Closed)
+    game.windows
+        .get("Result")
+        .is_some_and(|w| w.state != needy::windows::State::Closed)
         && feed.is_some_and(|feed| feed.queue.running(now))
 }
 
@@ -193,8 +244,14 @@ fn minimized_result_keeps_fast_and_reading_deadlines_without_replaying() {
 
 impl PokeFeed {
     pub(super) fn advance_cells(
-        &mut self, app: &str, entries: &[(String, bool)], posts: &[TweetView],
-        now: f64, mut clicked: bool, resume: bool, frame: u64,
+        &mut self,
+        app: &str,
+        entries: &[(String, bool)],
+        posts: &[TweetView],
+        now: f64,
+        mut clicked: bool,
+        resume: bool,
+        frame: u64,
     ) -> Option<(String, bool)> {
         if clicked {
             let skipped = self.queue.skip_reading(now);
@@ -210,7 +267,9 @@ impl PokeFeed {
                 self.queue.push(key.clone(), now);
             }
         }
-        if resume { self.queue.resume(now); }
+        if resume {
+            self.queue.resume(now);
+        }
         let front = self.queue.front()?;
         let post = entries.iter().position(|key| key == front).and_then(|i| posts.get(i));
         let show = scene::poke_cell_show_duration(post.map_or(0, |t| scene::poke_text_len(&t.text)));
@@ -221,7 +280,11 @@ impl PokeFeed {
             let (id, omote) = &key;
             let id = post.map_or(id.as_str(), |t| t.id.as_str());
             let n = post.map_or(0, |t| t.replies.len());
-            let first_reply = if n > 0 { now + f64::from(show) + f64::from(scene::POKE_REPLY_DELAY_S) } else { f64::NAN };
+            let first_reply = if n > 0 {
+                now + f64::from(show) + f64::from(scene::POKE_REPLY_DELAY_S)
+            } else {
+                f64::NAN
+            };
             eprintln!("POKE {app} spawn {id} omote={omote} f={frame} t={now:.2} show={show:.2} replies={n} first_reply={first_reply:.2} queue {}", self.queue.len());
         }
         Some(key)

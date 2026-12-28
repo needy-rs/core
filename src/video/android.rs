@@ -1,5 +1,5 @@
-use super::packed::Index;
 use super::movie::{self, Movie};
+use super::packed::Index;
 use macroquad::miniquad::native::android::{attach_jni_env, ndk_sys::*, ACTIVITY};
 use std::ffi::CString;
 use std::io::{self, Read};
@@ -155,7 +155,9 @@ fn decode(jpeg: &[u8], w: usize, h: usize, rgba: &mut [u8]) -> Option<()> {
 }
 
 pub fn probe(path: &str) -> Option<(usize, usize, f32)> {
-    if path == "assets/videos/INTERNETOVERDOSE.m4v" { return Some((movie::WIDTH, movie::HEIGHT, 30.0)); }
+    if path == "assets/videos/INTERNETOVERDOSE.m4v" {
+        return Some((movie::WIDTH, movie::HEIGHT, 30.0));
+    }
     let (_, index) = Asset::open(path)?;
     Some((index.w, index.h, index.fps))
 }
@@ -166,7 +168,10 @@ struct Slides {
     jpeg: Vec<u8>,
 }
 
-enum Decoder { Slides(Slides), Movie(Movie) }
+enum Decoder {
+    Slides(Slides),
+    Movie(Movie),
+}
 
 pub struct Video {
     decoder: Decoder,
@@ -183,20 +188,37 @@ impl Video {
     pub fn open(path: &str, max_w: usize, now: f64) -> Option<Self> {
         if path == "assets/videos/INTERNETOVERDOSE.m4v" {
             let (w, h, fps) = probe(path)?;
-            if w > max_w { return None; }
+            if w > max_w {
+                return None;
+            }
             let session = Movie::start();
             local_frame(|env| unsafe {
                 let jni = &**env;
                 let activity = ACTIVITY;
-                if activity.is_null() { return None; }
+                if activity.is_null() {
+                    return None;
+                }
                 let class = jni.GetObjectClass.unwrap()(env, activity);
-                if class.is_null() { return None; }
+                if class.is_null() {
+                    return None;
+                }
                 let method = jni.GetMethodID.unwrap()(env, class, c"startMovie".as_ptr(), c"(I)V".as_ptr());
-                if method.is_null() { return None; }
+                if method.is_null() {
+                    return None;
+                }
                 jni.CallVoidMethod.unwrap()(env, activity, method, session.id());
                 Some(())
             })?;
-            return Some(Self { decoder: Decoder::Movie(session), rgba: vec![], w, h, fps, started: now, shown: -1, last_frame_at: now });
+            return Some(Self {
+                decoder: Decoder::Movie(session),
+                rgba: vec![],
+                w,
+                h,
+                fps,
+                started: now,
+                shown: -1,
+                last_frame_at: now,
+            });
         }
         let (asset, index) = Asset::open(path)?;
         let (w, h, fps) = (index.w, index.h, index.fps);
@@ -204,7 +226,11 @@ impl Video {
             return None;
         }
         let mut video = Self {
-            decoder: Decoder::Slides(Slides { asset, index, jpeg: Vec::new() }),
+            decoder: Decoder::Slides(Slides {
+                asset,
+                index,
+                jpeg: Vec::new(),
+            }),
             rgba: vec![0; w * h * 4],
             w,
             h,
@@ -218,7 +244,9 @@ impl Video {
     }
 
     fn load(&mut self, frame: usize) -> Option<()> {
-        let Decoder::Slides(s) = &mut self.decoder else { return None };
+        let Decoder::Slides(s) = &mut self.decoder else {
+            return None;
+        };
         let start = s.index.offsets[frame];
         let end = s.index.offsets[frame + 1];
         if unsafe { AAsset_seek64(s.asset.0, start, 0) } != start {
@@ -233,7 +261,9 @@ impl Video {
         let target = match &self.decoder {
             Decoder::Slides(s) => s.index.target(self.shown, now - self.started)?,
             Decoder::Movie(m) => {
-                if !m.take(now - self.started, &mut self.rgba) { return None; }
+                if !m.take(now - self.started, &mut self.rgba) {
+                    return None;
+                }
                 self.shown += 1;
                 self.last_frame_at = now;
                 return Some(&self.rgba);
@@ -270,16 +300,34 @@ extern "system" fn Java_com_needy_desktop_MainActivity_movieEnded(_: *mut JNIEnv
 
 #[no_mangle]
 unsafe extern "system" fn Java_com_needy_desktop_MainActivity_movieFrame(
-    env: *mut JNIEnv, _: jclass, session: jint, pts: jlong,
-    y: jobject, ys: jint, u: jobject, us: jint, up: jint, v: jobject, vs: jint, vp: jint,
+    env: *mut JNIEnv,
+    _: jclass,
+    session: jint,
+    pts: jlong,
+    y: jobject,
+    ys: jint,
+    u: jobject,
+    us: jint,
+    up: jint,
+    v: jobject,
+    vs: jint,
+    vp: jint,
 ) -> jboolean {
     let jni = &**env;
     let plane = |buf, row: jint, step: jint| {
         let ptr = jni.GetDirectBufferAddress.unwrap()(env, buf);
         let len = jni.GetDirectBufferCapacity.unwrap()(env, buf);
-        if ptr.is_null() || !(1..=16_777_216).contains(&len) { return None; }
-        Some((std::slice::from_raw_parts(ptr.cast::<u8>(), len as usize), row as usize, step as usize))
+        if ptr.is_null() || !(1..=16_777_216).contains(&len) {
+            return None;
+        }
+        Some((
+            std::slice::from_raw_parts(ptr.cast::<u8>(), len as usize),
+            row as usize,
+            step as usize,
+        ))
     };
-    let (Some(y), Some(u), Some(v)) = (plane(y, ys, 1), plane(u, us, up), plane(v, vs, vp)) else { return 0 };
-    movie::submit(session, pts, [y,u,v]) as jboolean
+    let (Some(y), Some(u), Some(v)) = (plane(y, ys, 1), plane(u, us, up), plane(v, vs, vp)) else {
+        return 0;
+    };
+    movie::submit(session, pts, [y, u, v]) as jboolean
 }

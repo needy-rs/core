@@ -18,7 +18,6 @@ const FIRST_STAMP_DAY: &str = "Scenario_loop1_day1_day";
 const META_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/event_meta.json"));
 const BRANCHES_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/event_branches.json"));
 
-
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct EventMeta {
     pub flags: Vec<(String, String)>,
@@ -37,7 +36,6 @@ pub fn load_meta() -> HashMap<String, EventMeta> {
     serde_json::from_str(META_JSON).expect("data/event_meta.json invalid")
 }
 
-
 fn scenario_chip(name: &str) -> Option<(&'static str, i32)> {
     Some(match name {
         "Scenario_Angel1" => ("Angel", 1),
@@ -51,15 +49,11 @@ fn scenario_chip(name: &str) -> Option<(&'static str, i32)> {
     })
 }
 
-
-
 pub type BranchOps = Vec<Value>;
 
 pub fn load_branches() -> HashMap<String, HashMap<String, BranchOps>> {
     serde_json::from_str(BRANCHES_JSON).expect("data/event_branches.json invalid")
 }
-
-
 
 pub fn apply_flag(g: &mut Game, key: &str, value: &str) -> bool {
     let b = value == "true";
@@ -84,7 +78,9 @@ pub fn apply_flag(g: &mut Game, key: &str, value: &str) -> bool {
             None => return false,
         },
         "nowEnding" => {
-            let Some(name) = value.strip_prefix("EndingType.Ending_") else { return false };
+            let Some(name) = value.strip_prefix("EndingType.Ending_") else {
+                return false;
+            };
             g.flags.ending_completed = name == "Completed";
             g.flags.ending_meta = name == "Meta";
             g.flags.now_ending = name != "None";
@@ -94,7 +90,6 @@ pub fn apply_flag(g: &mut Game, key: &str, value: &str) -> bool {
     }
     true
 }
-
 
 pub struct Active {
     rent: Option<crate::mail::RentIntro>,
@@ -108,13 +103,13 @@ pub struct Active {
     pub bgm: Vec<String>,
     next: Vec<String>,
     day_passing: bool,
-    
+
     pub branch_fx: Vec<(u32, Fx)>,
-    
+
     pending_ending: Option<String>,
-    
+
     pending_achv: Option<String>,
-    
+
     fired_lines: Vec<String>,
 
     sea_trip: bool,
@@ -129,7 +124,10 @@ pub struct Active {
     tutorial_result: Option<TutorialResult>,
 }
 
-enum DialogReply { Next(u32), Publish }
+enum DialogReply {
+    Next(u32),
+    Publish,
+}
 
 #[derive(Clone, Copy)]
 enum TutorialResult {
@@ -143,15 +141,25 @@ enum TutorialResult {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FirstStamp { Locked, Waiting, Sent }
+enum FirstStamp {
+    Locked,
+    Waiting,
+    Sent,
+}
 
 impl Active {
     fn publish_dialog(&mut self, at: u32) {
-        let result = match self.dialog_points { 7.. => "Good", 3..=6 => "Normal", _ => "Bad" };
-        self.branch_fx.push((at, Fx::Tweet(format!("Event_Dialog_Tweet_{result}"))));
+        let result = match self.dialog_points {
+            7.. => "Good",
+            3..=6 => "Normal",
+            _ => "Bad",
+        };
+        self.branch_fx
+            .push((at, Fx::Tweet(format!("Event_Dialog_Tweet_{result}"))));
         self.branch_fx.push((at, Fx::Window("Poketter".into())));
         self.branch_fx.push((at, Fx::ShootTweets));
-        self.branch_fx.push((at + 2 * crate::live::SLOW, Fx::Drain(actionfx::DrainKind::Tweets)));
+        self.branch_fx
+            .push((at + 2 * crate::live::SLOW, Fx::Drain(actionfx::DrainKind::Tweets)));
         self.branch_duration_ms = at + 3 * crate::live::SLOW;
     }
 
@@ -173,12 +181,14 @@ impl Active {
                         self.pc_before_line = Some((id.into(), delta));
                     }
                 }
-                Some("call") => self.dialog_reply = Some(match op[1].as_str() {
-                    Some("lastTweet") => DialogReply::Publish,
-                    Some("eventContinue3") => DialogReply::Next(0),
-                    Some("eventContinue4" | "eventContinue5") => DialogReply::Next(crate::live::MIDDLE),
-                    _ => DialogReply::Next(crate::live::FAST),
-                }),
+                Some("call") => {
+                    self.dialog_reply = Some(match op[1].as_str() {
+                        Some("lastTweet") => DialogReply::Publish,
+                        Some("eventContinue3") => DialogReply::Next(0),
+                        Some("eventContinue4" | "eventContinue5") => DialogReply::Next(crate::live::MIDDLE),
+                        _ => DialogReply::Next(crate::live::FAST),
+                    })
+                }
                 _ => {}
             }
         }
@@ -188,39 +198,62 @@ impl Active {
         }
     }
 
-    pub fn tutorial_chat(&self) -> bool { matches!(self.event.as_str(), AFTER_TUTORIAL_STREAM | FIRST_STAMP_DAY) }
+    pub fn tutorial_chat(&self) -> bool {
+        matches!(self.event.as_str(), AFTER_TUTORIAL_STREAM | FIRST_STAMP_DAY)
+    }
 
     pub fn tutorial_result_opening(&self) -> bool {
-        matches!(self.tutorial_result, Some(TutorialResult::Start | TutorialResult::Opening(_)))
+        matches!(
+            self.tutorial_result,
+            Some(TutorialResult::Start | TutorialResult::Opening(_))
+        )
     }
 
     pub fn restore_tutorial_choice(&self, g: &mut Game) {
-        if self.tutorial_chat() && !g.windows.is_app_open("Jine")
-            && matches!(self.dialogue.as_ref().and_then(Dialogue::current), Some(crate::dialogue::Step::Choice(_)))
-            && !g.notifications.list().iter().any(|n| n.app == "Jine") {
+        if self.tutorial_chat()
+            && !g.windows.is_app_open("Jine")
+            && matches!(
+                self.dialogue.as_ref().and_then(Dialogue::current),
+                Some(crate::dialogue::Step::Choice(_))
+            )
+            && !g.notifications.list().iter().any(|n| n.app == "Jine")
+        {
             g.windows.new_window("Jine", false);
         }
     }
 
-    pub fn stamps_locked(&self) -> bool { self.first_stamp == Some(FirstStamp::Locked) }
+    pub fn stamps_locked(&self) -> bool {
+        self.first_stamp == Some(FirstStamp::Locked)
+    }
 
-    pub fn waiting_for_first_stamp(&self) -> bool { self.first_stamp == Some(FirstStamp::Waiting) }
+    pub fn waiting_for_first_stamp(&self) -> bool {
+        self.first_stamp == Some(FirstStamp::Waiting)
+    }
 
     pub fn prompt_first_stamp(&mut self, g: &mut Game) -> bool {
-        if !self.stamps_locked() || !self.dialogue.as_ref().is_some_and(Dialogue::finished) { return false; }
+        if !self.stamps_locked() || !self.dialogue.as_ref().is_some_and(Dialogue::finished) {
+            return false;
+        }
         self.first_stamp = Some(FirstStamp::Waiting);
         g.moved = false;
         g.shortcuts_enabled = true;
-        if !g.windows.is_app_open("Jine") { g.windows.new_window("Jine", false); }
+        if !g.windows.is_app_open("Jine") {
+            g.windows.new_window("Jine", false);
+        }
         true
     }
 
     pub fn player_sent_stamp(&mut self) {
-        if self.waiting_for_first_stamp() { self.first_stamp = Some(FirstStamp::Sent); }
+        if self.waiting_for_first_stamp() {
+            self.first_stamp = Some(FirstStamp::Sent);
+        }
     }
 
     pub fn overnight_prompt(&self) -> bool {
-        matches!(self.event.as_str(), "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeike" | "Scenario_topstreamer_trakenjoikeikeatonobi")
+        matches!(
+            self.event.as_str(),
+            "Scenario_jikka" | "Scenario_topstreamer_trakenjoikeike" | "Scenario_topstreamer_trakenjoikeikeatonobi"
+        )
     }
 
     pub fn is_phone_call(&self) -> bool {
@@ -230,11 +263,16 @@ impl Active {
         self.branch_duration_ms
     }
 
-    pub fn is_pc_chat(&self) -> bool { self.pc_chat }
+    pub fn is_pc_chat(&self) -> bool {
+        self.pc_chat
+    }
 
     pub fn finished(&self) -> bool {
-        self.rent.is_none() && self.popups.is_none() && self.tutorial_result.is_none()
-            && !self.stamps_locked() && !self.waiting_for_first_stamp()
+        self.rent.is_none()
+            && self.popups.is_none()
+            && self.tutorial_result.is_none()
+            && !self.stamps_locked()
+            && !self.waiting_for_first_stamp()
             && self.dialogue.as_ref().is_none_or(Dialogue::finished)
     }
 }
@@ -266,7 +304,7 @@ pub struct Runner {
     branches: HashMap<String, HashMap<String, BranchOps>>,
     tooltips: Table,
     pub en: bool,
-    
+
     pub last_ending: Option<String>,
 }
 
@@ -291,18 +329,18 @@ impl Runner {
         }
     }
 
-    
     pub fn enqueue(&mut self, name: &str) {
         if crate::uzagarami::is_playable(name) {
             self.queue.push_back(name.to_string());
         }
     }
 
-    
-    
     pub fn take_scripted_ending(&mut self) -> Option<String> {
         let front = self.queue.front()?;
-        if front.starts_with("Ending_") && front != "Ending_Needy" && crate::ending_script::Playback::start(front).is_some() {
+        if front.starts_with("Ending_")
+            && front != "Ending_Needy"
+            && crate::ending_script::Playback::start(front).is_some()
+        {
             return self.queue.pop_front();
         }
         None
@@ -325,28 +363,24 @@ impl Runner {
             crate::events::DayEvent::Event(name) if name == FIRST_STAMP_DAY)
     }
 
-    
-    
     pub fn remove_queued(&mut self, name: &str) {
         self.queue.retain(|n| n != name);
     }
 
-    
-    
     pub fn clear(&mut self) {
         self.queue.clear();
         self.current = None;
     }
 
-    
-    
-    
-    
     pub fn apply_meta_flags(&mut self, g: &mut Game, name: &str) {
         let Some(meta) = self.meta.get(name) else { return };
         let love_action = matches!(name, "Action_PlayMakeLove" | "Action_PlayKimeLove");
         let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
-        for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
+        for (k, v) in meta
+            .flags
+            .iter()
+            .chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending))
+        {
             if k == "nowEnding" && (name == "Scenario_horror_day5_day" || love_action && !love_ending) {
                 continue;
             }
@@ -365,7 +399,10 @@ impl Runner {
 
     pub fn start_ending_bank(&mut self, g: &mut Game) -> bool {
         let horror = g.flags.is_horror && (25..=27).contains(&g.status.get(crate::status::StatusType::DayIndex));
-        if self.current.is_some() || !(g.flags.now_ending || horror) || self.queue.front().map(String::as_str) != Some("Action_HaishinStart") {
+        if self.current.is_some()
+            || !(g.flags.now_ending || horror)
+            || self.queue.front().map(String::as_str) != Some("Action_HaishinStart")
+        {
             return false;
         }
         g.events_history.push(self.queue.pop_front().unwrap());
@@ -374,8 +411,12 @@ impl Runner {
         g.moved = true;
         g.status.set(crate::status::StatusType::Tension, 20);
         g.windows.clean_on_command(false, false);
-        for app in ["Webcam", "NetaChoose"] { g.windows.close_app(app); }
-        for app in ["Jine", "Poketter"] { g.windows.minify_app(app); }
+        for app in ["Webcam", "NetaChoose"] {
+            g.windows.close_app(app);
+        }
+        for app in ["Jine", "Poketter"] {
+            g.windows.minify_app(app);
+        }
         g.windows.new_window("Bank", false);
         true
     }
@@ -400,8 +441,12 @@ impl Runner {
     }
 
     pub fn begin_pc_line(&mut self, g: &mut Game) {
-        let Some(a) = self.current.as_mut().filter(|a| a.pc_before_line.is_some()) else { return };
-        let Some(crate::dialogue::Step::Say(line)) = a.dialogue.as_ref().and_then(Dialogue::current) else { return };
+        let Some(a) = self.current.as_mut().filter(|a| a.pc_before_line.is_some()) else {
+            return;
+        };
+        let Some(crate::dialogue::Step::Say(line)) = a.dialogue.as_ref().and_then(Dialogue::current) else {
+            return;
+        };
         if let Some((_, delta)) = a.pc_before_line.take_if(|(id, _)| *id == line.id) {
             g.status.update(crate::status::StatusType::Stress, delta);
         }
@@ -412,8 +457,15 @@ impl Runner {
             return None;
         }
         let name = self.queue.pop_front()?;
-        if matches!(name.as_str(), "Scenario_horror_day1_day" | "Scenario_horror_day2_day" | "Scenario_horror_day3_day"
-            | "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed" | "Scenario_horror_day5_day") {
+        if matches!(
+            name.as_str(),
+            "Scenario_horror_day1_day"
+                | "Scenario_horror_day2_day"
+                | "Scenario_horror_day3_day"
+                | "Scenario_horror_day4_day"
+                | "Scenario_horror_day4_day_hakkyoed"
+                | "Scenario_horror_day5_day"
+        ) {
             g.shortcuts_enabled = false;
         }
         if name == "Status_Stress1_Night" {
@@ -431,7 +483,9 @@ impl Runner {
         let love_ending = g.status.get(crate::status::StatusType::MadeLoveCounter) >= 6;
         let chat = pc.then(|| Dialogue::pc_chat(&name, &self.lines, self.en)).flatten();
         let tutorial = name == AFTER_TUTORIAL_STREAM;
-        if tutorial { g.executing_action = None; }
+        if tutorial {
+            g.executing_action = None;
+        }
         let tutorial_result = (pc && tutorial).then_some(TutorialResult::Start);
         if tutorial_result.is_none() && chat.is_none() && !after_message(&name) {
             effects::on_event_start(&self.effects, &name, &mut g.status);
@@ -442,9 +496,15 @@ impl Runner {
             let day = g.status.get(StatusType::DayIndex);
             let followers = g.status.get(StatusType::Follower);
             meta.bgm = crate::audio::mainloop_bgm(day, followers, g.flags.is_horror)
-                .into_iter().map(str::to_owned).collect();
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
         }
-        for (k, v) in meta.flags.iter().chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending)) {
+        for (k, v) in meta
+            .flags
+            .iter()
+            .chain(meta.love_ending_flags.iter().filter(|_| love_action && love_ending))
+        {
             if name == "Event_Nerarenai_Night" && k == "inNightBonus" {
                 continue;
             }
@@ -453,9 +513,11 @@ impl Runner {
             }
             apply_flag(g, k, v);
         }
-        let reserved = (name.starts_with("LineWeekDay") || name == "Event_tekiTalk")
-            && g.events_history.last() == Some(&name);
-        if !reserved { g.events_history.push(name.clone()); }
+        let reserved =
+            (name.starts_with("LineWeekDay") || name == "Event_tekiTalk") && g.events_history.last() == Some(&name);
+        if !reserved {
+            g.events_history.push(name.clone());
+        }
         if name == "Event_Rentan_Comeback" {
             g.shortcuts_enabled = false;
             g.windows.new_window("Webcam", true);
@@ -465,7 +527,9 @@ impl Runner {
         let popups = if pc && name == crate::mail::crash_mail_submit() {
             Some(crate::mail::PopupBurst::new(g))
         } else {
-            if rent.is_none() { crate::mail::window_event(g, &name); }
+            if rent.is_none() {
+                crate::mail::window_event(g, &name);
+            }
             None
         };
         if name == "HaishinStart_Ideon" {
@@ -483,8 +547,12 @@ impl Runner {
         }
         if name == "Action_HaishinDark" {
             g.windows.clean_on_command(false, false);
-            for app in ["Webcam", "NetaChoose", "Login", "Bank"] { g.windows.close_app(app); }
-            for app in ["Jine", "Poketter"] { g.windows.minify_app(app); }
+            for app in ["Webcam", "NetaChoose", "Login", "Bank"] {
+                g.windows.close_app(app);
+            }
+            for app in ["Jine", "Poketter"] {
+                g.windows.minify_app(app);
+            }
             g.commands_enabled = false;
             g.shortcuts_enabled = false;
             g.moved = true;
@@ -499,10 +567,15 @@ impl Runner {
         if name == "Event_LongLine" {
             g.pick_trauma();
         }
-        if automatic_command(&name).is_some() || matches!(name.as_str(), "Event_DateHolic" | "Event_Sea" | "Event_LoveJINE" | "Event_Okusan") {
+        if automatic_command(&name).is_some()
+            || matches!(
+                name.as_str(),
+                "Event_DateHolic" | "Event_Sea" | "Event_LoveJINE" | "Event_Okusan"
+            )
+        {
             g.shortcuts_enabled = false;
         }
-        
+
         if let Some((alpha, level)) = scenario_chip(&name) {
             for e in g.get_chip(alpha, level) {
                 self.queue.push_back(e);
@@ -519,14 +592,23 @@ impl Runner {
             .map(String::as_str)
             .or_else(|| event_tooltip(&name))
             .and_then(|id| self.tooltips.find(id))
-            .map(|r| r.str(if self.en { "BodyEn" } else { "BodyJp" }).split_whitespace().collect::<Vec<_>>().join(" "));
+            .map(|r| {
+                r.str(if self.en { "BodyEn" } else { "BodyJp" })
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            });
         let cast = name == "Action_HaishinStart";
-        let yami_final = g.flags.alpha.as_deref() == Some("Yamihaishin") && g.flags.alpha_level == 5 && !g.flags.now_ending;
-        let next: Vec<String> = meta.next.iter()
+        let yami_final =
+            g.flags.alpha.as_deref() == Some("Yamihaishin") && g.flags.alpha_level == 5 && !g.flags.now_ending;
+        let next: Vec<String> = meta
+            .next
+            .iter()
             .chain(meta.love_ending_next.iter().filter(|_| love_action && love_ending))
             .filter(|n| (tutorial || *n != "DayPassing") && (!love_action || love_ending || *n != "Ending_Lust"))
             .filter(|n| !cast || *n != "Ending_Yami" || yami_final)
-            .cloned().collect();
+            .cloned()
+            .collect();
         self.current = Some(Active {
             tutorial_result,
             first_stamp: (pc && name == FIRST_STAMP_DAY).then_some(FirstStamp::Locked),
@@ -589,7 +671,9 @@ impl Runner {
             Reveal(due) if now >= due => {
                 g.status.delta_to_status();
                 for (ms, fx) in actionfx::event_effects(&a.event, &g.status, g.flags.is_horror) {
-                    if ms > 0 { queue.push((now, fx)); }
+                    if ms > 0 {
+                        queue.push((now, fx));
+                    }
                 }
                 Webcam(now + middle)
             }
@@ -605,20 +689,37 @@ impl Runner {
     }
 
     pub fn advance(&mut self) -> bool {
-        let Some(a) = self.current.as_mut().filter(|a| a.rent.is_none() && a.tutorial_result.is_none()) else { return false };
-        if (a.tutorial_chat() || a.pc_chat) && a.dialogue.as_ref().is_some_and(Dialogue::finished) { return false; }
+        let Some(a) = self
+            .current
+            .as_mut()
+            .filter(|a| a.rent.is_none() && a.tutorial_result.is_none())
+        else {
+            return false;
+        };
+        if (a.tutorial_chat() || a.pc_chat) && a.dialogue.as_ref().is_some_and(Dialogue::finished) {
+            return false;
+        }
         a.dialogue.as_mut().is_some_and(Dialogue::advance)
     }
 
     pub fn advance_with_reply(&mut self, g: &mut Game) -> u32 {
         let last_tutorial_line = self.current.as_ref().is_some_and(|a| a.event == FIRST_STAMP_DAY
             && matches!(a.dialogue.as_ref().and_then(|d| d.current()), Some(crate::dialogue::Step::Say(line)) if line.id == "Day1_JINE009"));
-        if !self.advance() { return 0; }
-        if last_tutorial_line { return wait_ms("Constants.MIDDLE"); }
+        if !self.advance() {
+            return 0;
+        }
+        if last_tutorial_line {
+            return wait_ms("Constants.MIDDLE");
+        }
         if let Some(a) = self.current.as_mut() {
-            if a.event.starts_with("LineWeekDay") && a.finished() { return crate::live::MIDDLE; }
+            if a.event.starts_with("LineWeekDay") && a.finished() {
+                return crate::live::MIDDLE;
+            }
             if let Some(reply) = a.dialog_reply.take() {
-                if a.pc_stress != 0 { g.status.update(crate::status::StatusType::Stress, std::mem::take(&mut a.pc_stress)); }
+                if a.pc_stress != 0 {
+                    g.status
+                        .update(crate::status::StatusType::Stress, std::mem::take(&mut a.pc_stress));
+                }
                 match reply {
                     DialogReply::Next(delay) => return delay,
                     DialogReply::Publish => a.publish_dialog(0),
@@ -626,15 +727,20 @@ impl Runner {
                 return a.branch_duration_ms;
             }
         }
-        let Some(a) = self.current.as_mut().filter(|a| a.event == "Scenario_jikka" && a.finished()) else { return 0 };
-        if a.pending_state.is_empty() { return 0; }
+        let Some(a) = self
+            .current
+            .as_mut()
+            .filter(|a| a.event == "Scenario_jikka" && a.finished())
+        else {
+            return 0;
+        };
+        if a.pending_state.is_empty() {
+            return 0;
+        }
         apply_branch_state(&std::mem::take(&mut a.pending_state), g, &mut self.queue);
         wait_ms("Constants.MIDDLE")
     }
 
-    
-    
-    
     pub fn choose(&mut self, g: &mut Game, idx: usize) -> Option<Line> {
         let a = self.current.as_mut()?;
         let d = a.dialogue.as_mut()?;
@@ -643,7 +749,12 @@ impl Runner {
         if a.event == "Event_Dialog" {
             let branches = self.branches.get(&a.event)?;
             let ops = branches.get(&picked.id)?;
-            d.set_skip_ids(other_branch_lines(branches, group.as_deref().unwrap_or_default(), &picked.id, ops));
+            d.set_skip_ids(other_branch_lines(
+                branches,
+                group.as_deref().unwrap_or_default(),
+                &picked.id,
+                ops,
+            ));
             a.choose_dialog(g, ops);
             return Some(picked);
         }
@@ -651,26 +762,47 @@ impl Runner {
             if let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(&picked.id)) {
                 for op in ops.iter().filter(|op| op[0] == "stat" && op[1] == "Stress") {
                     let delta = op[2].as_i64().unwrap_or_default() as i32;
-                    if a.event == "Event_Kurorekishi" { a.pc_stress += delta; }
-                    else if let Some(id) = ops.iter().find(|op| op[0] == "jine").and_then(|op| op[1].as_str()) {
-                        let at = if picked.id.starts_with("Event_Yandeiru001_") { id }
-                            else if picked.id.starts_with("Event_Yandeiru005_") { "Event_Yandeiru009" }
-                            else { "Event_Yandeiru013" };
+                    if a.event == "Event_Kurorekishi" {
+                        a.pc_stress += delta;
+                    } else if let Some(id) = ops.iter().find(|op| op[0] == "jine").and_then(|op| op[1].as_str()) {
+                        let at = if picked.id.starts_with("Event_Yandeiru001_") {
+                            id
+                        } else if picked.id.starts_with("Event_Yandeiru005_") {
+                            "Event_Yandeiru009"
+                        } else {
+                            "Event_Yandeiru013"
+                        };
                         a.pc_before_line = Some((at.into(), delta));
                     }
                 }
             }
         } else if a.event == "Event_Pudding" {
-            a.pc_stress = self.effects.get(&a.event).and_then(|e| e.options.get(&picked.id))
-                .into_iter().flatten().filter(|(stat, _)| stat == "Stress").map(|(_, delta)| *delta).sum();
+            a.pc_stress = self
+                .effects
+                .get(&a.event)
+                .and_then(|e| e.options.get(&picked.id))
+                .into_iter()
+                .flatten()
+                .filter(|(stat, _)| stat == "Stress")
+                .map(|(_, delta)| *delta)
+                .sum();
         } else if a.event == "Event_MV_shuroku" {
             effects::option_stats(&self.effects, &a.event, &picked.id, &mut g.status);
         } else if !matches!(a.event.as_str(), "Event_Sea" | "Event_MailInterview") {
             effects::on_option(&self.effects, &a.event, &picked.id, &mut g.status);
         }
-        let Some(branches) = self.branches.get(&a.event) else { return Some(picked) };
-        let Some(ops) = branches.get(&picked.id) else { return Some(picked) };
-        d.set_skip_ids(other_branch_lines(branches, group.as_deref().unwrap_or_default(), &picked.id, ops));
+        let Some(branches) = self.branches.get(&a.event) else {
+            return Some(picked);
+        };
+        let Some(ops) = branches.get(&picked.id) else {
+            return Some(picked);
+        };
+        d.set_skip_ids(other_branch_lines(
+            branches,
+            group.as_deref().unwrap_or_default(),
+            &picked.id,
+            ops,
+        ));
         if a.pc_chat || a.tutorial_chat() {
             a.branch_duration_ms = branch_elapsed(ops, Some("jine"));
             return Some(picked);
@@ -690,7 +822,11 @@ impl Runner {
         } else if a.event == "Event_Sea" {
             a.sea_trip = picked.id == "Event_Sea_JINE002_Option001";
             if a.sea_trip {
-                a.branch_fx = actionfx::sea_trip(&g.status, g.flags.is_horror, g.flags.now_ending_name.as_deref() == Some("Ginga"));
+                a.branch_fx = actionfx::sea_trip(
+                    &g.status,
+                    g.flags.is_horror,
+                    g.flags.now_ending_name.as_deref() == Some("Ginga"),
+                );
             } else {
                 a.branch_duration_ms = branch_elapsed(ops, Some("jine"));
             }
@@ -703,25 +839,36 @@ impl Runner {
             a.branch_duration_ms = branch_elapsed(ops, stop);
             if let Some(id) = &a.pending_action {
                 let t = branch_elapsed(ops, Some("action"));
-                a.branch_fx.extend(actionfx::effects(id, &g.status, g.flags.is_horror, &mut |_| 0).into_iter().map(|(at, fx)| (t + at, fx)));
-                a.branch_fx.extend(actionfx::shader_ops(&format!("Action_{id}")).into_iter().map(|(at, fx)| (t + at, fx)));
-                a.branch_duration_ms = a.branch_duration_ms.max(t + actionfx::duration_ms(id, &g.status, g.flags.is_horror));
+                a.branch_fx.extend(
+                    actionfx::effects(id, &g.status, g.flags.is_horror, &mut |_| 0)
+                        .into_iter()
+                        .map(|(at, fx)| (t + at, fx)),
+                );
+                a.branch_fx.extend(
+                    actionfx::shader_ops(&format!("Action_{id}"))
+                        .into_iter()
+                        .map(|(at, fx)| (t + at, fx)),
+                );
+                a.branch_duration_ms = a
+                    .branch_duration_ms
+                    .max(t + actionfx::duration_ms(id, &g.status, g.flags.is_horror));
             }
             a.branch_duration_ms = a.branch_duration_ms.max(fx_duration(&a.branch_fx));
         }
         Some(picked)
     }
 
-    
-    
-    
     pub fn fire_line_branch(&mut self, g: &mut Game, line_id: &str) -> bool {
         let Some(a) = self.current.as_mut() else { return false };
-        if a.overnight_prompt() && line_id.ends_with("_pi") { return false; }
+        if a.overnight_prompt() && line_id.ends_with("_pi") {
+            return false;
+        }
         if line_id.contains("_Option") || a.fired_lines.iter().any(|x| x == line_id) {
             return false;
         }
-        let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(line_id)) else { return false };
+        let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(line_id)) else {
+            return false;
+        };
         a.fired_lines.push(line_id.to_string());
         defer_branch_state(ops, g, &mut self.queue, &mut a.pending_state);
         let fx = branch_ops_fx(ops, g, &mut a.pending_ending, &mut a.pending_achv);
@@ -730,13 +877,20 @@ impl Runner {
         true
     }
 
-    
     pub fn horror_finale(&mut self, g: &mut Game) -> bool {
-        let Some(a) = self.current.as_mut().filter(|a| a.event == "Scenario_horror_day5_day") else { return false };
+        let Some(a) = self.current.as_mut().filter(|a| a.event == "Scenario_horror_day5_day") else {
+            return false;
+        };
         let reply = "Ending_KowaiInternet_Day5_LINE023_pi";
-        if a.fired_lines.iter().any(|id| id == reply) { return false; }
-        let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(reply)) else { return false };
-        let Some(last) = ops.iter().rposition(|op| op[0] == "jine") else { return false };
+        if a.fired_lines.iter().any(|id| id == reply) {
+            return false;
+        }
+        let Some(ops) = self.branches.get(&a.event).and_then(|b| b.get(reply)) else {
+            return false;
+        };
+        let Some(last) = ops.iter().rposition(|op| op[0] == "jine") else {
+            return false;
+        };
         let tail = &ops[last + 1..];
         a.fired_lines.push(reply.into());
         defer_branch_state(tail, g, &mut self.queue, &mut a.pending_state);
@@ -746,13 +900,20 @@ impl Runner {
     }
 
     pub fn take_branch_fx(&mut self) -> Vec<(u32, Fx)> {
-        self.current.as_mut().map(|a| std::mem::take(&mut a.branch_fx)).unwrap_or_default()
+        self.current
+            .as_mut()
+            .map(|a| std::mem::take(&mut a.branch_fx))
+            .unwrap_or_default()
     }
 
     pub fn apply_scheduled_state(&mut self, g: &mut Game, op: &Value) {
         let Some(a) = self.current.as_mut() else { return };
-        if a.event == "Event_Wishlist_day1" && !a.finished() { return; }
-        let Some(pos) = a.pending_state.iter().position(|pending| pending == op) else { return };
+        if a.event == "Event_Wishlist_day1" && !a.finished() {
+            return;
+        }
+        let Some(pos) = a.pending_state.iter().position(|pending| pending == op) else {
+            return;
+        };
         a.pending_state.remove(pos);
         apply_branch_state(std::slice::from_ref(op), g, &mut self.queue);
     }
@@ -776,12 +937,16 @@ impl Runner {
         ready
     }
 
-    
-    
     pub fn wait_for_rent(&mut self, g: &mut Game, now: u64, skip: bool) -> bool {
-        let Some(active) = self.current.as_mut() else { return false };
-        let Some(intro) = active.rent.as_mut() else { return false };
-        if !intro.tick(g, now, skip) { return true; }
+        let Some(active) = self.current.as_mut() else {
+            return false;
+        };
+        let Some(intro) = active.rent.as_mut() else {
+            return false;
+        };
+        if !intro.tick(g, now, skip) {
+            return true;
+        }
         active.rent = None;
         skip
     }
@@ -797,11 +962,16 @@ impl Runner {
     pub fn schedule_automatic_command(&mut self, g: &Game) -> Option<u32> {
         let a = self.current.as_mut()?;
         let (id, delay, tail) = automatic_command(&a.event)?;
-        if !a.finished() || a.pending_action.is_some() || !g.notifications.list().is_empty() { return None; }
+        if !a.finished() || a.pending_action.is_some() || !g.notifications.list().is_empty() {
+            return None;
+        }
         a.pending_action = Some(id.into());
         let cues = actionfx::effects(id, &g.status, g.flags.is_horror, &mut |_| 0);
-        a.branch_fx.extend(cues.into_iter().chain(actionfx::shader_ops(&format!("Action_{id}")))
-            .map(|(at, fx)| (delay + at, fx)));
+        a.branch_fx.extend(
+            cues.into_iter()
+                .chain(actionfx::shader_ops(&format!("Action_{id}")))
+                .map(|(at, fx)| (delay + at, fx)),
+        );
         let duration = delay + actionfx::duration_ms(id, &g.status, g.flags.is_horror);
         a.branch_duration_ms = duration.max(fx_duration(&a.branch_fx)) + tail;
         Some(a.branch_duration_ms)
@@ -809,28 +979,60 @@ impl Runner {
 
     fn notify_time_passing(&mut self, g: &mut Game, time: i32) {
         let part = g.status.get(crate::status::StatusType::DayPart);
-        let lang = g.notifications.lang.unwrap_or(if self.en { crate::stream::Lang::En } else { crate::stream::Lang::Jp });
-        g.notifications.add_time_passing_lang(time, part, crate::master::system_text_cached(), lang);
+        let lang = g.notifications.lang.unwrap_or(if self.en {
+            crate::stream::Lang::En
+        } else {
+            crate::stream::Lang::Jp
+        });
+        g.notifications
+            .add_time_passing_lang(time, part, crate::master::system_text_cached(), lang);
         self.queue.clear();
     }
 
     pub fn finish(&mut self, g: &mut Game) -> Option<String> {
         if let Some(a) = self.current.as_mut() {
             if a.event == "Event_DateHolic" {
-                if !a.finished() || !g.notifications.list().is_empty() { return None; }
+                if !a.finished() || !g.notifications.list().is_empty() {
+                    return None;
+                }
                 a.pending_unclose = Some("GoOut".into());
             } else if let Some((id, _, _)) = automatic_command(&a.event) {
-                if !a.finished() || !g.notifications.list().is_empty() { return None; }
+                if !a.finished() || !g.notifications.list().is_empty() {
+                    return None;
+                }
                 a.pending_action.get_or_insert_with(|| id.into());
             }
         }
-        if self.current.as_ref().is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some()) {
+        if self
+            .current
+            .as_ref()
+            .is_some_and(|a| a.drain.is_some() || a.popups.is_some() || a.rent.is_some())
+        {
             return None;
         }
-        if self.current.as_ref().is_some_and(|a| (a.overnight_prompt() || a.pc_chat || a.tutorial_chat() || after_message(&a.event) || matches!(a.event.as_str(),
-            "Event_Pudding" | "Event_Sea" | "Event_MailInterview" | "Event_Rentan_Comeback" | "Event_Nerarenai_Night"
-            | "Event_Okusan" | "Event_LoveJINE" | "Event_Hairstyle" | "Event_Wishlist_day1" | "Scenario_horror_day1_day"
-            | "Scenario_horror_day4_day" | "Scenario_horror_day4_day_hakkyoed" | "Scenario_horror_day5_day")) && !a.finished()) {
+        if self.current.as_ref().is_some_and(|a| {
+            (a.overnight_prompt()
+                || a.pc_chat
+                || a.tutorial_chat()
+                || after_message(&a.event)
+                || matches!(
+                    a.event.as_str(),
+                    "Event_Pudding"
+                        | "Event_Sea"
+                        | "Event_MailInterview"
+                        | "Event_Rentan_Comeback"
+                        | "Event_Nerarenai_Night"
+                        | "Event_Okusan"
+                        | "Event_LoveJINE"
+                        | "Event_Hairstyle"
+                        | "Event_Wishlist_day1"
+                        | "Scenario_horror_day1_day"
+                        | "Scenario_horror_day4_day"
+                        | "Scenario_horror_day4_day_hakkyoed"
+                        | "Scenario_horror_day5_day"
+                ))
+                && !a.finished()
+        }) {
             return None;
         }
         let a = self.current.take()?;
@@ -851,8 +1053,12 @@ impl Runner {
         if a.event == "Event_MailInterview" {
             g.status.update(crate::status::StatusType::Stress, -1);
         }
-        if let Some((_, delta)) = a.pc_before_line { g.status.update(crate::status::StatusType::Stress, delta); }
-        if a.pc_stress != 0 { g.status.update(crate::status::StatusType::Stress, a.pc_stress); }
+        if let Some((_, delta)) = a.pc_before_line {
+            g.status.update(crate::status::StatusType::Stress, delta);
+        }
+        if a.pc_stress != 0 {
+            g.status.update(crate::status::StatusType::Stress, a.pc_stress);
+        }
         apply_branch_state(&a.pending_state, g, &mut self.queue);
         if let Some(app) = &a.pending_unclose {
             g.windows.new_window(app, a.event == "Event_DateHolic");
@@ -866,7 +1072,11 @@ impl Runner {
                     apply_flag(g, "nowEnding", "EndingType.Ending_Lust");
                     self.queue.push_back("Ending_Lust".into());
                 }
-                let tweet = if count < 6 { g.love_tweet(&tweets, id, &mut |_| 0) } else { None };
+                let tweet = if count < 6 {
+                    g.love_tweet(&tweets, id, &mut |_| 0)
+                } else {
+                    None
+                };
                 g.status.update(crate::status::StatusType::MadeLoveCounter, 1);
                 tweet
             } else {
@@ -889,7 +1099,10 @@ impl Runner {
                 g.shortcuts_enabled = true;
             }
         }
-        if matches!(a.event.as_str(), "Scenario_horror_day2_day" | "Scenario_horror_day3_day_AfterSine") {
+        if matches!(
+            a.event.as_str(),
+            "Scenario_horror_day2_day" | "Scenario_horror_day3_day_AfterSine"
+        ) {
             self.queue.extend(g.advance_event_time(2));
         }
         for n in &a.next {
@@ -915,32 +1128,44 @@ impl Runner {
         Some(a.event)
     }
 
-    
     pub fn take_last_ending(&mut self) -> Option<String> {
         self.last_ending.take()
     }
 }
-
-
 
 fn defer_branch_state(ops: &[Value], _g: &mut Game, _queue: &mut VecDeque<String>, pending: &mut Vec<Value>) {
     pending.extend(ops.iter().filter(|op| is_branch_state(op)).cloned());
 }
 
 fn is_branch_state(op: &Value) -> bool {
-    matches!(op.get(0).and_then(Value::as_str), Some("wishlist" | "statmax" | "clear" | "tdelta" | "timePassing" | "shortcuts" | "water" | "minify" | "commands"))
+    matches!(
+        op.get(0).and_then(Value::as_str),
+        Some(
+            "wishlist" | "statmax" | "clear" | "tdelta" | "timePassing" | "shortcuts" | "water" | "minify" | "commands"
+        )
+    )
 }
 
 fn fx_duration(fx: &[(u32, Fx)]) -> u32 {
-    fx.iter().map(|(t, fx)| t + match fx {
-        Fx::Shader { dur, .. } => (dur.max(0.0) * 1000.0) as u32,
-        _ => 0,
-    }).max().unwrap_or(0)
+    fx.iter()
+        .map(|(t, fx)| {
+            t + match fx {
+                Fx::Shader { dur, .. } => (dur.max(0.0) * 1000.0) as u32,
+                _ => 0,
+            }
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 fn apply_branch_state(ops: &[Value], g: &mut Game, queue: &mut VecDeque<String>) {
     for op in ops {
-        if op.as_array().and_then(|a| a.last()).and_then(Value::as_str).is_some_and(|cond| (cond == "isHorror" || cond.starts_with("stat:")) && !branch_cond_ok(g, cond)) {
+        if op
+            .as_array()
+            .and_then(|a| a.last())
+            .and_then(Value::as_str)
+            .is_some_and(|cond| (cond == "isHorror" || cond.starts_with("stat:")) && !branch_cond_ok(g, cond))
+        {
             continue;
         }
         match op.get(0).and_then(Value::as_str) {
@@ -960,7 +1185,12 @@ fn apply_branch_state(ops: &[Value], g: &mut Game, queue: &mut VecDeque<String>)
                 }
             }
             Some("statmax") => {
-                if let (Some(ty), Some(value)) = (op.get(1).and_then(Value::as_str).and_then(crate::status::StatusType::from_name), op.get(2).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok())) {
+                if let (Some(ty), Some(value)) = (
+                    op.get(1)
+                        .and_then(Value::as_str)
+                        .and_then(crate::status::StatusType::from_name),
+                    op.get(2).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
+                ) {
                     g.status.set_max(ty, value);
                 }
             }
@@ -1002,13 +1232,27 @@ fn branch_elapsed(ops: &[Value], stop: Option<&str>) -> u32 {
     t
 }
 
-fn branch_ops_fx(ops: &[Value], g: &Game, pending_ending: &mut Option<String>, pending_achv: &mut Option<String>) -> Vec<(u32, Fx)> {
-    let (yami, love) = (g.status.get(crate::status::StatusType::Yami), g.status.get(crate::status::StatusType::Love));
+fn branch_ops_fx(
+    ops: &[Value],
+    g: &Game,
+    pending_ending: &mut Option<String>,
+    pending_achv: &mut Option<String>,
+) -> Vec<(u32, Fx)> {
+    let (yami, love) = (
+        g.status.get(crate::status::StatusType::Yami),
+        g.status.get(crate::status::StatusType::Love),
+    );
     let mut t = 0u32;
     let mut fx: Vec<(u32, Fx)> = vec![];
     for op in ops {
-        let Some(kind) = op.as_array().and_then(|a| a.first()).and_then(Value::as_str) else { continue };
-        let arg = op.as_array().and_then(|a| a.get(1)).and_then(Value::as_str).unwrap_or("");
+        let Some(kind) = op.as_array().and_then(|a| a.first()).and_then(Value::as_str) else {
+            continue;
+        };
+        let arg = op
+            .as_array()
+            .and_then(|a| a.get(1))
+            .and_then(Value::as_str)
+            .unwrap_or("");
         let cond = op.as_array().and_then(|a| a.get(2)).and_then(Value::as_str);
         let live = cond.is_none_or(|c| branch_cond_ok(g, c));
         match kind {
@@ -1031,29 +1275,77 @@ fn branch_ops_fx(ops: &[Value], g: &Game, pending_ending: &mut Option<String>, p
             "tweet" if live => fx.push((t, Fx::Tweet(arg.into()))),
             "window" if live => fx.push((t, Fx::Window(arg.into()))),
             "close" if live => fx.push((t, Fx::Close(arg.into()))),
-            "shader" if live => fx.push((t, Fx::Shader { op: arg.into(), kind: String::new(), weight: 1.0, dur: 0.0, ease: String::new(), cond: None })),
-            "shader_set" if live => fx.push((t, Fx::Shader { op: "set".into(), kind: arg.into(), weight: 1.0, dur: 0.0, ease: String::new(), cond: None })),
-            "shader_calm" if live => fx.push((t, Fx::Shader { op: "calm".into(), kind: String::new(), weight: 0.0, dur: arg.parse().unwrap_or(16.0), ease: "Linear".into(), cond: None })),
-            "webcam" if live && arg == "WatchSp" => fx.push((t, Fx::Anim(crate::webcam::action_clip(crate::webcam::Action::WatchSp, yami, love, g.flags.is_horror)))),
+            "shader" if live => fx.push((
+                t,
+                Fx::Shader {
+                    op: arg.into(),
+                    kind: String::new(),
+                    weight: 1.0,
+                    dur: 0.0,
+                    ease: String::new(),
+                    cond: None,
+                },
+            )),
+            "shader_set" if live => fx.push((
+                t,
+                Fx::Shader {
+                    op: "set".into(),
+                    kind: arg.into(),
+                    weight: 1.0,
+                    dur: 0.0,
+                    ease: String::new(),
+                    cond: None,
+                },
+            )),
+            "shader_calm" if live => fx.push((
+                t,
+                Fx::Shader {
+                    op: "calm".into(),
+                    kind: String::new(),
+                    weight: 0.0,
+                    dur: arg.parse().unwrap_or(16.0),
+                    ease: "Linear".into(),
+                    cond: None,
+                },
+            )),
+            "webcam" if live && arg == "WatchSp" => fx.push((
+                t,
+                Fx::Anim(crate::webcam::action_clip(
+                    crate::webcam::Action::WatchSp,
+                    yami,
+                    love,
+                    g.flags.is_horror,
+                )),
+            )),
             "webcam" if live && arg == "RandomizeAmeAnimation" => fx.push((t, Fx::RandomizeAme)),
-            
+
             "call" if live && arg == "GoOut" => {
-                fx.extend(actionfx::sea_trip(&g.status, g.flags.is_horror, false).into_iter().map(|(at, f)| (t + at, f)));
+                fx.extend(
+                    actionfx::sea_trip(&g.status, g.flags.is_horror, false)
+                        .into_iter()
+                        .map(|(at, f)| (t + at, f)),
+                );
                 t += actionfx::SEA_TRIP_MS;
             }
             "webcam" if live && arg == "GoOut" => {
-                fx.push((t, Fx::Anim(crate::webcam::action_clip(crate::webcam::Action::GoOut, yami, love, g.flags.is_horror))));
+                fx.push((
+                    t,
+                    Fx::Anim(crate::webcam::action_clip(
+                        crate::webcam::Action::GoOut,
+                        yami,
+                        love,
+                        g.flags.is_horror,
+                    )),
+                ));
             }
             "ending" => *pending_ending = Some(arg.trim_start_matches("Ending_").to_string()),
             "achv" => *pending_achv = Some(arg.to_string()),
-            
-            
+
             _ => {}
         }
     }
     fx
 }
-
 
 fn other_branch_lines(
     branches: &HashMap<String, BranchOps>,
@@ -1062,7 +1354,8 @@ fn other_branch_lines(
     picked_ops: &BranchOps,
 ) -> Vec<String> {
     let mut seen: std::collections::HashSet<_> = jine_ids(picked_ops).collect();
-    choices.iter()
+    choices
+        .iter()
         .filter(|choice| choice.as_str() != picked)
         .filter_map(|choice| branches.get(choice))
         .flat_map(jine_ids)
@@ -1077,18 +1370,25 @@ fn jine_ids(ops: &BranchOps) -> impl Iterator<Item = &str> {
         .filter_map(|o| o.as_array().and_then(|a| a.get(1)).and_then(Value::as_str))
 }
 
-
 fn branch_cond_ok(g: &Game, cond: &str) -> bool {
     if cond == "isHorror" {
         return g.flags.is_horror;
     }
-    let Some(rest) = cond.strip_prefix("stat:") else { return false };
-    let Some(pos) = rest.find(|c: char| matches!(c, '=' | '!' | '>' | '<')) else { return false };
+    let Some(rest) = cond.strip_prefix("stat:") else {
+        return false;
+    };
+    let Some(pos) = rest.find(|c: char| matches!(c, '=' | '!' | '>' | '<')) else {
+        return false;
+    };
     let expr = &rest[pos..];
     let oplen = expr.chars().take_while(|c| matches!(c, '=' | '!' | '>' | '<')).count();
     let op = &expr[..oplen];
-    let Some(v) = expr[oplen..].trim().parse::<i32>().ok() else { return false };
-    let Some(ty) = crate::status::StatusType::from_name(rest[..pos].trim()) else { return false };
+    let Some(v) = expr[oplen..].trim().parse::<i32>().ok() else {
+        return false;
+    };
+    let Some(ty) = crate::status::StatusType::from_name(rest[..pos].trim()) else {
+        return false;
+    };
     let cur = g.status.get(ty);
     match op {
         "==" => cur == v,
@@ -1134,7 +1434,9 @@ mod tests {
             assert!(!m.flags.iter().any(|(k, _)| k == "nowEnding"));
             assert_eq!(m.love_ending_next, ["Ending_Lust"]);
             let source = std::fs::read_to_string(format!("decomp/ngov3/{name}.cs")).unwrap();
-            assert!(source.contains("switch (SingletonMonoBehaviour<StatusManager>.Instance.GetStatus(StatusType.MadeLoveCounter))"));
+            assert!(source.contains(
+                "switch (SingletonMonoBehaviour<StatusManager>.Instance.GetStatus(StatusType.MadeLoveCounter))"
+            ));
             for count in [0, 5, 6, 7] {
                 let mut g = Game::new();
                 g.status.set(StatusType::MadeLoveCounter, count);
@@ -1154,7 +1456,9 @@ mod tests {
         let mut g = Game::new();
         g.status.set(StatusType::DayIndex, 15);
         let mut r = Runner::new();
-        for event in g.next_morning(&mut |_| 99) { r.enqueue(&event); }
+        for event in g.next_morning(&mut |_| 99) {
+            r.enqueue(&event);
+        }
         r.start_next(&mut g).unwrap();
         let tweets = crate::master::tweet();
         while let Some(step) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
@@ -1166,7 +1470,9 @@ mod tests {
             for (_, fx) in r.take_branch_fx() {
                 match fx {
                     Fx::Tweet(id) => g.add_tweet(&tweets, &id),
-                    Fx::ShootTweets => { g.shoot_all_tweets(); }
+                    Fx::ShootTweets => {
+                        g.shoot_all_tweets();
+                    }
                     Fx::Drain(kind) => {
                         r.begin_drain(kind);
                         assert!(r.poll_drain(g.notifications.is_empty(), g.tweet_queue.is_empty()));
@@ -1184,19 +1490,31 @@ mod tests {
 
     #[test]
     fn dialog_points_select_final_tweet_at_thresholds() {
-        for (points, expected) in [(0, "Bad"), (2, "Bad"), (3, "Normal"), (6, "Normal"), (7, "Good"), (8, "Good")] {
+        for (points, expected) in [
+            (0, "Bad"),
+            (2, "Bad"),
+            (3, "Normal"),
+            (6, "Normal"),
+            (7, "Good"),
+            (8, "Good"),
+        ] {
             let mut g = Game::new();
             let mut r = Runner::new();
             r.enqueue("Event_Dialog");
             r.start_next(&mut g).unwrap();
             for n in 0..8 {
-                while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+                while matches!(
+                    r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+                    Some(Step::Say(_))
+                ) {
                     assert!(r.advance());
                 }
                 r.choose(&mut g, if n < points { 0 } else { 2 }).unwrap();
                 let fx = r.take_branch_fx();
                 if n == 7 {
-                    assert!(fx.iter().any(|(_, f)| *f == Fx::Tweet(format!("Event_Dialog_Tweet_{expected}"))));
+                    assert!(fx
+                        .iter()
+                        .any(|(_, f)| *f == Fx::Tweet(format!("Event_Dialog_Tweet_{expected}"))));
                     let tweet_at = fx.iter().find(|(_, f)| matches!(f, Fx::Tweet(_))).unwrap().0;
                     assert!(fx.contains(&(tweet_at + 8800, Fx::Drain(actionfx::DrainKind::Tweets))));
                     assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), tweet_at + 13200);
@@ -1211,12 +1529,25 @@ mod tests {
     fn short_jine_events_apply_stress_only_after_the_last_message() {
         let mut r = Runner::new();
         for (event, messages, delta) in [
-            ("4timesJINE", 4, 2), ("Antherline", 3, -1), ("Anxiety", 6, 2),
-            ("Approval", 2, -1), ("Brokenphone", 2, 3), ("Choudare", 1, 1),
-            ("Chyoroin", 4, -1), ("Damon", 3, 1), ("Doubt", 2, 1),
-            ("Dox", 3, -1), ("HelpJINE", 3, -1), ("Kasoworry", 1, 1),
-            ("Nickname", 6, -1), ("OpenGinga", 4, -1), ("Singlebed", 2, 1),
-            ("Sokubaku", 4, -1), ("Suggest", 3, 1), ("Suki10", 2, -1), ("Urge", 1, -1),
+            ("4timesJINE", 4, 2),
+            ("Antherline", 3, -1),
+            ("Anxiety", 6, 2),
+            ("Approval", 2, -1),
+            ("Brokenphone", 2, 3),
+            ("Choudare", 1, 1),
+            ("Chyoroin", 4, -1),
+            ("Damon", 3, 1),
+            ("Doubt", 2, 1),
+            ("Dox", 3, -1),
+            ("HelpJINE", 3, -1),
+            ("Kasoworry", 1, 1),
+            ("Nickname", 6, -1),
+            ("OpenGinga", 4, -1),
+            ("Singlebed", 2, 1),
+            ("Sokubaku", 4, -1),
+            ("Suggest", 3, 1),
+            ("Suki10", 2, -1),
+            ("Urge", 1, -1),
         ] {
             let mut g = Game::new();
             g.status.set(StatusType::Stress, 50);
@@ -1225,7 +1556,9 @@ mod tests {
             r.start_next(&mut g).unwrap();
             let mut count = 0;
             while let Some(Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
-                if !line.id.starts_with("Jine_Label") { count += 1; }
+                if !line.id.starts_with("Jine_Label") {
+                    count += 1;
+                }
                 assert_eq!(g.status.get(StatusType::Stress), 50, "{event}");
                 assert!(r.finish(&mut g).is_none());
                 assert!(r.advance());
@@ -1256,11 +1589,16 @@ mod tests {
             assert!(r.finish(&mut g).is_none());
             assert_eq!(g.status.get(StatusType::Stress), 39);
             let posts = g.shoot_all_tweets();
-            if gift == 3 { assert!(posts.is_empty()); } else {
+            if gift == 3 {
+                assert!(posts.is_empty());
+            } else {
                 let id = format!("Event_Wishlist_Tweet00{gift}");
                 assert!(!posts.is_empty());
                 assert!(posts.iter().all(|(name, _, day)| name == &id && *day == 6));
-                assert_eq!(posts.len(), crate::tweetfetch::valid_variants(&crate::master::tweet(), &id).len());
+                assert_eq!(
+                    posts.len(),
+                    crate::tweetfetch::valid_variants(&crate::master::tweet(), &id).len()
+                );
             }
         }
     }
@@ -1281,7 +1619,9 @@ mod tests {
         for n in 1..=9 {
             assert!(!g.awaiting_notification());
             assert!(r.finish(&mut g).is_none());
-            let Some(Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() else { panic!() };
+            let Some(Step::Say(line)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() else {
+                panic!()
+            };
             assert_eq!(line.id, format!("Event_Rentan_Comeback{n:03}"));
             r.advance();
         }
@@ -1294,7 +1634,9 @@ mod tests {
         let click = notes.click(notes.list()[0].id, &mut g).unwrap();
         g.notifications = notes;
         assert_eq!(click.events, ["TimePassing3"]);
-        for event in g.run_time_passing_event(3) { r.enqueue(&event); }
+        for event in g.run_time_passing_event(3) {
+            r.enqueue(&event);
+        }
         assert_eq!(r.start_next_pc(&mut g).unwrap().event, "DayPassing");
         r.finish(&mut g).unwrap();
         assert_eq!(g.status.get(StatusType::DayIndex), 13);
@@ -1313,7 +1655,10 @@ mod tests {
             let mut last = String::new();
             for _ in 0..16 {
                 match r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
-                    Some(Step::Say(line)) => { last = line.id.clone(); r.advance(); }
+                    Some(Step::Say(line)) => {
+                        last = line.id.clone();
+                        r.advance();
+                    }
                     Some(Step::Choice(opts)) => {
                         assert_eq!(opts.len(), 3);
                         r.choose(&mut g, choice).unwrap();
@@ -1349,19 +1694,29 @@ mod tests {
                 r.start_next_mode(&mut g, pc).unwrap();
                 assert_eq!(g.status.get(DayPart), part);
                 assert_eq!(g.status.day_part_remaining_ms, 1800);
-                assert!(!actionfx::event_effects(event, &g.status, false).iter().any(|(_, fx)| matches!(fx, Fx::Time(_))));
+                assert!(!actionfx::event_effects(event, &g.status, false)
+                    .iter()
+                    .any(|(_, fx)| matches!(fx, Fx::Time(_))));
                 let mut prompts = 0;
                 for _ in 0..10 {
                     match r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
-                        Some(Step::Say(_)) => { r.advance(); }
-                        Some(Step::Choice(_)) => { r.choose(&mut g, choice).unwrap(); prompts += 1; }
+                        Some(Step::Say(_)) => {
+                            r.advance();
+                        }
+                        Some(Step::Choice(_)) => {
+                            r.choose(&mut g, choice).unwrap();
+                            prompts += 1;
+                        }
                         None => break,
                     }
                 }
                 assert_eq!(prompts, 1);
                 assert!(r.current.as_ref().unwrap().finished());
                 r.finish(&mut g).unwrap();
-                assert_eq!((g.status.get(DayPart), g.status.get(Stress), g.status.get(Yami)), (part, stress, yami));
+                assert_eq!(
+                    (g.status.get(DayPart), g.status.get(Stress), g.status.get(Yami)),
+                    (part, stress, yami)
+                );
             }
         }
     }
@@ -1375,8 +1730,11 @@ mod tests {
         assert!(actionfx::event_effects("Event_DateHolic", &g.status, false).is_empty());
         assert!(!g.shortcuts_enabled);
         assert!(r.finish(&mut g).is_none());
-        for _ in 0..3 { r.advance(); }
-        g.notifications.add_day_passing_lang(crate::master::system_text_cached(), crate::stream::Lang::En);
+        for _ in 0..3 {
+            r.advance();
+        }
+        g.notifications
+            .add_day_passing_lang(crate::master::system_text_cached(), crate::stream::Lang::En);
         assert!(r.finish(&mut g).is_none());
         assert!(!g.windows.is_app_open("GoOut"));
         g.notifications.clean();
@@ -1386,7 +1744,11 @@ mod tests {
 
     #[test]
     fn automatic_events_wait_for_notifications_and_execute_once() {
-        for (event, cmd, count) in [("Event_Limit", "SleepToTomorrow3", 4), ("Event_Gameholic", "EntameGame", 1), ("Event_Wishlist_day2_4", "PlayMakeLove", 1)] {
+        for (event, cmd, count) in [
+            ("Event_Limit", "SleepToTomorrow3", 4),
+            ("Event_Gameholic", "EntameGame", 1),
+            ("Event_Wishlist_day2_4", "PlayMakeLove", 1),
+        ] {
             let mut g = Game::new();
             g.status.set(StatusType::DayIndex, 12);
             let mut r = Runner::new();
@@ -1401,7 +1763,8 @@ mod tests {
                 assert!(lines <= count + 1, "{event}");
             }
             assert_eq!(lines, count + 1, "{event}");
-            g.notifications.add_day_passing_lang(crate::master::system_text_cached(), crate::stream::Lang::En);
+            g.notifications
+                .add_day_passing_lang(crate::master::system_text_cached(), crate::stream::Lang::En);
             assert!(r.schedule_automatic_command(&g).is_none());
             assert!(r.finish(&mut g).is_none());
             g.notifications.clean();
@@ -1418,7 +1781,9 @@ mod tests {
                 let click = notes.click(notes.list()[0].id, &mut g).unwrap();
                 g.notifications = notes;
                 assert_eq!(click.events, ["TimePassing3"]);
-                for event in g.run_time_passing_event(3) { r.enqueue(&event); }
+                for event in g.run_time_passing_event(3) {
+                    r.enqueue(&event);
+                }
                 assert_eq!(r.start_next_pc(&mut g).unwrap().event, "DayPassing");
                 r.finish(&mut g).unwrap();
                 assert_eq!(g.status.get(StatusType::DayIndex), 13);
@@ -1433,12 +1798,17 @@ mod tests {
         r.enqueue("Event_Okusan");
         r.start_next(&mut g).unwrap();
         assert!(r.finish(&mut g).is_none());
-        while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+        while matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(Step::Say(_))
+        ) {
             r.advance();
         }
         assert_eq!(r.choose(&mut g, 0).unwrap().id, "Event_Okusan002_Option1");
         for id in ["Event_Okusan004", "Event_Okusan005"] {
-            assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(line)) if line.id == id));
+            assert!(
+                matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(line)) if line.id == id)
+            );
             assert!(r.finish(&mut g).is_none());
             assert!(!g.windows.is_app_open("GoOut"));
             r.advance();
@@ -1458,15 +1828,25 @@ mod tests {
             r.enqueue("Event_LoveJINE");
             r.start_next(&mut g).unwrap();
             assert!(!g.shortcuts_enabled);
-            while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+            while matches!(
+                r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+                Some(Step::Say(_))
+            ) {
                 r.advance();
             }
             r.choose(&mut g, 0).unwrap();
             let a = r.current.as_ref().unwrap();
-            assert!(a.branch_duration_ms() >= 4550 + actionfx::duration_ms("PlayMakeLove", &g.status, g.flags.is_horror));
-            assert!(a.branch_fx.iter().any(|(_, fx)| matches!(fx, Fx::Shader { kind, .. } if kind == "Otona")));
+            assert!(
+                a.branch_duration_ms() >= 4550 + actionfx::duration_ms("PlayMakeLove", &g.status, g.flags.is_horror)
+            );
+            assert!(a
+                .branch_fx
+                .iter()
+                .any(|(_, fx)| matches!(fx, Fx::Shader { kind, .. } if kind == "Otona")));
             assert!(!g.moved);
-            assert!(matches!(a.dialogue.as_ref().unwrap().current(), Some(Step::Say(line)) if line.id == "Event_LoveJINE_JINE002"));
+            assert!(
+                matches!(a.dialogue.as_ref().unwrap().current(), Some(Step::Say(line)) if line.id == "Event_LoveJINE_JINE002")
+            );
             assert!(r.finish(&mut g).is_none());
             assert_eq!(g.status.get(StatusType::MadeLoveCounter), count);
             r.advance();
@@ -1481,10 +1861,13 @@ mod tests {
     #[test]
     fn okusan_and_lovejine_branches_extract_event_commands() {
         let b = load_branches();
-        assert!(b["Event_Okusan"]["Event_Okusan002_Option2"].contains(&serde_json::json!(["action", "PlayIchatukuIchatuku"])));
+        assert!(b["Event_Okusan"]["Event_Okusan002_Option2"]
+            .contains(&serde_json::json!(["action", "PlayIchatukuIchatuku"])));
         assert!(b["Event_Okusan"]["Event_Okusan002_Option3"].contains(&serde_json::json!(["action", "PlayMakeLove"])));
         assert!(b["Event_Okusan"]["Event_Okusan002_Option1"].contains(&serde_json::json!(["unclose", "GoOut"])));
-        assert!(b["Event_LoveJINE"]["Event_LoveJINE_JINE001_Option002"].contains(&serde_json::json!(["shortcuts", true])));
+        assert!(
+            b["Event_LoveJINE"]["Event_LoveJINE_JINE001_Option002"].contains(&serde_json::json!(["shortcuts", true]))
+        );
     }
 
     #[test]
@@ -1500,10 +1883,24 @@ mod tests {
         let b = load_branches();
         let mut ending = None;
         let mut achv = None;
-        let hair = branch_ops_fx(&b["Event_Hairstyle"]["Event_Hairstyle_JINE001_Option002"], &g, &mut ending, &mut achv);
-        assert!(hair.iter().any(|(t, fx)| *t == 0 && matches!(fx, Fx::Shader { op, dur, .. } if op == "anmaku" && *dur == 0.0)));
-        assert!(hair.iter().any(|(t, fx)| *t == 5600 && matches!(fx, Fx::Shader { op, .. } if op == "reset")));
-        let nails = branch_ops_fx(&b["Event_Manicure"]["Event_Manicure_JINE001_Option1"], &g, &mut ending, &mut achv);
+        let hair = branch_ops_fx(
+            &b["Event_Hairstyle"]["Event_Hairstyle_JINE001_Option002"],
+            &g,
+            &mut ending,
+            &mut achv,
+        );
+        assert!(hair
+            .iter()
+            .any(|(t, fx)| *t == 0 && matches!(fx, Fx::Shader { op, dur, .. } if op == "anmaku" && *dur == 0.0)));
+        assert!(hair
+            .iter()
+            .any(|(t, fx)| *t == 5600 && matches!(fx, Fx::Shader { op, .. } if op == "reset")));
+        let nails = branch_ops_fx(
+            &b["Event_Manicure"]["Event_Manicure_JINE001_Option1"],
+            &g,
+            &mut ending,
+            &mut achv,
+        );
         assert!(nails.iter().any(|(t, fx)| *t == 2200 && matches!(fx, Fx::Anim(_))));
         assert!(nails.iter().any(|(t, fx)| *t == 4400 && matches!(fx, Fx::RandomizeAme)));
     }
@@ -1514,14 +1911,19 @@ mod tests {
         g.status.set(StatusType::DayPart, 0);
         let mut queue = VecDeque::from(["before".to_string()]);
         let mut pending = vec![];
-        defer_branch_state(&[
-            serde_json::json!(["wishlist", 3]),
-            serde_json::json!(["statmax", "Stress", 150]),
-            serde_json::json!(["wait", "4400"]),
-            serde_json::json!(["timePassing", 1]),
-            serde_json::json!(["wishlist", 4]),
-            serde_json::json!(["clear"]),
-        ], &mut g, &mut queue, &mut pending);
+        defer_branch_state(
+            &[
+                serde_json::json!(["wishlist", 3]),
+                serde_json::json!(["statmax", "Stress", 150]),
+                serde_json::json!(["wait", "4400"]),
+                serde_json::json!(["timePassing", 1]),
+                serde_json::json!(["wishlist", 4]),
+                serde_json::json!(["clear"]),
+            ],
+            &mut g,
+            &mut queue,
+            &mut pending,
+        );
         assert_eq!(g.flags.wishlist, 0);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
         assert_eq!(queue.front().map(String::as_str), Some("before"));
@@ -1543,14 +1945,22 @@ mod tests {
             serde_json::json!(["timePassing", 1]),
         ];
         let fx = branch_ops_fx(&ops, &g, &mut None, &mut None);
-        assert_eq!(fx, vec![
-            (4400, Fx::BranchState(ops[1].clone())),
-            (4400, Fx::BranchState(ops[2].clone())),
-            (4400, Fx::RandomizeAme),
-            (5650, Fx::BranchState(ops[5].clone())),
-        ]);
+        assert_eq!(
+            fx,
+            vec![
+                (4400, Fx::BranchState(ops[1].clone())),
+                (4400, Fx::BranchState(ops[2].clone())),
+                (4400, Fx::RandomizeAme),
+                (5650, Fx::BranchState(ops[5].clone())),
+            ]
+        );
         let b = load_branches();
-        let wishlist = branch_ops_fx(&b["Event_Wishlist_day1"]["Event_Wishlist_JINE002_Option001"], &g, &mut None, &mut None);
+        let wishlist = branch_ops_fx(
+            &b["Event_Wishlist_day1"]["Event_Wishlist_JINE002_Option001"],
+            &g,
+            &mut None,
+            &mut None,
+        );
         assert!(wishlist.contains(&(2350, Fx::BranchState(serde_json::json!(["wishlist", 1])))));
         let source = std::fs::read_to_string("decomp/ngov3/Event_Wishlist_day1.cs").unwrap();
         assert!(source.contains("wishlist = 1"));
@@ -1569,7 +1979,10 @@ mod tests {
             assert!(source.contains("_notiferParent.childCount"));
             assert!(source.contains("where v == 0"));
             let ops = &b[event][choice];
-            let gate = ops.iter().position(|op| op == &serde_json::json!(["drain", "notifications"])).unwrap();
+            let gate = ops
+                .iter()
+                .position(|op| op == &serde_json::json!(["drain", "notifications"]))
+                .unwrap();
             assert_eq!(ops[gate + 1], serde_json::json!(["wait", "Constants.MIDDLE"]));
             let fx = branch_ops_fx(ops, &Game::new(), &mut None, &mut None);
             assert!(fx.contains(&(at, Fx::Drain(actionfx::DrainKind::Notifications))));
@@ -1587,10 +2000,21 @@ mod tests {
         r.enqueue("Scenario_horror_day5_day");
         r.start_next(&mut g).unwrap();
         let mut replies = 0;
-        while let Some(crate::dialogue::Step::Say(l)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current().cloned() {
+        while let Some(crate::dialogue::Step::Say(l)) = r
+            .current
+            .as_ref()
+            .unwrap()
+            .dialogue
+            .as_ref()
+            .unwrap()
+            .current()
+            .cloned()
+        {
             assert!(r.finish(&mut g).is_none(), "premature finish at {}", l.id);
             assert!(r.queued().is_empty());
-            if l.id.ends_with("_pi") { replies += 1; }
+            if l.id.ends_with("_pi") {
+                replies += 1;
+            }
             if l.id == "Ending_KowaiInternet_Day5_LINE026" {
                 assert!(r.horror_finale(&mut g));
                 assert!(!r.horror_finale(&mut g));
@@ -1627,7 +2051,12 @@ mod tests {
         let fx = branch_ops_fx(day4, &g, &mut None, &mut None);
         assert_eq!(fx.iter().filter(|(_, f)| matches!(f, Fx::ShootTweets)).count(), 5);
         assert!(fx.contains(&(29850, Fx::Drain(actionfx::DrainKind::Tweets))));
-        for op in [serde_json::json!(["timePassing", 2]), serde_json::json!(["minify", "Jine"]), serde_json::json!(["minify", "Poketter"]), serde_json::json!(["commands", false])] {
+        for op in [
+            serde_json::json!(["timePassing", 2]),
+            serde_json::json!(["minify", "Jine"]),
+            serde_json::json!(["minify", "Poketter"]),
+            serde_json::json!(["commands", false]),
+        ] {
             assert!(is_branch_state(&op));
             assert!(fx.contains(&(32050, Fx::BranchState(op))));
         }
@@ -1637,10 +2066,20 @@ mod tests {
         assert!(fx.contains(&(48050, Fx::Close("Bank".into()))));
         assert!(fx.contains(&(48050, Fx::Window("Broadcast".into()))));
         assert!(fx.contains(&(48050, Fx::Bgm("BGM_horrornoise_B".into()))));
-        assert!(fx.iter().any(|(t, f)| *t == 32050 && matches!(f, Fx::Shader { kind, .. } if kind == "Psyche")));
-        let psyche = fx.iter().position(|(_, f)| matches!(f, Fx::Shader { kind, .. } if kind == "Psyche")).unwrap();
-        assert!(matches!(&fx[psyche + 1], (32050, Fx::Shader { op, dur, ease, .. }) if op == "calm" && *dur == 16.0 && ease == "Linear"));
-        let gate = fx.iter().position(|(_, f)| matches!(f, Fx::Drain(actionfx::DrainKind::Tweets))).unwrap();
+        assert!(fx
+            .iter()
+            .any(|(t, f)| *t == 32050 && matches!(f, Fx::Shader { kind, .. } if kind == "Psyche")));
+        let psyche = fx
+            .iter()
+            .position(|(_, f)| matches!(f, Fx::Shader { kind, .. } if kind == "Psyche"))
+            .unwrap();
+        assert!(
+            matches!(&fx[psyche + 1], (32050, Fx::Shader { op, dur, ease, .. }) if op == "calm" && *dur == 16.0 && ease == "Linear")
+        );
+        let gate = fx
+            .iter()
+            .position(|(_, f)| matches!(f, Fx::Drain(actionfx::DrainKind::Tweets)))
+            .unwrap();
         assert!(gate < psyche);
         assert_eq!(fx[psyche].0 - fx[gate].0, 2200);
         let source4 = std::fs::read_to_string("decomp/ngov3/Scenario_horror_day4_day_hakkyoed.cs").unwrap();
@@ -1652,7 +2091,9 @@ mod tests {
         let fx = branch_ops_fx(day5, &g, &mut None, &mut None);
         assert!(fx.contains(&(9250, Fx::BranchState(serde_json::json!(["timePassing", 2])))));
         assert!(fx.contains(&(11450, Fx::BranchState(serde_json::json!(["water", false])))));
-        assert!(fx.iter().any(|(t, f)| *t == 11450 && matches!(f, Fx::Shader { op, .. } if op == "reset")));
+        assert!(fx
+            .iter()
+            .any(|(t, f)| *t == 11450 && matches!(f, Fx::Shader { op, .. } if op == "reset")));
         let source = std::fs::read_to_string("decomp/ngov3/Scenario_horror_day5_day.cs").unwrap();
         assert!(source.contains("}, 1f, 2.2f).SetEase"));
         assert!(source.contains("Find(\"water\").gameObject.SetActive(value: false)"));
@@ -1686,7 +2127,10 @@ mod tests {
         assert!(r.current.as_ref().unwrap().pending_state.is_empty());
         let part = g.status.get(StatusType::DayPart);
         r.apply_scheduled_state(&mut g, &op);
-        while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+        while matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(Step::Say(_))
+        ) {
             r.advance();
         }
         r.choose(&mut g, 1).unwrap();
@@ -1724,7 +2168,13 @@ mod tests {
     #[test]
     fn teki_talk_sends_one_literal_ame_message() {
         let source = std::fs::read_to_string("decomp/ngov3/Event_tekiTalk.cs").unwrap();
-        let expected = source.split_once("AddJineHistoryFromString(\"").unwrap().1.split_once("\")").unwrap().0;
+        let expected = source
+            .split_once("AddJineHistoryFromString(\"")
+            .unwrap()
+            .1
+            .split_once("\")")
+            .unwrap()
+            .0;
         assert!(!expected.is_empty());
         let mut g = Game::new();
         let mut r = Runner::new();
@@ -1733,7 +2183,9 @@ mod tests {
             r.enqueue("Event_tekiTalk");
             let active = r.start_next(&mut g).unwrap();
             let dialogue = active.dialogue.as_ref().unwrap();
-            let Some(Step::Say(line)) = dialogue.current() else { panic!("expected a JINE message") };
+            let Some(Step::Say(line)) = dialogue.current() else {
+                panic!("expected a JINE message")
+            };
             assert_eq!(line.id, "Event_tekiTalk");
             assert_eq!(line.speaker, "ame");
             assert_eq!(line.text, expected);
@@ -1750,7 +2202,10 @@ mod tests {
         let mut r = Runner::new();
         r.enqueue("Event_Sea");
         r.start_next(&mut g).unwrap();
-        while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+        while matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(Step::Say(_))
+        ) {
             assert!(r.advance());
         }
         r.enqueue("Event_Pudding");
@@ -1759,7 +2214,10 @@ mod tests {
         assert!(r.start_next(&mut g).is_none());
         assert_eq!(r.queued(), ["Event_Pudding", "Event_MailInterview"]);
         assert_eq!(g.events_history, ["Event_Sea"]);
-        assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Choice(_))));
+        assert!(matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(Step::Choice(_))
+        ));
         r.clear();
         assert!(r.choose(&mut g, 0).is_none());
         assert!(r.start_next(&mut g).is_none());
@@ -1776,9 +2234,12 @@ mod tests {
         r.enqueue("Event_Sea");
         let a = r.start_next(&mut g).unwrap();
         assert_eq!(a.event, "Event_Sea");
-        
+
         let mut guard = 0;
-        while !matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Choice(_))) {
+        while !matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(Step::Choice(_))
+        ) {
             assert!(r.advance());
             guard += 1;
             assert!(guard < 50);
@@ -1797,7 +2258,11 @@ mod tests {
         assert_eq!(g.status.get(StatusType::Stress), 35);
         assert_eq!(g.status.get(StatusType::Love), 46);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
-        assert!(g.notifications.list().iter().any(|n| matches!(n.kind, crate::notifications::Kind::TimePassing(2))));
+        assert!(g
+            .notifications
+            .list()
+            .iter()
+            .any(|n| matches!(n.kind, crate::notifications::Kind::TimePassing(2))));
         assert!(g.tweet_queue.iter().any(|(id, _, _)| id == "Event_Sea_Tweet001"));
         assert!(g.windows.is_app_open("Webcam"));
         assert_eq!(g.events_history, vec!["Event_Sea".to_string()]);
@@ -1811,7 +2276,10 @@ mod tests {
         let a = r.start_next(&mut g).unwrap();
         assert_eq!(a.event, "Scenario_Angel1");
         assert!(g.neta.got_alpha.contains(&("Angel", 1)));
-        assert_eq!(r.queued(), vec!["SetJineSeparator", "ChipGet_Angel_1", "ChipGet_Show", "BlurWatchingSp"]);
+        assert_eq!(
+            r.queued(),
+            vec!["SetJineSeparator", "ChipGet_Angel_1", "ChipGet_Show", "BlurWatchingSp"]
+        );
         assert_eq!(scenario_chip("Scenario_PR1"), Some(("PR", 1)));
         assert_eq!(scenario_chip("Scenario_loop1_day1_day"), None);
     }
@@ -1845,13 +2313,20 @@ mod tests {
                 let mut r = Runner::new();
                 r.enqueue(action);
                 r.start_next(&mut g).unwrap();
-                assert_eq!(g.flags.now_ending_name.as_deref() == Some("Lust"), action == "Action_PlayMakeLove" && count >= 6, "{action}: {count}");
+                assert_eq!(
+                    g.flags.now_ending_name.as_deref() == Some("Lust"),
+                    action == "Action_PlayMakeLove" && count >= 6,
+                    "{action}: {count}"
+                );
                 r.finish(&mut g).unwrap();
                 assert_eq!(r.queued().contains(&"Ending_Lust"), count >= 6, "{action}: {count}");
                 let mut g = Game::new();
                 g.status.set(StatusType::MadeLoveCounter, count);
                 r.apply_meta_flags(&mut g, action);
-                assert_eq!(g.flags.now_ending_name.as_deref() == Some("Lust"), action == "Action_PlayMakeLove" && count >= 6);
+                assert_eq!(
+                    g.flags.now_ending_name.as_deref() == Some("Lust"),
+                    action == "Action_PlayMakeLove" && count >= 6
+                );
             }
         }
     }
@@ -1862,12 +2337,12 @@ mod tests {
         g.status.set(StatusType::DayPart, 0);
         g.status.set(StatusType::DayIndex, 4);
         let mut r = Runner::new();
-        
+
         assert_eq!(g.execute_action("Zatudan_1"), Some(crate::game::ActionResult::Done));
         assert_eq!(g.status.get(StatusType::DayPart), 0);
         assert!(g.awaiting_notification());
         assert_eq!(g.execute_action("Zatudan_1"), None);
-        
+
         let id = g.notifications.list()[0].id;
         let mut notes = std::mem::take(&mut g.notifications);
         let click = notes.click(id, &mut g).unwrap();
@@ -1880,7 +2355,7 @@ mod tests {
         r.finish(&mut g);
         assert_eq!(g.status.get(StatusType::DayPart), 1);
         assert!(g.executing_action.is_none() && !g.moved);
-        
+
         g.executing_action = Some("Zatudan_1".into());
         g.moved = true;
         let q = g.run_time_passing_event(2);
@@ -1941,7 +2416,7 @@ mod tests {
     fn tooltip_music_and_missing_events() {
         let mut g = Game::new();
         let mut r = Runner::new();
-        r.enqueue("Event_MuchaGag"); 
+        r.enqueue("Event_MuchaGag");
         assert!(r.queued().is_empty());
         r.enqueue("Scenario_loop1_day1_night");
         let a = r.start_next(&mut g).unwrap();
@@ -1963,20 +2438,29 @@ mod tests {
                     && a.get(1).and_then(serde_json::Value::as_str) == Some(arg)
             })
         };
-        
+
         let j = &b["Event_Jisatumisui"];
         assert_eq!(j.len(), 3);
         assert!(has(&j["Event_Jisatumisui002_Option003"], "ending", "Ending_Jisatu"));
         assert!(has(&j["Event_Jisatumisui002_Option003"], "achv", "Ending_Jisatuhoujo"));
-        assert!(has(&j["Event_Jisatumisui002_Option001"], "jine", "Event_Jisatumisui003"));
-        
+        assert!(has(
+            &j["Event_Jisatumisui002_Option001"],
+            "jine",
+            "Event_Jisatumisui003"
+        ));
+
         assert!(has(&b["Event_Okusan"]["Event_Okusan002_Option1"], "window", "GoOut"));
         assert!(b["Event_Sea"]["Event_Sea_JINE002_Option001"].iter().any(|o| {
             let a = o.as_array().unwrap();
-            a.first().and_then(serde_json::Value::as_str) == Some("tdelta") && a.get(1).and_then(serde_json::Value::as_i64) == Some(2)
+            a.first().and_then(serde_json::Value::as_str) == Some("tdelta")
+                && a.get(1).and_then(serde_json::Value::as_i64) == Some(2)
         }));
-        
-        assert!(has(&b["Event_Hairstyle"]["Event_Hairstyle_JINE001_Option004"], "anim_base", "stream_ame_hair_drill"));
+
+        assert!(has(
+            &b["Event_Hairstyle"]["Event_Hairstyle_JINE001_Option004"],
+            "anim_base",
+            "stream_ame_hair_drill"
+        ));
     }
 
     #[test]
@@ -1993,7 +2477,10 @@ mod tests {
             let mut lines = vec![];
             while let Some(step) = runner.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
                 match step {
-                    Step::Say(l) => { lines.push(l.id.clone()); runner.advance(); }
+                    Step::Say(l) => {
+                        lines.push(l.id.clone());
+                        runner.advance();
+                    }
                     Step::Choice(opts) => {
                         assert_eq!(opts.len(), 3);
                         runner.choose(&mut g, choice).unwrap();
@@ -2013,13 +2500,29 @@ mod tests {
     fn yutabon_final_choice_restores_stamps_and_ends_after_delay() {
         let branches = load_branches();
         let ops = &branches["Event_Yutabon"]["Event_Yutabon004_Option001"];
-        assert_eq!(ops, &vec![serde_json::json!(["wait", "1500"]), serde_json::json!(["stamp"]), serde_json::json!(["end"])]);
+        assert_eq!(
+            ops,
+            &vec![
+                serde_json::json!(["wait", "1500"]),
+                serde_json::json!(["stamp"]),
+                serde_json::json!(["end"])
+            ]
+        );
         let mut runner = Runner::new();
         let mut game = Game::new();
         runner.enqueue("Event_Yutabon");
         runner.start_next(&mut game);
         for _ in 0..4 {
-            while runner.current.as_ref().unwrap().dialogue.as_ref().unwrap().current().is_some_and(|s| matches!(s, crate::dialogue::Step::Say(_))) {
+            while runner
+                .current
+                .as_ref()
+                .unwrap()
+                .dialogue
+                .as_ref()
+                .unwrap()
+                .current()
+                .is_some_and(|s| matches!(s, crate::dialogue::Step::Say(_)))
+            {
                 runner.advance();
             }
             assert!(runner.choose(&mut game, 0).is_some());
@@ -2034,10 +2537,13 @@ mod tests {
         let mut r = Runner::new();
         r.enqueue("Event_Jisatumisui");
         r.start_next(&mut g);
-        
+
         let mut seen: Vec<String> = vec![];
         let mut guard = 0;
-        while !matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Choice(_))) {
+        while !matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(Step::Choice(_))
+        ) {
             if let Some(Step::Say(l)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
                 seen.push(l.id.clone());
             }
@@ -2048,7 +2554,7 @@ mod tests {
         assert!(seen.contains(&"Event_Jisatumisui001".to_string()));
         let picked = r.choose(&mut g, 2).unwrap();
         assert_eq!(picked.id, "Event_Jisatumisui002_Option003");
-        
+
         let mut after: Vec<String> = vec![];
         while !r.current.as_ref().unwrap().finished() && guard < 50 {
             if let Some(Step::Say(l)) = r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current() {
@@ -2057,9 +2563,12 @@ mod tests {
             assert!(r.advance());
             guard += 1;
         }
-        assert_eq!(after, ["Event_Jisatumisui006", "Event_Jisatumisui007", "Event_Jisatumisui008"]);
+        assert_eq!(
+            after,
+            ["Event_Jisatumisui006", "Event_Jisatumisui007", "Event_Jisatumisui008"]
+        );
         r.finish(&mut g);
-        
+
         assert_eq!(g.flags.now_ending_name.as_deref(), Some("Jisatu"));
         assert!(g.flags.now_ending);
         assert!(g.achievements.contains(&"Ending_Jisatuhoujo".to_string()));
@@ -2069,7 +2578,6 @@ mod tests {
 
     #[test]
     fn jisatumisui_does_not_set_ending_at_start() {
-        
         let mut g = Game::new();
         let mut r = Runner::new();
         r.enqueue("Event_Jisatumisui");
@@ -2087,27 +2595,42 @@ mod tests {
         r.enqueue("Event_MV_shuroku");
         r.start_next(&mut g);
         assert!(!g.commands_enabled && !g.shortcuts_enabled);
-        while matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(_))) {
+        while matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(Step::Say(_))
+        ) {
             assert!(r.advance());
         }
         assert_eq!(r.choose(&mut g, 0).unwrap().id, "Event_Song_LINE004_pi");
         assert_eq!(g.status.get(StatusType::DayPart), 0);
         let scheduled = r.take_branch_fx();
-        let arrival = scheduled.iter().position(|(_, f)| matches!(f, Fx::SeaReturn { .. })).unwrap();
+        let arrival = scheduled
+            .iter()
+            .position(|(_, f)| matches!(f, Fx::SeaReturn { .. }))
+            .unwrap();
         assert!(scheduled[arrival + 1..].contains(&(scheduled[arrival].0, Fx::NotifyTime(2))));
         for (_, fx) in scheduled {
             match fx {
                 Fx::BranchState(op) => r.apply_scheduled_state(&mut g, &op),
-                Fx::NotifyTime(n) => g.notifications.add_time_passing(n, 0, crate::master::system_text_cached(), true),
+                Fx::NotifyTime(n) => g
+                    .notifications
+                    .add_time_passing(n, 0, crate::master::system_text_cached(), true),
                 _ => {}
             }
         }
-        while !r.current.as_ref().unwrap().finished() { assert!(r.advance()); }
+        while !r.current.as_ref().unwrap().finished() {
+            assert!(r.advance());
+        }
         r.finish(&mut g);
         assert_eq!(g.status.get(StatusType::DayPart), 0);
         assert!(!g.commands_enabled);
         let mut notes = std::mem::take(&mut g.notifications);
-        let id = notes.list().iter().find(|n| matches!(n.kind, crate::notifications::Kind::TimePassing(2))).unwrap().id;
+        let id = notes
+            .list()
+            .iter()
+            .find(|n| matches!(n.kind, crate::notifications::Kind::TimePassing(2)))
+            .unwrap()
+            .id;
         let click = notes.click(id, &mut g).unwrap();
         g.notifications = notes;
         assert_eq!(click.events, ["TimePassing2"]);
@@ -2131,7 +2654,9 @@ mod tests {
             assert!(r.finish(&mut g).is_none());
             let a = r.current.as_ref().unwrap();
             assert_eq!(a.branch_duration_ms(), 1100);
-            assert!(matches!(a.dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == format!("Event_Pudding_JINE_Respond_{index:03}")));
+            assert!(
+                matches!(a.dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == format!("Event_Pudding_JINE_Respond_{index:03}"))
+            );
             assert_eq!(g.status.get(StatusType::Stress), before);
             assert!(r.advance());
             r.finish(&mut g).unwrap();
@@ -2141,14 +2666,20 @@ mod tests {
 
     #[test]
     fn overnight_prompt_requires_choice_before_final_message() {
-        for event in ["Scenario_topstreamer_trakenjoikeike", "Scenario_topstreamer_trakenjoikeikeatonobi"] {
+        for event in [
+            "Scenario_topstreamer_trakenjoikeike",
+            "Scenario_topstreamer_trakenjoikeikeatonobi",
+        ] {
             let mut g = Game::new();
             let mut r = Runner::new();
             r.enqueue(event);
             r.start_next_pc(&mut g).unwrap();
             while !r.current.as_ref().unwrap().finished() && r.advance() {}
             assert!(r.finish(&mut g).is_none());
-            assert_eq!(r.choose(&mut g, 0).unwrap().id, "Scenario_topstreamer_trakenjoikeike_LINE004_pi");
+            assert_eq!(
+                r.choose(&mut g, 0).unwrap().id,
+                "Scenario_topstreamer_trakenjoikeike_LINE004_pi"
+            );
             assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), 1100);
             assert!(r.finish(&mut g).is_none());
             assert!(r.advance());
@@ -2162,7 +2693,9 @@ mod tests {
         let mut r = Runner::new();
         r.enqueue("Scenario_jikka");
         r.start_next(&mut g);
-        for _ in 0..4 { assert!(r.advance()); }
+        for _ in 0..4 {
+            assert!(r.advance());
+        }
         assert!(!r.advance());
         assert!(r.finish(&mut g).is_none());
         assert!(!r.fire_line_branch(&mut g, "Scenario_jikka_LINE004_pi"));
@@ -2171,8 +2704,14 @@ mod tests {
         assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), 4700);
         let fx = r.take_branch_fx();
         assert_eq!(fx[0], (2200, Fx::Anim("positive".into())));
-        assert!(!r.fire_line_branch(&mut g, "Event_Sea_JINE001"), "строки нет среди ветвей");
-        assert!(!r.fire_line_branch(&mut g, "Event_Sea_JINE002_Option001"), "опции выбора — через choose()");
+        assert!(
+            !r.fire_line_branch(&mut g, "Event_Sea_JINE001"),
+            "строки нет среди ветвей"
+        );
+        assert!(
+            !r.fire_line_branch(&mut g, "Event_Sea_JINE002_Option001"),
+            "опции выбора — через choose()"
+        );
         assert_eq!(g.status.get_max(StatusType::Love), 100);
         assert_eq!(r.advance_with_reply(&mut g), 2200);
         assert_eq!(g.status.get_max(StatusType::Love), 120);
@@ -2184,7 +2723,8 @@ mod tests {
     #[test]
     fn branch_set_base_anim_becomes_anim_base() {
         let g = Game::new();
-        let ops: Vec<serde_json::Value> = serde_json::from_str(r#"[["anim_base","stream_ame_hair_side"],["anim","positive"]]"#).unwrap();
+        let ops: Vec<serde_json::Value> =
+            serde_json::from_str(r#"[["anim_base","stream_ame_hair_side"],["anim","positive"]]"#).unwrap();
         let mut ending = None;
         let mut achv = None;
         let fx = branch_ops_fx(&ops, &g, &mut ending, &mut achv);
@@ -2200,21 +2740,34 @@ mod tests {
         r.enqueue("Event_Sea");
         r.start_next(&mut g);
         let mut guard = 0;
-        while !matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Choice(_))) {
+        while !matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(Step::Choice(_))
+        ) {
             assert!(r.advance());
             guard += 1;
             assert!(guard < 50);
         }
         r.choose(&mut g, 0);
-        
-        assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == "Event_Sea_JINE003"), "{:?}", r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current());
-        
+
+        assert!(
+            matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == "Event_Sea_JINE003"),
+            "{:?}",
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current()
+        );
+
         let fx = r.take_branch_fx();
         assert!(fx.iter().any(|(_, f)| matches!(f, Fx::Anim(_))));
         assert!(fx.contains(&(2000, Fx::Close("Webcam".into()))));
         assert!(fx.contains(&(2000, Fx::Window("Train".into()))));
         assert!(fx.contains(&(2000, Fx::Bgm("BGM_Train".into()))));
-        assert!(fx.contains(&(15_000, Fx::SeaReturn { train: "Train", bgm: Some("BGM_mainloop_kenjo") })));
+        assert!(fx.contains(&(
+            15_000,
+            Fx::SeaReturn {
+                train: "Train",
+                bgm: Some("BGM_mainloop_kenjo")
+            }
+        )));
         assert!(r.take_branch_fx().is_empty(), "fx выгружаются один раз");
     }
 
@@ -2224,12 +2777,20 @@ mod tests {
         let mut r = Runner::new();
         r.enqueue("Event_Sea");
         r.start_next(&mut g);
-        while !matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Choice(_))) {
+        while !matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(Step::Choice(_))
+        ) {
             assert!(r.advance());
         }
         r.choose(&mut g, 1).unwrap();
-        assert_eq!(r.current.as_ref().unwrap().branch_duration_ms(), wait_ms("Constants.FAST"));
-        assert!(matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == "Event_Sea_JINE004"));
+        assert_eq!(
+            r.current.as_ref().unwrap().branch_duration_ms(),
+            wait_ms("Constants.FAST")
+        );
+        assert!(
+            matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == "Event_Sea_JINE004")
+        );
         assert!(!g.shortcuts_enabled);
         assert!(r.take_branch_fx().is_empty());
         r.advance();
@@ -2313,20 +2874,26 @@ mod tests {
                 assert!(runner.choose(&mut game, 1).is_none());
                 assert_eq!(runner.choose(&mut game, 0).unwrap().id, id);
                 let fx = runner.take_branch_fx();
-                assert_eq!(fx.iter().filter(|(_, f)| matches!(f, Fx::ShootTweets)).count(), if number == 20 { 5 } else { 0 });
+                assert_eq!(
+                    fx.iter().filter(|(_, f)| matches!(f, Fx::ShootTweets)).count(),
+                    if number == 20 { 5 } else { 0 }
+                );
                 assert_eq!(game.status.get(StatusType::DayPart), 0);
             }
-            while !runner.current.as_ref().unwrap().finished() { assert!(runner.advance()); }
+            while !runner.current.as_ref().unwrap().finished() {
+                assert!(runner.advance());
+            }
             assert!(runner.current.as_ref().unwrap().finished());
             runner.finish(&mut game).unwrap();
-            assert_eq!(game.status.get(StatusType::DayPart), if expected.len() == 6 { 2 } else { 0 });
+            assert_eq!(
+                game.status.get(StatusType::DayPart),
+                if expected.len() == 6 { 2 } else { 0 }
+            );
         }
     }
 
     #[test]
     fn horror_day27_chain_reaches_day28() {
-        
-        
         let mut g = Game::new();
         g.flags.is_horror = true;
         g.status.set(StatusType::DayIndex, 27);
@@ -2336,16 +2903,20 @@ mod tests {
         r.enqueue("Scenario_horror_day3_day");
         assert_eq!(r.start_next(&mut g).unwrap().event, "Scenario_horror_day3_day");
         r.finish(&mut g);
-        assert!(r.queued().is_empty(), "день 3 сам по себе не ставит продолжение (его даёт кнопка `Dielog`)");
+        assert!(
+            r.queued().is_empty(),
+            "день 3 сам по себе не ставит продолжение (его даёт кнопка `Dielog`)"
+        );
 
-        
         assert_eq!(g.status.get(StatusType::DayPart), 0);
         r.enqueue("Scenario_horror_day3_day_AfterSine");
         let event = &r.start_next(&mut g).unwrap().event;
         for (_, cue) in actionfx::event_effects(event, &g.status, true) {
             match cue {
                 Fx::Time(n) => assert!(g.advance_event_time(n).is_empty()),
-                Fx::Window(app) => { g.windows.new_window(&app, false); }
+                Fx::Window(app) => {
+                    g.windows.new_window(&app, false);
+                }
                 Fx::Close(app) => g.windows.close_app(&app),
                 _ => {}
             }

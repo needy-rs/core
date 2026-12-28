@@ -12,12 +12,7 @@ fn morning() -> Game {
 #[test]
 fn day18_stale_morning_lock_in_legacy_slot() {
     let mut value = serde_json::to_value(SaveData::capture(&morning())).unwrap();
-    for key in [
-        "rng",
-        "notifications",
-        "executing_action",
-        "pending_day_notifier",
-    ] {
+    for key in ["rng", "notifications", "executing_action", "pending_day_notifier"] {
         value.as_object_mut().unwrap().remove(key);
     }
     let save: SaveData = serde_json::from_value(value).unwrap();
@@ -42,10 +37,7 @@ fn day18_stale_morning_lock_in_legacy_slot() {
     let live_id = live.notifications.list()[0].id;
     click_once(&mut live, live_id, "TimePassing1");
     assert!(live.run_time_passing_event(1).is_empty());
-    assert_eq!(
-        SaveData::capture(&resumed).statuses,
-        SaveData::capture(&live).statuses
-    );
+    assert_eq!(SaveData::capture(&resumed).statuses, SaveData::capture(&live).statuses);
     assert_eq!(resumed.day_action_history, live.day_action_history);
     assert_eq!(resumed.day_action_history.len(), 1);
     assert_eq!(resumed.rng, live.rng);

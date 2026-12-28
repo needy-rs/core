@@ -192,10 +192,7 @@ mod tests {
         let data = crate::postfx::profiles();
         for name in PANEL_PROFILES {
             let profile = &data[name];
-            assert_eq!(
-                profile["profile"], name,
-                "regenerate panel profiles: {name}"
-            );
+            assert_eq!(profile["profile"], name, "regenerate panel profiles: {name}");
             let src = crate::postfx::fragment_source(name).unwrap();
             let angel = name.starts_with("Angel");
             let wide = matches!(name, "grandendlv4" | "grandendlv5");

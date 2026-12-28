@@ -6,15 +6,7 @@ fn watcher_roll_precedes_reply_superchat_color() {
     let ten = master::ten_comment();
     let kuso = master::kuso_comment();
     let mobs = master::mob_comment();
-    let mut session = Session::new(
-        "Netatip_Zatudan_Level1",
-        &scenarios(),
-        &ten,
-        "Zatudan",
-        1,
-        true,
-    )
-    .unwrap();
+    let mut session = Session::new("Netatip_Zatudan_Level1", &scenarios(), &ten, "Zatudan", 1, true).unwrap();
     session.queue = VecDeque::from([Pending {
         item: Item::Comment {
             text: vec![],
@@ -49,15 +41,7 @@ fn watcher_roll_precedes_celebration_superchat_chance() {
     let kuso = master::kuso_comment();
     let mobs = master::mob_comment();
     for colored in [false, true] {
-        let mut session = Session::new(
-            "Netatip_Angel_Level1",
-            &scenarios(),
-            &ten,
-            "Angel",
-            1,
-            true,
-        )
-        .unwrap();
+        let mut session = Session::new("Netatip_Angel_Level1", &scenarios(), &ten, "Angel", 1, true).unwrap();
         session.queue = VecDeque::from([Pending {
             item: Item::Comment {
                 text: vec![],
@@ -90,7 +74,11 @@ fn watcher_roll_precedes_celebration_superchat_chance() {
         };
         assert_eq!(
             c.kind(),
-            if colored { CommentKind::Pickable } else { CommentKind::Deletable }
+            if colored {
+                CommentKind::Pickable
+            } else {
+                CommentKind::Deletable
+            }
         );
         assert_eq!(c.color.as_deref(), colored.then_some("Magenta"));
     }
@@ -161,15 +149,7 @@ fn rainbow_comments_have_no_millisecond_delay() {
     let ten = master::ten_comment();
     let kuso = master::kuso_comment();
     let mobs = master::mob_comment();
-    let mut session = Session::new(
-        "Netatip_Zatudan_Level5",
-        &scenarios(),
-        &ten,
-        "Zatudan",
-        5,
-        true,
-    )
-    .unwrap();
+    let mut session = Session::new("Netatip_Zatudan_Level5", &scenarios(), &ten, "Zatudan", 5, true).unwrap();
     let mut rainbow = Vec::new();
     while let Some(step) = session.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0) {
         if matches!(step.outs.first(), Some(Out::Comment(c)) if c.kind() == CommentKind::Super) {
@@ -184,26 +164,12 @@ fn explicit_speed_three_uses_short_typing_with_a_near_normal_gap() {
     let ten = master::ten_comment();
     let kuso = master::kuso_comment();
     let mobs = master::mob_comment();
-    let mut session = Session::new_lang(
-        "Netatip_Zatudan_Level1",
-        &scenarios(),
-        &ten,
-        "Zatudan",
-        1,
-        Lang::Ru,
-    )
-    .unwrap();
+    let mut session = Session::new_lang("Netatip_Zatudan_Level1", &scenarios(), &ten, "Zatudan", 1, Lang::Ru).unwrap();
     session.set_speed(3);
-    let caption = session
-        .play_one(1000, &ten, &kuso, &mobs, &mut |_| 0)
-        .unwrap();
+    let caption = session.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
     assert_eq!(caption.typing.unwrap().duration_ms(), 1320);
     assert_eq!(caption.delay_ms, 1320 + 137 + 2728);
-    let comment = session
-        .play_one(1000, &ten, &kuso, &mobs, &mut |_| 0)
-        .unwrap();
-    let Out::Comment(c) = &comment.outs[0] else {
-        panic!()
-    };
+    let comment = session.play_one(1000, &ten, &kuso, &mobs, &mut |_| 0).unwrap();
+    let Out::Comment(c) = &comment.outs[0] else { panic!() };
     assert_eq!(comment.delay_ms, 194 * c.text.encode_utf16().count() as u32);
 }

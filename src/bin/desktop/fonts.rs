@@ -1,6 +1,6 @@
+use super::read_asset;
 use macroquad::prelude::*;
 use std::collections::HashMap;
-use super::read_asset;
 
 #[cfg(any(target_os = "android", target_os = "linux", test))]
 #[path = "fonts/dinkie.rs"]
@@ -19,14 +19,18 @@ pub(super) struct FontCoverage {
 impl FontCoverage {
     fn from_font(font: &fontdue::Font) -> Self {
         let units_per_em = font.units_per_em();
-        let mut advances: Vec<_> = font.chars().keys().map(|&ch| {
-            (ch, font.metrics(ch, units_per_em).advance_width)
-        }).collect();
+        let mut advances: Vec<_> = font
+            .chars()
+            .keys()
+            .map(|&ch| (ch, font.metrics(ch, units_per_em).advance_width))
+            .collect();
         advances.sort_unstable_by_key(|&(ch, _)| ch);
         Self {
             #[cfg(any(target_os = "android", target_os = "linux", test))]
             fixed: None,
-            advances, missing_advance: font.metrics_indexed(0, units_per_em).advance_width, units_per_em,
+            advances,
+            missing_advance: font.metrics_indexed(0, units_per_em).advance_width,
+            units_per_em,
             #[cfg(any(target_os = "android", test))]
             calendar: calendar_masks(font),
         }
@@ -41,8 +45,11 @@ impl FontCoverage {
         let scale = pixels as f32 / self.units_per_em;
         let mut width = 0.0;
         for ch in text.chars() {
-            let advance = self.advances.binary_search_by_key(&ch, |&(ch, _)| ch)
-                .map(|i| self.advances[i].1).unwrap_or(self.missing_advance);
+            let advance = self
+                .advances
+                .binary_search_by_key(&ch, |&(ch, _)| ch)
+                .map(|i| self.advances[i].1)
+                .unwrap_or(self.missing_advance);
             width += scale * advance;
         }
         width / dpi
@@ -68,13 +75,16 @@ fn calendar_masks(font: &fontdue::Font) -> HashMap<char, CalendarGlyph> {
             chars.push_str(&needy::scene::strip_rich(&label));
         }
     }
-    for bake in needy::daypass::BAKES { chars.push_str(bake); }
+    for bake in needy::daypass::BAKES {
+        chars.push_str(bake);
+    }
     let mut masks = HashMap::new();
     for ch in needy::scene::normalize_spaces(&chars).chars() {
         masks.entry(ch).or_insert_with(|| {
             let (metrics, alpha) = font.rasterize(ch, CALENDAR_PX);
             CalendarGlyph {
-                metrics, alpha,
+                metrics,
+                alpha,
                 #[cfg(target_os = "android")]
                 texture: None,
             }
@@ -92,11 +102,17 @@ fn calendar_scale(size: f32, dpi: f32) -> f32 {
 pub(super) fn calendar_width(t: &str, _: Option<&Font>, size: f32) -> f32 {
     let t = needy::scene::normalize_spaces(t);
     let dpi = screen_dpi_scale();
-    text_runs(&t, FONT_KEY.get()).into_iter().map(|(key, run)| {
-        COVERAGE.with(|fonts| fonts.borrow().get(face_key(key)).map_or(0.0, |font| {
-            font.width(run, emoji_px(size) as u16, dpi)
-        }))
-    }).sum()
+    text_runs(&t, FONT_KEY.get())
+        .into_iter()
+        .map(|(key, run)| {
+            COVERAGE.with(|fonts| {
+                fonts
+                    .borrow()
+                    .get(face_key(key))
+                    .map_or(0.0, |font| font.width(run, emoji_px(size) as u16, dpi))
+            })
+        })
+        .sum()
 }
 
 #[cfg(target_os = "android")]
@@ -108,7 +124,9 @@ pub(super) fn calendar_text(t: &str, x: f32, y: f32, size: f32, c: Color) {
     for (key, run) in text_runs(&t, FONT_KEY.get()) {
         COVERAGE.with(|fonts| {
             let mut fonts = fonts.borrow_mut();
-            let Some(font) = fonts.get_mut(face_key(key)) else { return };
+            let Some(font) = fonts.get_mut(face_key(key)) else {
+                return;
+            };
             for ch in run.chars() {
                 if let Some(glyph) = font.calendar.get_mut(&ch) {
                     let m = &glyph.metrics;
@@ -120,10 +138,16 @@ pub(super) fn calendar_text(t: &str, x: f32, y: f32, size: f32, c: Color) {
                             glyph.alpha = Vec::new();
                             tex
                         });
-                        draw_texture_ex(tex, cx + m.xmin as f32 * scale, y - (m.height as f32 + m.ymin as f32) * scale, c, DrawTextureParams {
-                            dest_size: Some(vec2(m.width as f32 * scale, m.height as f32 * scale)),
-                            ..Default::default()
-                        });
+                        draw_texture_ex(
+                            tex,
+                            cx + m.xmin as f32 * scale,
+                            y - (m.height as f32 + m.ymin as f32) * scale,
+                            c,
+                            DrawTextureParams {
+                                dest_size: Some(vec2(m.width as f32 * scale, m.height as f32 * scale)),
+                                ..Default::default()
+                            },
+                        );
                     }
                     cx += m.advance_width * scale;
                 }
@@ -145,17 +169,20 @@ pub(super) const EMOJI_PNG: &str = "EmojiData_v14_google_64.png";
 
 pub(super) const EMOJI_CELL: f32 = 64.0;
 
-
-
 pub(super) const EMOJI_ATLAS_SIZE: f32 = 4096.0;
 pub(super) const EMOJI_ATLAS_MAX: u16 = 2048;
 
 pub(super) fn font_key(l: needy::stream::Lang) -> &'static str {
     use needy::stream::Lang::*;
 
-    match l { Ru => "caution9", Cn | Tw => "zh", Ko => "ko", Vn => "latin", _ => "jp" }
+    match l {
+        Ru => "caution9",
+        Cn | Tw => "zh",
+        Ko => "ko",
+        Vn => "latin",
+        _ => "jp",
+    }
 }
-
 
 pub(super) const NICO_FONT: &str = "dinkie9";
 pub(super) const MANUAL_FONT: &str = "jp";
@@ -175,7 +202,9 @@ impl Drop for FontOverride {
 }
 
 pub(super) fn override_font(key: &'static str) -> Option<FontOverride> {
-    if key == FONT_KEY.get() { return None; }
+    if key == FONT_KEY.get() {
+        return None;
+    }
     let font = cached_font(key)?;
     let previous = FONT_KEY.replace(key);
     Some(FontOverride {
@@ -190,13 +219,25 @@ pub(super) fn label_font_key(path: &str) -> Option<&'static str> {
 }
 
 fn label_font_for_language(path: &str, lang: needy::stream::Lang) -> Option<&'static str> {
-    if path.starts_with("manual/text/") { return Some(MANUAL_FONT); }
-    if path.starts_with("manual/cattext/") || path.starts_with("manual/keyname/") { return Some("zh"); }
-    if path.contains("/App_Live_gen/") {
-        return Some(if path.contains("/HaishinTitleInputField (TMP)/") || path.contains("/jimaku/") { "zh" } else { MANUAL_FONT });
+    if path.starts_with("manual/text/") {
+        return Some(MANUAL_FONT);
     }
-    if lang == needy::stream::Lang::Ru && path.ends_with("/Text (TMP)")
-        && path.contains("/App_ideonNico/Scroll View/Viewport/Content/rank") {
+    if path.starts_with("manual/cattext/") || path.starts_with("manual/keyname/") {
+        return Some("zh");
+    }
+    if path.contains("/App_Live_gen/") {
+        return Some(
+            if path.contains("/HaishinTitleInputField (TMP)/") || path.contains("/jimaku/") {
+                "zh"
+            } else {
+                MANUAL_FONT
+            },
+        );
+    }
+    if lang == needy::stream::Lang::Ru
+        && path.ends_with("/Text (TMP)")
+        && path.contains("/App_ideonNico/Scroll View/Viewport/Content/rank")
+    {
         return Some(NICO_FONT);
     }
     let name = path.split("/langRoot/").nth(1)?.split('/').next()?;
@@ -222,7 +263,9 @@ pub(super) async fn apply_font(l: needy::stream::Lang) {
     let used = if FONTS.with(|m| m.borrow().contains_key(key)) {
         key
     } else {
-        if key != "jp" { load_face("jp").await; }
+        if key != "jp" {
+            load_face("jp").await;
+        }
         "jp"
     };
     let f = FONTS.with(|m| m.borrow().get(used).cloned());
@@ -237,7 +280,9 @@ pub(super) fn prepare_forum_input(lines: &[String], size: u16) {
     }
     let primary = FONT_KEY.get();
     let px = (size as f32 * screen_dpi_scale()).ceil() as u16;
-    if LAST.replace(Some((primary, px))) == Some((primary, px)) { return; }
+    if LAST.replace(Some((primary, px))) == Some((primary, px)) {
+        return;
+    }
     let mut groups = HashMap::<_, Vec<_>>::new();
     for line in lines {
         for ch in needy::scene::normalize_spaces(line).chars() {
@@ -257,10 +302,12 @@ pub(super) fn emoji_px(size: f32) -> f32 {
     size.max(6.0)
 }
 
-
-
 fn face_key(key: &'static str) -> &'static str {
-    if key == NICO_FONT { "caution9" } else { key }
+    if key == NICO_FONT {
+        "caution9"
+    } else {
+        key
+    }
 }
 
 pub(super) fn coverage_has(key: &'static str, ch: char) -> bool {
@@ -271,8 +318,13 @@ pub(super) fn coverage_has(key: &'static str, ch: char) -> bool {
             if let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()) {
                 let coverage = FontCoverage::from_font(&font);
                 #[cfg(any(target_os = "android", target_os = "linux", test))]
-                let coverage = FontCoverage { fixed: dinkie::Atlas::new(key, &font), ..coverage };
-                COVERAGE.with(|m| { m.borrow_mut().insert(key, coverage); });
+                let coverage = FontCoverage {
+                    fixed: dinkie::Atlas::new(key, &font),
+                    ..coverage
+                };
+                COVERAGE.with(|m| {
+                    m.borrow_mut().insert(key, coverage);
+                });
             }
         }
     }
@@ -282,16 +334,16 @@ pub(super) fn coverage_has(key: &'static str, ch: char) -> bool {
 pub(super) fn measure_font_advance(t: &str, font: Option<&Font>, key: &'static str, size: f32) -> f32 {
     if font.is_some() {
         coverage_has(key, ' ');
-        if let Some(width) = COVERAGE.with(|m| m.borrow().get(face_key(key)).map(|coverage| {
-            coverage.width(t, size as u16, screen_dpi_scale())
-        })) {
+        if let Some(width) = COVERAGE.with(|m| {
+            m.borrow()
+                .get(face_key(key))
+                .map(|coverage| coverage.width(t, size as u16, screen_dpi_scale()))
+        }) {
             return width;
         }
     }
     measure_text(t, font, size as u16, 1.0).width
 }
-
-
 
 pub(super) fn char_font_key(ch: char, primary: &'static str) -> &'static str {
     if coverage_has(primary, ch) {
@@ -308,12 +360,18 @@ pub(super) fn char_font_key(ch: char, primary: &'static str) -> &'static str {
 }
 
 fn cached_font(key: &'static str) -> Option<Font> {
-    if key == "jp" { FALLBACK_GRACE.set(PANEL_GRACE_FRAMES); }
-    if let Some(font) = FONTS.with(|m| m.borrow().get(key).cloned()) { return Some(font); }
+    if key == "jp" {
+        FALLBACK_GRACE.set(PANEL_GRACE_FRAMES);
+    }
+    if let Some(font) = FONTS.with(|m| m.borrow().get(key).cloned()) {
+        return Some(font);
+    }
     coverage_has(key, ' ');
     let bytes = read_asset(font_path(key)).ok()?;
     let mut font = load_ttf_font_from_bytes(&bytes).ok()?;
-    if matches!(key, "caution9" | "dinkie7") { font.set_filter(FilterMode::Nearest); }
+    if matches!(key, "caution9" | "dinkie7") {
+        font.set_filter(FilterMode::Nearest);
+    }
     FONTS.with(|m| m.borrow_mut().insert(key, font.clone()));
     Some(font)
 }
@@ -326,11 +384,11 @@ pub(super) fn font_for_char_key(key: &'static str, primary: Option<&Font>, prima
     }
 }
 
-
-
-
 pub(super) fn emoji_has_text_fallback(raw: &str, primary_key: &'static str) -> bool {
-    !raw.is_empty() && raw.chars().all(|ch| coverage_has(primary_key, ch) || (primary_key != "jp" && coverage_has("jp", ch)))
+    !raw.is_empty()
+        && raw
+            .chars()
+            .all(|ch| coverage_has(primary_key, ch) || (primary_key != "jp" && coverage_has("jp", ch)))
 }
 
 pub(super) fn text_runs<'a>(text: &'a str, primary_key: &'static str) -> Vec<(&'static str, &'a str)> {
@@ -358,7 +416,6 @@ pub(super) fn text_runs<'a>(text: &'a str, primary_key: &'static str) -> Vec<(&'
     out
 }
 
-
 pub(super) fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
     let t = needy::scene::normalize_spaces(t);
     let t = t.as_ref();
@@ -371,8 +428,11 @@ pub(super) fn measure_advance(t: &str, font: Option<&Font>, size: f32) -> f32 {
             needy::emoji::Segment::Text(s) => s,
             needy::emoji::Segment::Emoji { text: raw, sprite } => {
                 if !emoji_has_text_fallback(raw, primary_key) {
-                    width += if has_atlas { sprite.w * size / EMOJI_CELL }
-                        else { measure_font_advance(raw, font, primary_key, size) };
+                    width += if has_atlas {
+                        sprite.w * size / EMOJI_CELL
+                    } else {
+                        measure_font_advance(raw, font, primary_key, size)
+                    };
                     continue;
                 }
                 raw
@@ -393,9 +453,14 @@ pub(super) fn measure_scene_text(t: &str, size: f32) -> f32 {
 }
 
 pub(super) fn emoji_source_rect(sprite: needy::emoji::Sprite, tw: f32, th: f32) -> Option<Rect> {
-    if sprite.w <= 0.0 || sprite.h <= 0.0 || sprite.x < 0.0 || sprite.y < 0.0
-        || sprite.x + sprite.w > EMOJI_ATLAS_SIZE || sprite.y + sprite.h > EMOJI_ATLAS_SIZE
-        || tw <= 0.0 || th <= 0.0
+    if sprite.w <= 0.0
+        || sprite.h <= 0.0
+        || sprite.x < 0.0
+        || sprite.y < 0.0
+        || sprite.x + sprite.w > EMOJI_ATLAS_SIZE
+        || sprite.y + sprite.h > EMOJI_ATLAS_SIZE
+        || tw <= 0.0
+        || th <= 0.0
     {
         return None;
     }
@@ -412,21 +477,27 @@ pub(super) fn draw_emoji(sprite: needy::emoji::Sprite, x: f32, baseline: f32, si
     EMOJI_TEX.with(|t| {
         let t = t.borrow();
         let Some(tex) = t.as_ref() else { return false };
-        let Some(source) = emoji_source_rect(sprite, tex.width(), tex.height()) else { return false };
+        let Some(source) = emoji_source_rect(sprite, tex.width(), tex.height()) else {
+            return false;
+        };
         let scale = size / EMOJI_CELL;
         let (dw, dh) = (sprite.w * scale, sprite.h * scale);
-        draw_texture_ex(tex, x, baseline - dh, Color::new(1.0, 1.0, 1.0, c.a), DrawTextureParams {
-            dest_size: Some(vec2(dw, dh)),
-            source: Some(source),
-            ..Default::default()
-        });
+        draw_texture_ex(
+            tex,
+            x,
+            baseline - dh,
+            Color::new(1.0, 1.0, 1.0, c.a),
+            DrawTextureParams {
+                dest_size: Some(vec2(dw, dh)),
+                source: Some(source),
+                ..Default::default()
+            },
+        );
         true
     })
 }
 
 pub(super) fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
-
-
     let t = needy::scene::normalize_spaces(t);
     let t = t.as_ref();
     FONT.with(|f| {
@@ -458,17 +529,28 @@ pub(super) fn text(t: &str, x: f32, y: f32, size: f32, c: Color) {
     });
 }
 
-
-
 fn draw_run(key: &'static str, run: &str, x: f32, y: f32, font: Option<&Font>, font_size: u16, color: Color) -> f32 {
     let selected = font_for_char_key(key, font, FONT_KEY.get());
     let used = if selected.is_some() { key } else { FONT_KEY.get() };
-    draw_label(used, run, x, y, TextParams { font: selected.as_ref().or(font), font_size, color, ..Default::default() })
+    draw_label(
+        used,
+        run,
+        x,
+        y,
+        TextParams {
+            font: selected.as_ref().or(font),
+            font_size,
+            color,
+            ..Default::default()
+        },
+    )
 }
 
 pub(super) fn label_width(key: &'static str, value: &str, font: &Font, px: u16, scale: f32) -> f32 {
     #[cfg(any(target_os = "android", target_os = "linux", test))]
-    if let Some(width) = dinkie::render(key, value, px, scale, None) { return width; }
+    if let Some(width) = dinkie::render(key, value, px, scale, None) {
+        return width;
+    }
     #[cfg(not(any(target_os = "android", target_os = "linux", test)))]
     let _ = key;
     measure_text(value, Some(font), px, scale).width
@@ -487,16 +569,28 @@ fn fixed_width(key: &'static str, value: &str, px: u16, scale: f32) -> Option<f3
 pub(super) fn caution_font(key: &'static str, value: &str) -> Option<Option<Font>> {
     #[cfg(target_os = "android")]
     if key == "dinkie7" {
-        if !COVERAGE.with(|m| m.borrow().contains_key(key)) { return None; }
-    } else if !FONTS.with(|m| m.borrow().contains_key(key)) { return None; }
-    if key == "dinkie7" && fixed_width(key, value, 8, 1.0).is_some() { return Some(None); }
+        if !COVERAGE.with(|m| m.borrow().contains_key(key)) {
+            return None;
+        }
+    } else if !FONTS.with(|m| m.borrow().contains_key(key)) {
+        return None;
+    }
+    if key == "dinkie7" && fixed_width(key, value, 8, 1.0).is_some() {
+        return Some(None);
+    }
     cached_font(key).map(Some)
 }
 
 pub(super) fn draw_label(key: &'static str, value: &str, x: f32, y: f32, params: TextParams<'_>) -> f32 {
     #[cfg(any(target_os = "android", target_os = "linux", test))]
     if params.font.is_some() || key == "dinkie7" {
-        if let Some(width) = dinkie::render(key, value, params.font_size, params.font_scale, Some((x, y, params.color))) {
+        if let Some(width) = dinkie::render(
+            key,
+            value,
+            params.font_size,
+            params.font_scale,
+            Some((x, y, params.color)),
+        ) {
             return width;
         }
     }
@@ -523,7 +617,9 @@ pub(super) fn font_path(key: &str) -> &'static str {
 }
 
 pub(super) async fn ensure_font(key: &'static str) {
-    if matches!(key, "jp" | "zh" | "ko" | "latin" | NICO_FONT) { return; }
+    if matches!(key, "jp" | "zh" | "ko" | "latin" | NICO_FONT) {
+        return;
+    }
     #[cfg(any(target_os = "linux", target_os = "android"))]
     if key == "dinkie7" {
         coverage_has(key, ' ');
@@ -533,11 +629,17 @@ pub(super) async fn ensure_font(key: &'static str) {
 }
 
 async fn load_face(key: &'static str) {
-    if FONTS.with(|m| m.borrow().contains_key(key)) { return; }
+    if FONTS.with(|m| m.borrow().contains_key(key)) {
+        return;
+    }
     let caution = matches!(key, "dinkie7" | "caution9");
-    if key != "dinkie7" { coverage_has(key, ' '); }
+    if key != "dinkie7" {
+        coverage_has(key, ' ');
+    }
     if let Ok(mut f) = load_ttf_font(needy::assets::resolve(font_path(key))).await {
-        if caution { f.set_filter(FilterMode::Nearest); }
+        if caution {
+            f.set_filter(FilterMode::Nearest);
+        }
         FONTS.with(|m| m.borrow_mut().insert(key, f));
     }
 }
@@ -548,11 +650,26 @@ pub(super) fn caution_text(path: &str, value: &str, rect: Rect, k: f32, color: C
     let button = path.ends_with("/ButtonText");
     let key = if header { "dinkie7" } else { "caution9" };
     let px = if header { 8 } else { 10 };
-    let size = if header { 16.0 } else if body { 18.0 } else { 20.0 } * k;
+    let size = if header {
+        16.0
+    } else if body {
+        18.0
+    } else {
+        20.0
+    } * k;
     let scale = size / px as f32;
-    let spacing = size * if header { 0.06 } else if body { -0.01 } else { 0.0 };
+    let spacing = size
+        * if header {
+            0.06
+        } else if body {
+            -0.01
+        } else {
+            0.0
+        };
     let value = value.replace("\\n", "\n");
-    let Some(font) = caution_font(key, &value) else { return false };
+    let Some(font) = caution_font(key, &value) else {
+        return false;
+    };
     let width = |s: &str| {
         let advance = match &font {
             Some(f) => label_width(key, s, f, px, scale),
@@ -560,8 +677,19 @@ pub(super) fn caution_text(path: &str, value: &str, rect: Rect, k: f32, color: C
         };
         advance + spacing * s.chars().count() as f32
     };
-    let lines = if body { wrap_measured(&value, rect.w, &width) } else { vec![value] };
-    let base = rect.y + if header || button { rect.h * 0.5 + size * 0.3 } else if body { size * 0.8 } else { size * 0.75 };
+    let lines = if body {
+        wrap_measured(&value, rect.w, &width)
+    } else {
+        vec![value]
+    };
+    let base = rect.y
+        + if header || button {
+            rect.h * 0.5 + size * 0.3
+        } else if body {
+            size * 0.8
+        } else {
+            size * 0.75
+        };
     for (i, line) in lines.iter().enumerate() {
         let mut x = rect.x + if button { (rect.w - width(line)) * 0.5 - k } else { 0.0 };
         let y = base + i as f32 * size * 1.35;
@@ -569,7 +697,19 @@ pub(super) fn caution_text(path: &str, value: &str, rect: Rect, k: f32, color: C
             let mut buf = [0; 4];
             let s: &str = ch.encode_utf8(&mut buf);
             let (dx, dy) = if body { (x, y) } else { (x.round(), y.round()) };
-            draw_label(key, s, dx, dy, TextParams { font: font.as_ref(), font_size: px, font_scale: scale, color, ..Default::default() });
+            draw_label(
+                key,
+                s,
+                dx,
+                dy,
+                TextParams {
+                    font: font.as_ref(),
+                    font_size: px,
+                    font_scale: scale,
+                    color,
+                    ..Default::default()
+                },
+            );
             x += width(s);
         }
     }
@@ -583,8 +723,6 @@ pub(super) fn emoji_atlas_max() -> u16 {
         .map(|v| v.clamp(256, EMOJI_ATLAS_SIZE as u16))
         .unwrap_or(EMOJI_ATLAS_MAX)
 }
-
-
 
 pub(super) fn halve_rgba(src: &Image) -> Image {
     let w = src.width as usize / 2;
@@ -611,7 +749,11 @@ pub(super) fn halve_rgba(src: &Image) -> Image {
             bytes[o + 3] = ((sa + 2) / 4) as u8;
         }
     }
-    Image { bytes, width: w as u16, height: h as u16 }
+    Image {
+        bytes,
+        width: w as u16,
+        height: h as u16,
+    }
 }
 
 pub(super) fn downscale_image_to_cap(mut img: Image, cap: u16) -> Image {
@@ -622,20 +764,26 @@ pub(super) fn downscale_image_to_cap(mut img: Image, cap: u16) -> Image {
 }
 
 pub(super) async fn ensure_emoji_tex() {
-    if EMOJI_TEX.with(|t| t.borrow().is_some()) { return; }
-    let Ok(img) = load_image(needy::assets::resolve(&format!("assets/scene/{EMOJI_PNG}"))).await else { return };
+    if EMOJI_TEX.with(|t| t.borrow().is_some()) {
+        return;
+    }
+    let Ok(img) = load_image(needy::assets::resolve(&format!("assets/scene/{EMOJI_PNG}"))).await else {
+        return;
+    };
     let (ow, oh) = (img.width, img.height);
     let img = downscale_image_to_cap(img, emoji_atlas_max());
     if std::env::var("NEEDY_TEX_LOG").is_ok() {
-        eprintln!("TEX emoji atlas {ow}x{oh} -> {}x{} ({:.1}MB)", img.width, img.height,
-            img.width as f64 * img.height as f64 * 4.0 / 1048576.0);
+        eprintln!(
+            "TEX emoji atlas {ow}x{oh} -> {}x{} ({:.1}MB)",
+            img.width,
+            img.height,
+            img.width as f64 * img.height as f64 * 4.0 / 1048576.0
+        );
     }
     let t = Texture2D::from_image(&img);
     t.set_filter(FilterMode::Linear);
     EMOJI_TEX.with(|c| *c.borrow_mut() = Some(t));
 }
-
-
 
 const PANEL_GRACE_FRAMES: u16 = 600;
 
@@ -650,7 +798,9 @@ const PANEL_KEYS: [&str; 5] = ["jp", "latin", "zh", "ko", "caution9"];
 
 #[cfg(not(target_os = "android"))]
 pub(super) async fn preload_panel_fonts() {
-    for key in ["caution9", "dinkie7"] { ensure_font(key).await; }
+    for key in ["caution9", "dinkie7"] {
+        ensure_font(key).await;
+    }
     PANEL_PRELOADED.set(true);
 }
 
@@ -660,7 +810,9 @@ pub(super) fn panel_fonts_used() {
 
 fn panel_fonts_warm() -> bool {
     let remaining = PANEL_GRACE.get();
-    if remaining == 0 { return false; }
+    if remaining == 0 {
+        return false;
+    }
     PANEL_GRACE.set(remaining - 1);
     true
 }
@@ -671,11 +823,16 @@ fn active_font(key: &str, primary: &str) -> bool {
 }
 
 pub(super) fn retain_current_font() {
-    if panel_fonts_warm() { return; }
+    if panel_fonts_warm() {
+        return;
+    }
     let keep = FONT_KEY.get();
     let fallback = FALLBACK_GRACE.get();
     FALLBACK_GRACE.set(fallback.saturating_sub(1));
-    FONTS.with(|m| m.borrow_mut().retain(|k, _| (*k == "jp" && fallback > 0) || active_font(k, keep)));
+    FONTS.with(|m| {
+        m.borrow_mut()
+            .retain(|k, _| (*k == "jp" && fallback > 0) || active_font(k, keep))
+    });
     COVERAGE.with(|m| m.borrow_mut().retain(|k, _| *k == "jp" || active_font(k, keep)));
 }
 
@@ -687,7 +844,9 @@ mod tests {
     fn nico_and_caution_share_metrics_in_both_load_orders() {
         for keys in [[NICO_FONT, "caution9"], ["caution9", NICO_FONT]] {
             COVERAGE.with(|m| m.borrow_mut().clear());
-            for key in keys { assert!(coverage_has(key, 'Я')); }
+            for key in keys {
+                assert!(coverage_has(key, 'Я'));
+            }
             COVERAGE.with(|m| {
                 assert_eq!(m.borrow().len(), 1);
                 assert!(m.borrow()["caution9"].fixed.is_some());
@@ -715,14 +874,31 @@ mod tests {
 
         let prefabs = scene::prefabs();
         let app = &windows::app_data()["Ideon_nico"];
-        let bounds = scene::Rect { x: 0., y: 0., w: app.w, h: app.h };
-        let items = scene::window_layout_dyn(&prefabs, "Ideon_nico", "", bounds, &|_| None,
-            &scene::Dyn { win_kind: Some(windows::WinKind::Compact), ..Default::default() }).0;
+        let bounds = scene::Rect {
+            x: 0.,
+            y: 0.,
+            w: app.w,
+            h: app.h,
+        };
+        let items = scene::window_layout_dyn(
+            &prefabs,
+            "Ideon_nico",
+            "",
+            bounds,
+            &|_| None,
+            &scene::Dyn {
+                win_kind: Some(windows::WinKind::Compact),
+                ..Default::default()
+            },
+        )
+        .0;
         let views = scene::clip_views(&items);
         let expected = [270.0, 892.8, 442.8, 572.4, 403.2];
         let mut count = 0;
         for item in &items {
-            let scene::Kind::Text { text, size, align, .. } = &item.kind else { continue };
+            let scene::Kind::Text { text, size, align, .. } = &item.kind else {
+                continue;
+            };
             let key = |lang, t: &str| text_font_key(label_font_for_language(&item.path, lang), t);
             if *size != 36.0 {
                 assert_eq!(key(Lang::Ru, text), None);
@@ -762,16 +938,25 @@ mod tests {
         assert!(coverage_has(primary, 'A'));
         assert!(coverage_has("latin", '—'));
         assert!(coverage_has("zh", 'A'));
-        let storage = || COVERAGE.with(|m| {
-            let fonts = m.borrow();
-            [primary, "latin"].map(|key| {
-                let font = &fonts[key];
-                (font.advances.as_ptr(), font.advances.capacity(), font.calendar.capacity())
+        let storage = || {
+            COVERAGE.with(|m| {
+                let fonts = m.borrow();
+                [primary, "latin"].map(|key| {
+                    let font = &fonts[key];
+                    (
+                        font.advances.as_ptr(),
+                        font.advances.capacity(),
+                        font.calendar.capacity(),
+                    )
+                })
             })
-        });
+        };
         let initial = storage();
         for (prefix, count) in [("Gamejikkyou3_", 35), ("Gamejikkyou4_", 47)] {
-            let lines: Vec<_> = comments.0.iter().chain(&captions.0)
+            let lines: Vec<_> = comments
+                .0
+                .iter()
+                .chain(&captions.0)
                 .filter(|row| row.id().starts_with(prefix))
                 .map(|row| needy::scene::strip_rich(body(row, Lang::Fr)))
                 .collect();
@@ -834,7 +1019,9 @@ mod tests {
             assert!(line.contains('—'));
             panel_fonts_used();
             for _ in 0..2 {
-                for _ in 0..=PANEL_GRACE_FRAMES { retain_current_font(); }
+                for _ in 0..=PANEL_GRACE_FRAMES {
+                    retain_current_font();
+                }
                 let runs = text_runs(line, key);
                 assert!(runs.iter().any(|&(k, run)| k == expected && run.contains('—')));
                 assert!(coverage_has(expected, '—'));
@@ -851,9 +1038,13 @@ mod tests {
         let key = "ko";
         assert!(coverage_has(key, 'A'));
         panel_fonts_used();
-        for _ in 0..PANEL_GRACE_FRAMES { retain_current_font(); }
+        for _ in 0..PANEL_GRACE_FRAMES {
+            retain_current_font();
+        }
         panel_fonts_used();
-        for _ in 0..PANEL_GRACE_FRAMES { retain_current_font(); }
+        for _ in 0..PANEL_GRACE_FRAMES {
+            retain_current_font();
+        }
         assert!(COVERAGE.with(|m| m.borrow().contains_key(key)));
         retain_current_font();
         assert!(!COVERAGE.with(|m| m.borrow().contains_key(key)));
@@ -863,7 +1054,9 @@ mod tests {
     fn preloaded_panel_fonts_survive_idle_without_pinning_other_faces() {
         PANEL_PRELOADED.set(true);
         panel_fonts_used();
-        for _ in 0..=PANEL_GRACE_FRAMES { retain_current_font(); }
+        for _ in 0..=PANEL_GRACE_FRAMES {
+            retain_current_font();
+        }
         for key in ["jp", "ko", "latin"] {
             assert!(!active_font(key, "zh"));
         }
@@ -878,21 +1071,46 @@ mod tests {
     fn panel_language_labels_have_visible_glyphs_in_the_selected_fonts() {
         use needy::scene;
         let prefabs = scene::prefabs();
-        let panel = scene::PanelView { bgm: 60, se: 80, lang: 10, res: 2 };
-        let bounds = scene::Rect { x: 0.0, y: 0.0, w: 680.0, h: 700.0 };
-        let (items, _) = scene::window_layout_dyn(&prefabs, "ControlPanel", "", bounds, &|_| None,
-            &scene::Dyn { panel: Some(&panel), ..Default::default() });
+        let panel = scene::PanelView {
+            bgm: 60,
+            se: 80,
+            lang: 10,
+            res: 2,
+        };
+        let bounds = scene::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 680.0,
+            h: 700.0,
+        };
+        let (items, _) = scene::window_layout_dyn(
+            &prefabs,
+            "ControlPanel",
+            "",
+            bounds,
+            &|_| None,
+            &scene::Dyn {
+                panel: Some(&panel),
+                ..Default::default()
+            },
+        );
         let mut count = 0;
         for item in &items {
-            let scene::Kind::Text { text, .. } = &item.kind else { continue };
-            let Some(key) = label_font_key(&item.path) else { continue };
+            let scene::Kind::Text { text, .. } = &item.kind else {
+                continue;
+            };
+            let Some(key) = label_font_key(&item.path) else {
+                continue;
+            };
             assert!(PANEL_KEYS.contains(&key));
             count += 1;
             assert!(!text.is_empty());
             for ch in text.chars().filter(|ch| !ch.is_whitespace()) {
                 assert!(coverage_has(char_font_key(ch, key), ch), "{key}: {ch} in {text}");
             }
-            if text == "한국어" { assert_eq!(key, "ko"); }
+            if text == "한국어" {
+                assert_eq!(key, "ko");
+            }
         }
         assert_eq!(count, 11);
     }
@@ -904,7 +1122,10 @@ mod tests {
             let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).unwrap();
             let coverage = FontCoverage::from_font(&font);
             let masks = &coverage.calendar;
-            for ch in "0123456789? ▶▲".chars().chain(needy::daypass::BAKES.iter().flat_map(|s| s.chars())) {
+            for ch in "0123456789? ▶▲"
+                .chars()
+                .chain(needy::daypass::BAKES.iter().flat_map(|s| s.chars()))
+            {
                 assert!(masks.contains_key(&ch));
             }
             assert!(masks.values().map(|g| g.alpha.len()).sum::<usize>() < 1024 * 1024);
@@ -927,8 +1148,12 @@ mod tests {
             let bytes = read_asset(font_path(key)).unwrap();
             let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).unwrap();
             let coverage = FontCoverage::from_font(&font);
-            let text: String = coverage.advances.iter().map(|&(ch, _)| ch)
-                .chain(['\0', '\u{10ffff}']).collect();
+            let text: String = coverage
+                .advances
+                .iter()
+                .map(|&(ch, _)| ch)
+                .chain(['\0', '\u{10ffff}'])
+                .collect();
             for dpi in [1.0, 1.25, 1.5, 2.0] {
                 for size in [6, 7, 13, 24, 37, 64] {
                     let pixels = (size as f32 * dpi).ceil() as u16;
@@ -937,13 +1162,21 @@ mod tests {
                         expected += font.metrics(ch, pixels as f32).advance_width;
                     }
                     expected /= dpi;
-                    assert_eq!(coverage.width(&text, size, dpi).to_bits(), expected.to_bits(), "{key} {size} {dpi}");
+                    assert_eq!(
+                        coverage.width(&text, size, dpi).to_bits(),
+                        expected.to_bits(),
+                        "{key} {size} {dpi}"
+                    );
                 }
             }
             for ch in "AV ▶Ж漢한💙\u{10ffff}".chars() {
                 for size in [6, 13, 24, 37] {
                     let (metrics, _) = font.rasterize(ch, size as f32);
-                    assert_eq!(coverage.width(&ch.to_string(), size, 1.0), metrics.advance_width, "{key} {ch} {size}");
+                    assert_eq!(
+                        coverage.width(&ch.to_string(), size, 1.0),
+                        metrics.advance_width,
+                        "{key} {ch} {size}"
+                    );
                 }
             }
         }

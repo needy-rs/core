@@ -34,9 +34,9 @@ fn reactions_follow_manager_order_and_exported_loop_flags_during_interruptions()
     ] {
         let signature = format!("public void {method}()");
         let body = source.split_once(&signature).unwrap().1.split("\n\t}").next().unwrap();
-        let mut names = body.lines().filter_map(|line| {
-            line.split_once("_currentAnim.OnNext(\"")?.1.split('"').next()
-        });
+        let mut names = body
+            .lines()
+            .filter_map(|line| line.split_once("_currentAnim.OnNext(\"")?.1.split('"').next());
         if action == Action::WatchSp {
             assert_eq!(names.next().unwrap(), action_clip(action, 80, 80, true));
         }
@@ -124,18 +124,13 @@ fn ordinary_outings_match_go_out_and_scheduled_webcam_clip() {
             continue;
         }
         assert!(
-            std::fs::read_to_string(&path)
-                .unwrap()
-                .contains("await GoOut();"),
+            std::fs::read_to_string(&path).unwrap().contains("await GoOut();"),
             "{id}"
         );
         assert_eq!(action_for_command(id), Some(Action::GoOut), "{id}");
         let fx = crate::actionfx::effects(id, &st, false, &mut |_| 0);
         assert!(
-            fx.contains(&(
-                0,
-                crate::actionfx::Fx::Anim(action_clip(Action::GoOut, 80, 79, false))
-            )),
+            fx.contains(&(0, crate::actionfx::Fx::Anim(action_clip(Action::GoOut, 80, 79, false)))),
             "{id}"
         );
         checked += 1;

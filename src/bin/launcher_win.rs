@@ -1,7 +1,3 @@
-
-
-
-
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -41,20 +37,27 @@ fn extract_tar(f: &mut impl Read, dst: &Path) -> io::Result<()> {
         f.read_exact(&mut header)?;
         if header.iter().all(|&b| b == 0) {
             f.read_exact(&mut header)?;
-            if header.iter().any(|&b| b != 0) { return Err(invalid("invalid tar terminator")); }
+            if header.iter().any(|&b| b != 0) {
+                return Err(invalid("invalid tar terminator"));
+            }
             return Ok(());
         }
         let name = field(&header[0..100]);
         let size = u64::from_str_radix(&field(&header[124..136]), 8).map_err(|_| invalid("invalid tar size"))?;
         let typ = header[156];
-        if name.contains(['\\', ':']) || name.split('/').any(|p| matches!(p, "" | "." | ".."))
-            || !(name == "needy.exe" || name.starts_with("assets/")) || !matches!(typ, b'0' | 0) {
+        if name.contains(['\\', ':'])
+            || name.split('/').any(|p| matches!(p, "" | "." | ".."))
+            || !(name == "needy.exe" || name.starts_with("assets/"))
+            || !matches!(typ, b'0' | 0)
+        {
             return Err(invalid("invalid bundle entry"));
         }
         let out = dst.join(name);
         fs::create_dir_all(out.parent().unwrap())?;
         let mut file = File::create_new(out)?;
-        if io::copy(&mut f.take(size), &mut file)? != size { return Err(invalid("truncated tar entry")); }
+        if io::copy(&mut f.take(size), &mut file)? != size {
+            return Err(invalid("truncated tar entry"));
+        }
         let pad = (512 - (size % 512)) % 512;
         f.read_exact(&mut header[..pad as usize])?;
     }
@@ -90,7 +93,12 @@ mod tests {
 
     #[test]
     fn refuses_truncated_tar_and_unsafe_names() {
-        for name in ["../escape", "assets/../escape", "assets/drive:file", "assets/..\\escape"] {
+        for name in [
+            "../escape",
+            "assets/../escape",
+            "assets/drive:file",
+            "assets/..\\escape",
+        ] {
             let mut header = [0u8; 512];
             header[..name.len()].copy_from_slice(name.as_bytes());
             header[124] = b'0';

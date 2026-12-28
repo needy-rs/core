@@ -3,12 +3,9 @@ use crate::status::StatusType;
 use crate::stream::{body, Lang};
 use std::sync::OnceLock;
 
-
-
 pub const TIMEOUT_MS: u64 = 60_000;
 pub const TIMEOUT_LINE: &str = "Ending_Kyouizon_OiJINE2";
 pub const DRAG_LINE: &str = "Ending_Kyouizon_OiJINE1";
-
 
 pub const LONG_MESSAGE_OPTIONS: [&str; 5] = [
     "Ending_Kyouizon_JINE006_Option1",
@@ -17,7 +14,6 @@ pub const LONG_MESSAGE_OPTIONS: [&str; 5] = [
     "Ending_Kyouizon_JINE006_Option4",
     "Ending_Kyouizon_JINE006_Option5",
 ];
-
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
@@ -76,23 +72,26 @@ impl CmdLabels {
 
 fn cmd_labels() -> &'static [CmdLabels] {
     static T: OnceLock<Vec<CmdLabels>> = OnceLock::new();
-    T.get_or_init(|| serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/cmd.json"))).expect("data/cmd.json invalid"))
+    T.get_or_init(|| {
+        serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/cmd.json"))).expect("data/cmd.json invalid")
+    })
 }
-
 
 pub fn odekake_label(id: &str, lang: Lang) -> String {
-    cmd_labels().iter().find(|c| c.id == id).map(|c| c.label(lang).to_string()).unwrap_or_default()
+    cmd_labels()
+        .iter()
+        .find(|c| c.id == id)
+        .map(|c| c.label(lang).to_string())
+        .unwrap_or_default()
 }
-
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Phase {
-    
     WaitNight,
     NightChoice,
     Date { answer: String },
     SexCount,
-    
+
     Longline { answer: Option<usize> },
     LongMessage,
     Finished,
@@ -100,24 +99,20 @@ pub enum Phase {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Prompt {
-    
     Options(Vec<String>),
-    
+
     Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    
     Alive,
-    
-    
+
     Dead { focused: bool },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Step {
-    
     pub lines: Vec<String>,
     pub prompt: Option<Prompt>,
     pub outcome: Option<Outcome>,
@@ -126,7 +121,7 @@ pub struct Step {
 pub struct NeedyEnding {
     pub phase: Phase,
     options: Vec<String>,
-    
+
     lang: Lang,
 }
 
@@ -139,26 +134,37 @@ fn opts(prefix: &str, n: usize, pad: usize) -> Vec<String> {
 }
 
 impl NeedyEnding {
-    
     pub fn start(g: &mut Game) -> (Self, Step) {
         g.flags.now_ending = true;
         g.flags.now_ending_name = Some("Needy".into());
         g.notifications.add_maturo_lang(crate::settings::current_lang());
         let lines = (0..=4).map(|i| format!("Jine_BeforeEnding_Needy{i:03}")).collect();
-        (Self { phase: Phase::WaitNight, options: vec![], lang: crate::settings::current_lang() }, Step { lines, ..Default::default() })
+        (
+            Self {
+                phase: Phase::WaitNight,
+                options: vec![],
+                lang: crate::settings::current_lang(),
+            },
+            Step {
+                lines,
+                ..Default::default()
+            },
+        )
     }
 
-    
     pub fn on_day_part(&mut self, g: &Game) -> Option<Step> {
         if self.phase != Phase::WaitNight || g.status.get(StatusType::DayPart) != 3 {
             return None;
         }
         self.phase = Phase::NightChoice;
         self.options = opts("Jine_BeforeEnding_Needy004_Option", 3, 3);
-        Some(Step { lines: l(&["Ending_Kyouizon_JINE001"]), prompt: Some(Prompt::Options(self.options.clone())), outcome: None })
+        Some(Step {
+            lines: l(&["Ending_Kyouizon_JINE001"]),
+            prompt: Some(Prompt::Options(self.options.clone())),
+            outcome: None,
+        })
     }
 
-    
     pub fn choose(&mut self, g: &Game, idx: usize, roll: &mut dyn FnMut(u32) -> u32) -> Option<Step> {
         if idx >= self.options.len() {
             return None;
@@ -171,7 +177,7 @@ impl NeedyEnding {
                     Some(self.sex_count(&[]))
                 } else {
                     let mut s = Step::default();
-                    
+
                     if answer.is_empty() || answer == odekake_zikka_label(self.lang) {
                         s.lines.push("Ending_Kyouizon_JINE014".into());
                     }
@@ -183,7 +189,10 @@ impl NeedyEnding {
                 if count == idx as i32 + 1 {
                     Some(self.longline(g))
                 } else if count == 0 {
-                    let s = Step { lines: l(&["Ending_Kyouizon_JINE009", "Ending_Kyouizon_JINE013"]), ..Default::default() };
+                    let s = Step {
+                        lines: l(&["Ending_Kyouizon_JINE009", "Ending_Kyouizon_JINE013"]),
+                        ..Default::default()
+                    };
                     Some(self.die(s, true))
                 } else {
                     Some(self.die(Step::default(), false))
@@ -200,9 +209,6 @@ impl NeedyEnding {
         }
     }
 
-    
-    
-    
     pub fn text(&mut self, _g: &Game, msg: &str) -> Option<Step> {
         if self.phase != Phase::LongMessage {
             return None;
@@ -212,31 +218,35 @@ impl NeedyEnding {
             .find("Tooltip_Ame")
             .map(|r| body(r, self.lang).to_string())
             .unwrap_or_default();
-        let has_ame = ["あめ", "Ame", "糖糖", "아메"].iter().any(|k| msg.contains(k))
-            || (!ame.is_empty() && msg.contains(&ame));
-        
+        let has_ame =
+            ["あめ", "Ame", "糖糖", "아메"].iter().any(|k| msg.contains(k)) || (!ame.is_empty() && msg.contains(&ame));
+
         if long && has_ame {
             self.phase = Phase::Finished;
-            Some(Step { lines: l(&["Ending_Kyouizon_JINE007"]), prompt: None, outcome: Some(Outcome::Alive) })
+            Some(Step {
+                lines: l(&["Ending_Kyouizon_JINE007"]),
+                prompt: None,
+                outcome: Some(Outcome::Alive),
+            })
         } else {
             Some(self.die(Step::default(), false))
         }
     }
 
-    
-    
-    
     pub fn focus_returned(&mut self, question_pending: bool) -> Option<Step> {
         (question_pending && self.phase == Phase::LongMessage).then(|| self.die(Step::default(), true))
     }
 
     fn date_place(&mut self, g: &Game, roll: &mut dyn FnMut(u32) -> u32) -> Step {
-        
         let Some(first) = g.first_date.clone() else {
             return self.sex_count(&["Ending_Kyouizon_JINE002"]);
         };
-        
-        let mut others: Vec<&crate::cmd::Cmd> = g.cmds.iter().filter(|c| c.id.starts_with("Odekake") && c.id != first).collect();
+
+        let mut others: Vec<&crate::cmd::Cmd> = g
+            .cmds
+            .iter()
+            .filter(|c| c.id.starts_with("Odekake") && c.id != first)
+            .collect();
         let mut labels: Vec<String> = vec![];
         for _ in 0..3 {
             let i = roll(others.len() as u32) as usize % others.len();
@@ -247,43 +257,71 @@ impl NeedyEnding {
         labels.sort();
         self.options = labels.clone();
         self.phase = Phase::Date { answer };
-        Step { lines: l(&["Ending_Kyouizon_JINE002", "Ending_Kyouizon_JINE003"]), prompt: Some(Prompt::Options(labels)), outcome: None }
+        Step {
+            lines: l(&["Ending_Kyouizon_JINE002", "Ending_Kyouizon_JINE003"]),
+            prompt: Some(Prompt::Options(labels)),
+            outcome: None,
+        }
     }
 
-    
     fn sex_count(&mut self, prefix: &[&str]) -> Step {
         self.phase = Phase::SexCount;
         self.options = opts("Ending_Kyouizon_JINE004_Option", 5, 0);
         let mut lines = l(prefix);
         lines.push("Ending_Kyouizon_JINE004".into());
-        Step { lines, prompt: Some(Prompt::Options(self.options.clone())), outcome: None }
+        Step {
+            lines,
+            prompt: Some(Prompt::Options(self.options.clone())),
+            outcome: None,
+        }
     }
 
     fn longline(&mut self, g: &Game) -> Step {
         let Some(t) = g.trauma else {
             return self.long_message();
         };
-        
-        let answer = if (1..=5).contains(&t) { Some((t - 1) as usize) } else { None };
+
+        let answer = if (1..=5).contains(&t) {
+            Some((t - 1) as usize)
+        } else {
+            None
+        };
         self.phase = Phase::Longline { answer };
         self.options = opts("Ending_Kyouizon_JINE005_Option", 5, 0);
-        Step { lines: l(&["Ending_Kyouizon_JINE005"]), prompt: Some(Prompt::Options(self.options.clone())), outcome: None }
+        Step {
+            lines: l(&["Ending_Kyouizon_JINE005"]),
+            prompt: Some(Prompt::Options(self.options.clone())),
+            outcome: None,
+        }
     }
 
     fn long_message(&mut self) -> Step {
         self.phase = Phase::LongMessage;
         self.options.clear();
-        Step { lines: l(&["Ending_Kyouizon_JINE006"]), prompt: Some(Prompt::Text), outcome: None }
+        Step {
+            lines: l(&["Ending_Kyouizon_JINE006"]),
+            prompt: Some(Prompt::Text),
+            outcome: None,
+        }
     }
 
-    
     fn die(&mut self, mut s: Step, focused: bool) -> Step {
         self.phase = Phase::Finished;
         if focused {
-            s.lines.extend(l(&["Ending_Kyouizon_JINE010", "Ending_Kyouizon_JINE011", "Ending_Kyouizon_JINE012"]));
+            s.lines.extend(l(&[
+                "Ending_Kyouizon_JINE010",
+                "Ending_Kyouizon_JINE011",
+                "Ending_Kyouizon_JINE012",
+            ]));
         } else {
-            s.lines.extend(std::iter::repeat_n("Ending_Kyouizon_JINE008".to_string(), 19));
-            s.lines.extend(l(&["Ending_Kyouizon_JINE009", "Ending_Kyouizon_JINE010", "Ending_Kyouizon_JINE011", "Ending_Kyouizon_JINE012"]));
+            s.lines
+                .extend(std::iter::repeat_n("Ending_Kyouizon_JINE008".to_string(), 19));
+            s.lines.extend(l(&[
+                "Ending_Kyouizon_JINE009",
+                "Ending_Kyouizon_JINE010",
+                "Ending_Kyouizon_JINE011",
+                "Ending_Kyouizon_JINE012",
+            ]));
         }
         s.outcome = Some(Outcome::Dead { focused });
         s
@@ -293,7 +331,6 @@ impl NeedyEnding {
 fn odekake_zikka_label(lang: Lang) -> String {
     odekake_label("OdekakeZikka", lang)
 }
-
 
 pub fn line_text(lines: &crate::master::Table, id: &str, lang: Lang) -> String {
     lines.find(id).map(|r| body(r, lang).to_string()).unwrap_or_default()
@@ -327,7 +364,9 @@ mod tests {
         g.status.set(StatusType::DayPart, 3);
         let s = e.on_day_part(&g).unwrap();
         all.extend(s.lines);
-        if let Some(Prompt::Options(o)) = s.prompt { all.extend(o); }
+        if let Some(Prompt::Options(o)) = s.prompt {
+            all.extend(o);
+        }
         for step in [e.choose(&g, 0, &mut |_| 0).unwrap()] {
             all.extend(step.lines);
         }
@@ -335,9 +374,20 @@ mod tests {
         let _ = d;
         all.extend(opts("Ending_Kyouizon_JINE004_Option", 5, 0));
         all.extend(opts("Ending_Kyouizon_JINE005_Option", 5, 0));
-        all.extend(["Ending_Kyouizon_JINE006", "Ending_Kyouizon_JINE007", "Ending_Kyouizon_JINE008", "Ending_Kyouizon_JINE013", "Ending_Kyouizon_JINE014"].map(String::from));
+        all.extend(
+            [
+                "Ending_Kyouizon_JINE006",
+                "Ending_Kyouizon_JINE007",
+                "Ending_Kyouizon_JINE008",
+                "Ending_Kyouizon_JINE013",
+                "Ending_Kyouizon_JINE014",
+            ]
+            .map(String::from),
+        );
         for id in all {
-            if id.contains("Option") && !id.starts_with("Ending_") && !id.starts_with("Jine_") { continue; }
+            if id.contains("Option") && !id.starts_with("Ending_") && !id.starts_with("Jine_") {
+                continue;
+            }
             if id.starts_with("Ending_") || id.starts_with("Jine_") {
                 assert!(t.find(&id).is_some(), "нет реплики {id}");
             }
@@ -353,20 +403,25 @@ mod tests {
         let (mut e, s) = night(&mut g);
         let lang = e.lang;
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE001"]);
-        assert_eq!(s.prompt, Some(Prompt::Options(opts("Jine_BeforeEnding_Needy004_Option", 3, 3))));
-        
+        assert_eq!(
+            s.prompt,
+            Some(Prompt::Options(opts("Jine_BeforeEnding_Needy004_Option", 3, 3)))
+        );
+
         let s = e.choose(&g, 1, &mut |_| 0).unwrap();
-        let Some(Prompt::Options(places)) = s.prompt else { panic!() };
+        let Some(Prompt::Options(places)) = s.prompt else {
+            panic!()
+        };
         assert_eq!(places.len(), 4);
         assert!(places.windows(2).all(|w| w[0] <= w[1]), "отсортировано");
         let shibuya = odekake_label("OdekakeShibuya", lang);
         let idx = places.iter().position(|p| *p == shibuya).unwrap();
         let s = e.choose(&g, idx, &mut |_| 0).unwrap();
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE004"]);
-        
+
         let s = e.choose(&g, 3, &mut |_| 0).unwrap();
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE005"]);
-        
+
         let s = e.choose(&g, 2, &mut |_| 0).unwrap();
         assert_eq!(s.prompt, Some(Prompt::Text));
         let msg = format!("Ame {}", "x".repeat(100));
@@ -382,34 +437,38 @@ mod tests {
         g.trauma = Some(3);
         g.status.set(StatusType::MadeLoveCounter, 4);
         let lang = crate::settings::current_lang();
-        
+
         let (mut e, _) = night(&mut g);
         let s = e.choose(&g, 0, &mut |_| 0).unwrap();
-        let Some(Prompt::Options(places)) = s.prompt else { panic!() };
+        let Some(Prompt::Options(places)) = s.prompt else {
+            panic!()
+        };
         let shibuya = odekake_label("OdekakeShibuya", lang);
         let wrong = places.iter().position(|p| *p != shibuya).unwrap();
         let s = e.choose(&g, wrong, &mut |_| 0).unwrap();
         assert_eq!(s.outcome, Some(Outcome::Dead { focused: false }));
         assert_eq!(s.lines.iter().filter(|x| *x == "Ending_Kyouizon_JINE008").count(), 19);
         assert!(!s.lines.contains(&"Ending_Kyouizon_JINE014".to_string()));
-        
+
         let mut g2 = Game::new();
         let (mut e, _) = night(&mut g2);
-        let s = e.choose(&g2, 0, &mut |_| 0).unwrap(); 
+        let s = e.choose(&g2, 0, &mut |_| 0).unwrap();
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE002", "Ending_Kyouizon_JINE004"]);
         let s = e.choose(&g2, 2, &mut |_| 0).unwrap();
         assert_eq!(s.outcome, Some(Outcome::Dead { focused: true }));
         assert_eq!(&s.lines[..2], ["Ending_Kyouizon_JINE009", "Ending_Kyouizon_JINE013"]);
         assert_eq!(s.lines.len(), 5);
-        
+
         let (mut e, _) = night(&mut g);
         let s = e.choose(&g, 0, &mut |_| 0).unwrap();
-        let Some(Prompt::Options(places)) = s.prompt else { panic!() };
+        let Some(Prompt::Options(places)) = s.prompt else {
+            panic!()
+        };
         let ok = places.iter().position(|p| *p == shibuya).unwrap();
         e.choose(&g, ok, &mut |_| 0).unwrap();
         let s = e.choose(&g, 3, &mut |_| 0).unwrap();
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE005"]);
-        let s = e.choose(&g, 0, &mut |_| 0).unwrap(); 
+        let s = e.choose(&g, 0, &mut |_| 0).unwrap();
         assert_eq!(s.outcome, Some(Outcome::Dead { focused: false }));
         assert_eq!(e.phase, Phase::Finished);
     }
@@ -421,44 +480,82 @@ mod tests {
         let (mut e, _) = night(&mut g);
         let lang = e.lang;
         let s = e.choose(&g, 0, &mut |_| 0).unwrap();
-        let Some(Prompt::Options(places)) = s.prompt else { panic!() };
+        let Some(Prompt::Options(places)) = s.prompt else {
+            panic!()
+        };
         let zikka = odekake_label("OdekakeZikka", lang);
         let wrong = places.iter().position(|p| *p != zikka).unwrap();
         let s = e.choose(&g, wrong, &mut |_| 0).unwrap();
         assert_eq!(s.lines[0], "Ending_Kyouizon_JINE014");
-        
+
         let mut g = Game::new();
         g.status.set(StatusType::MadeLoveCounter, 1);
         let (mut e, _) = night(&mut g);
-        e.choose(&g, 0, &mut |_| 0).unwrap(); 
-        e.choose(&g, 0, &mut |_| 0).unwrap(); 
+        e.choose(&g, 0, &mut |_| 0).unwrap();
+        e.choose(&g, 0, &mut |_| 0).unwrap();
         assert_eq!(e.phase, Phase::LongMessage);
         assert!(e.clone_phase_dead_on_short(&g));
-        let mut e2 = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
+        let mut e2 = NeedyEnding {
+            phase: Phase::LongMessage,
+            options: vec![],
+            lang,
+        };
         assert!(e2.focus_returned(false).is_none());
-        assert_eq!(e2.focus_returned(true).unwrap().outcome, Some(Outcome::Dead { focused: true }));
-        let mut e3 = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
-        assert!(e3.text(&g, &"x".repeat(200)).unwrap().outcome == Some(Outcome::Dead { focused: false }), "нет упоминания Аме");
-        let mut e4 = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
-        assert!(e4.text(&g, "Ame short").unwrap().outcome == Some(Outcome::Dead { focused: false }), "короткое");
+        assert_eq!(
+            e2.focus_returned(true).unwrap().outcome,
+            Some(Outcome::Dead { focused: true })
+        );
+        let mut e3 = NeedyEnding {
+            phase: Phase::LongMessage,
+            options: vec![],
+            lang,
+        };
+        assert!(
+            e3.text(&g, &"x".repeat(200)).unwrap().outcome == Some(Outcome::Dead { focused: false }),
+            "нет упоминания Аме"
+        );
+        let mut e4 = NeedyEnding {
+            phase: Phase::LongMessage,
+            options: vec![],
+            lang,
+        };
+        assert!(
+            e4.text(&g, "Ame short").unwrap().outcome == Some(Outcome::Dead { focused: false }),
+            "короткое"
+        );
     }
 
     #[test]
     fn text_rules_use_utf16_and_localized_ame() {
         let lang = Lang::Ru;
-        let mut e = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
-        
-        let msg = format!("Амэ {}", "я".repeat(96)); 
+        let mut e = NeedyEnding {
+            phase: Phase::LongMessage,
+            options: vec![],
+            lang,
+        };
+
+        let msg = format!("Амэ {}", "я".repeat(96));
         assert_eq!(msg.encode_utf16().count(), 100);
         assert_eq!(e.text(&Game::new(), &msg).unwrap().outcome, Some(Outcome::Alive));
-        
-        let mut e = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
+
+        let mut e = NeedyEnding {
+            phase: Phase::LongMessage,
+            options: vec![],
+            lang,
+        };
         let msg = format!("Амэ {}", "я".repeat(95));
         assert_eq!(msg.encode_utf16().count(), 99);
-        assert_eq!(e.text(&Game::new(), &msg).unwrap().outcome, Some(Outcome::Dead { focused: false }));
-        
-        let mut e = NeedyEnding { phase: Phase::LongMessage, options: vec![], lang };
-        let msg = format!("Амэ {}", "🩷".repeat(48)); 
+        assert_eq!(
+            e.text(&Game::new(), &msg).unwrap().outcome,
+            Some(Outcome::Dead { focused: false })
+        );
+
+        let mut e = NeedyEnding {
+            phase: Phase::LongMessage,
+            options: vec![],
+            lang,
+        };
+        let msg = format!("Амэ {}", "🩷".repeat(48));
         assert!(msg.encode_utf16().count() >= 100 && msg.chars().count() < 100);
         assert_eq!(e.text(&Game::new(), &msg).unwrap().outcome, Some(Outcome::Alive));
     }
@@ -469,13 +566,21 @@ mod tests {
         g.trauma = Some(6);
         g.status.set(StatusType::MadeLoveCounter, 1);
         let (mut e, _) = night(&mut g);
-        e.choose(&g, 0, &mut |_| 0).unwrap(); 
-        let s = e.choose(&g, 0, &mut |_| 0).unwrap(); 
+        e.choose(&g, 0, &mut |_| 0).unwrap();
+        let s = e.choose(&g, 0, &mut |_| 0).unwrap();
         assert_eq!(s.lines, vec!["Ending_Kyouizon_JINE005"]);
         assert!(matches!(e.phase, Phase::Longline { answer: None }));
         for i in 0..5 {
-            let mut c = NeedyEnding { phase: e.phase.clone(), options: e.options.clone(), lang: e.lang };
-            assert_eq!(c.choose(&g, i, &mut |_| 0).unwrap().outcome, Some(Outcome::Dead { focused: false }), "вариант {i}");
+            let mut c = NeedyEnding {
+                phase: e.phase.clone(),
+                options: e.options.clone(),
+                lang: e.lang,
+            };
+            assert_eq!(
+                c.choose(&g, i, &mut |_| 0).unwrap().outcome,
+                Some(Outcome::Dead { focused: false }),
+                "вариант {i}"
+            );
         }
     }
 
@@ -485,8 +590,7 @@ mod tests {
         assert!(t.find(TIMEOUT_LINE).is_some());
         assert!(t.find(DRAG_LINE).is_some());
         assert_eq!(TIMEOUT_MS, 60_000);
-        
-        
+
         for i in 1..=5 {
             assert!(t.find(&format!("Ending_Kyouizon_JINE006_Option{i}")).is_none());
         }
@@ -505,7 +609,11 @@ mod tests {
 
     impl NeedyEnding {
         fn clone_phase_dead_on_short(&self, g: &Game) -> bool {
-            let mut c = NeedyEnding { phase: self.phase.clone(), options: self.options.clone(), lang: self.lang };
+            let mut c = NeedyEnding {
+                phase: self.phase.clone(),
+                options: self.options.clone(),
+                lang: self.lang,
+            };
             c.text(g, "Ame").unwrap().outcome == Some(Outcome::Dead { focused: false })
         }
     }

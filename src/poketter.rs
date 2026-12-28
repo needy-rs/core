@@ -22,14 +22,20 @@ pub fn pools() -> Pools {
 
 impl Pools {
     pub fn for_tweet(&self, id: &str, followers: i32, omote: bool, roll: &mut dyn FnMut(u32) -> u32) -> Vec<String> {
-        if !omote || id == "None" { return Vec::new(); }
+        if !omote || id == "None" {
+            return Vec::new();
+        }
         match id {
             "Ending_KowaiInternet_Day1_Tweet006" => {
-                return (1..=4).map(|n| format!("Ending_KowaiInternet_Day1_KusoRep{n:03}")).collect();
+                return (1..=4)
+                    .map(|n| format!("Ending_KowaiInternet_Day1_KusoRep{n:03}"))
+                    .collect();
             }
             "Ending_KowaiInternet_Day2_Tweet003" => {
-                return (1..=2).map(|n| format!("Ending_KowaiInternet_Day2_KusoRep{n:03}"))
-                    .chain((1..=6).map(|n| format!("KowaiInternet_Day2_Kusorep{n}"))).collect();
+                return (1..=2)
+                    .map(|n| format!("Ending_KowaiInternet_Day2_KusoRep{n:03}"))
+                    .chain((1..=6).map(|n| format!("KowaiInternet_Day2_Kusorep{n}")))
+                    .collect();
             }
             "Ending_ideon_kokuti4" => {
                 return (1..=12).map(|n| format!("Ending_Ideon_kuso{n:03}")).collect();
@@ -41,7 +47,6 @@ impl Pools {
     }
 }
 
-
 pub fn kusorep_allowed(omote: bool, id: &str) -> bool {
     omote && !id.starts_with("Ending_") && !id.starts_with("horror") && !id.starts_with("None")
 }
@@ -50,8 +55,6 @@ fn pick<'a>(pool: &'a [String], roll: &mut dyn FnMut(u32) -> u32) -> &'a str {
     &pool[roll(pool.len() as u32) as usize % pool.len()]
 }
 
-
-
 pub fn pick_kusoreps(
     p: &Pools,
     followers: i32,
@@ -59,7 +62,9 @@ pub fn pick_kusoreps(
     omote: bool,
     roll: &mut dyn FnMut(u32) -> u32,
 ) -> Vec<String> {
-    if !omote { return Vec::new(); }
+    if !omote {
+        return Vec::new();
+    }
     let mut out: Vec<String> = vec![];
     let add = |id: &str, out: &mut Vec<String>| {
         if kusorep_allowed(omote, id) {
@@ -99,10 +104,8 @@ pub fn pick_kusoreps(
     out
 }
 
-
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, Deserialize)]
 pub struct ReplyView {
-    
     pub id: String,
     pub text: String,
     pub user: String,
@@ -114,14 +117,22 @@ pub struct ReplyView {
 
 fn reply_icon(id: &str, roll: &mut dyn FnMut(u32) -> u32) -> String {
     let icons = &crate::scene::SUTEAKA_ICONS;
-    let name = if id.is_empty() || id == "N/A" { icons[roll(icons.len() as u32) as usize % icons.len()] } else { id };
+    let name = if id.is_empty() || id == "N/A" {
+        icons[roll(icons.len() as u32) as usize % icons.len()]
+    } else {
+        id
+    };
     format!("{name}.png")
 }
 
 pub fn reply_picture(id: &str) -> &str {
-    if id.is_empty() || id == "N/A" { return ""; }
+    if id.is_empty() || id == "N/A" {
+        return "";
+    }
     static PICTURES: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
-    PICTURES.get_or_init(crate::scene::picture_list).iter()
+    PICTURES
+        .get_or_init(crate::scene::picture_list)
+        .iter()
         .find(|(key, file)| file == id || (id.starts_with('@') && key == id))
         .map_or("", |(_, file)| file.as_str())
 }
@@ -131,21 +142,20 @@ pub struct TweetView {
     pub id: String,
     #[serde(default)]
     pub day: Option<i32>,
-    
+
     #[allow(dead_code)]
     pub icon: String,
     pub text: String,
     pub omote: bool,
-    
+
     pub image: String,
-    
+
     pub cmd: String,
-    
+
     pub rt: i32,
     pub fav: i32,
     pub replies: Vec<ReplyView>,
 }
-
 
 pub fn buzz_numbers(followers: i32, fav_power: i32, rt_power: i32, roll: &mut dyn FnMut(u32) -> u32) -> (i32, i32) {
     let f = f64::from(followers);
@@ -153,22 +163,30 @@ pub fn buzz_numbers(followers: i32, fav_power: i32, rt_power: i32, roll: &mut dy
     let fav_roll = roll(bound) as i32 + 1;
     let rt_roll = roll(bound) as i32 + 1;
     if followers > 100_000 {
-        ((f * 0.00888 + 1111.0 + f64::from(rt_power * rt_roll)) as i32, (f * 0.13555 - 5555.0 + f64::from(fav_power * fav_roll)) as i32)
+        (
+            (f * 0.00888 + 1111.0 + f64::from(rt_power * rt_roll)) as i32,
+            (f * 0.13555 - 5555.0 + f64::from(fav_power * fav_roll)) as i32,
+        )
     } else if followers > 10_000 {
-        ((f * 0.018 + 166.0 + f64::from(rt_power * rt_roll)) as i32, (f * 0.066 + 1333.0 + f64::from(fav_power * fav_roll)) as i32)
+        (
+            (f * 0.018 + 166.0 + f64::from(rt_power * rt_roll)) as i32,
+            (f * 0.066 + 1333.0 + f64::from(fav_power * fav_roll)) as i32,
+        )
     } else if followers > 1_000 {
         ((f * 0.034 + 5.0) as i32, (f * 0.88 + 111.0) as i32)
     } else {
         let log = (followers.max(1) as f32).log10();
-        ((log.max(1.0) * rt_power as f32) as i32 + rt_roll, (log.max(0.5) * fav_power as f32 * 2.0) as i32 + fav_roll)
+        (
+            (log.max(1.0) * rt_power as f32) as i32 + rt_roll,
+            (log.max(0.5) * fav_power as f32 * 2.0) as i32 + fav_roll,
+        )
     }
 }
-
 
 #[derive(Debug, Default)]
 pub struct Timeline {
     pub tweets: Vec<TweetView>,
-    
+
     pub new_images: Vec<String>,
 }
 
@@ -181,31 +199,58 @@ pub struct Publication<'a> {
 
 impl From<i32> for Publication<'_> {
     fn from(day: i32) -> Self {
-        Self { day, action: None, followers: None, engagement: None }
+        Self {
+            day,
+            action: None,
+            followers: None,
+            engagement: None,
+        }
     }
 }
 
 impl<'a> From<(i32, &'a str)> for Publication<'a> {
     fn from((day, action): (i32, &'a str)) -> Self {
-        Self { day, action: Some(action), followers: None, engagement: None }
+        Self {
+            day,
+            action: Some(action),
+            followers: None,
+            engagement: None,
+        }
     }
 }
 
 impl<'a> From<(i32, Option<&'a str>)> for Publication<'a> {
     fn from((day, action): (i32, Option<&'a str>)) -> Self {
-        Self { day, action, followers: None, engagement: None }
+        Self {
+            day,
+            action,
+            followers: None,
+            engagement: None,
+        }
     }
 }
 
 impl<'a> From<(i32, Option<&'a str>, Option<i32>)> for Publication<'a> {
     fn from((day, action, followers): (i32, Option<&'a str>, Option<i32>)) -> Self {
-        Self { day, action, followers, engagement: None }
+        Self {
+            day,
+            action,
+            followers,
+            engagement: None,
+        }
     }
 }
 
 impl<'a> From<(i32, Option<&'a str>, Option<i32>, Option<&'a QueuedEngagement>)> for Publication<'a> {
-    fn from((day, action, followers, engagement): (i32, Option<&'a str>, Option<i32>, Option<&'a QueuedEngagement>)) -> Self {
-        Self { day, action, followers, engagement }
+    fn from(
+        (day, action, followers, engagement): (i32, Option<&'a str>, Option<i32>, Option<&'a QueuedEngagement>),
+    ) -> Self {
+        Self {
+            day,
+            action,
+            followers,
+            engagement,
+        }
     }
 }
 
@@ -219,11 +264,17 @@ pub struct QueuedEngagement {
 pub type QueuedPublication = (String, bool, i32, Option<String>, Option<i32>, Option<QueuedEngagement>);
 
 pub fn publication_day(id: &str, day: i32) -> i32 {
-    if id == "Day0_Poketter_001" { 1 } else { day }
+    if id == "Day0_Poketter_001" {
+        1
+    } else {
+        day
+    }
 }
 
 fn reply_body(row: &crate::master::Row, lang: Lang) -> &str {
-    if row.str("BodyJp") == "N/A" { return ""; }
+    if row.str("BodyJp") == "N/A" {
+        return "";
+    }
     row.str(&format!("Body{}", lang_suffix(lang)))
 }
 
@@ -231,11 +282,22 @@ fn tweet_body(row: &crate::master::Row, omote: bool, lang: Lang) -> &str {
     if omote && matches!(lang, Lang::Ko) {
         return row.str("OtomeBodyKo");
     }
-    row.str(&format!("{}Body{}", if omote { "Omote" } else { "Ura" }, lang_suffix(lang)))
+    row.str(&format!(
+        "{}Body{}",
+        if omote { "Omote" } else { "Ura" },
+        lang_suffix(lang)
+    ))
 }
 
 impl Timeline {
-    pub fn restore_localized(&mut self, day: i32, tweets: &Table, krep: &Table, lang: Lang, roll: &mut dyn FnMut(u32) -> u32) {
+    pub fn restore_localized(
+        &mut self,
+        day: i32,
+        tweets: &Table,
+        krep: &Table,
+        lang: Lang,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) {
         self.restore_posts(day, krep, roll);
         self.relocalize(tweets, krep, lang);
     }
@@ -260,44 +322,110 @@ impl Timeline {
                     reply.image = row.map_or("", |r| r.str("ImageId")).to_string();
                 }
                 reply.image = reply_picture(&reply.image).to_string();
-                if !reply.image.is_empty() { self.new_images.push(reply.image.clone()); }
+                if !reply.image.is_empty() {
+                    self.new_images.push(reply.image.clone());
+                }
             }
         }
     }
 
     pub fn publish(&mut self, tweet: TweetView) {
-        self.new_images.extend(std::iter::once(&tweet.image).chain(tweet.replies.iter().map(|r| &r.image)).filter(|i| !i.is_empty()).cloned());
+        self.new_images.extend(
+            std::iter::once(&tweet.image)
+                .chain(tweet.replies.iter().map(|r| &r.image))
+                .filter(|i| !i.is_empty())
+                .cloned(),
+        );
         self.tweets.insert(0, tweet);
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn post_on<'a>(&mut self, publication: impl Into<Publication<'a>>, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, roll: &mut dyn FnMut(u32) -> u32) -> bool {
-        let Publication { day, action, followers: queued_followers, engagement } = publication.into();
+    pub fn post_on<'a>(
+        &mut self,
+        publication: impl Into<Publication<'a>>,
+        tweets: &Table,
+        krep: &Table,
+        tweet_id: &str,
+        replies: &[String],
+        omote: bool,
+        lang: Lang,
+        followers: i32,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) -> bool {
+        let Publication {
+            day,
+            action,
+            followers: queued_followers,
+            engagement,
+        } = publication.into();
         let followers = queued_followers.unwrap_or(followers);
         let replies = engagement.map_or(replies, |e| e.replies.as_slice());
-        if !self.post_with_engagement(tweets, krep, tweet_id, replies, omote, lang, followers, engagement, roll) { return false; }
+        if !self.post_with_engagement(
+            tweets, krep, tweet_id, replies, omote, lang, followers, engagement, roll,
+        ) {
+            return false;
+        }
         self.tweets[0].day = Some(publication_day(tweet_id, day));
         if let Some(action) = action {
-            self.tweets[0].cmd = if action == "None" { String::new() } else { action.to_owned() };
+            self.tweets[0].cmd = if action == "None" {
+                String::new()
+            } else {
+                action.to_owned()
+            };
         }
         true
     }
-    
+
     #[allow(clippy::too_many_arguments)]
-    pub fn post(&mut self, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, roll: &mut dyn FnMut(u32) -> u32) -> bool {
+    pub fn post(
+        &mut self,
+        tweets: &Table,
+        krep: &Table,
+        tweet_id: &str,
+        replies: &[String],
+        omote: bool,
+        lang: Lang,
+        followers: i32,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) -> bool {
         self.post_with_engagement(tweets, krep, tweet_id, replies, omote, lang, followers, None, roll)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn post_with_engagement(&mut self, tweets: &Table, krep: &Table, tweet_id: &str, replies: &[String], omote: bool, lang: Lang, followers: i32, engagement: Option<&QueuedEngagement>, roll: &mut dyn FnMut(u32) -> u32) -> bool {
-        if tweet_id == "None" { return false; }
+    fn post_with_engagement(
+        &mut self,
+        tweets: &Table,
+        krep: &Table,
+        tweet_id: &str,
+        replies: &[String],
+        omote: bool,
+        lang: Lang,
+        followers: i32,
+        engagement: Option<&QueuedEngagement>,
+        roll: &mut dyn FnMut(u32) -> u32,
+    ) -> bool {
+        if tweet_id == "None" {
+            return false;
+        }
         let Some(r) = tweets.find(tweet_id) else { return false };
         let img = r.str(if omote { "OmoteImageId" } else { "UraImageId" });
         let no_body = matches!(tweet_body(r, omote, Lang::Jp), "" | "N/A");
-        if no_body && (!omote || matches!(img, "" | "N/A")) { return false; }
+        if no_body && (!omote || matches!(img, "" | "N/A")) {
+            return false;
+        }
         let text = tweet_body(r, omote, lang).to_string();
         let (rt, fav) = if omote {
-            engagement.map_or_else(|| buzz_numbers(followers, r.int("BuzzPowerFav") as i32, r.int("BuzzPowerRT") as i32, roll), |e| (e.rt, e.fav))
+            engagement.map_or_else(
+                || {
+                    buzz_numbers(
+                        followers,
+                        r.int("BuzzPowerFav") as i32,
+                        r.int("BuzzPowerRT") as i32,
+                        roll,
+                    )
+                },
+                |e| (e.rt, e.fav),
+            )
         } else {
             (0, 0)
         };
@@ -313,12 +441,28 @@ impl Timeline {
                 image: reply_picture(r.str("ImageId")).to_string(),
             })
             .collect();
-        self.publish(TweetView { day: None, id: tweet_id.to_string(), icon: { let v = r.str("IconId"); if v.is_empty() || v == "N/A" { String::new() } else { format!("{v}.png") } }, text, omote, image: if img == "N/A" { String::new() } else { img.to_string() }, cmd: r.str("CommandID").to_string(), rt, fav, replies });
+        self.publish(TweetView {
+            day: None,
+            id: tweet_id.to_string(),
+            icon: {
+                let v = r.str("IconId");
+                if v.is_empty() || v == "N/A" {
+                    String::new()
+                } else {
+                    format!("{v}.png")
+                }
+            },
+            text,
+            omote,
+            image: if img == "N/A" { String::new() } else { img.to_string() },
+            cmd: r.str("CommandID").to_string(),
+            rt,
+            fav,
+            replies,
+        });
         true
     }
 
-    
-    
     pub fn relocalize(&mut self, tweets: &Table, krep: &Table, lang: Lang) {
         for t in &mut self.tweets {
             if let Some(r) = tweets.find(&t.id) {
@@ -384,12 +528,25 @@ mod tests {
         row.0.insert("UraBodyRu".into(), "N/A".into());
         let mut tl = Timeline::default();
         for public in [true, false] {
-            assert!(tl.post_on(7, &tw, &kr, "Tweet009", &["KusoRep001".into()], public, Lang::Ru, 100, &mut |_| 0));
+            assert!(tl.post_on(
+                7,
+                &tw,
+                &kr,
+                "Tweet009",
+                &["KusoRep001".into()],
+                public,
+                Lang::Ru,
+                100,
+                &mut |_| 0
+            ));
         }
         assert_eq!(tl.tweets[0].text, "N/A");
         assert!(tl.tweets[0].replies.is_empty());
         assert!(tl.tweets[1].text.is_empty());
-        assert_eq!(tl.tweets[1].replies[0].text, kr.find("KusoRep001").unwrap().str("BodyRu"));
+        assert_eq!(
+            tl.tweets[1].replies[0].text,
+            kr.find("KusoRep001").unwrap().str("BodyRu")
+        );
         let expected = tl.tweets.clone();
         tl.relocalize(&tw, &kr, Lang::En);
         assert_ne!(tl.tweets, expected);
@@ -404,17 +561,40 @@ mod tests {
         for captured in [Some(0), Some(9_999), Some(10_000), Some(100_000), None] {
             let mut timeline = Timeline::default();
             let followers = captured.unwrap_or(500_000);
-            let expected = buzz_numbers(followers, row.int("BuzzPowerFav") as i32, row.int("BuzzPowerRT") as i32, &mut |_| 0);
-            assert!(timeline.post_on((4, Some("EntameGame"), captured), &tw, &kr, "Tweet009", &[], true, Lang::Jp,
-                500_000, &mut |_| 0));
+            let expected = buzz_numbers(
+                followers,
+                row.int("BuzzPowerFav") as i32,
+                row.int("BuzzPowerRT") as i32,
+                &mut |_| 0,
+            );
+            assert!(timeline.post_on(
+                (4, Some("EntameGame"), captured),
+                &tw,
+                &kr,
+                "Tweet009",
+                &[],
+                true,
+                Lang::Jp,
+                500_000,
+                &mut |_| 0
+            ));
             let post = &timeline.tweets[0];
             assert_eq!((post.rt, post.fav), expected);
             assert_eq!(post.day, Some(4));
             assert_eq!(post.cmd, "EntameGame");
         }
         let mut timeline = Timeline::default();
-        assert!(timeline.post_on((4, None, Some(500_000)), &tw, &kr, "AfterTweet_Zatudan2_2", &[], false, Lang::Jp,
-            100, &mut |_| panic!("private post must not roll engagement")));
+        assert!(timeline.post_on(
+            (4, None, Some(500_000)),
+            &tw,
+            &kr,
+            "AfterTweet_Zatudan2_2",
+            &[],
+            false,
+            Lang::Jp,
+            100,
+            &mut |_| panic!("private post must not roll engagement")
+        ));
         assert_eq!((timeline.tweets[0].rt, timeline.tweets[0].fav), (0, 0));
     }
 
@@ -480,9 +660,19 @@ mod tests {
         let replies = master::krep();
         let mut timeline = Timeline::default();
         for action in [Some("EntameGame"), Some("None"), None] {
-            assert!(timeline.post_on((4, action), &tweets, &replies, "Tweet009", &[], true,
-                Lang::Jp, 100, &mut |_| 0));
-            let expected = action.map(|a| if a == "None" { "" } else { a })
+            assert!(timeline.post_on(
+                (4, action),
+                &tweets,
+                &replies,
+                "Tweet009",
+                &[],
+                true,
+                Lang::Jp,
+                100,
+                &mut |_| 0
+            ));
+            let expected = action
+                .map(|a| if a == "None" { "" } else { a })
                 .unwrap_or_else(|| tweets.find("Tweet009").unwrap().str("CommandID"));
             assert_eq!(timeline.tweets[0].cmd, expected);
             assert_eq!(timeline.tweets[0].day, Some(4));
@@ -493,7 +683,17 @@ mod tests {
     fn tutorial_selfie_keeps_day_one_on_late_display_and_legacy_load() {
         let mut tl = Timeline::default();
         let kr = master::krep();
-        assert!(tl.post_on(6, &master::tweet(), &kr, "Day0_Poketter_001", &[], true, Lang::Ru, 8000, &mut |_| 0));
+        assert!(tl.post_on(
+            6,
+            &master::tweet(),
+            &kr,
+            "Day0_Poketter_001",
+            &[],
+            true,
+            Lang::Ru,
+            8000,
+            &mut |_| 0
+        ));
         assert_eq!(tl.tweets[0].day, Some(1));
         for saved in [None, Some(6)] {
             tl.tweets[0].day = saved;
@@ -535,14 +735,31 @@ mod tests {
 
     #[test]
     fn buzz_rolls_favorites_before_retweets_in_each_tier() {
-        for (followers, expected) in [(1000, (18, 13)), (1001, (39, 991)), (10000, (345, 8911)), (10001, (373, 1995)), (100001, (2026, 8002))] {
+        for (followers, expected) in [
+            (1000, (18, 13)),
+            (1001, (39, 991)),
+            (10000, (345, 8911)),
+            (10001, (373, 1995)),
+            (100001, (2026, 8002)),
+        ] {
             let mut bounds = Vec::new();
             let result = buzz_numbers(followers, 2, 3, &mut |n| {
                 bounds.push(n);
-                if bounds.len() == 1 { 0 } else { n - 1 }
+                if bounds.len() == 1 {
+                    0
+                } else {
+                    n - 1
+                }
             });
             assert_eq!(result, expected, "{followers}");
-            assert_eq!(bounds, if (1001..=10000).contains(&followers) { [1, 1] } else { [9, 9] });
+            assert_eq!(
+                bounds,
+                if (1001..=10000).contains(&followers) {
+                    [1, 1]
+                } else {
+                    [9, 9]
+                }
+            );
         }
     }
 
@@ -605,7 +822,10 @@ mod tests {
     #[test]
     fn pools_match_ngoex_lists() {
         let p = pools();
-        assert_eq!((p.small.len(), p.middle.len(), p.large.len(), p.angel.len()), (129, 132, 139, 181));
+        assert_eq!(
+            (p.small.len(), p.middle.len(), p.large.len(), p.angel.len()),
+            (129, 132, 139, 181)
+        );
     }
 
     #[test]
@@ -623,7 +843,11 @@ mod tests {
             let mut draws = vec![];
             let replies = p.for_tweet("Tweet049", 9999, true, &mut |limit| {
                 draws.push(limit);
-                if draws.len() == 1 { chance } else { 0 }
+                if draws.len() == 1 {
+                    chance
+                } else {
+                    0
+                }
             });
             if chance == 49 {
                 assert_eq!(draws, [100, p.small.len() as u32]);
@@ -639,7 +863,7 @@ mod tests {
     fn follower_tiers_give_up_to_1_2_3_replies() {
         let p = pools();
         let mut seq = 0u32;
-        
+
         let mut roll = |n: u32| {
             if n == 100 {
                 0
@@ -651,12 +875,12 @@ mod tests {
         assert_eq!(pick_kusoreps(&p, 100, false, true, &mut roll).len(), 1);
         assert_eq!(pick_kusoreps(&p, 50_000, false, true, &mut roll).len(), 2);
         assert_eq!(pick_kusoreps(&p, 500_000, false, true, &mut roll).len(), 3);
-        
+
         assert!(pick_kusoreps(&p, 500_000, false, false, &mut roll).is_empty());
-        
+
         let mut fail = |n: u32| if n == 100 { 99 } else { 0 };
         assert!(pick_kusoreps(&p, 100, false, true, &mut fail).is_empty());
-        
+
         let r = pick_kusoreps(&p, 100, true, true, &mut roll);
         assert_eq!(r.len(), 1);
         assert!(p.angel.contains(&r[0]));
@@ -664,21 +888,36 @@ mod tests {
 
     #[test]
     fn timeline_relocalizes_text_when_language_changes() {
-        
         let tw = master::tweet();
         let kr = master::krep();
         let mut t = Timeline::default();
-        assert!(t.post(&tw, &kr, "Tweet009", &["KusoRep001".to_string()], true, Lang::Jp, 1000, &mut |_| 0));
+        assert!(t.post(
+            &tw,
+            &kr,
+            "Tweet009",
+            &["KusoRep001".to_string()],
+            true,
+            Lang::Jp,
+            1000,
+            &mut |_| 0
+        ));
         let jp_body = t.tweets[0].text.clone();
         let jp_rep = t.tweets[0].replies[0].text.clone();
-        assert!(jp_body.chars().any(|c| matches!(u32::from(c), 0x3040..=0x30ff | 0x3400..=0x9fff)));
+        assert!(jp_body
+            .chars()
+            .any(|c| matches!(u32::from(c), 0x3040..=0x30ff | 0x3400..=0x9fff)));
         t.relocalize(&tw, &kr, Lang::Ru);
         let ru_body = t.tweets[0].text.clone();
         assert_ne!(ru_body, jp_body);
         assert!(ru_body.contains("кое-кто есть"), "{ru_body}");
         assert_ne!(t.tweets[0].replies[0].text, jp_rep);
-        assert!(!ru_body.chars().any(|c| matches!(u32::from(c), 0x3040..=0x30ff | 0x3400..=0x9fff)), "{ru_body}");
-        
+        assert!(
+            !ru_body
+                .chars()
+                .any(|c| matches!(u32::from(c), 0x3040..=0x30ff | 0x3400..=0x9fff)),
+            "{ru_body}"
+        );
+
         t.relocalize(&tw, &kr, Lang::Ru);
         assert_eq!(t.tweets[0].text, ru_body);
     }
@@ -690,7 +929,16 @@ mod tests {
         let row = kr.0.iter_mut().find(|r| r.id() == "KusoRep001").unwrap();
         row.0.insert("BodyRu".into(), "".into());
         let mut tl = Timeline::default();
-        assert!(tl.post(&tw, &kr, "Tweet009", &["KusoRep001".into()], true, Lang::Ru, 1000, &mut |_| 0));
+        assert!(tl.post(
+            &tw,
+            &kr,
+            "Tweet009",
+            &["KusoRep001".into()],
+            true,
+            Lang::Ru,
+            1000,
+            &mut |_| 0
+        ));
         assert!(tl.tweets[0].replies[0].text.is_empty());
         tl.relocalize(&tw, &kr, Lang::En);
         assert!(!tl.tweets[0].replies[0].text.is_empty());
@@ -703,13 +951,23 @@ mod tests {
         let tw = master::tweet();
         let kr = master::krep();
         let mut t = Timeline::default();
-        let id = tw.0.iter().find(|r| r.str("OmoteBodyEn") != "N/A" && !r.str("OmoteBodyEn").is_empty()).unwrap().id().to_string();
+        let id =
+            tw.0.iter()
+                .find(|r| r.str("OmoteBodyEn") != "N/A" && !r.str("OmoteBodyEn").is_empty())
+                .unwrap()
+                .id()
+                .to_string();
         let replies = vec!["KusoRep001".to_string(), "NoSuchRep".to_string()];
         assert!(t.post(&tw, &kr, &id, &replies, true, Lang::En, 1000, &mut |_| 0));
         assert_eq!(t.tweets.len(), 1);
-        assert_eq!(t.tweets[0].replies.len(), 1); 
+        assert_eq!(t.tweets[0].replies.len(), 1);
         assert!(!t.post(&tw, &kr, "NoSuchTweet", &[], true, Lang::En, 1000, &mut |_| 0));
-        let na = tw.0.iter().find(|r| r.str("OmoteBodyEn") == "N/A").unwrap().id().to_string();
+        let na =
+            tw.0.iter()
+                .find(|r| r.str("OmoteBodyEn") == "N/A")
+                .unwrap()
+                .id()
+                .to_string();
         assert!(!t.post(&tw, &kr, &na, &[], true, Lang::En, 1000, &mut |_| 0));
         assert_eq!(t.tweets.len(), 1);
     }

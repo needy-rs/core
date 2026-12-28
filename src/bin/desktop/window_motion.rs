@@ -46,8 +46,7 @@ impl Track {
         let scale = if now >= self.scale_started + Self::DURATION {
             end_scale
         } else {
-            self.scale_from
-                + (end_scale - self.scale_from) * Self::progress(self.scale_started, now)
+            self.scale_from + (end_scale - self.scale_from) * Self::progress(self.scale_started, now)
         };
         let offset = match self.tween {
             Tween::Slide { y, delta } => {
@@ -91,8 +90,7 @@ impl Track {
 impl WindowMotion {
     pub fn sync(&mut self, windows: &Windows, now: f64) {
         self.now = now;
-        self.tracks
-            .retain(|id, _| windows.list().iter().any(|w| w.id == *id));
+        self.tracks.retain(|id, _| windows.list().iter().any(|w| w.id == *id));
         for w in windows.list() {
             let minimized = w.state == State::Minimized;
             let maximized = windows.is_maximized(w.id);
@@ -159,9 +157,7 @@ impl WindowMotion {
             }
             let data = windows.app_info(&w.app);
             let centered = w.kind == WinKind::Normal && data.is_some_and(|d| d.is2d);
-            let tween = if !minimized
-                && (maximized || w.app == "ManualHaishin" && w.kind == WinKind::Normal)
-            {
+            let tween = if !minimized && (maximized || w.app == "ManualHaishin" && w.kind == WinKind::Normal) {
                 data.map_or(Tween::Idle, |d| {
                     Tween::Maximize(Rect {
                         x: d.x,
@@ -282,14 +278,8 @@ mod tests {
     #[test]
     fn restored_window_scales_its_own_items_and_hit_targets() {
         let mut windows = Windows::new();
-        let id = windows
-            .new_window_compact("CrashNakami", false, false)
-            .unwrap()
-            .id;
-        let other = windows
-            .new_window_compact("CrashNakami", false, false)
-            .unwrap()
-            .id;
+        let id = windows.new_window_compact("CrashNakami", false, false).unwrap().id;
+        let other = windows.new_window_compact("CrashNakami", false, false).unwrap().id;
         let mut motion = WindowMotion::default();
         motion.sync(&windows, 0.0);
         assert_eq!(motion.pose(id, BASE).rect, BASE);

@@ -63,17 +63,11 @@ pub fn apply_panel(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> b
     apply_panel_with_effects(roots, id, phase, elapsed).is_some()
 }
 
-pub fn apply_panel_with_effects(
-    roots: &mut [Node],
-    id: &str,
-    phase: &str,
-    elapsed: f32,
-) -> Option<PanelEffects> {
+pub fn apply_panel_with_effects(roots: &mut [Node], id: &str, phase: &str, elapsed: f32) -> Option<PanelEffects> {
     static PANELS: OnceLock<HashMap<String, Panel>> = OnceLock::new();
     let panels = PANELS.get_or_init(|| {
-        let mut panels: HashMap<String, Panel> = serde_json::from_str(
-            include_str!(concat!(env!("OUT_DIR"), "/data/chance_panels.json")),
-        ).unwrap();
+        let mut panels: HashMap<String, Panel> =
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/chance_panels.json"))).unwrap();
         for panel in panels.values_mut() {
             for state in panel.states.values_mut() {
                 let clip = &mut state.clip;
@@ -140,11 +134,16 @@ pub fn apply_panel_with_effects(
             image.sprite.clone_from(&base.sprite);
         }
     }
-    let bindings: std::collections::BTreeSet<_> = panel.states.values()
+    let bindings: std::collections::BTreeSet<_> = panel
+        .states
+        .values()
         .flat_map(|state| state.curves.iter().map(|(path, attr, _)| (path, attr)))
         .collect();
     let value = |state: &State, path: &str, attr: &str, time: f32| {
-        state.curves.iter().find(|(p, a, _)| p == path && a == attr)
+        state
+            .curves
+            .iter()
+            .find(|(p, a, _)| p == path && a == attr)
             .map(|(_, _, keys)| sample(keys, time))
     };
     let mut effects = PanelEffects::default();
@@ -213,12 +212,7 @@ fn shutter_strip(mask: &mut Node) {
     child.active = hi > lo;
     child.xf.scale = Some([mask.xf.scale.unwrap_or([1.0; 2])[0], (hi - lo).max(0.0) / h]);
     child.xf.pos = Some([0.0, (lo + hi) / 2.0]);
-    sprite.rect = Some([
-        0.0,
-        (lo - y + h / 2.0) / 2.0,
-        w / 2.0,
-        (hi - lo).max(0.0) / 2.0,
-    ]);
+    sprite.rect = Some([0.0, (lo - y + h / 2.0) / 2.0, w / 2.0, (hi - lo).max(0.0) / 2.0]);
 }
 
 fn masked_tiles(group: &mut Node) {
@@ -316,11 +310,7 @@ fn warning_tiles_stay_inside_both_masks_and_pulse_in_idle() {
                 let right = left + mask.rect.w.abs();
                 let mut count = 0;
                 for item in items.iter().filter(|i| i.path.contains(side)) {
-                    assert!(
-                        (item.alpha - alpha).abs() < 0.001,
-                        "{id} {phase} {}",
-                        item.alpha
-                    );
+                    assert!((item.alpha - alpha).abs() < 0.001, "{id} {phase} {}", item.alpha);
                     if let scene::Kind::Image {
                         sprite: Some(sp),
                         color,
@@ -331,8 +321,7 @@ fn warning_tiles_stay_inside_both_masks_and_pulse_in_idle() {
                             continue;
                         }
                         assert!(
-                            item.rect.x >= left - 0.001
-                                && item.rect.x + item.rect.w <= right + 0.001,
+                            item.rect.x >= left - 0.001 && item.rect.x + item.rect.w <= right + 0.001,
                             "{} {:?} {left} {right}",
                             item.path,
                             item.rect
@@ -354,16 +343,10 @@ fn chainsaw_mirrors_the_left_saw_and_masks_the_color_sweep() {
     for (phase, time) in [("idle", 0.3), ("win", 0.24)] {
         assert!(apply_panel(&mut roots, "Chainsaw", phase, time));
         let items = scene::draw_list(&roots, Some("ChanceEffect_ChainsawLayout"));
-        let saw = items
-            .iter()
-            .find(|i| i.path.ends_with("LeftGroup/Chainsaw"))
-            .unwrap();
+        let saw = items.iter().find(|i| i.path.ends_with("LeftGroup/Chainsaw")).unwrap();
         assert_eq!(saw.rect.w, -600.0);
         assert!((saw.rect.x + saw.rect.w * 0.5 - 66.0).abs() < 0.01);
-        let strips: Vec<_> = items
-            .iter()
-            .filter(|i| i.path.ends_with("/ShutterColor"))
-            .collect();
+        let strips: Vec<_> = items.iter().filter(|i| i.path.ends_with("/ShutterColor")).collect();
         assert_eq!(strips.len(), if phase == "win" { 2 } else { 0 });
         for strip in strips {
             assert!((strip.rect.h - 172.0).abs() < 0.01);
@@ -421,22 +404,29 @@ fn controller_specific_out_durations() {
 
 #[test]
 fn non_gothic_entry_timing_matches_each_original_controller() {
-    let panels: HashMap<String, Panel> = serde_json::from_str(
-        include_str!(concat!(env!("OUT_DIR"), "/data/chance_panels.json")),
-    ).unwrap();
+    let panels: HashMap<String, Panel> =
+        serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/chance_panels.json"))).unwrap();
     assert_eq!(panels.len(), 9);
     for (id, panel) in panels {
         for track in panel.states.values().flat_map(|state| &state.clip.tracks) {
-            assert!(panel.states["win"].clip.tracks.iter().any(|t| t.path == track.path), "{id}");
+            assert!(
+                panel.states["win"].clip.tracks.iter().any(|t| t.path == track.path),
+                "{id}"
+            );
         }
         let controller_id = if id == "Trouble" { "Danger" } else { &id };
         let controller = std::fs::read_to_string(format!(
             "assets_export/ExportedProject/Assets/AnimatorController/ChanceEffect_{controller_id}.controller",
-        )).unwrap();
+        ))
+        .unwrap();
         assert_eq!(controller.matches("AnimatorStateTransition:").count(), 1, "{id}");
         let field = |name| -> f32 {
-            controller.lines().find_map(|line| line.trim().strip_prefix(name))
-                .unwrap().parse().unwrap()
+            controller
+                .lines()
+                .find_map(|line| line.trim().strip_prefix(name))
+                .unwrap()
+                .parse()
+                .unwrap()
         };
         assert_eq!(field("m_HasExitTime: "), 1.0, "{id}");
         assert_eq!(field("m_HasFixedDuration: "), 1.0, "{id}");

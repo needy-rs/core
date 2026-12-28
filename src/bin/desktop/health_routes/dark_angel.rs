@@ -3,13 +3,30 @@ use super::*;
 #[test]
 fn fresh_completed_to_gallery() {
     let routes: [fn(); 24] = [
-        fresh_grand_to_gallery, fresh_happy_then_netshut_through_reload, fresh_meta_to_gallery,
-        fresh_normal_to_gallery, || play_fresh_bad(0, &mut Settings::default()), fresh_work_to_gallery,
-        fresh_needy_to_gallery, fresh_yami_to_gallery, fresh_av_to_gallery, fresh_healthy_to_gallery,
-        fresh_lust_to_gallery, fresh_ntr_to_gallery, fresh_sukisuki_to_gallery, fresh_stressful_to_gallery,
-        fresh_sucide_to_gallery, fresh_jine_to_gallery, fresh_kowai_internet_to_gallery,
-        fresh_yarisute_to_gallery, fresh_kyouso_to_gallery, fresh_jisatu_to_gallery, fresh_jikka_to_gallery,
-        fresh_ginga_to_gallery, fresh_dark_angel_to_gallery, fresh_ideon_to_gallery,
+        fresh_grand_to_gallery,
+        fresh_happy_then_netshut_through_reload,
+        fresh_meta_to_gallery,
+        fresh_normal_to_gallery,
+        || play_fresh_bad(0, &mut Settings::default()),
+        fresh_work_to_gallery,
+        fresh_needy_to_gallery,
+        fresh_yami_to_gallery,
+        fresh_av_to_gallery,
+        fresh_healthy_to_gallery,
+        fresh_lust_to_gallery,
+        fresh_ntr_to_gallery,
+        fresh_sukisuki_to_gallery,
+        fresh_stressful_to_gallery,
+        fresh_sucide_to_gallery,
+        fresh_jine_to_gallery,
+        fresh_kowai_internet_to_gallery,
+        fresh_yarisute_to_gallery,
+        fresh_kyouso_to_gallery,
+        fresh_jisatu_to_gallery,
+        fresh_jikka_to_gallery,
+        fresh_ginga_to_gallery,
+        fresh_dark_angel_to_gallery,
+        fresh_ideon_to_gallery,
     ];
     let dir = std::env::temp_dir().join(format!("fresh-completed-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
@@ -42,12 +59,29 @@ fn fresh_ideon_to_gallery() {
     for choice in 0..2 {
         let (mut r, mut g) = fresh_route::fresh(choice);
         let casts = [
-            ("Otakutalk", 1), ("Gamejikkyou", 1), ("Imbouron", 1), ("Imbouron", 2),
-            ("Gamejikkyou", 2), ("Angel", 1), ("Gamejikkyou", 3), ("Angel", 2),
-            ("Gamejikkyou", 4), ("Angel", 3), ("Hnahaisin", 1), ("Angel", 4),
-            ("Hnahaisin", 2), ("Angel", 5), ("Hnahaisin", 3), ("Hnahaisin", 4),
-            ("PR", 1), ("Kaisetu", 1), ("PR", 2), ("PR", 3), ("Kaisetu", 2),
-            ("PR", 4), ("Gamejikkyou", 5),
+            ("Otakutalk", 1),
+            ("Gamejikkyou", 1),
+            ("Imbouron", 1),
+            ("Imbouron", 2),
+            ("Gamejikkyou", 2),
+            ("Angel", 1),
+            ("Gamejikkyou", 3),
+            ("Angel", 2),
+            ("Gamejikkyou", 4),
+            ("Angel", 3),
+            ("Hnahaisin", 1),
+            ("Angel", 4),
+            ("Hnahaisin", 2),
+            ("Angel", 5),
+            ("Hnahaisin", 3),
+            ("Hnahaisin", 4),
+            ("PR", 1),
+            ("Kaisetu", 1),
+            ("PR", 2),
+            ("PR", 3),
+            ("Kaisetu", 2),
+            ("PR", 4),
+            ("Gamejikkyou", 5),
         ];
         for (day, (alpha, level)) in (3..).zip(casts) {
             ideon_day(&mut r, &mut g, day);
@@ -75,7 +109,10 @@ fn fresh_ideon_to_gallery() {
         assert_eq!(r.queued(), ["Ending_Ideon"]);
         let event = r.queued()[0].to_owned();
         r.remove_queued(&event);
-        let mut d = Dispatch { runner: r, queue: vec![] };
+        let mut d = Dispatch {
+            runner: r,
+            queue: vec![],
+        };
         d.push(&event);
         finish_ideon(g, d);
     }
@@ -83,7 +120,9 @@ fn fresh_ideon_to_gallery() {
 
 fn ideon_day(r: &mut Runner, g: &mut Game, day: i32) {
     fresh_route::morning(r, g, day);
-    if day > 3 { day_event(r, g, day); }
+    if day > 3 {
+        day_event(r, g, day);
+    }
     if day == 25 {
         assert_eq!(g.events_history.last().map(String::as_str), Some("Event_Gameholic"));
         fresh_route::advance_slots(r, g, 1);
@@ -114,7 +153,10 @@ fn ideon_day(r: &mut Runner, g: &mut Game, day: i32) {
 
 fn next_day(r: &mut Runner, g: &mut Game, day: i32) {
     let events: Vec<_> = r.queued().iter().map(|name| name.to_string()).collect();
-    assert!(!events.iter().any(|name| name.starts_with("Ending_")), "day {day}: {events:?}");
+    assert!(
+        !events.iter().any(|name| name.starts_with("Ending_")),
+        "day {day}: {events:?}"
+    );
     if events == ["Event_Nerarenai_Night"] {
         fresh_route::play(r, g, &events[0], 0);
         assert!(g.in_night_bonus);
@@ -140,7 +182,11 @@ fn day_event(r: &mut Runner, g: &mut Game, day: i32) {
 
 fn stream(r: &mut Runner, g: &mut Game, alpha: &'static str, level: i32) {
     assert!(g.neta_choose_enabled());
-    assert!(g.neta.got_alpha.contains(&(alpha, level)), "day {}: {alpha} {level}", g.status.get(DayIndex));
+    assert!(
+        g.neta.got_alpha.contains(&(alpha, level)),
+        "day {}: {alpha} {level}",
+        g.status.get(DayIndex)
+    );
     assert!(!g.neta.used_alpha.contains(&(alpha, level)));
     assert_eq!(g.start_haishin(alpha, level).unwrap(), ["Action_HaishinStart"]);
     g.stream_started();
@@ -152,7 +198,9 @@ fn stream(r: &mut Runner, g: &mut Game, alpha: &'static str, level: i32) {
 fn before_angel(choice: usize, grand: bool) -> (Runner, Game) {
     let (mut r, mut g) = fresh_route::fresh(choice);
     for day in 3..14 {
-        if day > 3 { day_event(&mut r, &mut g, day); }
+        if day > 3 {
+            day_event(&mut r, &mut g, day);
+        }
         fresh_route::morning(&mut r, &mut g, day);
         for part in 0..3 {
             if part == 1 {
@@ -163,8 +211,13 @@ fn before_angel(choice: usize, grand: bool) -> (Runner, Game) {
                 play_events(&mut r, &mut g, night);
             }
             if part == 2 && (6..=10).contains(&day) {
-                let (alpha, level) = [("Gamejikkyou", 1), ("Imbouron", 1), ("Imbouron", 2),
-                    ("Hnahaisin", 1), ("ASMR", 1)][(day - 6) as usize];
+                let (alpha, level) = [
+                    ("Gamejikkyou", 1),
+                    ("Imbouron", 1),
+                    ("Imbouron", 2),
+                    ("Hnahaisin", 1),
+                    ("ASMR", 1),
+                ][(day - 6) as usize];
                 stream(&mut r, &mut g, alpha, level);
             } else {
                 let action = match (day, part) {
@@ -214,7 +267,9 @@ fn before_angel(choice: usize, grand: bool) -> (Runner, Game) {
         }
         let night = g.enter_night(&mut |_| 0);
         play_events(&mut r, &mut g, night);
-        if day == 20 { break; }
+        if day == 20 {
+            break;
+        }
         let (alpha, level) = match day {
             16 => ("Yamihaishin", 1),
             18 if grand => ("Angel", 1),
@@ -306,7 +361,10 @@ fn finish_dark_angel(r: Runner, mut g: Game, choice: usize) {
     assert!(!g.neta.used_alpha.contains(&("Angel", 5)));
     assert!(!g.flags.is_horror && !g.is_gedatsu);
     assert_eq!(g.day_event(), DayEvent::Event("Ending_DarkAngel".into()));
-    let mut d = Dispatch { runner: r, queue: vec![] };
+    let mut d = Dispatch {
+        runner: r,
+        queue: vec![],
+    };
     d.push("Ending_DarkAngel");
     d.script(&mut g, "Ending_DarkAngel");
     assert!(d.runner.start_ending_bank(&mut g));
@@ -322,17 +380,29 @@ fn finish_dark_angel(r: Runner, mut g: Game, choice: usize) {
     assert!(!g.windows.is_app_open("EndingDialog"));
     let mut settings = Settings::default();
     register_route(&mut settings, |settings| {
-        assert_eq!(record_ending(&mut g, settings, ending_full_id("DarkAngel")), "Ending_DarkAngel");
+        assert_eq!(
+            record_ending(&mut g, settings, ending_full_id("DarkAngel")),
+            "Ending_DarkAngel"
+        );
     });
-    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-    let path = std::path::PathBuf::from(format!("/tmp/opencode/dark-angel-{}-{choice}-{nonce}.json", std::process::id()));
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::path::PathBuf::from(format!(
+        "/tmp/opencode/dark-angel-{}-{choice}-{nonce}.json",
+        std::process::id()
+    ));
     settings.save(&path).unwrap();
     drop(settings);
     let settings = Settings::load(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
     assert_eq!(settings.mita_end, ["Ending_DarkAngel"]);
-    assert!(needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang())
-        .iter().any(|entry| entry.id == "Ending_DarkAngel" && entry.achieved));
+    assert!(
+        needy::boot::ending_gallery(&settings, &needy::master::ending(), needy::settings::current_lang())
+            .iter()
+            .any(|entry| entry.id == "Ending_DarkAngel" && entry.achieved)
+    );
 }
 
 fn million_route(choice: usize, angel_five: bool) -> (Runner, Game) {
@@ -383,7 +453,10 @@ fn finish_grand(r: Runner, mut g: Game) {
     let (ending, before) = g.choose_ending_queue();
     assert_eq!(ending, Ending::Grand);
     assert_eq!(before, ["EndingSeparator"]);
-    let mut d = Dispatch { runner: r, queue: vec![] };
+    let mut d = Dispatch {
+        runner: r,
+        queue: vec![],
+    };
     d.push(&before[0]);
     d.push(needy::endings::class_id(ending));
     fresh_route::play(&mut d.runner, &mut g, "EndingSeparator", 0);
@@ -393,13 +466,17 @@ fn finish_grand(r: Runner, mut g: Game) {
     let mut pb = Playback::start(&id).unwrap();
     let mut lines = vec![];
     for _ in 0..100 {
-        if pb.finished() { break; }
+        if pb.finished() {
+            break;
+        }
         match pb.next(&mut g, &mut |_| 0).unwrap() {
             Cue::Jine(line) => lines.push(line),
             Cue::WaitNight => click_note(&mut g, needy::notifications::Kind::Maturo),
             _ => {}
         }
-        for event in pb.take_events() { d.push(&event); }
+        for event in pb.take_events() {
+            d.push(&event);
+        }
     }
     assert!(pb.finished());
     assert_eq!(lines, [0, 1, 2, 3].map(|i| format!("Jine_BeforeEnding_Grand00{i}")));
@@ -415,7 +492,11 @@ fn finish_grand(r: Runner, mut g: Game) {
 fn fresh_happy_then_netshut_through_reload() {
     for choice in 0..2 {
         let mut settings = Settings::default();
-        let path = std::env::temp_dir().join(format!("fresh-happy-{}-{choice}-{:?}.json", std::process::id(), std::thread::current().id()));
+        let path = std::env::temp_dir().join(format!(
+            "fresh-happy-{}-{choice}-{:?}.json",
+            std::process::id(),
+            std::thread::current().id()
+        ));
         for expected in ["Ending_Happy", "Ending_NetShut"] {
             let (mut r, mut g) = million_route(choice, false);
             let (ending, before) = g.choose_ending_queue();
@@ -426,9 +507,14 @@ fn fresh_happy_then_netshut_through_reload() {
             enq(&mut r, &mut queue, needy::endings::class_id(ending));
             fresh_route::play(&mut r, &mut g, "EndingSeparator", 0);
             assert_eq!(queue, ["Ending_Happy"]);
-            let mut pb = Playback::start_with(&queue.remove(0), needy::ending_script::PlayCtx {
-                happy_seen: settings.has_seen("Ending_Happy"), ..Default::default()
-            }).unwrap();
+            let mut pb = Playback::start_with(
+                &queue.remove(0),
+                needy::ending_script::PlayCtx {
+                    happy_seen: settings.has_seen("Ending_Happy"),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
             let mut lines = vec![];
             for _ in 0..64 {
                 assert!(!pb.needs_happy_probe(&g));
@@ -441,7 +527,10 @@ fn fresh_happy_then_netshut_through_reload() {
                     _ => {}
                 }
             }
-            assert_eq!(lines, [0, 1, 2, 3, 4, 5].map(|i| format!("Jine_BeforeEnding_Happy00{i}")));
+            assert_eq!(
+                lines,
+                [0, 1, 2, 3, 4, 5].map(|i| format!("Jine_BeforeEnding_Happy00{i}"))
+            );
             assert_eq!(g.status.get(DayPart), 3);
             assert_eq!(pb.needs_happy_probe(&g), expected == "Ending_NetShut");
             if pb.needs_happy_probe(&g) {

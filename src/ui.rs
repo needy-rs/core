@@ -1,15 +1,12 @@
-
 pub type Rect = (f32, f32, f32, f32);
 
 pub fn inside(r: Rect, mx: f32, my: f32) -> bool {
     mx >= r.0 && mx <= r.0 + r.2 && my >= r.1 && my <= r.1 + r.3
 }
 
-
 pub fn blocked(blockers: &[Rect], mx: f32, my: f32) -> bool {
     blockers.iter().any(|r| inside(*r, mx, my))
 }
-
 
 pub fn wrap(text: &str, max_chars: usize) -> Vec<String> {
     let mut out = vec![];
@@ -31,42 +28,36 @@ pub fn wrap(text: &str, max_chars: usize) -> Vec<String> {
     out
 }
 
-
 fn is_wide(c: char) -> bool {
     matches!(c as u32,
-        0x1100..=0x115F       
-        | 0x2E80..=0x303F     
-        | 0x3040..=0x30FF     
-        | 0x3130..=0x318F     
-        | 0x3400..=0x4DBF     
-        | 0x4E00..=0x9FFF     
-        | 0xA960..=0xA97F     
-        | 0xAC00..=0xD7AF     
-        | 0xF900..=0xFAFF     
-        | 0xFE30..=0xFE4F     
-        | 0xFF00..=0xFF60     
-        | 0xFFE0..=0xFFE6     
-        | 0x1F300..=0x1FAFF   
-        | 0x20000..=0x3FFFD   
+        0x1100..=0x115F
+        | 0x2E80..=0x303F
+        | 0x3040..=0x30FF
+        | 0x3130..=0x318F
+        | 0x3400..=0x4DBF
+        | 0x4E00..=0x9FFF
+        | 0xA960..=0xA97F
+        | 0xAC00..=0xD7AF
+        | 0xF900..=0xFAFF
+        | 0xFE30..=0xFE4F
+        | 0xFF00..=0xFF60
+        | 0xFFE0..=0xFFE6
+        | 0x1F300..=0x1FAFF
+        | 0x20000..=0x3FFFD
     )
 }
 
-
 pub fn char_w(c: char) -> f32 {
-    if is_wide(c) { 1.0 } else { 0.58 }
+    if is_wide(c) {
+        1.0
+    } else {
+        0.58
+    }
 }
-
 
 pub fn text_width(s: &str, size: f32) -> f32 {
     s.chars().map(char_w).sum::<f32>() * size
 }
-
-
-
-
-
-
-
 
 pub fn text_block_top(rect_y: f32, rect_h: f32, line_h: f32, lines: usize, row: i32) -> f32 {
     if rect_h <= 1.0 {
@@ -84,14 +75,12 @@ pub fn text_block_top(rect_y: f32, rect_h: f32, line_h: f32, lines: usize, row: 
 pub fn wrap_px(text: &str, max_px: f32, size: f32) -> Vec<String> {
     let mut out = vec![];
     for para in text.lines() {
-        
         let before = out.len();
         let mut line = String::new();
         let mut w = 0.0;
         for c in para.chars() {
             let cw = char_w(c) * size;
             if w + cw > max_px && !line.is_empty() {
-                
                 if let Some(i) = line.rfind(' ').filter(|_| c != ' ') {
                     let rest = line.split_off(i + 1);
                     out.push(line.trim_end().to_string());
@@ -134,21 +123,22 @@ mod tests {
         assert!(lines.iter().all(|l| text_width(l, 10.0) <= 100.0), "{lines:?}");
         assert_eq!(lines.concat(), jp);
         let en = wrap_px("hello brave new world", 80.0, 10.0);
-        assert!(en.iter().all(|l| text_width(l, 10.0) <= 80.0) && en.len() >= 2, "{en:?}");
+        assert!(
+            en.iter().all(|l| text_width(l, 10.0) <= 80.0) && en.len() >= 2,
+            "{en:?}"
+        );
         assert!(en.iter().all(|l| !l.starts_with(' ') && !l.ends_with(' ')));
     }
 
-
     #[test]
     fn char_width_splits_wide_and_narrow_scripts() {
-        
         for c in ['あ', 'ア', '漢', '한', 'Ａ', '😀'] {
             assert_eq!(char_w(c), 1.0, "{c:?}");
         }
         for c in ['A', 'z', 'с', 'Я', 'é', ' ', '…'] {
             assert_eq!(char_w(c), 0.58, "{c:?}");
         }
-        
+
         assert_eq!(crate::live::slot_height("с каких небес лол", false), 30.0);
     }
 
@@ -156,10 +146,13 @@ mod tests {
     fn upper_window_blocks_clicks_beneath() {
         let upper = [(430.0, 60.0, 300.0, 380.0)];
         assert!(blocked(&upper, 500.0, 200.0), "кнопка под окном Dinder не нажимается");
-        assert!(blocked(&upper, 430.0, 60.0) && blocked(&upper, 730.0, 440.0), "границы включены");
+        assert!(
+            blocked(&upper, 430.0, 60.0) && blocked(&upper, 730.0, 440.0),
+            "границы включены"
+        );
         assert!(!blocked(&upper, 800.0, 200.0), "справа от окна — клик проходит");
         assert!(!blocked(&[], 500.0, 200.0));
-        
+
         let two = [(0.0, 0.0, 10.0, 10.0), (100.0, 100.0, 50.0, 50.0)];
         assert!(blocked(&two, 120.0, 120.0) && !blocked(&two, 50.0, 50.0));
     }

@@ -24,10 +24,14 @@ impl GoOutPost {
 pub(super) fn arrive(pending: &mut Option<GoOutPost>, now: u64, skip: bool) -> Option<GoOutPost> {
     let trip = pending.as_mut()?;
     if trip.returned {
-        if skip || now >= trip.due { *pending = None; }
+        if skip || now >= trip.due {
+            *pending = None;
+        }
         return None;
     }
-    if now < trip.due { return None; }
+    if now < trip.due {
+        return None;
+    }
     if matches!(trip.id.as_str(), "OdekakeHospital" | "OdekakeZikka" | "OdekakeGinga") {
         return pending.take();
     }

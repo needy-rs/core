@@ -20,7 +20,10 @@ fn happy_day30_through_reload() {
     let path = std::env::temp_dir().join(format!("happy-settings-{}.json", std::process::id()));
     let mut settings = Settings::default();
     let mut probe = HappyProbe::default();
-    for (visit, response) in [None, Some(true), Some(false), None, Some(true)].into_iter().enumerate() {
+    for (visit, response) in [None, Some(true), Some(false), None, Some(true)]
+        .into_iter()
+        .enumerate()
+    {
         let mut g = Game::new();
         let mut runner = Runner::new();
         let mut queue = vec![];
@@ -31,19 +34,28 @@ fn happy_day30_through_reload() {
         assert_eq!(g.status.get(DayIndex), 30);
         assert!(matches!(g.day_event(), needy::events::DayEvent::ChooseEnding));
         let (ending, before) = g.choose_ending_queue();
-        for name in before { enq(&mut runner, &mut queue, &name); }
+        for name in before {
+            enq(&mut runner, &mut queue, &name);
+        }
         enq(&mut runner, &mut queue, needy::endings::class_id(ending));
         assert_eq!(runner.start_next(&mut g).unwrap().event, "EndingSeparator");
         for _ in 0..5 {
-            if runner.current.as_ref().unwrap().finished() { break; }
+            if runner.current.as_ref().unwrap().finished() {
+                break;
+            }
             runner.advance();
         }
         assert!(runner.current.as_ref().unwrap().finished());
         runner.finish(&mut g);
         assert_eq!(queue, ["Ending_Happy"]);
-        let mut pb = Playback::start_with(&queue.remove(0), needy::ending_script::PlayCtx {
-            happy_seen: settings.has_seen("Ending_Happy"), internet_ok: false,
-        }).unwrap();
+        let mut pb = Playback::start_with(
+            &queue.remove(0),
+            needy::ending_script::PlayCtx {
+                happy_seen: settings.has_seen("Ending_Happy"),
+                internet_ok: false,
+            },
+        )
+        .unwrap();
         let now = Instant::now();
         let mut lines = 0;
         loop {
@@ -65,7 +77,11 @@ fn happy_day30_through_reload() {
             assert_eq!(probe.poll(true, now + Duration::from_millis(3999), |_| panic!()), None);
             let deadline = now + Duration::from_secs(4);
             if let Some(ok) = response {
-                let at = if visit == 4 { deadline } else { deadline - Duration::from_micros(1) };
+                let at = if visit == 4 {
+                    deadline
+                } else {
+                    deadline - Duration::from_micros(1)
+                };
                 sender.as_ref().unwrap().send((at, ok)).unwrap();
             }
             let online = probe.poll(true, deadline, |_| panic!()).unwrap();
@@ -79,7 +95,9 @@ fn happy_day30_through_reload() {
             ending_cast(&mut g, &mut runner, &mut queue, true);
             let after = Playback::start(&queue.remove(0)).unwrap();
             let cues = play(&mut g, &mut runner, &mut queue, after);
-            assert!(cues.iter().any(|c| matches!(c, Cue::Tweet { id, .. } if id == "Ending_Happy_Tweet001")));
+            assert!(cues
+                .iter()
+                .any(|c| matches!(c, Cue::Tweet { id, .. } if id == "Ending_Happy_Tweet001")));
             assert!(cues.contains(&Cue::Jine("Ending_Happy_JINE001".into())));
             assert!(!g.windows.is_app_open("Broadcast"));
             assert!(g.windows.get("Poketter").unwrap().w >= 1436.0);
@@ -146,24 +164,50 @@ fn ending_cast(g: &mut Game, runner: &mut Runner, queue: &mut Vec<String>, happy
     let comments = needy::master::kuso_comment();
     let mobs = needy::master::mob_comment();
     let ctx = live::StreamCtx {
-        day: g.status.get(StatusType::DayIndex), loop_count: 1,
-        now_ending: g.flags.now_ending_name.as_deref(), is_gedatsu: g.is_gedatsu,
-        is_horror: false, alpha: g.flags.alpha.as_deref().unwrap_or_default(), level: g.flags.alpha_level,
+        day: g.status.get(StatusType::DayIndex),
+        loop_count: 1,
+        now_ending: g.flags.now_ending_name.as_deref(),
+        is_gedatsu: g.is_gedatsu,
+        is_horror: false,
+        alpha: g.flags.alpha.as_deref().unwrap_or_default(),
+        level: g.flags.alpha_level,
     };
     let name = live::choose_scenario(&ctx, &all).unwrap();
-    assert_eq!(name, if happy { "Haishin_Happyend" } else { "Ending_Ntr_Haishin" });
-    if !happy { assert!(live::scenario_uncontrollable(&name)); }
-    assert_eq!(live::scenario_bgm(&name), Some(if happy { "BGM_event_happy" } else { "BGM_ending_kenjo" }));
+    assert_eq!(
+        name,
+        if happy {
+            "Haishin_Happyend"
+        } else {
+            "Ending_Ntr_Haishin"
+        }
+    );
+    if !happy {
+        assert!(live::scenario_uncontrollable(&name));
+    }
+    assert_eq!(
+        live::scenario_bgm(&name),
+        Some(if happy { "BGM_event_happy" } else { "BGM_ending_kenjo" })
+    );
     assert_eq!(live::scenario_bgm_looped(&name), happy);
     let mut cast = live::Session::new_lang(&name, &all, &ten, ctx.alpha, ctx.level, needy::stream::Lang::Ru).unwrap();
     live::bind_cast_ending(g, &mut cast);
     assert_eq!(cast.ending.as_deref(), Some(if happy { "Happy" } else { "Ntr" }));
-    if !happy { assert_eq!(cast.remaining(), 36); }
+    if !happy {
+        assert_eq!(cast.remaining(), 36);
+    }
     let mut subtitles = 0;
     for _ in 0..1000 {
-        if cast.finished() { break; }
-        let step = cast.play_one(g.status.get(Follower), &ten, &comments, &mobs, &mut |_| 0).unwrap();
-        subtitles += step.outs.iter().filter(|out| matches!(out, live::Out::Jimaku { .. })).count();
+        if cast.finished() {
+            break;
+        }
+        let step = cast
+            .play_one(g.status.get(Follower), &ten, &comments, &mobs, &mut |_| 0)
+            .unwrap();
+        subtitles += step
+            .outs
+            .iter()
+            .filter(|out| matches!(out, live::Out::Jimaku { .. }))
+            .count();
     }
     if happy {
         assert_eq!(subtitles, 10);
@@ -175,7 +219,14 @@ fn ending_cast(g: &mut Game, runner: &mut Runner, queue: &mut Vec<String>, happy
     assert!(matches!(finish_broadcast(g, Some(&name)), CastExit::Continue));
     assert!(!g.windows.is_app_open("EndingDialog"));
     enq(runner, queue, live::scenario_next(&name).unwrap());
-    assert_eq!(queue.as_slice(), [if happy { "Ending_Happy_AfterHaishin" } else { "Ending_Ntr_AfterHaishin" }]);
+    assert_eq!(
+        queue.as_slice(),
+        [if happy {
+            "Ending_Happy_AfterHaishin"
+        } else {
+            "Ending_Ntr_AfterHaishin"
+        }]
+    );
 }
 
 fn through_gallery(g: &mut Game, events: Vec<String>, name: &str, award: &str) -> Vec<Cue> {
@@ -220,11 +271,15 @@ thread_local! {
 }
 
 fn register_route(settings: &mut needy::settings::Settings, register: impl FnOnce(&mut needy::settings::Settings)) {
-    let Some(path) = NEXT_GALLERY.take() else { return register(settings) };
+    let Some(path) = NEXT_GALLERY.take() else {
+        return register(settings);
+    };
     let mut history = needy::settings::Settings::load(&path).unwrap();
     let before = history.mita_end.len();
     assert!(settings.mita_end.is_empty());
-    for image in &settings.image_history { history.add_image(image); }
+    for image in &settings.image_history {
+        history.add_image(image);
+    }
     register(&mut history);
     assert_eq!(history.mita_end.len(), before + 1);
     history.save(&path).unwrap();
@@ -244,7 +299,9 @@ fn check_gallery(g: &mut Game, settings: &mut needy::settings::Settings, id: Str
     let (items, blocks) = scene::ending_screen_items(&scene::prefabs(), &id, &settings.mita_end);
     assert!(blocks.iter().any(|b| b.id == id));
     let title = needy::endings::title(&needy::master::ending(), &id, needy::settings::current_lang()).unwrap();
-    assert!(items.iter().any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == &title)));
+    assert!(items
+        .iter()
+        .any(|i| matches!(&i.kind, Kind::Text { text, .. } if text == &title)));
 }
 
 #[test]
@@ -328,17 +385,29 @@ fn night(name: &str, yami: i32, stress: i32, posts: &[&str]) -> Vec<Cue> {
     g.status.set(Stress, stress);
     let events = g.enter_night(&mut |_| 0);
     let cues = through_gallery(&mut g, events, name, &format!("Ending_{name}"));
-    let tweets: Vec<_> = cues.iter().filter_map(|cue| match cue {
-        Cue::Tweet { id, .. } => Some(id.as_str()),
-        _ => None,
-    }).collect();
+    let tweets: Vec<_> = cues
+        .iter()
+        .filter_map(|cue| match cue {
+            Cue::Tweet { id, .. } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
     assert_eq!(tweets, posts);
     cues
 }
 
 #[test]
 fn healthy_precedes_ntr_to_gallery() {
-    night("Healthy", 0, 119, &["Ending_Kenjou_Tweet001", "Ending_Kenjou_Tweet002", "Ending_Kenjou_Tweet003"]);
+    night(
+        "Healthy",
+        0,
+        119,
+        &[
+            "Ending_Kenjou_Tweet001",
+            "Ending_Kenjou_Tweet002",
+            "Ending_Kenjou_Tweet003",
+        ],
+    );
 }
 
 #[test]
@@ -348,8 +417,22 @@ fn ntr_through_broadcast_to_gallery() {
 
 #[test]
 fn stressful_precedes_healthy_to_gallery() {
-    let cues = night("Stressful", 0, 120, &["Ending_Stressful_Tweet001", "Ending_Stressful_Tweet002", "Ending_Stressful_Tweet003"]);
-    assert!(cues.windows(3).any(|w| w == [Cue::Shader("Noisy".into()), Cue::DeletePoketter, Cue::Shader("None".into())]));
+    let cues = night(
+        "Stressful",
+        0,
+        120,
+        &[
+            "Ending_Stressful_Tweet001",
+            "Ending_Stressful_Tweet002",
+            "Ending_Stressful_Tweet003",
+        ],
+    );
+    assert!(cues.windows(3).any(|w| w
+        == [
+            Cue::Shader("Noisy".into()),
+            Cue::DeletePoketter,
+            Cue::Shader("None".into())
+        ]));
     assert!(!cues.contains(&Cue::BlockPoketter));
 }
 
@@ -365,18 +448,30 @@ fn jikka_day_ten_to_gallery() {
     let mut g = Game::new();
     g.status.set(DayIndex, 10);
     g.status.set(Follower, 10_000);
-    assert_eq!(g.next_morning(&mut |_| 99), ["NightKaiwaSeparator", "Scenario_Achieved_Aim"]);
+    assert_eq!(
+        g.next_morning(&mut |_| 99),
+        ["NightKaiwaSeparator", "Scenario_Achieved_Aim"]
+    );
     let mut g = Game::new();
     g.status.set(DayIndex, 10);
     g.status.set(Follower, 9_999);
     let events = g.next_morning(&mut |_| 99);
     assert!(g.pending_day_notifier);
     let cues = through_gallery(&mut g, events, "Jikka", "Ending_Common");
-    let lines: Vec<_> = cues.iter().filter_map(|cue| match cue {
-        Cue::Jine(id) => Some(id.as_str()),
-        _ => None,
-    }).collect();
-    assert_eq!(lines, ["Event_Aim_NotAchieved_Day14_LINE001", "Event_Aim_NotAchieved_Day14_LINE002"]);
+    let lines: Vec<_> = cues
+        .iter()
+        .filter_map(|cue| match cue {
+            Cue::Jine(id) => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "Event_Aim_NotAchieved_Day14_LINE001",
+            "Event_Aim_NotAchieved_Day14_LINE002"
+        ]
+    );
     assert!(cues.contains(&Cue::Anim("stream_ame_out_a".into())));
 }
 
@@ -393,10 +488,13 @@ fn av_level_five_to_gallery() {
     assert!(g.moved && g.neta.used_alpha.contains(&("Hnahaisin", 5)));
     assert!(!g.status.is_today_haishined);
     let cues = through_gallery(&mut g, events, "Av", "Ending_Av");
-    let tweets: Vec<_> = cues.iter().filter_map(|cue| match cue {
-        Cue::Tweet { id, .. } => Some(id.as_str()),
-        _ => None,
-    }).collect();
+    let tweets: Vec<_> = cues
+        .iter()
+        .filter_map(|cue| match cue {
+            Cue::Tweet { id, .. } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
     assert_eq!(tweets, ["Ending_AV_Tweet001"]);
     assert_eq!(g.status.get(Follower), 62_345);
 }

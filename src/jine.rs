@@ -1,26 +1,7 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 use std::collections::HashMap;
 
 mod freeform;
 pub use freeform::{FreeformPrompt, FreeformReply};
-
-
 
 pub const AMERESPONSEPERCENTAGE: u32 = 20;
 
@@ -31,7 +12,6 @@ pub const THROTTLE_SEC: f64 = 1.5;
 pub const RENDASURUNA_SEC: f64 = 1.0;
 
 pub const RENDA_THRESHOLD: u32 = 4;
-
 
 const AMESTAMPS: [&str; 8] = [
     "AmeStamp_ame",
@@ -44,31 +24,25 @@ const AMESTAMPS: [&str; 8] = [
     "AmeStamp_zzz",
 ];
 
-
 const RENDASURUNA: [&str; 3] = ["renda_add1", "renda_add2", "renda_add3"];
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reply {
-    
     Line(&'static str),
-    
+
     Stamp(&'static str),
 }
 
-
 #[derive(Debug, Clone, Copy)]
 pub struct Ctx {
-    
     pub now_ending: bool,
-    
+
     pub moved: bool,
-    
+
     pub stress: i32,
-    
+
     pub last_is_player_stamp: bool,
 }
-
 
 fn reply_key(kind: &str) -> &'static str {
     match kind {
@@ -90,7 +64,6 @@ fn lines(ids: &[&'static str]) -> Vec<Reply> {
 fn stamps(ids: &[&'static str]) -> Vec<Reply> {
     ids.iter().copied().map(Reply::Stamp).collect()
 }
-
 
 fn base_pool(key: &str) -> Vec<Reply> {
     match key {
@@ -224,29 +197,26 @@ fn base_pool(key: &str) -> Vec<Reply> {
     }
 }
 
-
 #[derive(Debug, Clone, Copy)]
 enum Pending {
-    
     Reply(&'static str),
-    
+
     Renda,
 }
-
 
 #[derive(Debug, Default)]
 pub struct Tekitouhenji {
     button_lang: Option<crate::stream::Lang>,
     unlock_ms: [u64; crate::scene::USER_STAMPS.len()],
-    
+
     count: u32,
-    
+
     last: Option<f64>,
-    
+
     kind: &'static str,
-    
+
     pending: Vec<(f64, Pending)>,
-    
+
     pools: HashMap<&'static str, Vec<Reply>>,
 }
 
@@ -265,7 +235,9 @@ impl Tekitouhenji {
 
     pub fn try_stamp(&mut self, index: usize, now_ms: u64, now: f64) -> bool {
         self.sync_buttons();
-        let Some(unlock) = self.unlock_ms.get_mut(index) else { return false };
+        let Some(unlock) = self.unlock_ms.get_mut(index) else {
+            return false;
+        };
         if now_ms < *unlock {
             return false;
         }
@@ -275,25 +247,22 @@ impl Tekitouhenji {
     }
 
     pub fn new() -> Self {
-        Self { kind: "sorena", ..Default::default() }
+        Self {
+            kind: "sorena",
+            ..Default::default()
+        }
     }
 
-    
-    
     pub fn on_stamp(&mut self, now: f64, kind: &'static str) {
         self.count += 1;
         self.last = Some(now);
         self.kind = kind;
     }
 
-    
     pub fn pending(&self) -> usize {
         self.pending.len()
     }
 
-    
-    
-    
     pub fn tick(&mut self, now: f64, ctx: &Ctx, mut rng: impl FnMut(u32) -> u32) -> Vec<Reply> {
         self.sync_buttons();
         if let Some(t) = self.last {
@@ -301,7 +270,7 @@ impl Tekitouhenji {
                 let counter = self.count;
                 self.count = 0;
                 self.last = None;
-                
+
                 if !ctx.now_ending
                     && !ctx.moved
                     && ctx.stress < 80
@@ -311,11 +280,11 @@ impl Tekitouhenji {
                 {
                     let key = reply_key(self.kind);
                     let pool = self.pools.entry(key).or_insert_with(|| base_pool(key));
-                    
+
                     pool.extend(stamps(&AMESTAMPS));
                     self.pending.push((now + AMERESPONSESEC, Pending::Reply(key)));
                 }
-                
+
                 if !ctx.now_ending && ctx.stress < 80 && counter >= RENDA_THRESHOLD {
                     self.pending.push((now + RENDASURUNA_SEC, Pending::Renda));
                 }
@@ -350,10 +319,14 @@ mod tests {
     use super::*;
 
     fn ok_ctx() -> Ctx {
-        Ctx { now_ending: false, moved: false, stress: 0, last_is_player_stamp: true }
+        Ctx {
+            now_ending: false,
+            moved: false,
+            stress: 0,
+            last_is_player_stamp: true,
+        }
     }
 
-    
     fn mid(n: u32) -> u32 {
         n / 2
     }
@@ -385,7 +358,10 @@ mod tests {
         t.on_stamp(0.0, "OK");
         assert!(t.tick(1.5, &ok_ctx(), mid).is_empty());
         t.on_stamp(1.6, "Love");
-        let interrupted = Ctx { last_is_player_stamp: false, ..ok_ctx() };
+        let interrupted = Ctx {
+            last_is_player_stamp: false,
+            ..ok_ctx()
+        };
         assert_eq!(t.tick(1.9, &interrupted, |_| 0), [Reply::Line("Jine_Reply_ok_1")]);
         assert!(t.tick(3.1, &interrupted, |_| unreachable!()).is_empty());
         assert!(t.tick(3.5, &ok_ctx(), |_| unreachable!()).is_empty());
@@ -424,14 +400,14 @@ mod tests {
         let mut t = Tekitouhenji::new();
         t.on_stamp(0.0, "OK");
         assert_eq!(t.tick(1.49, &ok_ctx(), mid), vec![], "throttle ещё капает");
-        
+
         assert!(t.tick(1.5, &ok_ctx(), mid).is_empty());
         assert_eq!(t.pending(), 1);
         assert!(t.tick(1.89, &ok_ctx(), mid).is_empty());
         let out = t.tick(1.9, &ok_ctx(), mid);
         assert_eq!(out.len(), 1, "{out:?}");
         assert!(t.pending() == 0);
-        
+
         assert!(matches!(out[0], Reply::Line(_) | Reply::Stamp(_)));
     }
 
@@ -443,12 +419,18 @@ mod tests {
                 t.on_stamp(i as f64 * 0.5, "OK");
             }
             let ctx = Ctx { stress: 79, ..ok_ctx() };
-            assert!(t.tick(6.0, &ctx, |n| {
-                assert_eq!(count, 3);
-                assert_eq!(n, 100);
-                21
-            }).is_empty());
-            let blocked = Ctx { now_ending: true, stress: 80, ..ctx };
+            assert!(t
+                .tick(6.0, &ctx, |n| {
+                    assert_eq!(count, 3);
+                    assert_eq!(n, 100);
+                    21
+                })
+                .is_empty());
+            let blocked = Ctx {
+                now_ending: true,
+                stress: 80,
+                ..ctx
+            };
             assert!(t.tick(6.0 + delay - 0.001, &blocked, |_| unreachable!()).is_empty());
             assert_eq!(t.tick(6.0 + delay, &blocked, mid).len(), 1);
             assert_eq!(t.pending(), 0);
@@ -458,15 +440,15 @@ mod tests {
     #[test]
     fn pool_starts_with_specific_items_then_grows_by_amestamps() {
         let mut t = Tekitouhenji::new();
-        
+
         let mut last_idx = |n: u32| if n == 100 { 50 } else { n - 1 };
         t.on_stamp(0.0, "Love");
         t.tick(1.5, &ok_ctx(), &mut last_idx);
         let out = t.tick(1.9, &ok_ctx(), &mut last_idx);
         assert_eq!(out, vec![Reply::Stamp("AmeStamp_zzz")], "последний — amestamp");
-        
+
         assert_eq!(t.pools["Love"].len(), 21);
-        
+
         t.on_stamp(10.0, "Love");
         t.tick(11.5, &ok_ctx(), &mut last_idx);
         let out = t.tick(11.9, &ok_ctx(), &mut last_idx);
@@ -480,7 +462,7 @@ mod tests {
         for at in [0.0, 0.5, 1.0, 1.5] {
             t.on_stamp(at, "Pien");
         }
-        
+
         assert!(t.tick(3.0, &ok_ctx(), mid).is_empty());
         assert_eq!(t.pending(), 1);
         assert!(t.tick(3.99, &ok_ctx(), mid).is_empty());
@@ -488,20 +470,20 @@ mod tests {
         assert_eq!(out.len(), 1);
         let Reply::Line(id) = out[0] else { panic!("{out:?}") };
         assert!(RENDASURUNA.contains(&id), "{id}");
-        
+
         assert!(!t.pools.contains_key("Pien"));
     }
 
     #[test]
     fn counter_is_per_burst_not_whole_game() {
         let mut t = Tekitouhenji::new();
-        
+
         for at in [0.0, 0.2, 0.4] {
             t.on_stamp(at, "OK");
         }
         t.tick(1.9, &ok_ctx(), mid);
         assert_eq!(t.count, 0, "Scan пересоздан после срабатывания");
-        
+
         for at in [3.0, 3.2, 3.4] {
             t.on_stamp(at, "OK");
         }
@@ -516,7 +498,7 @@ mod tests {
         let mut t = Tekitouhenji::new();
         t.on_stamp(0.0, "OK");
         let mut twenty = |_: u32| 20;
-        t.tick(1.5, &ok_ctx(), &mut twenty); 
+        t.tick(1.5, &ok_ctx(), &mut twenty);
         assert!(t.tick(2.0, &ok_ctx(), &mut twenty).is_empty());
         assert_eq!(t.pending(), 0);
     }
@@ -527,25 +509,47 @@ mod tests {
         for at in [0.0, 0.5, 1.0, 1.5] {
             base.on_stamp(at, "OK");
         }
-        
-        let ctx = Ctx { now_ending: false, moved: true, stress: 0, last_is_player_stamp: false };
+
+        let ctx = Ctx {
+            now_ending: false,
+            moved: true,
+            stress: 0,
+            last_is_player_stamp: false,
+        };
         base.tick(3.0, &ctx, mid);
         assert_eq!(base.tick(4.0, &ctx, mid).len(), 1);
 
-        
         for ctx in [
-            Ctx { now_ending: true, ..ok_ctx() },
-            Ctx { moved: true, ..ok_ctx() },
+            Ctx {
+                now_ending: true,
+                ..ok_ctx()
+            },
+            Ctx {
+                moved: true,
+                ..ok_ctx()
+            },
             Ctx { stress: 80, ..ok_ctx() },
-            Ctx { last_is_player_stamp: false, ..ok_ctx() },
+            Ctx {
+                last_is_player_stamp: false,
+                ..ok_ctx()
+            },
         ] {
             let mut t = Tekitouhenji::new();
             t.on_stamp(0.0, "OK");
             t.tick(1.5, &ctx, mid);
             assert!(t.tick(2.0, &ctx, mid).is_empty(), "{ctx:?}");
         }
-        
-        for ctx in [Ctx { now_ending: true, ..ok_ctx() }, Ctx { stress: 100, ..ok_ctx() }] {
+
+        for ctx in [
+            Ctx {
+                now_ending: true,
+                ..ok_ctx()
+            },
+            Ctx {
+                stress: 100,
+                ..ok_ctx()
+            },
+        ] {
             let mut t = Tekitouhenji::new();
             for at in [0.0, 0.2, 0.4, 0.6] {
                 t.on_stamp(at, "OK");
@@ -572,14 +576,29 @@ mod tests {
         }
         let sorena = base_pool("sorena");
         assert!(sorena.contains(&Reply::Line("Jine_Reply_sorena_1")));
-        assert!(!sorena.contains(&Reply::Stamp("AmeStamp_zzz")), "amestamps добавляются при вызове, не в базе");
+        assert!(
+            !sorena.contains(&Reply::Stamp("AmeStamp_zzz")),
+            "amestamps добавляются при вызове, не в базе"
+        );
     }
 
     #[test]
     fn all_reply_ids_exist_in_line_master() {
         let line = crate::master::line();
-        for key in ["OK", "Saikouka", "Pien", "Waritodoudemoii", "Gomen", "Bujisibou", "Love", "sorena"] {
-            for r in base_pool(key).iter().filter_map(|r| match r { Reply::Line(id) => Some(*id), _ => None }) {
+        for key in [
+            "OK",
+            "Saikouka",
+            "Pien",
+            "Waritodoudemoii",
+            "Gomen",
+            "Bujisibou",
+            "Love",
+            "sorena",
+        ] {
+            for r in base_pool(key).iter().filter_map(|r| match r {
+                Reply::Line(id) => Some(*id),
+                _ => None,
+            }) {
                 assert!(line.find(r).is_some(), "{key}: {r} нет в line");
             }
         }
@@ -590,8 +609,22 @@ mod tests {
 
     #[test]
     fn all_stamp_types_have_sprites() {
-        let json: serde_json::Value = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/stamps.json"))).unwrap();
-        let names: Vec<&str> = AMESTAMPS.iter().copied().chain(["OK", "Saikouka", "Love", "Sorena", "Waritodoudemoii", "Bujisibou", "Gomen", "Pien"]).collect();
+        let json: serde_json::Value =
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/data/stamps.json"))).unwrap();
+        let names: Vec<&str> = AMESTAMPS
+            .iter()
+            .copied()
+            .chain([
+                "OK",
+                "Saikouka",
+                "Love",
+                "Sorena",
+                "Waritodoudemoii",
+                "Bujisibou",
+                "Gomen",
+                "Pien",
+            ])
+            .collect();
         for n in names {
             assert!(json.get(n).is_some(), "нет StampType {n}");
         }

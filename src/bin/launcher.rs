@@ -1,12 +1,3 @@
-
-
-
-
-
-
-
-
-
 use std::env;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -19,9 +10,10 @@ const MAGIC: [u8; 16] = *b"NEEDY_PKG_V1\0\0\0\0";
 
 #[cfg(target_os = "linux")]
 fn desktop_path(path: &std::path::Path, executable: bool) -> std::io::Result<String> {
-    let value = path.to_str().filter(|s| !s.contains(['\n', '\r'])).ok_or_else(|| {
-        std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid desktop path")
-    })?;
+    let value = path
+        .to_str()
+        .filter(|s| !s.contains(['\n', '\r']))
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid desktop path"))?;
     let mut result = String::new();
     for ch in value.chars() {
         if executable {
@@ -31,7 +23,9 @@ fn desktop_path(path: &std::path::Path, executable: bool) -> std::io::Result<Str
                 _ => {}
             }
         }
-        if ch == '\\' { result.push('\\'); }
+        if ch == '\\' {
+            result.push('\\');
+        }
         result.push(ch);
     }
     Ok(result)
@@ -48,7 +42,9 @@ fn desktop_paths_escape_exec_fields_and_reject_line_breaks() {
 
 #[cfg(target_os = "linux")]
 fn install_desktop(exe: &std::path::Path) -> std::io::Result<()> {
-    let data = env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute())
+    let data = env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
         .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "HOME"))?;
     let apps = data.join("applications");
@@ -67,15 +63,42 @@ fn install_desktop(exe: &std::path::Path) -> std::io::Result<()> {
 
 #[cfg(target_os = "linux")]
 fn application_scope() {
-    let Ok(group) = fs::read_to_string("/proc/self/cgroup") else { return };
-    if !group.contains("/user.slice/") || group.contains("/app-needy.rs-") || group.contains("/app-needy.rs@") { return; }
+    let Ok(group) = fs::read_to_string("/proc/self/cgroup") else {
+        return;
+    };
+    if !group.contains("/user.slice/") || group.contains("/app-needy.rs-") || group.contains("/app-needy.rs@") {
+        return;
+    }
     let pid = std::process::id().to_string();
     let unit = format!("app-needy.rs-{pid}.scope");
-    let _ = Command::new("busctl").args([
-        "--user", "--timeout=1s", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
-        "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))", &unit, "fail",
-        "3", "Slice", "s", "app.slice", "Description", "s", "Needy.rs", "PIDs", "au", "1", &pid, "0",
-    ]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let _ = Command::new("busctl")
+        .args([
+            "--user",
+            "--timeout=1s",
+            "call",
+            "org.freedesktop.systemd1",
+            "/org/freedesktop/systemd1",
+            "org.freedesktop.systemd1.Manager",
+            "StartTransientUnit",
+            "ssa(sv)a(sa(sv))",
+            &unit,
+            "fail",
+            "3",
+            "Slice",
+            "s",
+            "app.slice",
+            "Description",
+            "s",
+            "Needy.rs",
+            "PIDs",
+            "au",
+            "1",
+            &pid,
+            "0",
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 fn cache_root() -> PathBuf {
@@ -120,7 +143,6 @@ fn main() {
         return install_desktop(&exe).unwrap_or_else(|e| die(&format!("desktop: {e}")));
     }
 
-    
     let id = format!("{version:016x}-{archive_len:x}");
     let dir = cache_root().join(&id);
     let game = dir.join("Needy.rs");
@@ -138,16 +160,21 @@ fn main() {
             .unwrap_or_else(|e| die(&format!("не удалось запустить tar (нужен tar с zstd): {e}")));
         {
             let mut stdin = child.stdin.take().unwrap();
-            f.seek(SeekFrom::Start(offset)).unwrap_or_else(|e| die(&format!("seek archive: {e}")));
+            f.seek(SeekFrom::Start(offset))
+                .unwrap_or_else(|e| die(&format!("seek archive: {e}")));
             let mut left = archive_len;
             let mut buf = vec![0u8; 1 << 20];
             while left > 0 {
                 let want = buf.len().min(left as usize);
-                let n = f.read(&mut buf[..want]).unwrap_or_else(|e| die(&format!("read archive: {e}")));
+                let n = f
+                    .read(&mut buf[..want])
+                    .unwrap_or_else(|e| die(&format!("read archive: {e}")));
                 if n == 0 {
                     break;
                 }
-                stdin.write_all(&buf[..n]).unwrap_or_else(|e| die(&format!("pipe: {e}")));
+                stdin
+                    .write_all(&buf[..n])
+                    .unwrap_or_else(|e| die(&format!("pipe: {e}")));
                 left -= n as u64;
             }
         }
@@ -156,14 +183,13 @@ fn main() {
             let _ = fs::remove_dir_all(&tmp);
             die("tar завершился с ошибкой");
         }
-        
+
         if dir.exists() {
             let _ = fs::remove_dir_all(&dir);
         }
         fs::rename(&tmp, &dir).unwrap_or_else(|e| die(&format!("rename: {e}")));
     }
 
-    
     #[cfg(unix)]
     {
         #[cfg(target_os = "linux")]

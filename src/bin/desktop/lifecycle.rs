@@ -38,7 +38,10 @@ mod desktop_focus {
 
     impl DesktopFocus {
         pub fn new() -> Self {
-            Self { subscriber: register_input_subscriber(), focus: Focus::default() }
+            Self {
+                subscriber: register_input_subscriber(),
+                focus: Focus::default(),
+            }
         }
 
         pub fn interrupted(&mut self, question_pending: bool) -> bool {
@@ -98,13 +101,17 @@ impl Clock {
     }
 
     fn take_keyboard_reset(&mut self, requested: bool) -> bool {
-        if self.keyboard_generation == self.generation { return false; }
+        if self.keyboard_generation == self.generation {
+            return false;
+        }
         self.keyboard_generation = self.generation;
         requested
     }
 
     fn set(&mut self, paused: bool, now: Instant) -> bool {
-        if self.paused.is_some() == paused { return false; }
+        if self.paused.is_some() == paused {
+            return false;
+        }
         if paused {
             self.paused = Some(now);
             self.generation += 1;
@@ -118,7 +125,8 @@ impl Clock {
 
     fn elapsed(&mut self, now: Instant) -> Duration {
         let start = *self.start.get_or_insert(now);
-        self.paused.unwrap_or(now)
+        self.paused
+            .unwrap_or(now)
             .saturating_duration_since(start)
             .saturating_sub(self.excluded)
     }
@@ -141,14 +149,18 @@ mod android {
     pub extern "system" fn Java_com_needy_desktop_MainActivity_gamePaused(_: *mut (), _: *mut (), paused: u8) {
         let mut state = STATE.lock().unwrap();
         if state.clock.set(paused != 0, Instant::now()) {
-            if let Some(control) = &state.audio { control(paused != 0); }
+            if let Some(control) = &state.audio {
+                control(paused != 0);
+            }
         }
     }
 
     pub fn register(ctx: &quad_snd::AudioContext) {
         let mut state = STATE.lock().unwrap();
         let control = ctx.pause_control();
-        if state.clock.paused.is_some() { control(true); }
+        if state.clock.paused.is_some() {
+            control(true);
+        }
         state.audio = Some(Box::new(control));
     }
 
@@ -158,7 +170,9 @@ mod android {
         let requested = super::super::SOFT_KB.load(std::sync::atomic::Ordering::Relaxed);
         let dismiss = state.clock.take_keyboard_reset(requested);
         drop(state);
-        if dismiss { macroquad::miniquad::window::show_keyboard(false); }
+        if dismiss {
+            macroquad::miniquad::window::show_keyboard(false);
+        }
         status
     }
 

@@ -89,7 +89,7 @@ def overrides():
     def mapping(name):
         return {
             key: value
-            for keys, value in re.findall(r'(["\w|\s]+)=> "(\w+)"', body(name))
+            for keys, value in re.findall(r'(["\w|\s]+)=>\s*(?:\{\s*)?"(\w+)"', body(name))
             for key in re.findall(r'"(\w+)"', keys)
         }
 
@@ -100,7 +100,7 @@ def overrides():
         raise ValueError("Review BGM loop predicate")
     bgm, once = mapping("bgm"), names("bgm_looped")
     follow = mapping("next")
-    desktop = (ROOT / "src/bin/desktop.rs").read_text()
+    desktop = (ROOT / "src/bin/desktop/broadcast_frame.rs").read_text()
     tutorial = re.search(
         r'else if tutorial_stream \|\| ended_scenario.as_deref\(\) == Some\("Haishin_Day0"\) \{[^}]*?enq\([^;]*?"(\w+)"\);',
         desktop,

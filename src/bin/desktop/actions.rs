@@ -1,14 +1,25 @@
 use needy::runner::Runner;
 
-pub(super) fn apply_dinder_choice(deck: &mut Option<needy::dinder::Deck>, id: &str, result: Option<&needy::game::ActionResult>, now: u64) {
+pub(super) fn apply_dinder_choice(
+    deck: &mut Option<needy::dinder::Deck>,
+    id: &str,
+    result: Option<&needy::game::ActionResult>,
+    now: u64,
+) {
     if id == "InternetDeai2" && matches!(result, Some(needy::game::ActionResult::Done)) {
-        if let Some(deck) = deck { deck.choose_at(now); }
+        if let Some(deck) = deck {
+            deck.choose_at(now);
+        }
     }
 }
 
 #[test]
 fn dinder_cancel_keeps_cards_until_command_is_confirmed() {
-    use needy::{dinder, game::{ActionResult, Game}, status::StatusType};
+    use needy::{
+        dinder,
+        game::{ActionResult, Game},
+        status::StatusType,
+    };
     let mut g = Game::new();
     g.commands_enabled = true;
     g.status.set(StatusType::DayPart, 2);
@@ -21,7 +32,9 @@ fn dinder_cancel_keeps_cards_until_command_is_confirmed() {
         let view = deck.as_mut().unwrap().frame(now, &mut |_| 0);
         assert!(!view.chosen && !view.busy);
         assert_eq!(view.y, 0.0);
-        if now == 0 { assert!(deck.as_mut().unwrap().reject_at(1)); }
+        if now == 0 {
+            assert!(deck.as_mut().unwrap().reject_at(1));
+        }
     }
     assert!(g.confirm_action(id));
     apply_dinder_choice(&mut deck, id, Some(&ActionResult::Done), 2000);
@@ -31,7 +44,9 @@ fn dinder_cancel_keeps_cards_until_command_is_confirmed() {
 }
 
 pub(super) fn begin_ginga(g: &mut needy::game::Game, command: &str) {
-    if command != "OdekakeGinga" { return; }
+    if command != "OdekakeGinga" {
+        return;
+    }
     g.flags.now_ending = true;
     g.flags.now_ending_name = Some("Ginga".into());
     g.windows.clean_all();
@@ -76,24 +91,47 @@ impl StreamExit {
         self.reveal.is_some() || self.advance.is_some()
     }
 
-    pub(super) fn dispatch(&mut self, g: &mut needy::game::Game, tweets: &needy::master::Table, now: u64, sounds: &mut Vec<String>) -> Result<(), String> {
+    pub(super) fn dispatch(
+        &mut self,
+        g: &mut needy::game::Game,
+        tweets: &needy::master::Table,
+        now: u64,
+        sounds: &mut Vec<String>,
+    ) -> Result<(), String> {
         self.dispatch_at = None;
         g.dispatch_haishin_rewards(tweets)?;
-        if std::env::var_os("NEEDY_CUE_LOG").is_some() { eprintln!("CUE stream rewards at={now}"); }
+        if std::env::var_os("NEEDY_CUE_LOG").is_some() {
+            eprintln!("CUE stream rewards at={now}");
+        }
         g.windows.new_window("Webcam", true);
-        if !g.tweet_queue.is_empty() { g.windows.new_window("Result", true); }
+        if !g.tweet_queue.is_empty() {
+            g.windows.new_window("Result", true);
+        }
         g.windows.touched("TaskManager");
         self.reveal = Some(super::status_reveal::Reveal::start(g, (), now, sounds));
         Ok(())
     }
 
     #[cfg(test)]
-    pub(super) fn finish(&mut self, g: &mut needy::game::Game, tweets: &needy::master::Table, now: u64, sounds: &mut Vec<String>) -> Result<(), String> {
+    pub(super) fn finish(
+        &mut self,
+        g: &mut needy::game::Game,
+        tweets: &needy::master::Table,
+        now: u64,
+        sounds: &mut Vec<String>,
+    ) -> Result<(), String> {
         self.clean(g, now);
         self.dispatch(g, tweets, now, sounds)
     }
 
-    pub(super) fn update(&mut self, g: &mut needy::game::Game, runner: &mut Runner, now: u64, skip: bool, sounds: &mut Vec<String>) {
+    pub(super) fn update(
+        &mut self,
+        g: &mut needy::game::Game,
+        runner: &mut Runner,
+        now: u64,
+        skip: bool,
+        sounds: &mut Vec<String>,
+    ) {
         if self.tick(g, now, skip, sounds) && std::mem::take(&mut g.notifications.clear_event_queue) {
             runner.clear();
         }
@@ -106,7 +144,9 @@ impl StreamExit {
             g.midoku_tweet();
         }
         if let Some(reveal) = &mut self.reveal {
-            if !reveal.tick(g, now, sounds) { return false; }
+            if !reveal.tick(g, now, sounds) {
+                return false;
+            }
             self.reveal = None;
             let count = g.notifications.len() as u64;
             if count > 0 {
@@ -114,7 +154,9 @@ impl StreamExit {
                 g.notifications.sync_windows(&g.windows);
             }
             self.advance = Some(now + count * u64::from(needy::live::MIDDLE));
-            if count > 0 { return false; }
+            if count > 0 {
+                return false;
+            }
         }
         if self.penalty.is_none() && self.advance.is_some_and(|due| skip || now >= due) {
             self.advance = None;
@@ -146,7 +188,9 @@ fn stream_time_notice_clears_earlier_events_without_erasing_its_click() {
     let mut notes = std::mem::take(&mut g.notifications);
     let click = notes.click(notes.list()[0].id, &mut g).unwrap();
     g.notifications = notes;
-    for event in click.events { runner.enqueue(&event); }
+    for event in click.events {
+        runner.enqueue(&event);
+    }
     exit.update(&mut g, &mut runner, 2051, false, &mut sounds);
     assert_eq!(runner.queued(), ["TimePassing1"]);
 }
@@ -178,7 +222,8 @@ fn stream_rewards_wait_for_their_turn_without_delaying_unread_reactions() {
     runner.finish(&mut g);
     assert!(!exit.blocks_dispatch(&mut runner, 1500));
     assert!(runner.take_haishin_end());
-    exit.dispatch(&mut g, &needy::master::tweet(), 1500, &mut sounds).unwrap();
+    exit.dispatch(&mut g, &needy::master::tweet(), 1500, &mut sounds)
+        .unwrap();
     assert!(exit.blocks_dispatch(&mut runner, 1501));
     assert!(!runner.take_haishin_end());
     assert_eq!(g.day_action_history, ["Zatudan_1"]);
@@ -266,18 +311,27 @@ fn stream_exit_keeps_previews_when_ending_dialog_blocks_jine_restore() {
 
 #[test]
 fn prepared_day18_stream_exit_matches_unity_preview_waits() {
-    use needy::status::StatusType::{DayIndex, DayPart, Follower, Stress, Love, Yami};
+    use needy::status::StatusType::{DayIndex, DayPart, Follower, Love, Stress, Yami};
     let tweets = needy::master::tweet();
     for previews in [0, 2] {
         let mut g = needy::game::Game::new();
-        for (ty, value) in [(DayIndex, 18), (DayPart, 0), (Follower, 1001), (Stress, 15), (Love, 40), (Yami, 15)] {
+        for (ty, value) in [
+            (DayIndex, 18),
+            (DayPart, 0),
+            (Follower, 1001),
+            (Stress, 15),
+            (Love, 40),
+            (Yami, 15),
+        ] {
             g.status.set(ty, value);
         }
         g.start_haishin("Zatudan", 1).unwrap();
         g.stream_started();
         g.this_turn_midoku = previews > 0;
         let mut notes = std::mem::take(&mut g.notifications);
-        for _ in 0..previews { notes.on_jine_message(&mut g, false, "qa"); }
+        for _ in 0..previews {
+            notes.on_jine_message(&mut g, false, "qa");
+        }
         g.notifications = notes;
         let mut runner = Runner::new();
         let mut exit = StreamExit::default();
@@ -292,10 +346,19 @@ fn prepared_day18_stream_exit_matches_unity_preview_waits() {
         let mut notice = None;
         for ms in 34..8000 {
             exit.update(&mut g, &mut runner, ms, false, &mut sounds);
-            if ms == 1099 { assert_eq!(g.status.get(Love), 40); }
-            if ms == 1100 { assert_eq!(g.status.get(Love), if previews == 0 { 40 } else { 35 }); }
-            if g.windows.is_app_open("Jine") { opened.get_or_insert(ms); }
-            if g.awaiting_notification() { notice = Some(ms); break; }
+            if ms == 1099 {
+                assert_eq!(g.status.get(Love), 40);
+            }
+            if ms == 1100 {
+                assert_eq!(g.status.get(Love), if previews == 0 { 40 } else { 35 });
+            }
+            if g.windows.is_app_open("Jine") {
+                opened.get_or_insert(ms);
+            }
+            if g.awaiting_notification() {
+                notice = Some(ms);
+                break;
+            }
         }
         assert_eq!(opened, (previews > 0).then_some(2883));
         assert_eq!(notice, Some(2883 + 2200 * previews));
@@ -398,7 +461,7 @@ fn stream_unread_delay_skip_and_cleanup() {
         assert_eq!(g.midokumushi, count + 1);
         assert!(!g.this_turn_midoku);
         assert_eq!(g.moved, !clean);
-        exit.tick(&mut g, if skip {1199} else {1200}, skip, &mut sounds);
+        exit.tick(&mut g, if skip { 1199 } else { 1200 }, skip, &mut sounds);
         assert_eq!(stats(&g), (stress + 4, love - 5));
         assert!(!g.awaiting_notification());
         exit.tick(&mut g, 1350, false, &mut sounds);
@@ -419,15 +482,29 @@ fn stream_unread_delay_skip_and_cleanup() {
         assert_eq!(g.status.get(Stress), stress + if clean { 4 } else { 24 });
         assert_eq!(g.awaiting_notification(), !clean && count != 4);
         assert_eq!(g.flags.now_ending_name.as_deref(), (count == 4).then_some("Jine"));
-        assert_eq!(g.tweet_queue.iter().filter(|t| t.0.starts_with("Tweet_Midokumushi")).count(), 1);
+        assert_eq!(
+            g.tweet_queue
+                .iter()
+                .filter(|t| t.0.starts_with("Tweet_Midokumushi"))
+                .count(),
+            1
+        );
     }
 }
 
 pub(super) fn orphaned_overnight_posts(g: &needy::game::Game, runner: &Runner) -> bool {
-    g.pending_day_notifier && !g.flags.now_ending && !g.in_night_bonus
-        && runner.current.is_none() && runner.queued().is_empty()
-        && !g.tweet_queue.is_empty() && !g.windows.is_app_open("Result")
-        && !g.notifications.list().iter().any(|n| n.kind == needy::notifications::Kind::Poketter)
+    g.pending_day_notifier
+        && !g.flags.now_ending
+        && !g.in_night_bonus
+        && runner.current.is_none()
+        && runner.queued().is_empty()
+        && !g.tweet_queue.is_empty()
+        && !g.windows.is_app_open("Result")
+        && !g
+            .notifications
+            .list()
+            .iter()
+            .any(|n| n.kind == needy::notifications::Kind::Poketter)
 }
 
 #[test]
@@ -438,12 +515,21 @@ fn day22_topstreamer_recovers_unreachable_posts_after_last_line() {
     g.status.set(DayPart, 2);
     g.status.set(Follower, 1_099_250);
     let mut runner = Runner::new();
-    for event in g.run_time_passing_event(1) { runner.enqueue(&event); }
+    for event in g.run_time_passing_event(1) {
+        runner.enqueue(&event);
+    }
     assert!(g.pending_day_notifier);
     let mut last = String::new();
     while runner.start_next_pc(&mut g).is_some() {
-        while let Some(step) = runner.current.as_ref().and_then(|a| a.dialogue.as_ref()).and_then(|d| d.current()) {
-            let needy::dialogue::Step::Say(line) = step else { panic!("unexpected prompt") };
+        while let Some(step) = runner
+            .current
+            .as_ref()
+            .and_then(|a| a.dialogue.as_ref())
+            .and_then(|d| d.current())
+        {
+            let needy::dialogue::Step::Say(line) = step else {
+                panic!("unexpected prompt")
+            };
             last = line.id.clone();
             runner.advance();
         }
@@ -477,7 +563,11 @@ pub(super) enum ResultWait {
 
 impl ResultWait {
     pub(super) fn new(now: u64, has_posts: bool) -> Self {
-        if has_posts { Self::Opening(now + u64::from(needy::live::MIDDLE)) } else { Self::Finished }
+        if has_posts {
+            Self::Opening(now + u64::from(needy::live::MIDDLE))
+        } else {
+            Self::Finished
+        }
     }
 
     pub(super) fn ready(&mut self, now: u64, click: bool, remaining: usize) -> bool {
@@ -585,10 +675,19 @@ impl ActionWait {
         match id {
             "InternetPoketterF0Y3" => Self::Egosa,
             "EntameGame" => Self::Game,
-            "InternetYoutube" | "Internet2chY12" | "Internet2chY3" | "Internet2chY45"
-            | "InternetPoketterF0Y12" | "InternetPoketterF0Y45" | "InternetPoketterF1Y12"
-            | "InternetPoketterF1Y3" | "InternetPoketterF1Y45" | "InternetPoketterPoem"
-            | "DarknessS1" | "OkusuriDaypassModerate" | "OkusuriPuronModerate"
+            "InternetYoutube"
+            | "Internet2chY12"
+            | "Internet2chY3"
+            | "Internet2chY45"
+            | "InternetPoketterF0Y12"
+            | "InternetPoketterF0Y45"
+            | "InternetPoketterF1Y12"
+            | "InternetPoketterF1Y3"
+            | "InternetPoketterF1Y45"
+            | "InternetPoketterPoem"
+            | "DarknessS1"
+            | "OkusuriDaypassModerate"
+            | "OkusuriPuronModerate"
             | "PlayIchatukuTalk" => Self::Single,
             _ => Self::Timed,
         }
@@ -614,11 +713,14 @@ impl ActionPost {
         match self.wait {
             ActionWait::Timed => return false,
             ActionWait::Single | ActionWait::Game => {
-                if !click { return false; }
+                if !click {
+                    return false;
+                }
                 if self.wait == ActionWait::Game {
-                    if let Some((at, _)) = queue.iter_mut().find(|(at, fx)| {
-                        *at == self.due && matches!(fx, Fx::Stop(id) if id == "SE_gamePlay")
-                    }) {
+                    if let Some((at, _)) = queue
+                        .iter_mut()
+                        .find(|(at, fx)| *at == self.due && matches!(fx, Fx::Stop(id) if id == "SE_gamePlay"))
+                    {
                         *at = now;
                     }
                 }
@@ -627,8 +729,13 @@ impl ActionPost {
             }
             ActionWait::Egosa => {}
         }
-        if let Some((at, _)) = queue.iter_mut().find(|(_, fx)| matches!(fx, Fx::Window(app) if app == "EgosaResult")) {
-            if !click && now < *at { return false; }
+        if let Some((at, _)) = queue
+            .iter_mut()
+            .find(|(_, fx)| matches!(fx, Fx::Window(app) if app == "EgosaResult"))
+        {
+            if !click && now < *at {
+                return false;
+            }
             self.due = now + self.due.saturating_sub(*at);
             *at = now;
         } else if click {
@@ -643,19 +750,44 @@ fn action_post_single_wait_skips_on_click_and_keeps_unrelated_effects() {
     use needy::actionfx::{duration_ms, effects, Fx};
     let st = needy::status::StatusManager::new();
     for (duration, commands) in [
-        (4400, &["InternetYoutube", "EntameGame", "Internet2chY12", "Internet2chY3", "Internet2chY45"][..]),
-        (2200, &[
-            "InternetPoketterF0Y12", "InternetPoketterF0Y45", "InternetPoketterF1Y12",
-            "InternetPoketterF1Y3", "InternetPoketterF1Y45", "InternetPoketterPoem",
-            "DarknessS1", "OkusuriDaypassModerate", "OkusuriPuronModerate", "PlayIchatukuTalk",
-        ][..]),
+        (
+            4400,
+            &[
+                "InternetYoutube",
+                "EntameGame",
+                "Internet2chY12",
+                "Internet2chY3",
+                "Internet2chY45",
+            ][..],
+        ),
+        (
+            2200,
+            &[
+                "InternetPoketterF0Y12",
+                "InternetPoketterF0Y45",
+                "InternetPoketterF1Y12",
+                "InternetPoketterF1Y3",
+                "InternetPoketterF1Y45",
+                "InternetPoketterPoem",
+                "DarknessS1",
+                "OkusuriDaypassModerate",
+                "OkusuriPuronModerate",
+                "PlayIchatukuTalk",
+            ][..],
+        ),
     ] {
         for &id in commands {
             assert_eq!(duration_ms(id, &st, false), duration, "{id}");
             let due = 100 + u64::from(duration);
-            let mut post = ActionPost { due, wait: ActionWait::for_command(id), ..Default::default() };
-            let mut queue: Vec<_> = effects(id, &st, false, &mut |_| unreachable!()).into_iter()
-                .map(|(at, fx)| (100 + u64::from(at), fx)).collect();
+            let mut post = ActionPost {
+                due,
+                wait: ActionWait::for_command(id),
+                ..Default::default()
+            };
+            let mut queue: Vec<_> = effects(id, &st, false, &mut |_| unreachable!())
+                .into_iter()
+                .map(|(at, fx)| (100 + u64::from(at), fx))
+                .collect();
             let stop = Fx::Stop("SE_gamePlay".into());
             if id == "EntameGame" {
                 assert!(queue.contains(&(due, stop.clone())));
@@ -677,8 +809,19 @@ fn action_post_single_wait_skips_on_click_and_keeps_unrelated_effects() {
 
 #[test]
 fn action_post_does_not_skip_complex_actions() {
-    for id in ["InternetDeai2", "SleepToNight1", "DarknessS2", "PlayMakeLove", "OkusuriPuronOverdoseY3", "Inran"] {
-        let mut post = ActionPost { due: 5000, wait: ActionWait::for_command(id), ..Default::default() };
+    for id in [
+        "InternetDeai2",
+        "SleepToNight1",
+        "DarknessS2",
+        "PlayMakeLove",
+        "OkusuriPuronOverdoseY3",
+        "Inran",
+    ] {
+        let mut post = ActionPost {
+            due: 5000,
+            wait: ActionWait::for_command(id),
+            ..Default::default()
+        };
         assert!(!post.tick_wait(&mut [], 200, true), "{id}");
         assert_eq!(post.due, 5000);
     }
@@ -689,9 +832,15 @@ fn egosa_click_skips_one_wait_even_before_search_animation_finishes() {
     use needy::actionfx::{duration_ms, effects, Fx};
     let id = "InternetPoketterF0Y3";
     let st = needy::status::StatusManager::new();
-    let mut queue: Vec<_> = effects(id, &st, false, &mut |_| unreachable!()).into_iter()
-        .map(|(at, fx)| (100 + u64::from(at), fx)).collect();
-    let mut post = ActionPost { wait: ActionWait::for_command(id), due: 100 + u64::from(duration_ms(id, &st, false)), ..Default::default() };
+    let mut queue: Vec<_> = effects(id, &st, false, &mut |_| unreachable!())
+        .into_iter()
+        .map(|(at, fx)| (100 + u64::from(at), fx))
+        .collect();
+    let mut post = ActionPost {
+        wait: ActionWait::for_command(id),
+        due: 100 + u64::from(duration_ms(id, &st, false)),
+        ..Default::default()
+    };
     assert!(!post.tick_wait(&mut queue, 150, false));
     assert_eq!(post.due, 15500);
     assert!(post.tick_wait(&mut queue, 200, true));
@@ -710,7 +859,10 @@ fn egosa_second_wait_starts_when_window_opens_even_on_slow_frames() {
     use needy::actionfx::Fx;
     for now in [2200, 16000] {
         let mut queue = [(2200, Fx::Window("EgosaResult".into()))];
-        let mut post = ActionPost { due: 15400, ..Default::default() };
+        let mut post = ActionPost {
+            due: 15400,
+            ..Default::default()
+        };
         assert!(!post.tick_wait(&mut queue, 100, true));
         assert_eq!((queue[0].0, post.due), (2200, 15400));
         post.wait = ActionWait::Egosa;
@@ -721,8 +873,6 @@ fn egosa_second_wait_starts_when_window_opens_even_on_slow_frames() {
     }
 }
 
-
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct NadeTask {
     pub(super) id: String,
@@ -732,17 +882,21 @@ pub(super) struct NadeTask {
 
 impl NadeTask {
     pub(super) fn ready(id: &str, due: u64, now: u64, click: bool, g: &mut needy::game::Game) -> Option<Self> {
-        if now < due && (!click || due - now >= u64::from(needy::live::FAST)) { return None; }
+        if now < due && (!click || due - now >= u64::from(needy::live::FAST)) {
+            return None;
+        }
         g.windows.new_window("Webcam", true);
         g.windows.uncloseable("Webcam");
         Some(Self::new(id))
     }
 
     pub(super) fn new(id: &str) -> Self {
-
-        Self { id: id.to_string(), seen: 0, need: 3 }
+        Self {
+            id: id.to_string(),
+            seen: 0,
+            need: 3,
+        }
     }
-
 
     pub(super) fn nade(&mut self) -> bool {
         if self.seen >= self.need {
@@ -766,7 +920,10 @@ fn nade_wait_can_be_skipped_before_counting_three_pats() {
         let mut task = NadeTask::ready(id, 1100, if click { 1099 } else { 1100 }, click, &mut g).unwrap();
         assert!(!g.windows.get("Webcam").unwrap().closeable);
         assert_eq!(task.seen, 0);
-        assert_eq!([task.nade(), task.nade(), task.nade(), task.nade()], [false, false, true, false]);
+        assert_eq!(
+            [task.nade(), task.nade(), task.nade(), task.nade()],
+            [false, false, true, false]
+        );
         let love = g.status.get(needy::status::StatusType::Love);
         let rewards = g.finish_rest_body(body).unwrap();
         assert_eq!(g.status.get(needy::status::StatusType::Love), love);
@@ -777,7 +934,13 @@ fn nade_wait_can_be_skipped_before_counting_three_pats() {
 }
 
 pub(super) fn tutorial_holds_turn(event: &str) -> bool {
-    matches!(event, "Scenario_loop1_day0_night" | "Scenario_loop1_day0_night_AfterLogin" | "Scenario_loop1_day0_night_AfterHaisin" | "Scenario_loop1_day1_day")
+    matches!(
+        event,
+        "Scenario_loop1_day0_night"
+            | "Scenario_loop1_day0_night_AfterLogin"
+            | "Scenario_loop1_day0_night_AfterHaisin"
+            | "Scenario_loop1_day1_day"
+    )
 }
 
 pub(super) fn is_love_action(id: &str) -> bool {
@@ -791,7 +954,13 @@ pub(super) fn stages_rewards(id: &str, love_count: i32) -> bool {
 #[test]
 fn ordinary_commands_wait_for_rewards_without_unread_messages() {
     use needy::status::StatusType::*;
-    for id in ["InternetYoutube", "EntameGame", "InternetDeai2", "OkusuriPsyche", "PlayIchatukuTalk"] {
+    for id in [
+        "InternetYoutube",
+        "EntameGame",
+        "InternetDeai2",
+        "OkusuriPsyche",
+        "PlayIchatukuTalk",
+    ] {
         let mut g = needy::game::Game::new();
         g.status.set(DayIndex, 2);
         g.status.set(DayPart, 0);
@@ -812,13 +981,13 @@ fn ordinary_commands_wait_for_rewards_without_unread_messages() {
     assert!(!stages_rewards("OdekakeGinga", 0));
 }
 
-
 pub(super) fn is_nade_action(id: &str) -> bool {
     matches!(id, "PlayIchatukuIchatuku" | "PlayIchatukuKizu")
 }
 
-
-
 pub(super) fn is_badtrip_od(id: &str) -> bool {
-    matches!(id, "OkusuriDaypassOverdoseY1" | "OkusuriPuronOverdoseY2" | "OkusuriHiPuronOverdoseY3")
+    matches!(
+        id,
+        "OkusuriDaypassOverdoseY1" | "OkusuriPuronOverdoseY2" | "OkusuriHiPuronOverdoseY3"
+    )
 }

@@ -1,7 +1,5 @@
 use crate::status::{StatusManager, StatusType};
 
-
-
 pub fn choose_command(action: &str, st: &StatusManager, is_today_gangimari: bool) -> Option<String> {
     use StatusType::*;
     let yami = st.get(Yami);
@@ -25,8 +23,16 @@ pub fn choose_command(action: &str, st: &StatusManager, is_today_gangimari: bool
         } else {
             "PlayIchatukuIchatuku"
         }),
-        "PlayMakeLove" => s(if is_today_gangimari { "PlayKimeLove" } else { "PlayMakeLove" }),
-        "OkusuriDaypassModerate" | "OkusuriPuronModerate" | "OkusuriHipuronModerate" | "OkusuriPsyche" | "EntameGame" => s(action),
+        "PlayMakeLove" => s(if is_today_gangimari {
+            "PlayKimeLove"
+        } else {
+            "PlayMakeLove"
+        }),
+        "OkusuriDaypassModerate"
+        | "OkusuriPuronModerate"
+        | "OkusuriHipuronModerate"
+        | "OkusuriPsyche"
+        | "EntameGame" => s(action),
         "OkusuriDaypassOverdose" => s(match yami {
             y if y < 20 => "OkusuriDaypassOverdoseY1",
             y if y < 40 => "OkusuriDaypassOverdoseY2",
@@ -46,7 +52,11 @@ pub fn choose_command(action: &str, st: &StatusManager, is_today_gangimari: bool
             _ => "OkusuriHiPuronOverdoseY5",
         }),
         "OkusuriHappa" => s(if yami < 80 { "OkusuriHappaY4" } else { "OkusuriHappaY5" }),
-        "Darkness" => s(if st.get(Stress) < 120 { "DarknessS1" } else { "DarknessS2" }),
+        "Darkness" => s(if st.get(Stress) < 120 {
+            "DarknessS1"
+        } else {
+            "DarknessS2"
+        }),
         "EntameMoviezzzzz" | "EntameTVzzzzz" | "InternetYoutube" => s("InternetYoutube"),
         "InternetPoketter" => s(if f >= 100_000 {
             "InternetPoketterPoem"
@@ -76,14 +86,15 @@ pub fn choose_command(action: &str, st: &StatusManager, is_today_gangimari: bool
     }
 }
 
-
-
-
 pub fn sets_gangimari(cmd_id: &str) -> bool {
     crate::cmd::find(crate::cmd::all(), cmd_id).is_some_and(|row| {
-        matches!(row.parent_act.as_str(),
-            "OkusuriDaypassOverdose" | "OkusuriPuronOverdose" | "OkusuriHiPuronOverdose"
-                | "OkusuriHappa" | "OkusuriPsyche"
+        matches!(
+            row.parent_act.as_str(),
+            "OkusuriDaypassOverdose"
+                | "OkusuriPuronOverdose"
+                | "OkusuriHiPuronOverdose"
+                | "OkusuriHappa"
+                | "OkusuriPsyche"
         )
     })
 }
@@ -106,8 +117,17 @@ mod tests {
     fn action_type_dispatch_and_global_availability() {
         use crate::game::{ActionStatus, Game};
         let source = std::fs::read_to_string("decomp/ngov3/ActionType.cs").unwrap();
-        let actions: Vec<_> = source.split_once('{').unwrap().1.split_once('}').unwrap().0
-            .split(',').map(str::trim).filter(|a| !a.is_empty()).collect();
+        let actions: Vec<_> = source
+            .split_once('{')
+            .unwrap()
+            .1
+            .split_once('}')
+            .unwrap()
+            .0
+            .split(',')
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .collect();
         assert_eq!(actions.len(), 43);
         let mut game = Game::new();
         game.status.set(StatusType::DayPart, 0);
@@ -143,19 +163,35 @@ mod tests {
         ] {
             let state = st(yami, 0, 0, 1);
             for (action, minimum) in [
-                ("OkusuriDaypassOverdose", 1), ("OkusuriPuronOverdose", 2),
-                ("OkusuriHiPuronOverdose", 3), ("OkusuriHappa", 4),
+                ("OkusuriDaypassOverdose", 1),
+                ("OkusuriPuronOverdose", 2),
+                ("OkusuriHiPuronOverdose", 3),
+                ("OkusuriHappa", 4),
             ] {
-                assert_eq!(choose_command(action, &state, false), Some(format!("{action}Y{}", minimum.max(tier))), "{yami}");
+                assert_eq!(
+                    choose_command(action, &state, false),
+                    Some(format!("{action}Y{}", minimum.max(tier))),
+                    "{yami}"
+                );
             }
-            assert_eq!(choose_command("Internet2ch", &state, false), Some(format!("Internet2ch{board}")));
+            assert_eq!(
+                choose_command("Internet2ch", &state, false),
+                Some(format!("Internet2ch{board}"))
+            );
             for (followers, suffix) in [(9_999, low), (10_000, middle), (99_999, middle), (100_000, "Poem")] {
                 let state = st(yami, 0, 0, followers);
-                assert_eq!(choose_command("InternetPoketter", &state, false), Some(format!("InternetPoketter{suffix}")), "{yami}/{followers}");
+                assert_eq!(
+                    choose_command("InternetPoketter", &state, false),
+                    Some(format!("InternetPoketter{suffix}")),
+                    "{yami}/{followers}"
+                );
             }
         }
         for (love, suffix) in [(39, "Talk"), (40, "Ichatuku"), (79, "Ichatuku"), (80, "Kizu")] {
-            assert_eq!(choose_command("PlayIchatuku", &st(0, love, 0, 1), false), Some(format!("PlayIchatuku{suffix}")));
+            assert_eq!(
+                choose_command("PlayIchatuku", &st(0, love, 0, 1), false),
+                Some(format!("PlayIchatuku{suffix}"))
+            );
         }
     }
 
@@ -165,14 +201,23 @@ mod tests {
         assert_eq!(c("PlayIchatuku", &st(0, 10, 0, 1)), "PlayIchatukuTalk");
         assert_eq!(c("PlayIchatuku", &st(0, 40, 0, 1)), "PlayIchatukuIchatuku");
         assert_eq!(c("PlayIchatuku", &st(0, 80, 0, 1)), "PlayIchatukuKizu");
-        assert_eq!(choose_command("PlayMakeLove", &st(0, 0, 0, 1), true).unwrap(), "PlayKimeLove");
+        assert_eq!(
+            choose_command("PlayMakeLove", &st(0, 0, 0, 1), true).unwrap(),
+            "PlayKimeLove"
+        );
         assert_eq!(c("PlayMakeLove", &st(0, 0, 0, 1)), "PlayMakeLove");
         assert_eq!(c("SleepToTomorrow", &st(0, 0, 0, 1)), "SleepToTomorrow3");
         assert_eq!(c("SleepToTomorrow", &st(0, 0, 1, 1)), "SleepToTomorrow2");
         assert_eq!(c("SleepToTomorrow", &st(0, 0, 2, 1)), "SleepToTomorrow1");
         assert_eq!(c("SleepToNight", &st(0, 0, 0, 1)), "SleepToNight2");
-        assert_eq!(c("OkusuriDaypassOverdose", &st(19, 0, 0, 1)), "OkusuriDaypassOverdoseY1");
-        assert_eq!(c("OkusuriDaypassOverdose", &st(80, 0, 0, 1)), "OkusuriDaypassOverdoseY5");
+        assert_eq!(
+            c("OkusuriDaypassOverdose", &st(19, 0, 0, 1)),
+            "OkusuriDaypassOverdoseY1"
+        );
+        assert_eq!(
+            c("OkusuriDaypassOverdose", &st(80, 0, 0, 1)),
+            "OkusuriDaypassOverdoseY5"
+        );
         assert_eq!(c("OkusuriPuronOverdose", &st(0, 0, 0, 1)), "OkusuriPuronOverdoseY2");
         assert_eq!(c("OkusuriHappa", &st(79, 0, 0, 1)), "OkusuriHappaY4");
         assert_eq!(c("OkusuriHappa", &st(80, 0, 0, 1)), "OkusuriHappaY5");
@@ -198,7 +243,10 @@ mod tests {
             assert_eq!(choose_command(id, &state, false), None);
         }
         for cmd in cmd::all().iter().filter(|c| c.parent_act.starts_with("Odekake")) {
-            assert_eq!(choose_command(&cmd.parent_act, &state, false).as_deref(), Some(cmd.id.as_str()));
+            assert_eq!(
+                choose_command(&cmd.parent_act, &state, false).as_deref(),
+                Some(cmd.id.as_str())
+            );
         }
     }
 
@@ -218,10 +266,29 @@ mod tests {
     fn every_result_is_a_real_command_in_the_table() {
         let cmds = cmd::load_all();
         let actions = [
-            "SleepToTwilight", "SleepToNight", "SleepToTomorrow", "OdekakeNakano", "OdekakeShibuya", "OdekakeGinga", "PlayIchatuku", "PlayMakeLove",
-            "OkusuriDaypassModerate", "OkusuriDaypassOverdose", "OkusuriPuronModerate", "OkusuriPuronOverdose", "OkusuriHipuronModerate",
-            "OkusuriHiPuronOverdose", "OkusuriHappa", "OkusuriPsyche", "Darkness", "EntameGame", "InternetYoutube", "InternetPoketter",
-            "Internet2ch", "InternetDeai", "InternetPoketterEgosa",
+            "SleepToTwilight",
+            "SleepToNight",
+            "SleepToTomorrow",
+            "OdekakeNakano",
+            "OdekakeShibuya",
+            "OdekakeGinga",
+            "PlayIchatuku",
+            "PlayMakeLove",
+            "OkusuriDaypassModerate",
+            "OkusuriDaypassOverdose",
+            "OkusuriPuronModerate",
+            "OkusuriPuronOverdose",
+            "OkusuriHipuronModerate",
+            "OkusuriHiPuronOverdose",
+            "OkusuriHappa",
+            "OkusuriPsyche",
+            "Darkness",
+            "EntameGame",
+            "InternetYoutube",
+            "InternetPoketter",
+            "Internet2ch",
+            "InternetDeai",
+            "InternetPoketterEgosa",
         ];
         for a in actions {
             for yami in [0, 25, 45, 65, 85] {
@@ -240,11 +307,20 @@ mod tests {
         let mut triggers = std::collections::BTreeSet::new();
         for entry in std::fs::read_dir("decomp/ngov3").unwrap() {
             let path = entry.unwrap().path();
-            let Some(id) = path.file_name().unwrap().to_str().unwrap()
-                .strip_prefix("Action_").and_then(|name| name.strip_suffix(".cs")) else {
+            let Some(id) = path
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .strip_prefix("Action_")
+                .and_then(|name| name.strip_suffix(".cs"))
+            else {
                 continue;
             };
-            if std::fs::read_to_string(&path).unwrap().contains("isTodayGangimari = true;") {
+            if std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("isTodayGangimari = true;")
+            {
                 triggers.insert(id.to_owned());
             }
         }
@@ -253,17 +329,36 @@ mod tests {
             assert_eq!(sets_gangimari(&row.id), triggers.remove(&row.id), "{}", row.id);
         }
         assert!(triggers.is_empty());
-        for id in ["OkusuriDaypassOverdose", "OkusuriPuronOverdoseY1", "OkusuriHiPuronOverdoseY2", "OkusuriHappaY6"] {
+        for id in [
+            "OkusuriDaypassOverdose",
+            "OkusuriPuronOverdoseY1",
+            "OkusuriHiPuronOverdoseY2",
+            "OkusuriHappaY6",
+        ] {
             assert!(!sets_gangimari(id), "{id}");
         }
     }
 
     #[test]
     fn only_overdoses_set_gangimari() {
-        for id in ["OkusuriDaypassOverdoseY1", "OkusuriPuronOverdoseY2", "OkusuriHiPuronOverdoseY3", "OkusuriHappaY4", "OkusuriHappaY5", "OkusuriPsyche"] {
+        for id in [
+            "OkusuriDaypassOverdoseY1",
+            "OkusuriPuronOverdoseY2",
+            "OkusuriHiPuronOverdoseY3",
+            "OkusuriHappaY4",
+            "OkusuriHappaY5",
+            "OkusuriPsyche",
+        ] {
             assert!(sets_gangimari(id), "{id}");
         }
-        for id in ["OkusuriDaypassModerate", "OkusuriPuronModerate", "OkusuriHipuronModerate", "Zatudan_1", "OdekakeShibuya", "Haishin"] {
+        for id in [
+            "OkusuriDaypassModerate",
+            "OkusuriPuronModerate",
+            "OkusuriHipuronModerate",
+            "Zatudan_1",
+            "OdekakeShibuya",
+            "Haishin",
+        ] {
             assert!(!sets_gangimari(id), "{id}");
         }
     }

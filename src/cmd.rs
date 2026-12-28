@@ -1,6 +1,5 @@
 use serde::{Deserialize, Deserializer};
 
-
 fn text<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
     Ok(match v {
@@ -10,7 +9,6 @@ fn text<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     })
 }
 
-
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct Cmd {
@@ -19,25 +17,42 @@ pub struct Cmd {
     pub label_jp: String,
     pub label_en: String,
     pub label_cn: String,
-    #[serde(deserialize_with = "text")] pub label_ko: String,
-    #[serde(deserialize_with = "text")] pub label_tw: String,
-    #[serde(deserialize_with = "text")] pub label_vn: String,
-    #[serde(deserialize_with = "text")] pub label_fr: String,
-    #[serde(deserialize_with = "text")] pub label_it: String,
-    #[serde(deserialize_with = "text")] pub label_ge: String,
-    #[serde(deserialize_with = "text")] pub label_sp: String,
-    #[serde(deserialize_with = "text")] pub label_ru: String,
+    #[serde(deserialize_with = "text")]
+    pub label_ko: String,
+    #[serde(deserialize_with = "text")]
+    pub label_tw: String,
+    #[serde(deserialize_with = "text")]
+    pub label_vn: String,
+    #[serde(deserialize_with = "text")]
+    pub label_fr: String,
+    #[serde(deserialize_with = "text")]
+    pub label_it: String,
+    #[serde(deserialize_with = "text")]
+    pub label_ge: String,
+    #[serde(deserialize_with = "text")]
+    pub label_sp: String,
+    #[serde(deserialize_with = "text")]
+    pub label_ru: String,
     pub desc_jp: String,
     pub desc_en: String,
-    #[serde(deserialize_with = "text")] pub desc_cn: String,
-    #[serde(deserialize_with = "text")] pub desc_ko: String,
-    #[serde(deserialize_with = "text")] pub desc_tw: String,
-    #[serde(deserialize_with = "text")] pub desc_vn: String,
-    #[serde(deserialize_with = "text")] pub desc_fr: String,
-    #[serde(deserialize_with = "text")] pub desc_it: String,
-    #[serde(deserialize_with = "text")] pub desc_ge: String,
-    #[serde(deserialize_with = "text")] pub desc_sp: String,
-    #[serde(deserialize_with = "text")] pub desc_ru: String,
+    #[serde(deserialize_with = "text")]
+    pub desc_cn: String,
+    #[serde(deserialize_with = "text")]
+    pub desc_ko: String,
+    #[serde(deserialize_with = "text")]
+    pub desc_tw: String,
+    #[serde(deserialize_with = "text")]
+    pub desc_vn: String,
+    #[serde(deserialize_with = "text")]
+    pub desc_fr: String,
+    #[serde(deserialize_with = "text")]
+    pub desc_it: String,
+    #[serde(deserialize_with = "text")]
+    pub desc_ge: String,
+    #[serde(deserialize_with = "text")]
+    pub desc_sp: String,
+    #[serde(deserialize_with = "text")]
+    pub desc_ru: String,
     #[serde(rename = "TweetID")]
     pub tweet_id: String,
     pub passing_time: i32,
@@ -59,7 +74,6 @@ pub struct Cmd {
 
 const CMD_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/data/cmd.json"));
 
-
 pub fn load_all() -> Vec<Cmd> {
     serde_json::from_str(CMD_JSON).expect("data/cmd.json invalid")
 }
@@ -68,14 +82,12 @@ pub fn find<'a>(all: &'a [Cmd], id: &str) -> Option<&'a Cmd> {
     all.iter().find(|c| c.id == id)
 }
 
-
 pub fn all() -> &'static [Cmd] {
     static T: std::sync::OnceLock<Vec<Cmd>> = std::sync::OnceLock::new();
     T.get_or_init(load_all)
 }
 
 impl Cmd {
-    
     pub fn label(&self, lang: crate::stream::Lang) -> &str {
         use crate::stream::Lang::*;
         match lang {
@@ -93,7 +105,6 @@ impl Cmd {
         }
     }
 
-    
     pub fn desc(&self, lang: crate::stream::Lang) -> &str {
         use crate::stream::Lang::*;
         match lang {
