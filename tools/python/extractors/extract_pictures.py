@@ -8,9 +8,11 @@ from pathlib import Path
 from PIL import Image
 
 
-SOURCE = Path("assets_export/ExportedProject/Assets/Resources/localmaster/ResourceLocalMaster.asset")
+SOURCE = Path(
+    "assets_export/ExportedProject/Assets/Resources/localmaster/ResourceLocalMaster.asset"
+)
 OUTPUT = Path("data/pictures.json")
-PICS = Path('assets/scene/pics')
+PICS = Path("assets/scene/pics")
 
 
 def extract(text):
@@ -22,11 +24,16 @@ def extract(text):
     for identifier, filename, path in entries:
         image = Path(path.strip("'"))
         if image.suffix.lower() in {".png", ".jpg", ".jpeg"} and image.stem == filename.strip("'"):
-            if not image.parts or image.parts[0] != 'Assets' or '..' in image.parts or '\\' in filename:
-                raise ValueError(f'Invalid image path: {image}')
+            if (
+                not image.parts
+                or image.parts[0] != "Assets"
+                or ".." in image.parts
+                or "\\" in filename
+            ):
+                raise ValueError(f"Invalid image path: {image}")
             pictures.append({"id": identifier.strip("'"), "file": filename})
             source = SOURCE.parents[3] / image
-            if source.is_file() and (filename not in sources or image.suffix.lower() == '.png'):
+            if source.is_file() and (filename not in sources or image.suffix.lower() == ".png"):
                 sources[filename] = source
     return pictures, sources
 
@@ -37,24 +44,30 @@ def progress(done, total, started):
     if not interactive and not final and done % max(1, total // 10):
         return
     filled = 20 * done // total
-    bar = '#' * filled + '-' * (20 - filled)
-    eta = '--:--'
+    bar = "#" * filled + "-" * (20 - filled)
+    eta = "--:--"
     if done:
         seconds = round((monotonic() - started) * (total - done) / done)
-        eta = f'{seconds // 60:02}:{seconds % 60:02}'
-    line = f'MyPicture [{bar}] {done}/{total} {100 * done // total:3}%  ETA {eta}'
-    print(line, file=sys.stderr, end='\r' if interactive and not final else '\n', flush=True)
+        eta = f"{seconds // 60:02}:{seconds % 60:02}"
+    line = f"MyPicture [{bar}] {done}/{total} {100 * done // total:3}%  ETA {eta}"
+    print(line, file=sys.stderr, end="\r" if interactive and not final else "\n", flush=True)
 
 
 def track(pending):
-    if sys.stderr.isatty() and os.getenv('TERM') != 'dumb':
+    if sys.stderr.isatty() and os.getenv("TERM") != "dumb":
         try:
             from tqdm import tqdm
         except ImportError:
             pass
         else:
-            yield from tqdm(pending, desc='  Pictures', unit='img', miniters=1, dynamic_ncols=True,
-                            colour=None if 'NO_COLOR' in os.environ else 'magenta')
+            yield from tqdm(
+                pending,
+                desc="  Pictures",
+                unit="img",
+                miniters=1,
+                dynamic_ncols=True,
+                colour=None if "NO_COLOR" in os.environ else "magenta",
+            )
             return
     started = monotonic()
     progress(0, len(pending), started)
@@ -65,25 +78,27 @@ def track(pending):
 
 def export_images(pictures, sources):
     PICS.mkdir(parents=True, exist_ok=True)
-    names = sorted({row['file'] for row in pictures})
+    names = sorted({row["file"] for row in pictures})
     pending = []
     for name in names:
-        dest = PICS / f'{name}.png'
+        dest = PICS / f"{name}.png"
         if dest.is_file() and dest.stat().st_size:
             continue
         if name not in sources:
-            raise SystemExit(f'Missing MyPicture image {name}. Export the referenced Assets/_NGO folders or supply {dest}.')
+            raise SystemExit(
+                f"Missing MyPicture image {name}. Export the referenced Assets/_NGO folders or supply {dest}."
+            )
         pending.append((sources[name], dest))
     if not pending:
-        print(f'MyPicture: {len(names)} already present', file=sys.stderr)
+        print(f"MyPicture: {len(names)} already present", file=sys.stderr)
         return
     for source, dest in track(pending):
-        temp = dest.with_suffix('.png.tmp')
-        if source.suffix.lower() == '.png':
+        temp = dest.with_suffix(".png.tmp")
+        if source.suffix.lower() == ".png":
             shutil.copyfile(source, temp)
         else:
             with Image.open(source) as image:
-                image.save(temp, 'PNG')
+                image.save(temp, "PNG")
         temp.replace(dest)
 
 

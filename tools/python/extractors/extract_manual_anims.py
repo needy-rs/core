@@ -1,23 +1,10 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
 import json
 import re
 
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'exporters'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "exporters"))
 import export_scene as E
 
 A = "assets_export/ExportedProject/Assets/"
@@ -26,7 +13,6 @@ spr = E.build_sprite_index()
 
 def category_value(blk):
     return int(re.search(r"animationCategory: (\d+)", blk).group(1))
-
 
 
 cat_body = open(A + "MonoBehaviour/AnimationCategoryVODataStore.asset", encoding="utf-8").read()
@@ -46,7 +32,9 @@ key_body = open(A + "MonoBehaviour/AnimationKeyVODataStore.asset", encoding="utf
 keys = []
 
 
-for m in re.finditer(r"\n  - id: '?([^'\n]+)'?\n    key: (\w+)\n    animationCategory: (\d+)", key_body):
+for m in re.finditer(
+    r"\n  - id: '?([^'\n]+)'?\n    key: (\w+)\n    animationCategory: (\d+)", key_body
+):
     keys.append({"id": m.group(1), "cat": value_cat.get(int(m.group(3)), "none")})
 
 out = {"categories": [c for c in cats if c["id"] != "none"], "keys": keys}
@@ -66,5 +54,6 @@ for c in out["categories"]:
 print(len(out["categories"]), "категорий,", len(keys), "ключей")
 print("категории:", [c["id"] for c in out["categories"]])
 from collections import Counter
+
 print("по категориям:", Counter(k["cat"] for k in keys))
 print("иконки:", [c["icon"] for c in out["categories"]])

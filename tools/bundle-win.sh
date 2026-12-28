@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 
 CARGO="${CARGO:-$HOME/.cargo/bin/cargo}"
 if ! "$CARGO" xwin --version >/dev/null 2>&1; then
-  echo "нужен cargo-xwin: cargo install cargo-xwin --locked" >&2
-  exit 1
+    echo "нужен cargo-xwin: cargo install cargo-xwin --locked" >&2
+    exit 1
 fi
 
 "$CARGO" xwin build --locked --release --target x86_64-pc-windows-msvc --bin desktop --bin launcher_win
@@ -13,7 +13,7 @@ fi
 out="dist/needy-win64"
 rm -rf "$out"
 mkdir -p "$out"
-cat > "$out/README.txt" <<'EOF'
+cat >"$out/README.txt" <<'EOF'
 NEEDY GIRL OVERDOSE — Rust-порт, Windows x86_64
 
 Запуск: needy.exe

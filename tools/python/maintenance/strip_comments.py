@@ -1,14 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
 import os
 import shutil
 import sys
@@ -86,7 +75,6 @@ def strip_rust(text: str) -> str:
             continue
 
         if c == "'":
-
             if i + 1 < n and text[i + 1] == "\\":
                 j = i + 2
                 while j < n and text[j] != "'":
@@ -96,7 +84,7 @@ def strip_rust(text: str) -> str:
                 i = j
                 continue
             if i + 2 < n and text[i + 2] == "'":
-                out.append(text[i:i + 3])
+                out.append(text[i : i + 3])
                 i += 3
                 continue
             out.append(c)
@@ -107,7 +95,7 @@ def strip_rust(text: str) -> str:
     return "".join(out)
 
 
-SAMPLE = r'''
+SAMPLE = r"""
 // line comment
 /// doc
 /* block /* nested */ still block */
@@ -118,7 +106,7 @@ fn main<'a>(x: &'a str) {
     let brace = '{';
     println!("{} {}", url, raw);
 }
-'''
+"""
 
 
 def self_test():

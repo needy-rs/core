@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 
-load_asset = r'''pub(crate) unsafe fn load_asset(filepath: *const ::core::ffi::c_char, out: *mut android_asset) {
+load_asset = r"""pub(crate) unsafe fn load_asset(filepath: *const ::core::ffi::c_char, out: *mut android_asset) {
     if out.is_null() {
         return;
     }
@@ -84,9 +84,9 @@ load_asset = r'''pub(crate) unsafe fn load_asset(filepath: *const ::core::ffi::c
         jni.ExceptionClear.unwrap()(env);
     }
     jni.PopLocalFrame.unwrap()(env, std::ptr::null_mut());
-}'''
+}"""
 
-load_file_android = '''fn load_file_android<F: Fn(Response)>(path: &str, on_loaded: F) {
+load_file_android = """fn load_file_android<F: Fn(Response)>(path: &str, on_loaded: F) {
     fn load_file_sync(path: &str) -> Response {
         use crate::native;
 
@@ -113,41 +113,49 @@ load_file_android = '''fn load_file_android<F: Fn(Response)>(path: &str, on_load
     }
 
     on_loaded(load_file_sync(path));
-}'''
+}"""
 
 
 def patch(root):
-    manifest = root / '.cargo-checksum.json'
+    manifest = root / ".cargo-checksum.json"
     checksums = json.loads(manifest.read_bytes())
-    original_files = checksums['files'].copy()
-    package = (root / 'Cargo.toml').read_text().split('[package]\n', 1)[-1].split('\n[', 1)[0]
+    original_files = checksums["files"].copy()
+    package = (root / "Cargo.toml").read_text().split("[package]\n", 1)[-1].split("\n[", 1)[0]
     if 'version = "0.4.11"' not in package.splitlines():
-        raise RuntimeError(f'Expected miniquad 0.4.11 in {root}')
+        raise RuntimeError(f"Expected miniquad 0.4.11 in {root}")
     replacements = [
-        ('src/native/android.rs', 'a066c52f3dfee26ae8dfcdcd27808aadefffd00307c3b7cca96be08d91da213e', load_asset),
-        ('src/fs.rs', 'cbf903d60970d23189536e0a88a0c8257888ec6fd997c787d6b140b50b5cb648', load_file_android),
+        (
+            "src/native/android.rs",
+            "a066c52f3dfee26ae8dfcdcd27808aadefffd00307c3b7cca96be08d91da213e",
+            load_asset,
+        ),
+        (
+            "src/fs.rs",
+            "cbf903d60970d23189536e0a88a0c8257888ec6fd997c787d6b140b50b5cb648",
+            load_file_android,
+        ),
     ]
     changes = {}
     for name, digest, replacement in replacements:
         path = root / name
         source = path.read_bytes()
         signature = replacement.splitlines()[0].encode()
-        if source.count(signature) != 1 or name not in checksums['files']:
-            raise RuntimeError(f'Unexpected miniquad Android template in {path}')
+        if source.count(signature) != 1 or name not in checksums["files"]:
+            raise RuntimeError(f"Unexpected miniquad Android template in {path}")
         start = source.index(signature)
-        end = source.index(b'\n}', start) + 2
+        end = source.index(b"\n}", start) + 2
         original = source[start:end]
         if original != replacement.encode():
             if hashlib.sha256(original).hexdigest() != digest:
-                raise RuntimeError(f'Unexpected miniquad Android function in {path}')
+                raise RuntimeError(f"Unexpected miniquad Android function in {path}")
             source = source[:start] + replacement.encode() + source[end:]
             changes[path] = source
-        checksums['files'][name] = hashlib.sha256(source).hexdigest()
+        checksums["files"][name] = hashlib.sha256(source).hexdigest()
     for path, source in changes.items():
         path.write_bytes(source)
-    if checksums['files'] != original_files:
+    if checksums["files"] != original_files:
         manifest.write_text(json.dumps(checksums))
 
 
-if __name__ == '__main__':
-    patch(Path(sys.argv[1]) / 'miniquad')
+if __name__ == "__main__":
+    patch(Path(sys.argv[1]) / "miniquad")

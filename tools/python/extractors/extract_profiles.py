@@ -1,18 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import re, os, glob, json
 
 ROOT = "assets_export/ExportedProject/Assets"
@@ -68,7 +53,6 @@ def parse_component(path):
                 i += 1
                 continue
             if val == "":
-
                 j = i + 1
                 while j < len(lines) and (lines[j].startswith("    ") or lines[j].strip() == ""):
                     vm = re.match(r"^    m_Value:\s*(.*)$", lines[j])
@@ -130,11 +114,25 @@ def main():
         return m.group(1) if m else ""
 
     fields = {
-        "OD": 4065, "OD2": 3714, "OD3": 3713, "Psyche": 4063, "Weed": 4064,
-        "GoCrazy": 3715, "Kyouizon": 3716, "Bleeding": 4932, "SatujinNoise": 3712,
-        "SatujinGata": 4646, "Anmaku": 4646, "Otona": 4104, "Noisy": 4536,
-        "Invert": 4289, "horror": 4924, "Yugami": 3710, "BloomLight": 4677,
-        "Kakusei": 4724, "Powapowa": 4041,
+        "OD": 4065,
+        "OD2": 3714,
+        "OD3": 3713,
+        "Psyche": 4063,
+        "Weed": 4064,
+        "GoCrazy": 3715,
+        "Kyouizon": 3716,
+        "Bleeding": 4932,
+        "SatujinNoise": 3712,
+        "SatujinGata": 4646,
+        "Anmaku": 4646,
+        "Otona": 4104,
+        "Noisy": 4536,
+        "Invert": 4289,
+        "horror": 4924,
+        "Yugami": 3710,
+        "BloomLight": 4677,
+        "Kakusei": 4724,
+        "Powapowa": 4041,
     }
     result = {}
     for eff, fid in fields.items():
@@ -150,14 +148,22 @@ def main():
             "components": [{"name": c["name"], "params": c["params"]} for c in comps],
         }
 
-
-
-
-    panels = ("AngelHaisin", "AngelHaisin_win", "grandend", "grandendlv2", "grandendlv4", "grandendlv5")
-    for extra, profile in [("DayPassingNoise", "LCD"), ("PoemNoise", "poem")] + [(name, name) for name in panels]:
+    panels = (
+        "AngelHaisin",
+        "AngelHaisin_win",
+        "grandend",
+        "grandendlv2",
+        "grandendlv4",
+        "grandendlv5",
+    )
+    for extra, profile in [("DayPassingNoise", "LCD"), ("PoemNoise", "poem")] + [
+        (name, name) for name in panels
+    ]:
         name, comps = load_profile(os.path.join(MB, profile + ".asset"))
         if name != profile or not comps:
-            raise ValueError(f"Invalid {profile} profile in {MB}; check the exported assets and .meta files")
+            raise ValueError(
+                f"Invalid {profile} profile in {MB}; check the exported assets and .meta files"
+            )
         result[extra] = {
             "profile": name,
             "weight": 0.0,

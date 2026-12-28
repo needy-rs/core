@@ -44,11 +44,11 @@ def inventory(root):
         for call in re.finditer(r"\.\s*StartOption\s*\(", source):
             group = category(path, source, call.start())
             files[group].add(path)
-            arg, end, _ = source[call.end():].partition(");")
+            arg, end, _ = source[call.end() :].partition(");")
             if not end:
                 raise ValueError(f"{path}: unterminated StartOption")
             if arg.strip() == "resList":
-                before = source[:call.start()].rpartition("resList = ")[2]
+                before = source[: call.start()].rpartition("resList = ")[2]
                 arg = before.partition(";")[0]
                 if arg == "NgoEx_Temp.GetOdekakeResponseList()":
                     dynamic.append((group, date_width(path, before)))
@@ -79,7 +79,9 @@ def inventory(root):
         extra = [size for name, size in dynamic if name == group]
         calls += sum(sizes.values())
         fixed += buttons
-        print(f"{group}: {len(files[group])} files, {sum(sizes.values()) + len(extra)} calls, {buttons + sum(extra)} positions")
+        print(
+            f"{group}: {len(files[group])} files, {sum(sizes.values()) + len(extra)} calls, {buttons + sum(extra)} positions"
+        )
     total = sum(size for _, size in dynamic)
     print(
         f"{len(set.union(*files.values()))} files, {calls} calls, "

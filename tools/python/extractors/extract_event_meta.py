@@ -1,10 +1,10 @@
 import glob, json, re
+
 S = r"SingletonMonoBehaviour<EventManager>\.Instance\."
 flag_re = re.compile(S + r"(\w+) = ([^;]+);")
 
 
 def strip_subscribe_bodies(src):
-
 
     out, pos = [], 0
     while True:
@@ -50,6 +50,8 @@ def strip_subscribe_bodies(src):
             i += 1
         out.append(src[pos : brace + 1])
         pos = i + 1
+
+
 next_re = re.compile(r"(?:AddEvent|AddEventQueue)<(\w+)>\(\)")
 nexts_s = re.compile(r'(?:AddEvent|AddEventQueue)\("(\w+)"\)')
 bgm_re = re.compile(r"PlayBgmByType\(SoundType\.(\w+)")
@@ -61,7 +63,6 @@ for p in sorted(glob.glob("decomp/ngov3/*.cs")):
     if not m:
         continue
     name = m.group(1)
-
 
     t_flags = strip_subscribe_bodies(t)
     flags = []
@@ -93,8 +94,20 @@ for p in sorted(glob.glob("decomp/ngov3/*.cs")):
     if any(meta.values()):
         out[name] = meta
 json.dump(out, open("data/event_meta.json", "w"))
-nev = sum(1 for p in glob.glob("decomp/ngov3/*.cs") if re.search(r"class \w+ : NgoEvent", open(p, encoding="utf-8").read()))
+nev = sum(
+    1
+    for p in glob.glob("decomp/ngov3/*.cs")
+    if re.search(r"class \w+ : NgoEvent", open(p, encoding="utf-8").read())
+)
 print("NgoEvent classes:", nev, "| with meta:", len(out))
 import collections
+
 print(collections.Counter(k for v in out.values() for k, _ in v["flags"]).most_common(20))
-print("with next:", sum(1 for v in out.values() if v["next"]), "bgm:", sum(1 for v in out.values() if v["bgm"]), "tips:", sum(1 for v in out.values() if v["tooltips"]))
+print(
+    "with next:",
+    sum(1 for v in out.values() if v["next"]),
+    "bgm:",
+    sum(1 for v in out.values() if v["bgm"]),
+    "tips:",
+    sum(1 for v in out.values() if v["tooltips"]),
+)

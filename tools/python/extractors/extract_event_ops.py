@@ -1,17 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import collections
 import glob
 import json
@@ -24,56 +10,79 @@ if __package__:
 else:
     from event_report import save_report
 
-OUT = 'data/event_ops.json'
-REPORT = 'tools/event_ops_report.txt'
+OUT = "data/event_ops.json"
+REPORT = "tools/event_ops_report.txt"
 
-RE_CLASS = re.compile(r'public\s+(?:sealed\s+|abstract\s+|partial\s+)*class\s+(\w+)\s*:\s*NgoEvent')
+RE_CLASS = re.compile(r"public\s+(?:sealed\s+|abstract\s+|partial\s+)*class\s+(\w+)\s*:\s*NgoEvent")
 
 
 OPS = [
-    (re.compile(r'AddJineHistory\(JineType\.(\w+)\)'), lambda m: ['jine', m.group(1)]),
-    (re.compile(r'addEventSeparator\(JineType\.(\w+)\)'), lambda m: ['sep', m.group(1)]),
-    (re.compile(r'PlaySeByType\(SoundType\.(\w+)'), lambda m: ['se', m.group(1)]),
-    (re.compile(r'PlayBgmByType\(SoundType\.(\w+)'), lambda m: ['bgm', m.group(1)]),
-    (re.compile(r'NewWindow\(AppType\.(\w+)'), lambda m: ['window', m.group(1)]),
-    (re.compile(r'CloseApp\(AppType\.(\w+)'), lambda m: ['close', m.group(1)]),
-    (re.compile(r'Clean(All|OnCommand)\(\)'), lambda m: ['clean', 'CleanAll' if m.group(1) == 'All' else 'CleanOnCommand']),
-    (re.compile(r'AddQueueWithK(?:o|u)?soreps\(TweetType\.(\w+)'), lambda m: ['tweet', m.group(1)]),
-    (re.compile(r'AddTweet\(TweetType\.(\w+)'), lambda m: ['tweet', m.group(1)]),
-
-
-    (re.compile(r'SetBaseAnim\("(\w+)"\)'), lambda m: ['anim_base', m.group(1)]),
-    (re.compile(r'PlayAnim\("(\w+)"\)'), lambda m: ['anim', m.group(1)]),
-    (re.compile(r'WebCamManager>\.Instance\.GoOut\(\)'), lambda m: ['webcam', 'GoOut']),
-    (re.compile(r'AddTimePassingNotifier\((\d+)\)'), lambda m: ['notify', int(m.group(1))]),
-    (re.compile(r'UpdateStatus\(StatusType\.(\w+),\s*(-?\d+)\)'), lambda m: ['stat', m.group(1), int(m.group(2))]),
-    (re.compile(r'UpdateStatusMaxToNumber\(StatusType\.(\w+),\s*(-?\d+)\)'), lambda m: ['statmax', m.group(1), int(m.group(2))]),
-    (re.compile(r'TimeDelta\((-?\d+)\)'), lambda m: ['tdelta', int(m.group(1))]),
-    (re.compile(r'\.timePassing\((\d*)\)'), lambda m: ['time', int(m.group(1) or 1)]),
-    (re.compile(r'\.timePassingToNextMorning\(\)'), lambda m: ['morning', '']),
-    (re.compile(r'nowEnding = EndingType\.(\w+)'), lambda m: ['ending', m.group(1)]),
-    (re.compile(r'\bCallEnding\(\)'), lambda m: ['callending']),
+    (re.compile(r"AddJineHistory\(JineType\.(\w+)\)"), lambda m: ["jine", m.group(1)]),
+    (re.compile(r"addEventSeparator\(JineType\.(\w+)\)"), lambda m: ["sep", m.group(1)]),
+    (re.compile(r"PlaySeByType\(SoundType\.(\w+)"), lambda m: ["se", m.group(1)]),
+    (re.compile(r"PlayBgmByType\(SoundType\.(\w+)"), lambda m: ["bgm", m.group(1)]),
+    (re.compile(r"NewWindow\(AppType\.(\w+)"), lambda m: ["window", m.group(1)]),
+    (re.compile(r"CloseApp\(AppType\.(\w+)"), lambda m: ["close", m.group(1)]),
+    (
+        re.compile(r"Clean(All|OnCommand)\(\)"),
+        lambda m: ["clean", "CleanAll" if m.group(1) == "All" else "CleanOnCommand"],
+    ),
+    (re.compile(r"AddQueueWithK(?:o|u)?soreps\(TweetType\.(\w+)"), lambda m: ["tweet", m.group(1)]),
+    (re.compile(r"AddTweet\(TweetType\.(\w+)"), lambda m: ["tweet", m.group(1)]),
+    (re.compile(r'SetBaseAnim\("(\w+)"\)'), lambda m: ["anim_base", m.group(1)]),
+    (re.compile(r'PlayAnim\("(\w+)"\)'), lambda m: ["anim", m.group(1)]),
+    (re.compile(r"WebCamManager>\.Instance\.GoOut\(\)"), lambda m: ["webcam", "GoOut"]),
+    (re.compile(r"AddTimePassingNotifier\((\d+)\)"), lambda m: ["notify", int(m.group(1))]),
+    (
+        re.compile(r"UpdateStatus\(StatusType\.(\w+),\s*(-?\d+)\)"),
+        lambda m: ["stat", m.group(1), int(m.group(2))],
+    ),
+    (
+        re.compile(r"UpdateStatusMaxToNumber\(StatusType\.(\w+),\s*(-?\d+)\)"),
+        lambda m: ["statmax", m.group(1), int(m.group(2))],
+    ),
+    (re.compile(r"TimeDelta\((-?\d+)\)"), lambda m: ["tdelta", int(m.group(1))]),
+    (re.compile(r"\.timePassing\((\d*)\)"), lambda m: ["time", int(m.group(1) or 1)]),
+    (re.compile(r"\.timePassingToNextMorning\(\)"), lambda m: ["morning", ""]),
+    (re.compile(r"nowEnding = EndingType\.(\w+)"), lambda m: ["ending", m.group(1)]),
+    (re.compile(r"\bCallEnding\(\)"), lambda m: ["callending"]),
 ]
-RE_WAIT = re.compile(r'(?:DelaySkippable|UniTask\.Delay)\(([^()]*)\)')
+RE_WAIT = re.compile(r"(?:DelaySkippable|UniTask\.Delay)\(([^()]*)\)")
 
 RE_COND = [
-    (re.compile(r'EventManager>\.Instance\.isHorror'), lambda m: 'isHorror'),
-    (re.compile(r'GetStatus\(StatusType\.(\w+)\)\s*(==|!=|>=|<=|>|<)\s*(-?\d+)'), lambda m: f'stat:{m.group(1)}{m.group(2)}{m.group(3)}'),
-    (re.compile(r'StatusType\.(\w+)\)?\s*\.?\s*(?:get\(\)|\.Value)?\s*(==|!=|>=|<=|>|<)\s*(-?\d+)'), lambda m: f'stat:{m.group(1)}{m.group(2)}{m.group(3)}'),
+    (re.compile(r"EventManager>\.Instance\.isHorror"), lambda m: "isHorror"),
+    (
+        re.compile(r"GetStatus\(StatusType\.(\w+)\)\s*(==|!=|>=|<=|>|<)\s*(-?\d+)"),
+        lambda m: f"stat:{m.group(1)}{m.group(2)}{m.group(3)}",
+    ),
+    (
+        re.compile(
+            r"StatusType\.(\w+)\)?\s*\.?\s*(?:get\(\)|\.Value)?\s*(==|!=|>=|<=|>|<)\s*(-?\d+)"
+        ),
+        lambda m: f"stat:{m.group(1)}{m.group(2)}{m.group(3)}",
+    ),
 ]
 
 
+SKIP_KINDS = {"stamp", "sep"}
 
-SKIP_KINDS = {'stamp', 'sep'}
+FX_KINDS = {"se", "bgm", "window", "close", "clean", "anim", "anim_base", "tweet", "webcam"}
 
-FX_KINDS = {'se', 'bgm', 'window', 'close', 'clean', 'anim', 'anim_base', 'tweet', 'webcam'}
+MEANINGFUL = FX_KINDS | {
+    "stat",
+    "statmax",
+    "tdelta",
+    "time",
+    "morning",
+    "ending",
+    "callending",
+    "notify",
+}
 
-MEANINGFUL = FX_KINDS | {'stat', 'statmax', 'tdelta', 'time', 'morning', 'ending', 'callending', 'notify'}
 
+LINEAR_OVERRIDE = {"Event_Dialog"}
 
-LINEAR_OVERRIDE = {'Event_Dialog'}
-
-MANUAL_KEEP = {'Scenario_loop1_day0_night_AfterHaisin'}
+MANUAL_KEEP = {"Scenario_loop1_day0_night_AfterHaisin"}
 
 
 class Report:
@@ -84,7 +93,7 @@ class Report:
         self.lines.append((cls, reason))
 
     def save(self):
-        return save_report(REPORT, 'ops', self.lines)
+        return save_report(REPORT, "ops", self.lines)
 
 
 def match_brace(src, i):
@@ -92,16 +101,16 @@ def match_brace(src, i):
     depth = 0
     while i < len(src):
         c = src[i]
-        if c == '{':
+        if c == "{":
             depth += 1
-        elif c == '}':
+        elif c == "}":
             depth -= 1
             if depth == 0:
                 return i + 1
         elif c == '"':
             i += 1
             while i < len(src) and src[i] != '"':
-                i += 2 if src[i] == '\\' else 1
+                i += 2 if src[i] == "\\" else 1
         i += 1
     return len(src)
 
@@ -111,16 +120,16 @@ def match_paren(src, i):
     depth = 0
     while i < len(src):
         c = src[i]
-        if c == '(':
+        if c == "(":
             depth += 1
-        elif c == ')':
+        elif c == ")":
             depth -= 1
             if depth == 0:
                 return i + 1
         elif c == '"':
             i += 1
             while i < len(src) and src[i] != '"':
-                i += 2 if src[i] == '\\' else 1
+                i += 2 if src[i] == "\\" else 1
         i += 1
     return len(src)
 
@@ -129,11 +138,11 @@ def skip_ws(src, i):
     while i < len(src):
         if src[i].isspace():
             i += 1
-        elif src.startswith('//', i):
-            j = src.find('\n', i)
+        elif src.startswith("//", i):
+            j = src.find("\n", i)
             i = len(src) if j < 0 else j + 1
-        elif src.startswith('/*', i):
-            j = src.find('*/', i)
+        elif src.startswith("/*", i):
+            j = src.find("*/", i)
             i = len(src) if j < 0 else j + 2
         else:
             break
@@ -148,22 +157,22 @@ def statement_end(src, i):
         if c == '"':
             i += 1
             while i < len(src) and src[i] != '"':
-                i += 2 if src[i] == '\\' else 1
+                i += 2 if src[i] == "\\" else 1
             i += 1
             continue
-        if c == '(':
+        if c == "(":
             par += 1
-        elif c == ')':
+        elif c == ")":
             par -= 1
-        elif c == '[':
+        elif c == "[":
             brk += 1
-        elif c == ']':
+        elif c == "]":
             brk -= 1
-        elif c == '{':
+        elif c == "{":
             cur += 1
-        elif c == '}':
+        elif c == "}":
             cur -= 1
-        elif c == ';' and par == 0 and brk == 0 and cur == 0:
+        elif c == ";" and par == 0 and brk == 0 and cur == 0:
             return i
         i += 1
     return len(src)
@@ -172,8 +181,8 @@ def statement_end(src, i):
 def cond_of(text):
 
     parts = []
-    for piece in text.split('&&'):
-        piece = piece.strip().strip('()').strip()
+    for piece in text.split("&&"):
+        piece = piece.strip().strip("()").strip()
         if not piece:
             continue
         for rx, fn in RE_COND:
@@ -183,7 +192,7 @@ def cond_of(text):
                 break
         else:
             return None
-    return ' && '.join(parts) if parts else None
+    return " && ".join(parts) if parts else None
 
 
 def ops_of(stmt):
@@ -196,7 +205,7 @@ def ops_of(stmt):
     if not out:
         m = RE_WAIT.search(stmt)
         if m:
-            out.append(['wait', m.group(1).strip()])
+            out.append(["wait", m.group(1).strip()])
     return out
 
 
@@ -206,44 +215,49 @@ def parse(src, i, end, out, cls, report, cond=None):
         i = skip_ws(src, i)
         if i >= end:
             break
-        m = re.match(r'if\s*\(', src[i:])
+        m = re.match(r"if\s*\(", src[i:])
         if m:
             p = match_paren(src, i + m.end() - 1)
-            ctext = cond_of(src[i + m.end():p - 1])
+            ctext = cond_of(src[i + m.end() : p - 1])
             body = skip_ws(src, p)
-            if body < end and src[body] == '{':
+            if body < end and src[body] == "{":
                 bend = match_brace(src, body)
-                block, after = src[body + 1:bend - 1], bend
+                block, after = src[body + 1 : bend - 1], bend
             else:
                 send = statement_end(src, body)
                 block, after = src[body:send], min(send + 1, end)
             if ctext is None:
-                if any(ops_of(s) for s in block.split(';')):
-                    report.add(cls, f'условие не распознано: if ({src[i + m.end():p - 1].strip()})')
+                if any(ops_of(s) for s in block.split(";")):
+                    report.add(
+                        cls, f"условие не распознано: if ({src[i + m.end() : p - 1].strip()})"
+                    )
             else:
                 parse(block, 0, len(block), out, cls, report, cond=combine(cond, ctext))
             i = after
             continue
-        m = re.match(r'(?:else|switch\s*\(|for\s*\(|foreach\s*\(|while\s*\()', src[i:])
+        m = re.match(r"(?:else|switch\s*\(|for\s*\(|foreach\s*\(|while\s*\()", src[i:])
         if m:
             body = skip_ws(src, i + m.end())
-            if m.group(0).startswith(('switch', 'for', 'foreach', 'while')):
-                p = match_paren(src, i + m.group(0).find('('))
+            if m.group(0).startswith(("switch", "for", "foreach", "while")):
+                p = match_paren(src, i + m.group(0).find("("))
                 body = skip_ws(src, p)
-            if body < end and src[body] == '{':
+            if body < end and src[body] == "{":
                 bend = match_brace(src, body)
-                block, after = src[body + 1:bend - 1], bend
+                block, after = src[body + 1 : bend - 1], bend
             else:
                 send = statement_end(src, body)
                 block, after = src[body:send], min(send + 1, end)
             if any(x[0] in FX_KINDS for x in ops_of_safe(block)):
-                report.add(cls, f'{m.group(0).split("(")[0].strip()} с действиями пропущен: {" ".join(block.split())}')
+                report.add(
+                    cls,
+                    f"{m.group(0).split('(')[0].strip()} с действиями пропущен: {' '.join(block.split())}",
+                )
             i = after
             continue
-        m = re.match(r'StartOption\s*\(', src[i:])
+        m = re.match(r"StartOption\s*\(", src[i:])
         if m:
             i = skip_ws(src, match_paren(src, i + m.end() - 1))
-            if i < end and src[i] == ';':
+            if i < end and src[i] == ";":
                 i += 1
             continue
         send = statement_end(src, i)
@@ -254,18 +268,18 @@ def parse(src, i, end, out, cls, report, cond=None):
 
 
 def combine(a, b):
-    return b if not a else f'{a} && {b}'
+    return b if not a else f"{a} && {b}"
 
 
 def ops_of_safe(block):
-    return [op for stmt in block.split(';') for op in ops_of(stmt)]
+    return [op for stmt in block.split(";") for op in ops_of(stmt)]
 
 
 def strip_subscriptions(src):
 
     cuts = []
-    for m in re.finditer(r'\.Subscribe\(', src):
-        b = src.find('{', m.end())
+    for m in re.finditer(r"\.Subscribe\(", src):
+        b = src.find("{", m.end())
         if b < 0:
             continue
         cuts.append((b, match_brace(src, b)))
@@ -275,43 +289,46 @@ def strip_subscriptions(src):
             out.append(src[pos:a])
             pos = b
     out.append(src[pos:])
-    return ''.join(out)
+    return "".join(out)
 
 
 def method_body(src, name):
-    m = re.search(r'\b(?:void|UniTask)\s+' + re.escape(name) + r'\s*\(', src)
+    m = re.search(r"\b(?:void|UniTask)\s+" + re.escape(name) + r"\s*\(", src)
     if not m:
         return None
-    b = src.find('{', m.end())
-    return src[b + 1:match_brace(src, b) - 1] if b >= 0 else None
+    b = src.find("{", m.end())
+    return src[b + 1 : match_brace(src, b) - 1] if b >= 0 else None
 
 
 def collect(src, cls, report, seen=()):
 
-    body = method_body(src, 'startEvent')
+    body = method_body(src, "startEvent")
     if body is None:
         return []
     body = strip_subscriptions(body)
     out = []
     parse(body, 0, len(body), out, cls, report)
 
-    for name in sorted(set(re.findall(r'\b(\w+)\(\)', src))):
-        if name in {'startEvent'}:
+    for name in sorted(set(re.findall(r"\b(\w+)\(\)", src))):
+        if name in {"startEvent"}:
             continue
         mb = method_body(src, name)
-        if mb is None or 'StartOption' in mb or 'OnChangeHistory' in mb:
+        if mb is None or "StartOption" in mb or "OnChangeHistory" in mb:
             continue
         fx = [op for op in ops_of_safe(strip_subscriptions(mb)) if op[0] in FX_KINDS]
         if fx:
-            report.add(cls, f'метод {name}() не разворачивается: ' + ', '.join(f'{o[0]}:{o[1]}' for o in fx))
+            report.add(
+                cls,
+                f"метод {name}() не разворачивается: " + ", ".join(f"{o[0]}:{o[1]}" for o in fx),
+            )
 
-    for name in set(re.findall(r'\b(\w+)\(\);', body)):
-        if name in seen or name == 'startEvent':
+    for name in set(re.findall(r"\b(\w+)\(\);", body)):
+        if name in seen or name == "startEvent":
             continue
         mb = method_body(src, name)
         if mb is None:
             continue
-        if 'StartOption' in mb or 'OnChangeHistory' in mb or '.Subscribe(' in mb:
+        if "StartOption" in mb or "OnChangeHistory" in mb or ".Subscribe(" in mb:
             continue
         parse(strip_subscriptions(mb), 0, len(mb), out, cls, report, cond=None)
     return out
@@ -319,37 +336,40 @@ def collect(src, cls, report, seen=()):
 
 def trim(ops):
 
-
     last = -1
     for i, o in enumerate(ops):
         if o[0] in MEANINGFUL:
             last = i
-    return ops[:last + 1]
+    return ops[: last + 1]
 
 
 def main():
-    apply = '--write' in sys.argv
+    apply = "--write" in sys.argv
     try:
-        event_ops = json.load(open(OUT, encoding='utf-8'))
+        event_ops = json.load(open(OUT, encoding="utf-8"))
     except FileNotFoundError:
         event_ops = {}
-    branches = json.load(open('data/event_branches.json', encoding='utf-8'))
+    branches = json.load(open("data/event_branches.json", encoding="utf-8"))
     report = Report()
     simple, branched = {}, {}
     old_simple = set()
-    for p in sorted(glob.glob('decomp/ngov3/Event_*.cs') + glob.glob('decomp/ngov3/Scenario_*.cs')
-                    + glob.glob('decomp/ngov3/Status_*.cs') + glob.glob('decomp/ngov3/ChipGet_*.cs')):
-        src = open(p, encoding='utf-8').read()
+    for p in sorted(
+        glob.glob("decomp/ngov3/Event_*.cs")
+        + glob.glob("decomp/ngov3/Scenario_*.cs")
+        + glob.glob("decomp/ngov3/Status_*.cs")
+        + glob.glob("decomp/ngov3/ChipGet_*.cs")
+    ):
+        src = open(p, encoding="utf-8").read()
         m = RE_CLASS.search(src)
         if not m:
             continue
         cls = m.group(1)
         ops = trim(collect(src, cls, report))
-        if 'StartOption' in src or 'OnChangeHistory' in src:
+        if "StartOption" in src or "OnChangeHistory" in src:
             branched[cls] = ops
         else:
             simple[cls] = ops
-            if cls in event_ops and os.path.basename(p).startswith('Event_'):
+            if cls in event_ops and os.path.basename(p).startswith("Event_"):
                 old_simple.add(cls)
     changed, kept, dropped = [], [], []
     for cls, ops in sorted({**simple, **branched}.items()):
@@ -357,14 +377,14 @@ def main():
         if old and cls in MANUAL_KEEP:
             continue
         if old and cls not in LINEAR_OVERRIDE:
-            have = collections.Counter((o[0], o[1] if len(o) > 1 else '') for o in ops)
+            have = collections.Counter((o[0], o[1] if len(o) > 1 else "") for o in ops)
             for ev in (branches.get(cls) or {}).values():
                 have.update((o[0], o[1]) for o in ev if len(o) >= 2)
             left = []
             for o in old:
                 if o[0] not in FX_KINDS:
                     continue
-                key = (o[0], o[1] if len(o) > 1 else '')
+                key = (o[0], o[1] if len(o) > 1 else "")
                 if have[key] > 0:
                     have[key] -= 1
                 else:
@@ -383,20 +403,26 @@ def main():
         event_ops[cls] = ops
     n_new = sum(1 for c in changed if c not in old_simple)
     for cls, lost in kept:
-        report.add(cls, 'fx из подписок/циклов: ' + ', '.join(':'.join(map(str, op)) for op in lost) +
-                   ('' if cls in branched else ' (оставлен старый дамп целиком)'))
+        report.add(
+            cls,
+            "fx из подписок/циклов: "
+            + ", ".join(":".join(map(str, op)) for op in lost)
+            + ("" if cls in branched else " (оставлен старый дамп целиком)"),
+        )
     if apply:
-        json.dump(event_ops, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
+        json.dump(event_ops, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
     n = report.save()
     fx = sum(1 for c in changed for o in event_ops[c] if o[0] in FX_KINDS)
-    print(f'простых {len(simple)}, ветвящихся {len(branched)}; изменено {len(changed)} (новых {n_new}), fx-ops {fx}')
-    print(f'оставлено старым (условные действия): {len(kept)}, удалено пустых: {len(dropped)}')
-    print(f'кандидатов на ручной разбор: {n} → {REPORT}')
+    print(
+        f"простых {len(simple)}, ветвящихся {len(branched)}; изменено {len(changed)} (новых {n_new}), fx-ops {fx}"
+    )
+    print(f"оставлено старым (условные действия): {len(kept)}, удалено пустых: {len(dropped)}")
+    print(f"кандидатов на ручной разбор: {n} → {REPORT}")
     if changed:
-        print('изменены:', ', '.join(sorted(changed)))
+        print("изменены:", ", ".join(sorted(changed)))
     if not apply:
-        print('(dry-run; запись — с --write)')
+        print("(dry-run; запись — с --write)")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

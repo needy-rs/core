@@ -6,7 +6,9 @@ import tempfile
 
 def check():
     root = Path(__file__).resolve().parents[3]
-    subprocess.run(["cargo", "build", "--locked", "--release", "--bin", "desktop"], cwd=root, check=True)
+    subprocess.run(
+        ["cargo", "build", "--locked", "--release", "--bin", "desktop"], cwd=root, check=True
+    )
     target = Path(os.environ.get("CARGO_TARGET_DIR", "target"))
     binary = root / target / "release" / ("desktop.exe" if os.name == "nt" else "desktop")
     with tempfile.TemporaryDirectory() as tmp:
@@ -18,7 +20,9 @@ def check():
             env.update(NEEDY_SHOT=str(shot), NEEDY_SHOT_FRAME="10")
             if panel:
                 env.update(NEEDY_NOBOOT="1", NEEDY_EFFECT=f"{panel}:idle")
-            run = subprocess.run([binary], cwd=work, env=env, timeout=60, stderr=subprocess.PIPE, text=True)
+            run = subprocess.run(
+                [binary], cwd=work, env=env, timeout=60, stderr=subprocess.PIPE, text=True
+            )
             if run.returncode or "PostFX " in run.stderr or not shot.is_file():
                 raise SystemExit(f"{shot.stem}: exit {run.returncode}\n{run.stderr}")
             if not shot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):

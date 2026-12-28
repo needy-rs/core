@@ -4,63 +4,83 @@ from pathlib import Path
 import sys
 
 
-def patch(source, path='src/native/android.rs'):
+def patch(source, path="src/native/android.rs"):
     def replace(old, new):
         nonlocal source
         if source.count(new) == 1:
             return
         if source.count(old) != 1:
-            raise RuntimeError(f'Unexpected miniquad Android lifecycle: {old}')
+            raise RuntimeError(f"Unexpected miniquad Android lifecycle: {old}")
         source = source.replace(old, new)
 
-    if path == 'java/QuadNative.java':
-        replace('void activityOnDestroy();', 'void activityOnDestroy(boolean finishing);')
+    if path == "java/QuadNative.java":
+        replace("void activityOnDestroy();", "void activityOnDestroy(boolean finishing);")
         return source
-    if path == 'java/MainActivity.java':
-        declaration = 'public class MainActivity extends Activity {'
-        replace(declaration, declaration + '''
+    if path == "java/MainActivity.java":
+        declaration = "public class MainActivity extends Activity {"
+        replace(
+            declaration,
+            declaration
+            + """
     private static Object owner;
     private final Object token = new Object();
 
     boolean ownsRenderer() {
         return owner == token;
-    }''')
-        create = '        super.onCreate(savedInstanceState);'
-        replace(create, create + '\n        owner = token;')
-        content = '        view = new QuadSurface(this);'
-        replace(content, '        setFullScreen(true);\n' + content)
-        replace('getWindow().getAttributes().layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;', '''LayoutParams params = getWindow().getAttributes();
+    }""",
+        )
+        create = "        super.onCreate(savedInstanceState);"
+        replace(create, create + "\n        owner = token;")
+        content = "        view = new QuadSurface(this);"
+        replace(content, "        setFullScreen(true);\n" + content)
+        replace(
+            "getWindow().getAttributes().layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;",
+            """LayoutParams params = getWindow().getAttributes();
                             params.layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                            getWindow().setAttributes(params);''')
-        for method in ['onPause', 'onResume']:
-            callback = f'        super.{method}();'
-            replace(callback, callback + '\n        if (!ownsRenderer()) return;')
-        replace('        QuadNative.activityOnDestroy();', '''        if (!ownsRenderer()) return;
+                            getWindow().setAttributes(params);""",
+        )
+        for method in ["onPause", "onResume"]:
+            callback = f"        super.{method}();"
+            replace(callback, callback + "\n        if (!ownsRenderer()) return;")
+        replace(
+            "        QuadNative.activityOnDestroy();",
+            """        if (!ownsRenderer()) return;
         owner = null;
-        QuadNative.activityOnDestroy(isFinishing() && !isChangingConfigurations());''')
-        for callback in ['surfaceCreated', 'surfaceDestroyed', 'surfaceChanged']:
+        QuadNative.activityOnDestroy(isFinishing() && !isChangingConfigurations());""",
+        )
+        for callback in ["surfaceCreated", "surfaceDestroyed", "surfaceChanged"]:
             log = f'        Log.i("SAPP", "{callback}");'
-            replace(log, '        if (!((MainActivity)getContext()).ownsRenderer()) return;\n' + log)
+            replace(
+                log, "        if (!((MainActivity)getContext()).ownsRenderer()) return;\n" + log
+            )
         return source
-    replace('    Destroy,', '    Destroy(bool),\n    Rebind(ndk_sys::jobject),')
-    replace('''    _: ndk_sys::jobject,
+    replace("    Destroy,", "    Destroy(bool),\n    Rebind(ndk_sys::jobject),")
+    replace(
+        """    _: ndk_sys::jobject,
 ) {
-    send_message(Message::Destroy);''', '''    _: ndk_sys::jobject,
+    send_message(Message::Destroy);""",
+        """    _: ndk_sys::jobject,
     finishing: u8,
 ) {
-    send_message(Message::Destroy(finishing != 0));''')
-    fullscreen = 'unsafe fn set_full_screen(env: *mut ndk_sys::JNIEnv, fullscreen: bool) {'
-    replace(fullscreen, fullscreen + '\n    if ACTIVITY.is_null() { return; }')
-    replace('''    ACTIVITY = (**env).NewGlobalRef.unwrap()(env, activity);
-    quad_main();''', '''    let next = (**env).NewGlobalRef.unwrap()(env, activity);
+    send_message(Message::Destroy(finishing != 0));""",
+    )
+    fullscreen = "unsafe fn set_full_screen(env: *mut ndk_sys::JNIEnv, fullscreen: bool) {"
+    replace(fullscreen, fullscreen + "\n    if ACTIVITY.is_null() { return; }")
+    replace(
+        """    ACTIVITY = (**env).NewGlobalRef.unwrap()(env, activity);
+    quad_main();""",
+        """    let next = (**env).NewGlobalRef.unwrap()(env, activity);
     if next.is_null() { return; }
     if MESSAGES_TX.with(|tx| tx.borrow().is_some()) {
         send_message(Message::Rebind(next));
     } else {
         ACTIVITY = next;
         quad_main();
-    }''')
-    replace('impl MainThreadState {', '''unsafe fn rebind_activity(next: ndk_sys::jobject) {
+    }""",
+    )
+    replace(
+        "impl MainThreadState {",
+        """unsafe fn rebind_activity(next: ndk_sys::jobject) {
     let old = ACTIVITY;
     ACTIVITY = next;
     if !old.is_null() {
@@ -76,24 +96,33 @@ impl MainThreadState {
             ndk_sys::ANativeWindow_release(self.window);
             self.window = std::ptr::null_mut();
         }
-    }''')
-    replace('''        if !self.window.is_null() {
+    }""",
+    )
+    replace(
+        """        if !self.window.is_null() {
             ndk_sys::ANativeWindow_release(self.window);
         }
         self.window = window;
         if self.surface.is_null() == false {
             self.destroy_surface();
-        }''', '''        self.release_window();
-        self.window = window;''')
-    replace('''            Message::SurfaceDestroyed => unsafe {
+        }""",
+        """        self.release_window();
+        self.window = window;""",
+    )
+    replace(
+        """            Message::SurfaceDestroyed => unsafe {
                 self.destroy_surface();
-            },''', '''            Message::SurfaceDestroyed => unsafe {
+            },""",
+        """            Message::SurfaceDestroyed => unsafe {
                 self.release_window();
-            },''')
-    replace('''            Message::Destroy => {
+            },""",
+    )
+    replace(
+        """            Message::Destroy => {
                 self.quit = true;
                 self.event_handler.quit_requested_event()
-            }''', '''            Message::Destroy(finishing) => unsafe {
+            }""",
+        """            Message::Destroy(finishing) => unsafe {
                 self.release_window();
                 rebind_activity(std::ptr::null_mut());
                 if finishing {
@@ -104,12 +133,17 @@ impl MainThreadState {
             Message::Rebind(next) => unsafe {
                 self.release_window();
                 rebind_activity(next);
-            },''')
-    replace('''            ShowKeyboard(show) => unsafe {
-                let env = attach_jni_env();''', '''            ShowKeyboard(show) => unsafe {
+            },""",
+    )
+    replace(
+        """            ShowKeyboard(show) => unsafe {
+                let env = attach_jni_env();""",
+        """            ShowKeyboard(show) => unsafe {
                 if ACTIVITY.is_null() { return; }
-                let env = attach_jni_env();''')
-    replace('''        let window = 'a: loop {
+                let env = attach_jni_env();""",
+    )
+    replace(
+        """        let window = 'a: loop {
             match rx.try_recv() {
                 Ok(Message::SurfaceCreated { window }) => {
                     break 'a window;
@@ -124,7 +158,8 @@ impl MainThreadState {
                 }
                 _ => {}
             }
-        };''', '''        let mut pending = None;
+        };""",
+        """        let mut pending = None;
         let (window, screen_width, screen_height) = loop {
             match rx.recv() {
                 Ok(Message::SurfaceCreated { window }) => {
@@ -149,9 +184,12 @@ impl MainThreadState {
                 Err(_) => return,
                 _ => {}
             }
-        };''')
-    replace('''        while !s.quit {
-            let block_on_wait''', '''        while !s.quit {
+        };""",
+    )
+    replace(
+        """        while !s.quit {
+            let block_on_wait""",
+        """        while !s.quit {
             if s.surface.is_null() {
                 match rx.recv() {
                     Ok(msg) => s.process_message(msg),
@@ -159,36 +197,43 @@ impl MainThreadState {
                 }
                 continue;
             }
-            let block_on_wait''')
-    replace('''            if !conf.platform.blocking_event_loop || s.update_requested {
-                s.frame();''', '''            if !s.surface.is_null() && (!conf.platform.blocking_event_loop || s.update_requested) {
-                s.frame();''')
-    drain = '''                while let Ok(msg) = rx.try_recv() {
-                    s.process_message(msg);'''
-    replace(drain, drain + '\n                    if s.quit { break; }')
-    replace('        (s.libegl.eglDestroySurface)(s.egl_display, s.surface);', '        s.release_window();')
-    terminate = '        (s.libegl.eglTerminate)(s.egl_display);'
-    replace(terminate, terminate + '\n        if s.quit { std::process::exit(0); }')
+            let block_on_wait""",
+    )
+    replace(
+        """            if !conf.platform.blocking_event_loop || s.update_requested {
+                s.frame();""",
+        """            if !s.surface.is_null() && (!conf.platform.blocking_event_loop || s.update_requested) {
+                s.frame();""",
+    )
+    drain = """                while let Ok(msg) = rx.try_recv() {
+                    s.process_message(msg);"""
+    replace(drain, drain + "\n                    if s.quit { break; }")
+    replace(
+        "        (s.libegl.eglDestroySurface)(s.egl_display, s.surface);",
+        "        s.release_window();",
+    )
+    terminate = "        (s.libegl.eglTerminate)(s.egl_display);"
+    replace(terminate, terminate + "\n        if s.quit { std::process::exit(0); }")
     return source
 
 
 def apply(vendor):
-    root = Path(vendor) / 'miniquad'
-    manifest = root / '.cargo-checksum.json'
+    root = Path(vendor) / "miniquad"
+    manifest = root / ".cargo-checksum.json"
     checksums = json.loads(manifest.read_text())
     changes = {}
-    for path in ['src/native/android.rs', 'java/MainActivity.java', 'java/QuadNative.java']:
+    for path in ["src/native/android.rs", "java/MainActivity.java", "java/QuadNative.java"]:
         source = (root / path).read_text()
         updated = patch(source, path)
-        if path not in checksums['files'] or updated != patch(updated, path):
-            raise RuntimeError(f'Unexpected Android lifecycle output: {path}')
+        if path not in checksums["files"] or updated != patch(updated, path):
+            raise RuntimeError(f"Unexpected Android lifecycle output: {path}")
         if source != updated:
             changes[path] = updated
     for path, updated in changes.items():
         (root / path).write_text(updated)
-        checksums['files'][path] = hashlib.sha256((root / path).read_bytes()).hexdigest()
+        checksums["files"][path] = hashlib.sha256((root / path).read_bytes()).hexdigest()
     manifest.write_text(json.dumps(checksums))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     apply(sys.argv[1])

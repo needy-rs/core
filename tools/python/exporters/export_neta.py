@@ -1,13 +1,6 @@
-
-
-
-
-
-
-
-
 import os, re, json, shutil
 import export_scene as E
+
 names = E.enum_names("decomp/ngov3/AlphaType.cs")
 acts = E.enum_names("decomp/ngov3/ActionType.cs")
 cmds = E.enum_names("decomp/ngov3/CmdType.cs")
@@ -17,12 +10,17 @@ out = []
 for blk in t.split("\n  - NetaGenreJP:")[1:]:
     genre, rest = blk.split("\n", 1)
     f = lambda k: re.search(r"^    %s:(.*)$" % k, rest, re.M).group(1).strip()
-    out.append({
-        "alpha": names[int(f("NetaType"))], "level": int(f("level")),
-        "genre": genre.strip(), "name": f("NetaNameJP"),
-        "genre_id": cmds.get(int(f("netaGenre")), ""), "name_id": tens.get(int(f("netaName")), ""),
-        "jouken": acts.get(int(f("getJouken")), "None"),
-    })
+    out.append(
+        {
+            "alpha": names[int(f("NetaType"))],
+            "level": int(f("level")),
+            "genre": genre.strip(),
+            "name": f("NetaNameJP"),
+            "genre_id": cmds.get(int(f("netaGenre")), ""),
+            "name_id": tens.get(int(f("netaName")), ""),
+            "jouken": acts.get(int(f("getJouken")), "None"),
+        }
+    )
 json.dump(out, open("data/neta.json", "w"), ensure_ascii=False)
 print(len(out), "neta rows;", sorted({o["alpha"] for o in out}))
 

@@ -11,7 +11,16 @@ else:
 
 
 PREPARED = {
-    "tests::day30_queue_to_gallery": ("Bad", "Work", "Normal", "Yarisute", "Grand", "DarkAngel", "Kyouso", "Sucide"),
+    "tests::day30_queue_to_gallery": (
+        "Bad",
+        "Work",
+        "Normal",
+        "Yarisute",
+        "Grand",
+        "DarkAngel",
+        "Kyouso",
+        "Sucide",
+    ),
     "health_routes::happy_day30_through_reload": ("Happy", "NetShut"),
     "health_routes::sukisuki_precedes_megaten_to_gallery": ("Sukisuki",),
     "health_routes::fifth_unread_jine_waits_for_last_tweet_to_gallery": ("Jine",),
@@ -46,7 +55,7 @@ def check_routes(passed, rows):
     gallery = set(endings) - {"Ending_Completed", "Ending_NetShut"}
     routes = {"fresh_happy_then_netshut_through_reload": "Ending_Happy"}
     for ending in gallery - {"Ending_Happy"}:
-        route = re.sub(r"(?<!^)([A-Z])", r"_\1", ending[len("Ending_"):]).lower()
+        route = re.sub(r"(?<!^)([A-Z])", r"_\1", ending[len("Ending_") :]).lower()
         routes[f"fresh_{route}_to_gallery"] = ending
     expected = Counter(routes.keys())
     expected["fresh_completed_to_gallery"] = 1
@@ -66,14 +75,23 @@ def check_routes(passed, rows):
     print(f"Fresh logical non-gallery endings: NetShut {netshut}/1, Completed {completed}/1")
     print(f"Fresh logical ending.json entries: {len(covered) + netshut + completed}/{len(endings)}")
     print("Fresh logical achievement outside ending.json: Megaten")
-    print(f"Prepared route tests: {len(checks)} passed, mapped to {len(prepared)}/{len(endings)} ending.json entries")
+    print(
+        f"Prepared route tests: {len(checks)} passed, mapped to {len(prepared)}/{len(endings)} ending.json entries"
+    )
 
 
 def check_measured_coverage(roadmap):
     measured = roadmap.partition("\n## Measured coverage\n")[2].split("\n## ", 1)[0]
-    rows = [[cell.strip() for cell in line.strip("|").split("|")]
-            for line in measured.splitlines() if line.startswith("|")]
-    if not rows or rows[0] != ["Check", "Verified / total", "Coverage"] or any(len(row) != 3 for row in rows):
+    rows = [
+        [cell.strip() for cell in line.strip("|").split("|")]
+        for line in measured.splitlines()
+        if line.startswith("|")
+    ]
+    if (
+        not rows
+        or rows[0] != ["Check", "Verified / total", "Coverage"]
+        or any(len(row) != 3 for row in rows)
+    ):
         raise SystemExit("Expected a three-column measured coverage table in ROADMAP.md")
     names = [row[0] for row in rows[2:]]
     if len(names) < 15 or len(set(names)) != len(names) or not all(names):
@@ -86,16 +104,18 @@ def check_measured_coverage(roadmap):
             raise SystemExit(f"Invalid measured coverage value: {name}: {fraction}, {percent}")
         done, total = (int(part.replace(",", "")) for part in match.groups())
         if not total or done > total or round(100 * done / total, 2) != float(value[1]):
-            raise SystemExit(f"Incorrect measured coverage percentage: {name}: {fraction}, {percent}")
+            raise SystemExit(
+                f"Incorrect measured coverage percentage: {name}: {fraction}, {percent}"
+            )
 
 
 def check_desktop_progress(roadmap, verified, pending):
     total = verified + pending
     if not total:
-        raise SystemExit('Missing desktop checks')
-    headline = f'Desktop checklist: {verified}/{total} ({verified / total:.2%}), {pending} open.'
-    if f'**{headline}**' not in roadmap.split('## Where to resume', 1)[0]:
-        raise SystemExit(f'Expected {headline}')
+        raise SystemExit("Missing desktop checks")
+    headline = f"Desktop checklist: {verified}/{total} ({verified / total:.2%}), {pending} open."
+    if f"**{headline}**" not in roadmap.split("## Where to resume", 1)[0]:
+        raise SystemExit(f"Expected {headline}")
     print(headline)
 
 
@@ -104,25 +124,36 @@ def check():
     roadmap = (root / "ROADMAP.md").read_text()
     check_measured_coverage(roadmap)
     progress = roadmap.partition("\n## Progress by system\n")[2].split("\n#", 1)[0]
-    table = [[cell.strip() for cell in line.strip("|").split("|")]
-             for line in progress.splitlines() if line.startswith("|")]
+    table = [
+        [cell.strip() for cell in line.strip("|").split("|")]
+        for line in progress.splitlines()
+        if line.startswith("|")
+    ]
     header = ["System", "Initial estimate", "Verified / total", "Checklist completion"]
     if not table or table[0] != header or any(len(row) != len(header) for row in table):
         raise SystemExit("Expected a four-column system progress table in ROADMAP.md")
     systems = [row[0] for row in table[2:]]
     checklist = roadmap.split("### Reproducible behavior checklist", 1)[1].split("\n## ", 1)[0]
     sections = re.split(r"^\*\*(.+?)\*\*$", checklist, flags=re.M)
-    if len(set(systems)) != 12 or systems.count('Android stability') != 1 or sections[1::2] != systems:
+    if (
+        len(set(systems)) != 12
+        or systems.count("Android stability") != 1
+        or sections[1::2] != systems
+    ):
         raise SystemExit("The checklist must match all twelve roadmap rows in order")
     run = subprocess.run(
         ["cargo", "test", "--locked", "--no-fail-fast", "--", "--format", "pretty"],
-        cwd=root, stdout=subprocess.PIPE, text=True,
+        cwd=root,
+        stdout=subprocess.PIPE,
+        text=True,
     )
     if run.returncode:
         print("\n".join(line for line in run.stdout.splitlines() if not line.endswith(" ... ok")))
         raise SystemExit(run.returncode)
     passed = re.findall(r"^test (\S+) \.\.\. ok$", run.stdout, re.M)
-    summaries = re.findall(r"^test result: ok\. (\d+) passed; 0 failed; (\d+) ignored;", run.stdout, re.M)
+    summaries = re.findall(
+        r"^test result: ok\. (\d+) passed; 0 failed; (\d+) ignored;", run.stdout, re.M
+    )
     if not summaries or sum(int(count) for count, _ in summaries) != len(passed):
         raise SystemExit("Parsed test names do not match cargo test totals")
     ignored = sum(int(count) for _, count in summaries)
@@ -142,7 +173,7 @@ def check():
             else:
                 verified += 1
         print(f"{system}: {verified} verified checklist rows; {pending} open")
-        if system == 'Android stability':
+        if system == "Android stability":
             expected = ("—", "Paused")
         else:
             desktop_verified += verified

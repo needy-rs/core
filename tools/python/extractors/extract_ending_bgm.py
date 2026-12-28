@@ -1,4 +1,5 @@
 import glob, json, os, re
+
 names = {e["Id"] for e in json.load(open("data/ending.json"))}
 sounds = {s["id"] for s in json.load(open("data/sounds.json"))}
 pat = re.compile(r"PlayBgmByType\(SoundType\.(\w+)")

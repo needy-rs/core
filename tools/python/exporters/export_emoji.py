@@ -4,6 +4,7 @@
 Формат результата: {"1f499": {"x": 1783, "y": 1391, "w": 64, "h": 64}, ...}
 Ключ — кодпоинты через дефис, как в `name` AssetRipper/Unity.
 """
+
 import argparse
 import glob
 import json
@@ -11,7 +12,9 @@ import os
 import re
 import sys
 
-DEFAULT_ASSET = "assets_export/ExportedProject/Assets/MonoBehaviour/EmojiData_v14_google_apple.asset"
+DEFAULT_ASSET = (
+    "assets_export/ExportedProject/Assets/MonoBehaviour/EmojiData_v14_google_apple.asset"
+)
 DEFAULT_OUT = "data/emoji.json"
 
 
@@ -47,7 +50,7 @@ def parse_sprite_info(text):
 
     entries = []
     cur = None
-    for line in lines[start + 1:]:
+    for line in lines[start + 1 :]:
         if line.startswith("--- "):
             break
         stripped = line.strip()
@@ -121,7 +124,10 @@ def export(asset, out):
         json.dump(result, f, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         f.write("\n")
     os.replace(tmp, out)
-    print(f"{len(result)} эмодзи → {out}" + (f" (пропущено {bad}, дублей {duplicates})" if bad or duplicates else ""))
+    print(
+        f"{len(result)} эмодзи → {out}"
+        + (f" (пропущено {bad}, дублей {duplicates})" if bad or duplicates else "")
+    )
     return 0
 
 

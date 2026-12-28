@@ -1,5 +1,6 @@
 import glob, json, re
 
+
 def split_args(s):
     out, depth, cur, instr = [], 0, "", False
     i = 0
@@ -8,17 +9,22 @@ def split_args(s):
         if instr:
             cur += c
             if c == "\\":
-                cur += s[i + 1]; i += 1
+                cur += s[i + 1]
+                i += 1
             elif c == '"':
                 instr = False
         elif c == '"':
-            instr = True; cur += c
+            instr = True
+            cur += c
         elif c in "([{<":
-            depth += 1; cur += c
+            depth += 1
+            cur += c
         elif c in ")]}>":
-            depth -= 1; cur += c
+            depth -= 1
+            cur += c
         elif c == "," and depth == 0:
-            out.append(cur.strip()); cur = ""
+            out.append(cur.strip())
+            cur = ""
         else:
             cur += c
         i += 1
@@ -26,10 +32,12 @@ def split_args(s):
         out.append(cur.strip())
     return out
 
+
 def text_ids(expr):
 
     ids = re.findall(r'NgoEx\.(?:TenTalk|Kome|KusoTalk)\("([^"]+)"', expr)
     return ids
+
 
 def parse_playing(inner):
     a = split_args(inner)
@@ -37,7 +45,16 @@ def parse_playing(inner):
     pos = []
     for x in a:
         m = re.match(r"^(\w+):\s*(.*)$", x, re.S)
-        if m and m.group(1) in ("isJimaku", "isBadComment", "isLoopAnim", "startRead", "isloop", "color", "showAnti", "antiComment"):
+        if m and m.group(1) in (
+            "isJimaku",
+            "isBadComment",
+            "isLoopAnim",
+            "startRead",
+            "isloop",
+            "color",
+            "showAnti",
+            "antiComment",
+        ):
             named[m.group(1)] = m.group(2)
         else:
             pos.append(x)
@@ -48,9 +65,17 @@ def parse_playing(inner):
         if m:
             return {"k": "mob", "pos": m.group(1)}
     if pos and pos[0].startswith("SoundType."):
-        return {"k": "sound", "id": pos[0][len("SoundType."):], "loop": (pos[1] if len(pos) > 1 else named.get("isloop", "false")) in ("true",)}
+        return {
+            "k": "sound",
+            "id": pos[0][len("SoundType.") :],
+            "loop": (pos[1] if len(pos) > 1 else named.get("isloop", "false")) in ("true",),
+        }
     if pos and pos[0].startswith("ChanceEffectType."):
-        return {"k": "effect", "id": pos[0][len("ChanceEffectType."):], "inout": pos[1].strip('"') if len(pos) > 1 else ""}
+        return {
+            "k": "effect",
+            "id": pos[0][len("ChanceEffectType.") :],
+            "inout": pos[1].strip('"') if len(pos) > 1 else "",
+        }
     jim = named.get("isJimaku") or ""
     if not jim and pos and pos[0] in ("true", "false"):
         jim = pos.pop(0)
@@ -60,7 +85,7 @@ def parse_playing(inner):
     rest = pos[1:]
     d = {"k": "jimaku" if jim == "true" else "comment", "text": text_ids(nakami), "bad": bad}
     if rest and rest[0].startswith("StatusType."):
-        d["stat"] = rest[0][len("StatusType."):]
+        d["stat"] = rest[0][len("StatusType.") :]
         d["delta"] = int(rest[1]) if len(rest) > 1 else 1
     if "stat" in d and len(rest) >= 3:
         d["add"] = int(rest[2])
@@ -69,7 +94,6 @@ def parse_playing(inner):
         d["anim"] = re.findall(r'"([^"]*)"', rest[5]) if len(rest) > 5 else []
     if "isLoopAnim" in named:
         d["loop"] = named["isLoopAnim"] == "true"
-
 
     if d["k"] == "comment":
         if bad:
@@ -90,8 +114,9 @@ def parse_playing(inner):
             d["literal"] = lit
     return d
 
+
 with open("decomp/ngov3/LiveScenario.cs", encoding="utf-8") as base:
-    default_title = re.search(r'public string title = (.*);', base.read()).group(1)
+    default_title = re.search(r"public string title = (.*);", base.read()).group(1)
 
 out = {}
 for p in sorted(glob.glob("decomp/ngov3/*.cs")):
@@ -113,6 +138,13 @@ for p in sorted(glob.glob("decomp/ngov3/*.cs")):
 json.dump(out, open("data/live_scenarios.json", "w"), ensure_ascii=False)
 n = sum(len(v["items"]) for v in out.values())
 import collections
-print(len(out), "scenarios;", n, "items;", collections.Counter(i["k"] for v in out.values() for i in v["items"]))
+
+print(
+    len(out),
+    "scenarios;",
+    n,
+    "items;",
+    collections.Counter(i["k"] for v in out.values() for i in v["items"]),
+)
 z = out["Netatip_Zatudan_Level1"]
 print(z["title"], len(z["items"]), z["items"][:4], z["items"][-3:])

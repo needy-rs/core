@@ -1,16 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
 import re, glob, json, os
 
 W = {"Constants.FAST": 1100, "Constants.MIDDLE": 2200, "Constants.SLOW": 4400}
@@ -53,39 +40,52 @@ def parse_file(text):
             i += 1
             continue
 
-
         m = re.search(r"(?:DelaySkippable|UniTask\.Delay)\(([^,)]+)", line)
         if m and "Instance." not in m.group(1):
             now += ms(m.group(1))
 
-
         if ".Yusayusa()" in line:
             now += 3200.0
 
-
         if "DOTween.To(" in line:
-            block = "\n".join(lines[i:i + 8])
-            m = re.search(r"\}\s*,\s*(-?[\d.]+f?)\s*,\s*(-?[\d.]+f?)\s*\)\s*\.SetEase\(Ease\.(\w+)\)", block)
+            block = "\n".join(lines[i : i + 8])
+            m = re.search(
+                r"\}\s*,\s*(-?[\d.]+f?)\s*,\s*(-?[\d.]+f?)\s*\)\s*\.SetEase\(Ease\.(\w+)\)", block
+            )
             if not m:
                 m2 = re.search(r"\}\s*,\s*(-?[\d.]+f?)\s*,\s*(-?[\d.]+f?)", block)
                 ease = re.search(r"SetEase\(Ease\.(\w+)\)", block)
                 if m2:
                     to = float(m2.group(1).rstrip("f"))
                     dur = float(m2.group(2).rstrip("f"))
-                    ops.append({"t": int(now), "op": "tween", "to": to, "dur": round(dur, 3),
-                                "ease": ease.group(1) if ease else "OutQuad"})
+                    ops.append(
+                        {
+                            "t": int(now),
+                            "op": "tween",
+                            "to": to,
+                            "dur": round(dur, 3),
+                            "ease": ease.group(1) if ease else "OutQuad",
+                        }
+                    )
                     if "await" in block:
                         now += dur * 1000.0
             else:
                 to = float(m.group(1).rstrip("f"))
                 dur = float(m.group(2).rstrip("f"))
-                ops.append({"t": int(now), "op": "tween", "to": to, "dur": round(dur, 3), "ease": m.group(3)})
+                ops.append(
+                    {
+                        "t": int(now),
+                        "op": "tween",
+                        "to": to,
+                        "dur": round(dur, 3),
+                        "ease": m.group(3),
+                    }
+                )
                 if "await" in block:
                     now += dur * 1000.0
 
             i += 1
             continue
-
 
         cond = None
         for j in range(i, max(-1, i - 4), -1):
@@ -110,8 +110,15 @@ def parse_file(text):
 
         m = re.search(r"AnmakuWeight\(\s*(-?[\d.]+f?)\s*\)", line)
         if m:
-            ops.append({"t": int(now), "op": "anmaku", "to": float(m.group(1).rstrip("f")),
-                        "dur": 0.8, "ease": "OutQuad"})
+            ops.append(
+                {
+                    "t": int(now),
+                    "op": "anmaku",
+                    "to": float(m.group(1).rstrip("f")),
+                    "dur": 0.8,
+                    "ease": "OutQuad",
+                }
+            )
             i += 1
             continue
 
@@ -131,10 +138,6 @@ def parse_file(text):
 
     ops.sort(key=lambda o: o["t"])
     return ops
-
-
-
-
 
 
 MANUAL = {

@@ -9,8 +9,10 @@ export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=315532800
 umask 022
 
 case "$ABI" in
-    arm64|armv7|both) ;;
-    *) echo "usage: $0 [arm64|armv7|both]" >&2; exit 1 ;;
+    arm64 | armv7 | both) ;;
+    *)
+        echo "usage: $0 [arm64|armv7|both]" >&2; exit 1
+        ;;
 esac
 
 if ! command -v docker >/dev/null; then
@@ -53,11 +55,11 @@ cargo vendor --locked "$VENDOR" >/dev/null
 python3 tools/python/android/android_ime.py "$VENDOR"
 python3 tools/python/android/android_lifecycle.py "$VENDOR"
 python3 tools/python/android/android_assets_fix.py "$VENDOR"
-printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/workspace/target/android-vendor"\n' > "$CARGO_HOME_DIR/config.toml"
+printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/workspace/target/android-vendor"\n' >"$CARGO_HOME_DIR/config.toml"
 BUILD_MANIFEST=$(mktemp "$PWD/target/android-manifest.XXXXXXXX")
 BUILD_LOCK="$BUILD_MANIFEST.lock"
 trap 'rm -f "$BUILD_MANIFEST" "$BUILD_LOCK"' EXIT
-sed '1,/^version = /s/^version = 4$/version = 3/' Cargo.lock > "$BUILD_LOCK"
+sed '1,/^version = /s/^version = 4$/version = 3/' Cargo.lock >"$BUILD_LOCK"
 
 set_targets() {
     python3 - "$1" "$BUILD_MANIFEST" <<'PY'

@@ -1,13 +1,8 @@
-
-
-
-
-
 import re, json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'exporters'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "exporters"))
 from export_scene import enum_names
 
 A = "assets_export/ExportedProject/Assets/GameObject/"
@@ -65,12 +60,21 @@ def collect(app):
                 if k and k[0] == "rep":
                     entry["reps"].append(k[1])
                 reps(c)
+
         reps(child)
         if entry["tweet"] or entry["reps"]:
             rows.append(entry)
     return rows
 
 
-res = {"App_Ending_Grand": collect("App_Ending_Grand"), "App_Ending_Netshut": collect("App_Ending_Netshut")}
-json.dump(res, open("data/ending_reps.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+res = {
+    "App_Ending_Grand": collect("App_Ending_Grand"),
+    "App_Ending_Netshut": collect("App_Ending_Netshut"),
+}
+json.dump(
+    res,
+    open("data/ending_reps.json", "w", encoding="utf-8"),
+    ensure_ascii=False,
+    separators=(",", ":"),
+)
 print({k: (len(v), v[:1]) for k, v in res.items()})

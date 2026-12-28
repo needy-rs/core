@@ -1,11 +1,3 @@
-
-
-
-
-
-
-
-
 import json
 import re
 
@@ -13,6 +5,7 @@ import export_scene as E
 
 TOOLTIP_GUID = "dab028c43edcd48adcc65a3f31146096"
 A = E.A
+
 
 def tooltip_type_names():
     return E.enum_names("decomp/TooltipType.cs")

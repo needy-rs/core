@@ -26,7 +26,7 @@ def read_animations():
     body = body.split("\n\t}", 1)[0].split("{", 1)[1]
     rule = re.compile(
         r"\s*(?:switch \(alpha\)\s*\{|break;\s*\}|"
-        r'(?:case AlphaType\.(\w+):\s*)?'
+        r"(?:case AlphaType\.(\w+):\s*)?"
         r"(?:if \((?:alpha == AlphaType\.(\w+) && )?level == (\d+)\)\s*\{\s*)?"
         r'return "([^"]*)";(?(3)\s*\}))'
     )
@@ -35,7 +35,7 @@ def read_animations():
         match = rule.match(body)
         if not match:
             raise ValueError(f"Unsupported read animation rule: {body[:100]}")
-        body = body[match.end():]
+        body = body[match.end() :]
         case, condition, level, animation = match.groups()
         if animation is not None:
             rules.append((case or condition, int(level) if level else None, animation))
@@ -45,7 +45,8 @@ def read_animations():
             continue
         for n in range(1, 7):
             result[f"{alpha}_{n}"] = next(
-                animation for topic, level, animation in rules
+                animation
+                for topic, level, animation in rules
                 if topic in (None, alpha) and level in (None, n)
             )
     return result

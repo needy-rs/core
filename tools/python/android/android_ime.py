@@ -4,19 +4,28 @@ from pathlib import Path
 import sys
 
 
-root = Path(sys.argv[1]) / 'miniquad'
-activity = root / 'java/MainActivity.java'
+root = Path(sys.argv[1]) / "miniquad"
+activity = root / "java/MainActivity.java"
 source = activity.read_text()
-start = source.index('    public WindowInsets onApplyWindowInsets(')
-end = source.index('\n    }', start)
-source = source[:start] + '''    public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+start = source.index("    public WindowInsets onApplyWindowInsets(")
+end = source.index("\n    }", start)
+source = (
+    source[:start]
+    + """    public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
         if (Build.VERSION.SDK_INT >= 30) {
             ((MainActivity)getContext()).updateImeHeight(insets.getInsets(WindowInsets.Type.ime()).bottom);
         }
-        return insets;''' + source[end:]
+        return insets;"""
+    + source[end:]
+)
 replacements = [
-    ('ResizingLayout layout = new ResizingLayout(this);', 'final ResizingLayout layout = new ResizingLayout(this);'),
-    ('setContentView(layout);', '''getWindow().setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+    (
+        "ResizingLayout layout = new ResizingLayout(this);",
+        "final ResizingLayout layout = new ResizingLayout(this);",
+    ),
+    (
+        "setContentView(layout);",
+        """getWindow().setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         setContentView(layout);
         if (Build.VERSION.SDK_INT < 30) {
             layout.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
@@ -27,17 +36,30 @@ replacements = [
                     updateImeHeight(hidden > layout.getHeight() / 5 ? hidden : 0);
                 }
             });
-        }'''),
-    ('private QuadSurface view;', 'private QuadSurface view;\n    private static native void gamePaused(boolean paused);\n' + (Path(__file__).with_name('android_movie.java.inc')).read_text(encoding='utf-8')),
-    ('QuadNative.activityOnPause();', 'gamePaused(true);\n        QuadNative.activityOnPause();'),
-    ('QuadNative.activityOnResume();', 'QuadNative.activityOnResume();\n        gamePaused(false);'),
-    ('character = characters.charAt(0);', '''for (int i = 0; i < characters.length();) {
+        }""",
+    ),
+    (
+        "private QuadSurface view;",
+        "private QuadSurface view;\n    private static native void gamePaused(boolean paused);\n"
+        + (Path(__file__).with_name("android_movie.java.inc")).read_text(encoding="utf-8"),
+    ),
+    ("QuadNative.activityOnPause();", "gamePaused(true);\n        QuadNative.activityOnPause();"),
+    (
+        "QuadNative.activityOnResume();",
+        "QuadNative.activityOnResume();\n        gamePaused(false);",
+    ),
+    (
+        "character = characters.charAt(0);",
+        """for (int i = 0; i < characters.length();) {
                         int codePoint = characters.codePointAt(i);
                         QuadNative.surfaceOnCharacter(codePoint);
                         i += Character.charCount(codePoint);
                     }
-                    return true;'''),
-    ('InputConnection connection = super.onCreateInputConnection(outAttrs);', '''outAttrs.inputType = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+                    return true;""",
+    ),
+    (
+        "InputConnection connection = super.onCreateInputConnection(outAttrs);",
+        """outAttrs.inputType = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         outAttrs.imeOptions = EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI;
         InputConnection connection = new android.view.inputmethod.BaseInputConnection(this, true) {
             private void emitText(CharSequence text) {
@@ -88,8 +110,11 @@ replacements = [
                 QuadNative.surfaceOnKeyUp(KeyEvent.KEYCODE_ENTER);
                 return true;
             }
-        };'''),
-    ('            public boolean performEditorAction(int action) {', '''            public boolean sendKeyEvent(KeyEvent event) {
+        };""",
+    ),
+    (
+        "            public boolean performEditorAction(int action) {",
+        """            public boolean sendKeyEvent(KeyEvent event) {
                 if (event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
                     if (event.getAction() == KeyEvent.ACTION_DOWN) {
                         QuadNative.surfaceOnCharacter(8);
@@ -101,8 +126,11 @@ replacements = [
             }
 
             @Override
-            public boolean performEditorAction(int action) {'''),
-    ('public void showKeyboard(final boolean show) {', '''private boolean pendingKeyboard;
+            public boolean performEditorAction(int action) {""",
+    ),
+    (
+        "public void showKeyboard(final boolean show) {",
+        """private boolean pendingKeyboard;
     private int fieldBottom;
     private int imeHeight;
 
@@ -127,24 +155,34 @@ replacements = [
         if (focused && pendingKeyboard) showKeyboard(true);
     }
 
-    public void showKeyboard(final boolean show) {'''),
-    ('imm.showSoftInput(view, 0);', '''view.requestFocus();
+    public void showKeyboard(final boolean show) {""",
+    ),
+    (
+        "imm.showSoftInput(view, 0);",
+        """view.requestFocus();
                         pendingKeyboard = !view.hasWindowFocus();
-                        if (!pendingKeyboard) imm.showSoftInput(view, 0);'''),
-    ('imm.hideSoftInputFromWindow(view.getWindowToken(),0);', '''pendingKeyboard = false;
-                        imm.hideSoftInputFromWindow(view.getWindowToken(),0);'''),
+                        if (!pendingKeyboard) imm.showSoftInput(view, 0);""",
+    ),
+    (
+        "imm.hideSoftInputFromWindow(view.getWindowToken(),0);",
+        """pendingKeyboard = false;
+                        imm.hideSoftInputFromWindow(view.getWindowToken(),0);""",
+    ),
 ]
 for old, new in replacements:
-    if old.startswith('InputConnection connection') and 'public boolean sendKeyEvent(KeyEvent event)' in source:
+    if (
+        old.startswith("InputConnection connection")
+        and "public boolean sendKeyEvent(KeyEvent event)" in source
+    ):
         continue
     if new in source:
         continue
     if source.count(old) != 1:
-        raise RuntimeError(f'Unexpected miniquad Android template in {activity}: {old}')
+        raise RuntimeError(f"Unexpected miniquad Android template in {activity}: {old}")
     source = source.replace(old, new)
 
-manifest = root / '.cargo-checksum.json'
+manifest = root / ".cargo-checksum.json"
 checksums = json.loads(manifest.read_text())
 activity.write_text(source)
-checksums['files']['java/MainActivity.java'] = hashlib.sha256(activity.read_bytes()).hexdigest()
+checksums["files"]["java/MainActivity.java"] = hashlib.sha256(activity.read_bytes()).hexdigest()
 manifest.write_text(json.dumps(checksums))

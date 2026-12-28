@@ -8,10 +8,19 @@ import tempfile
 def replay(binary, work, steps, frame):
     shot = work / f"frame{frame}.png"
     env = {k: v for k, v in os.environ.items() if not k.startswith("NEEDY_")}
-    env.update(NEEDY_NOBOOT="1", NEEDY_DAY="29", NEEDY_PART="0", NEEDY_TRACE="1",
-               NEEDY_SCRIPT_POINTER_ONLY="1", NEEDY_CURSOR_AT="1x1",
-               NEEDY_CUE_LOG="1", NEEDY_DEBUG_HITS="1", NEEDY_SCRIPT=",".join(steps),
-               NEEDY_SHOT=str(shot), NEEDY_SHOT_FRAME=str(frame))
+    env.update(
+        NEEDY_NOBOOT="1",
+        NEEDY_DAY="29",
+        NEEDY_PART="0",
+        NEEDY_TRACE="1",
+        NEEDY_SCRIPT_POINTER_ONLY="1",
+        NEEDY_CURSOR_AT="1x1",
+        NEEDY_CUE_LOG="1",
+        NEEDY_DEBUG_HITS="1",
+        NEEDY_SCRIPT=",".join(steps),
+        NEEDY_SHOT=str(shot),
+        NEEDY_SHOT_FRAME=str(frame),
+    )
     run = subprocess.run([binary], cwd=work, env=env, timeout=90, stderr=subprocess.PIPE, text=True)
     lines = [line for line in run.stderr.splitlines() if not line.startswith("HIT ")]
     if run.returncode or not shot.is_file() or not (work / "save.json").is_file():
@@ -55,12 +64,14 @@ def check_day(binary, work, seed, day):
     click = f'CLICK 883,451 → Some("{app.lower()}:submit")'
     if click not in trace:
         errors.append(f"missing {app} submit click")
-    elif not any(f'cur=Some(("{event}_{suffix}",' in s for s in trace[trace.index(click) + 1:]):
+    elif not any(f'cur=Some(("{event}_{suffix}",' in s for s in trace[trace.index(click) + 1 :]):
         errors.append(f"click did not start {event}_{suffix}")
     if errors:
         print(f"Day {day}: {'; '.join(errors)}\n" + "\n".join(trace))
     else:
-        print(f"Day {day}: F9 restored {app}, F5 preserved save.json, click started {event}_{suffix}")
+        print(
+            f"Day {day}: F9 restored {app}, F5 preserved save.json, click started {event}_{suffix}"
+        )
     return errors
 
 

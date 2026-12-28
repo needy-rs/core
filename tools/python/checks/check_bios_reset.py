@@ -13,10 +13,22 @@ def replay(root, binary, name, **hooks):
         (work / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
         shot = work / "bios.png"
         env = {k: v for k, v in os.environ.items() if not k.startswith("NEEDY_")}
-        env.update(NEEDY_NOBOOT="1", NEEDY_DAY="12", NEEDY_AUDIO_LOG="1",
-                   NEEDY_SHOT=str(shot), NEEDY_SHOT_FRAME="185", **hooks)
-        run = subprocess.run([binary], cwd=work, env=env, timeout=60, stderr=subprocess.PIPE, text=True)
-        if run.returncode or not shot.is_file() or not shot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+        env.update(
+            NEEDY_NOBOOT="1",
+            NEEDY_DAY="12",
+            NEEDY_AUDIO_LOG="1",
+            NEEDY_SHOT=str(shot),
+            NEEDY_SHOT_FRAME="185",
+            **hooks,
+        )
+        run = subprocess.run(
+            [binary], cwd=work, env=env, timeout=60, stderr=subprocess.PIPE, text=True
+        )
+        if (
+            run.returncode
+            or not shot.is_file()
+            or not shot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        ):
             raise SystemExit(f"{name}: capture failed, exit {run.returncode}\n{run.stderr}")
         cues = sum(line.startswith("AUDIO se SE_BIOS_piko ") for line in run.stderr.splitlines())
         if cues != 1:
@@ -30,8 +42,11 @@ def check():
     root = Path(__file__).resolve().parents[3]
     if not (root / "assets").is_dir():
         raise SystemExit("Missing local assets directory")
-    subprocess.run(["cargo", "build", "--locked", "--offline", "--release", "--bin", "desktop"],
-                   cwd=root, check=True)
+    subprocess.run(
+        ["cargo", "build", "--locked", "--offline", "--release", "--bin", "desktop"],
+        cwd=root,
+        check=True,
+    )
     target = Path(os.environ.get("CARGO_TARGET_DIR", "target"))
     binary = root / target / "release" / "desktop"
     replay(root, binary, "reboot", NEEDY_SCRIPT=",,,,click:reboot:ok")
