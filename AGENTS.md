@@ -120,6 +120,11 @@ atomically when recompressing: Windows and Android may hard-link source files.
 
 ## Commands
 
+Run `cargo fmt` and `python3 tools/python/maintenance/format_frames.py` from the
+repository root. The second command formats desktop `include!` expressions.
+Both accept `--check`. For scripts use `ruff format --line-length 100 tools/python`
+and `shfmt -i 4 -ci -w tools/*.sh`.
+
 Run scripts from the repository root. `tools/python/bootstrap.py` lists the
 ordered steps in `exporters/` and `extractors/`. Desktop replays and source
 inventories live in `checks/`, Android patches in `android/`, and release
