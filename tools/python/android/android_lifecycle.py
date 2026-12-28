@@ -34,9 +34,11 @@ def patch(source, path="src/native/android.rs"):
         content = "        view = new QuadSurface(this);"
         replace(content, "        setFullScreen(true);\n" + content)
         replace(
-            "getWindow().getAttributes().layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;",
+            "getWindow().getAttributes().layoutInDisplayCutoutMode = "
+            "LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;",
             """LayoutParams params = getWindow().getAttributes();
-                            params.layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                            params.layoutInDisplayCutoutMode =
+                                LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                             getWindow().setAttributes(params);""",
         )
         for method in ["onPause", "onResume"]:
@@ -163,10 +165,14 @@ impl MainThreadState {
         let (window, screen_width, screen_height) = loop {
             match rx.recv() {
                 Ok(Message::SurfaceCreated { window }) => {
-                    if let Some(old) = pending.replace(window) { ndk_sys::ANativeWindow_release(old); }
+                    if let Some(old) = pending.replace(window) {
+                        ndk_sys::ANativeWindow_release(old);
+                    }
                 }
                 Ok(Message::SurfaceChanged { width, height }) => {
-                    if let Some(window) = pending.take() { break (window, width as f32, height as f32); }
+                    if let Some(window) = pending.take() {
+                        break (window, width as f32, height as f32);
+                    }
                 }
                 Ok(Message::SurfaceDestroyed) => {
                     if let Some(old) = pending.take() { ndk_sys::ANativeWindow_release(old); }
@@ -202,7 +208,8 @@ impl MainThreadState {
     replace(
         """            if !conf.platform.blocking_event_loop || s.update_requested {
                 s.frame();""",
-        """            if !s.surface.is_null() && (!conf.platform.blocking_event_loop || s.update_requested) {
+        """            if !s.surface.is_null()
+                && (!conf.platform.blocking_event_loop || s.update_requested) {
                 s.frame();""",
     )
     drain = """                while let Ok(msg) = rx.try_recv() {

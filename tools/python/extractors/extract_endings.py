@@ -219,7 +219,8 @@ for p in sorted(glob.glob("decomp/ngov3/Ending_*.cs")):
     t = open(p, encoding="utf-8").read()
     methods = {}
     for m in re.finditer(
-        r"\n\t(?:public|private|protected)(?: override)?(?: async)? (?:UniTask(?:Void)?|void|\w+) (\w+)\([^\n]*\)\n\t\{\n(.*?)\n\t\}",
+        r"\n\t(?:public|private|protected)(?: override)?(?: "
+        r"async)? (?:UniTask(?:Void)?|void|\w+) (\w+)\([^\n]*\)\n\t\{\n(.*?)\n\t\}",
         t,
         re.S,
     ):

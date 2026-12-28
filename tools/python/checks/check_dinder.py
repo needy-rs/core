@@ -69,7 +69,8 @@ def check():
             f"expected {expected}\nobserved {events}"
         )
     print(
-        "Day 10: two swipes, both repeat clicks blocked, Like during swipe, both buttons inactive after acceptance"
+        "Day 10: two swipes, both repeat clicks blocked, Like during swipe, "
+        "both buttons inactive after acceptance"
     )
 
 

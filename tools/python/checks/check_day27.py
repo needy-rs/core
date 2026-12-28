@@ -172,7 +172,8 @@ def check():
         lines = check_horror_quick.replay(binary, work, steps, 1200)
         verify(lines, work, original)
         print(
-            "Day 27: F9 → Die → AfterSine → BANK → skipped broadcast → 40 labels → day 28 morning; quicksave unchanged",
+            "Day 27: F9 → Die → AfterSine → BANK → skipped broadcast → "
+            "40 labels → day 28 morning; quicksave unchanged",
             flush=True,
         )
         (reload / "save.json").write_bytes(original)

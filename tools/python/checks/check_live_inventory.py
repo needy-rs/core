@@ -102,7 +102,8 @@ def overrides():
     follow = mapping("next")
     desktop = (ROOT / "src/bin/desktop/broadcast_frame.rs").read_text()
     tutorial = re.search(
-        r'else if tutorial_stream \|\| ended_scenario.as_deref\(\) == Some\("Haishin_Day0"\) \{[^}]*?enq\([^;]*?"(\w+)"\);',
+        r"else if tutorial_stream \|\| ended_scenario.as_deref\(\) == "
+        r'Some\("Haishin_Day0"\) \{[^}]*?enq\([^;]*?"(\w+)"\);',
         desktop,
     )
     if tutorial:
@@ -158,7 +159,8 @@ def main():
     data = json.loads((ROOT / "data/live_scenarios.json").read_text())
     if len(src) != 83 or src.keys() != data.keys():
         sys.exit(
-            f"classes={len(src)} missing={src.keys() - data.keys()} extra={data.keys() - src.keys()}"
+            f"classes={len(src)} missing={src.keys() - data.keys()} "
+            f"extra={data.keys() - src.keys()}"
         )
     rust = overrides()
     default = re.search(r"public string title = (.*);", (CS / "LiveScenario.cs").read_text())[1]
@@ -228,7 +230,8 @@ def main():
     print("Cue totals, titles and source overrides:", dict(counts))
     print("Differing fields:", dict(issues))
     print(
-        f"Explicit non-looping caption animations: {sum(loop_overrides.values())} in {len(loop_overrides)} scenarios"
+        "Explicit non-looping caption animations: "
+        f"{sum(loop_overrides.values())} in {len(loop_overrides)} scenarios"
     )
     for key in checks:
         print(f"{key}: {passed[key]}/{len(src)}")

@@ -250,7 +250,8 @@ def parse(src, i, end, out, cls, report, cond=None):
             if any(x[0] in FX_KINDS for x in ops_of_safe(block)):
                 report.add(
                     cls,
-                    f"{m.group(0).split('(')[0].strip()} с действиями пропущен: {' '.join(block.split())}",
+                    f"{m.group(0).split('(')[0].strip()} с действиями пропущен: "
+                    f"{' '.join(block.split())}",
                 )
             i = after
             continue
@@ -414,7 +415,8 @@ def main():
     n = report.save()
     fx = sum(1 for c in changed for o in event_ops[c] if o[0] in FX_KINDS)
     print(
-        f"простых {len(simple)}, ветвящихся {len(branched)}; изменено {len(changed)} (новых {n_new}), fx-ops {fx}"
+        f"простых {len(simple)}, ветвящихся {len(branched)}; "
+        f"изменено {len(changed)} (новых {n_new}), fx-ops {fx}"
     )
     print(f"оставлено старым (условные действия): {len(kept)}, удалено пустых: {len(dropped)}")
     print(f"кандидатов на ручной разбор: {n} → {REPORT}")

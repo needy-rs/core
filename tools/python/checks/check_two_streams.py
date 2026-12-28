@@ -121,7 +121,8 @@ def check():
         check_save(work, 18, actions[:1], tweets[:1])
         check_save(work, 19, actions, tweets)
         print(
-            "Prepared day 17 night: Gamejikkyou 1, Akihabara, Gamejikkyou 2; day 18 and 19 autosave histories passed"
+            "Prepared day 17 night: Gamejikkyou 1, Akihabara, Gamejikkyou 2; "
+            "day 18 and 19 autosave histories passed"
         )
 
 

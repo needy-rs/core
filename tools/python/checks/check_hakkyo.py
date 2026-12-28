@@ -66,7 +66,8 @@ def verify(log):
             raise SystemExit(f"Missing in sequence: {pattern}\n{log[-4000:]}")
         remaining = remaining[match.end() :]
     print(
-        f"Prepared day 28 morning: {event}, shortcut (346, 977), submit (883, 451), {event}_hakkyoed"
+        f"Prepared day 28 morning: {event}, shortcut (346, "
+        f"977), submit (883, 451), {event}_hakkyoed"
     )
 
 
@@ -100,7 +101,8 @@ def verify_bank(log):
             )[-6500:]
         )
     print(
-        f"Day 28: {len(samples)} BANK samples from {samples[0]} to {samples[-1]} s before scripted broadcast"
+        f"Day 28: {len(samples)} BANK samples from {samples[0]} "
+        f"to {samples[-1]} s before scripted broadcast"
     )
 
 

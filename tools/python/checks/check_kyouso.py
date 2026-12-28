@@ -68,7 +68,8 @@ def check_trace(log):
     if dialog_frame is None or photo_frame <= dialog_frame:
         raise SystemExit("Missing maximized Kyouso photo behind dialog")
     print(
-        f"Kakusei broadcast, picture for {durations[0]} ms, dialog over maximized photo at frame {photo_frame}"
+        f"Kakusei broadcast, picture for {durations[0]} ms, "
+        f"dialog over maximized photo at frame {photo_frame}"
     )
 
 

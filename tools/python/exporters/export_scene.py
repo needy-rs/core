@@ -26,7 +26,8 @@ def build_sprite_index(pictures=None):
         if not tx or tx.group(1) not in tex_guid2png:
             continue
         r = re.search(
-            r"m_Rect:\s+serializedVersion: \d+\s+x: ([-\d.]+)\s+y: ([-\d.]+)\s+width: ([-\d.]+)\s+height: ([-\d.]+)",
+            r"m_Rect:\s+serializedVersion: \d+\s+x: ([-\d.]+)\s+y: "
+            r"([-\d.]+)\s+width: ([-\d.]+)\s+height: ([-\d.]+)",
             t,
         )
         b = re.search(r"m_Border: \{x: ([-\d.]+), y: ([-\d.]+), z: ([-\d.]+), w: ([-\d.]+)\}", t)

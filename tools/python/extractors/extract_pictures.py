@@ -86,7 +86,8 @@ def export_images(pictures, sources):
             continue
         if name not in sources:
             raise SystemExit(
-                f"Missing MyPicture image {name}. Export the referenced Assets/_NGO folders or supply {dest}."
+                f"Missing MyPicture image {name}. "
+                f"Export the referenced Assets/_NGO folders or supply {dest}."
             )
         pending.append((sources[name], dest))
     if not pending:

@@ -13,7 +13,8 @@ source = (
     source[:start]
     + """    public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
         if (Build.VERSION.SDK_INT >= 30) {
-            ((MainActivity)getContext()).updateImeHeight(insets.getInsets(WindowInsets.Type.ime()).bottom);
+            ((MainActivity)getContext()).updateImeHeight(
+                insets.getInsets(WindowInsets.Type.ime()).bottom);
         }
         return insets;"""
     + source[end:]
@@ -28,7 +29,8 @@ replacements = [
         """getWindow().setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         setContentView(layout);
         if (Build.VERSION.SDK_INT < 30) {
-            layout.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            layout.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
                 public void onGlobalLayout() {
                     android.graphics.Rect visible = new android.graphics.Rect();
                     layout.getWindowVisibleDisplayFrame(visible);
@@ -59,7 +61,8 @@ replacements = [
     ),
     (
         "InputConnection connection = super.onCreateInputConnection(outAttrs);",
-        """outAttrs.inputType = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        """outAttrs.inputType = android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         outAttrs.imeOptions = EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI;
         InputConnection connection = new android.view.inputmethod.BaseInputConnection(this, true) {
             private void emitText(CharSequence text) {
@@ -91,7 +94,8 @@ replacements = [
             @Override
             public boolean deleteSurroundingText(int before, int after) {
                 android.text.Editable editable = getEditable();
-                if (editable != null && editable.length() > 0) return super.deleteSurroundingText(before, after);
+                if (editable != null && editable.length() > 0)
+                    return super.deleteSurroundingText(before, after);
                 for (int i = 0; i < before; i++) QuadNative.surfaceOnCharacter(8);
                 return true;
             }
@@ -99,7 +103,8 @@ replacements = [
             @Override
             public boolean deleteSurroundingTextInCodePoints(int before, int after) {
                 android.text.Editable editable = getEditable();
-                if (editable != null && editable.length() > 0) return super.deleteSurroundingTextInCodePoints(before, after);
+                if (editable != null && editable.length() > 0)
+                    return super.deleteSurroundingTextInCodePoints(before, after);
                 return deleteSurroundingText(before, after);
             }
 

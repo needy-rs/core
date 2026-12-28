@@ -163,7 +163,8 @@ def classify(name, path, hits):
             cite(RUNNER, "g.run_time_passing_event(n)"),
         ]
     if re.search(
-        r"\bstartEvent\([^{}]*\)\s*\{\s*base\.startEvent\(cancellationToken\);\s*endEvent\(\);\s*\}",
+        r"\bstartEvent\([^{}]*\)\s*\{\s*base\.startEvent\(cancellationToken\)"
+        r";\s*endEvent\(\);\s*\}",
         source,
     ):
         return "base-only", [cite(path, "base.startEvent(")]
@@ -244,7 +245,8 @@ def main():
             print(name, category, path, *sorted(hits), *evidence, sep="\t")
     print("Static evidence only; table rows do not establish dispatch, timing or parity.")
     print(
-        "no-caller: no literal reference in decomp C# or generated JSON outside definitions and own rows."
+        "no-caller: "
+        "no literal reference in decomp C# or generated JSON outside definitions and own rows."
     )
     print(
         "NgoEvent",

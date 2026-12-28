@@ -63,7 +63,8 @@
                         if (image == null) throw new java.io.IOException("No YUV image");
                         try {
                             android.media.Image.Plane[] p = image.getPlanes();
-                            if (p.length != 3 || p[0].getPixelStride() != 1) throw new java.io.IOException("Invalid YUV planes");
+                            if (p.length != 3 || p[0].getPixelStride() != 1)
+                                throw new java.io.IOException("Invalid YUV planes");
                             if (!movieFrame(session, info.presentationTimeUs,
                                 p[0].getBuffer().slice(), p[0].getRowStride(),
                                 p[1].getBuffer().slice(), p[1].getRowStride(), p[1].getPixelStride(),

@@ -8,7 +8,8 @@ import check_live_inventory as inventory
 REVIEWED = {
     "Ending_DarkAngel_haishin": (
         "07944f939db6ee68854d58b10b378e640f6f407eaf27c408bd8cabef271ad75d",
-        "GoCrazy default, invert on; unawaited skippable MIDDLE, desktop controls, award, call ending",
+        "GoCrazy default, invert on; unawaited skippable MIDDLE, "
+        "desktop controls, award, call ending",
     ),
     "Ending_Ginga_haishin": (
         "2ad6e2695f7a6d0e392bae8d33c4d593977cead147649fed08deefb16c9c27a7",
@@ -20,7 +21,8 @@ REVIEWED = {
     ),
     "Ending_Ideon_haishin": (
         "0a332aaea00fa3e1f052cf05bae830ea946830b40223cd5af113744bfb171a92",
-        "hide skip/speed, lock EN 3 or other 0, disable guides, gated ramp after frame 1200; SatujinNoise, dispatch",
+        "hide skip/speed, lock EN 3 or other 0, disable guides, "
+        "gated ramp after frame 1200; SatujinNoise, dispatch",
     ),
     "Ending_Meta_haishin": (
         "abed233741656d3ae5de758f3df08ce39f60ec90de6aacfa80ec7b0f63fb65f1",
@@ -36,7 +38,8 @@ REVIEWED = {
     ),
     "Ending_kyouso_haishin": (
         "fff3a5dead24108e8452c04c5366b1e546f4b115af0ec77cbccf9c451035c723",
-        "Kakusei 1, hide banner; MIDDLE, open/register/maximize/lock picture, SLOW, skippable 5 × SLOW, notify, award",
+        "Kakusei 1, hide banner; MIDDLE, open/register/maximize/lock picture, "
+        "SLOW, skippable 5 × SLOW, notify, award",
     ),
     "Haishin_Day0": (
         "02217a46f8e29cfd4151348177152876ff8b3088adbf357fa51714e303a3a513",
@@ -80,7 +83,8 @@ REVIEWED = {
     ),
     "haishin_horror_day3": (
         "d49098ce27558bd46a0667df45af33d88ca5dc8c53469f90473bfd86ff254135",
-        "horror 0.13, black panel; clean, reapply horror 0.13, await DieOut, wait MIDDLE, dispatch TimePassing1",
+        "horror 0.13, black panel; clean, reapply horror 0.13, "
+        "await DieOut, wait MIDDLE, dispatch TimePassing1",
     ),
     "haishin_horror_day4": (
         "0ce91d0e21b1d8e7b3837f39a579643b0730b8d07c52c7fbffa898a923270afe",
@@ -132,10 +136,12 @@ def main():
     for name, (_, summary) in REVIEWED.items():
         print(f"{name}: {summary}")
     print(
-        f"{len(REVIEWED)}/{len(REVIEWED)} exceptional source baselines matched across {len(src)} classes."
+        f"{len(REVIEWED)}/{len(REVIEWED)} exceptional source "
+        f"baselines matched across {len(src)} classes."
     )
     print(
-        "Recognized cue blocks checked separately by check_live_inventory.py. No runtime parity checked."
+        "Recognized cue blocks checked separately by check_live_inventory.py. "
+        "No runtime parity checked."
     )
     return 0
 

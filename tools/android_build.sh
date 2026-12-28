@@ -49,13 +49,23 @@ KEY="$KEY_DIR/android-debug.keystore"
 if [[ ! -f "$KEY" && ${NEEDY_ANDROID_UNSIGNED:-0} != 1 ]]; then
     mkdir -p -m 700 "$KEY_DIR"
     docker run --rm --network none -w /tmp --user "$(id -u):$(id -g)" -v "$KEY_DIR:/keys" "$IMAGE" \
-        bash -ec 'umask 077; keytool -genkeypair -keystore /keys/android-debug.keystore -storepass android -alias androidebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000'
+        bash -ec '
+            umask 077
+            keytool -genkeypair -keystore /keys/android-debug.keystore \
+                -storepass android -alias androidebugkey -keypass android \
+                -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+        '
 fi
 cargo vendor --locked "$VENDOR" >/dev/null
 python3 tools/python/android/android_ime.py "$VENDOR"
 python3 tools/python/android/android_lifecycle.py "$VENDOR"
 python3 tools/python/android/android_assets_fix.py "$VENDOR"
-printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "/workspace/target/android-vendor"\n' >"$CARGO_HOME_DIR/config.toml"
+printf '%s\n' \
+    '[source.crates-io]' \
+    'replace-with = "vendored-sources"' \
+    '' \
+    '[source.vendored-sources]' \
+    'directory = "/workspace/target/android-vendor"' >"$CARGO_HOME_DIR/config.toml"
 BUILD_MANIFEST=$(mktemp "$PWD/target/android-manifest.XXXXXXXX")
 BUILD_LOCK="$BUILD_MANIFEST.lock"
 trap 'rm -f "$BUILD_MANIFEST" "$BUILD_LOCK"' EXIT
@@ -104,7 +114,8 @@ build_one() {
             -e TZ -e LC_ALL=C.UTF-8 "$IMAGE" bash -ec '
                 export PATH=/opt/android-sdk-linux/build-tools/31.0.0:$PATH
                 zipalign -c 4 /input.apk
-                apksigner sign --ks /debug.keystore --ks-pass pass:android --v4-signing-enabled false --out "/out/$1.tmp" /input.apk
+                apksigner sign --ks /debug.keystore --ks-pass pass:android \
+                    --v4-signing-enabled false --out "/out/$1.tmp" /input.apk
                 apksigner verify "/out/$1.tmp"
                 mv "/out/$1.tmp" "/out/$1"
             ' sign "$output"

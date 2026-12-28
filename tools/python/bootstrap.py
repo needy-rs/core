@@ -80,7 +80,8 @@ def bootstrap(verbose=False):
     ):
         if not (EXPORT / scene).is_file():
             raise SystemExit(
-                f"Missing {EXPORT / scene}. Restore the AssetRipper export before running bootstrap."
+                f"Missing {EXPORT / scene}. "
+                "Restore the AssetRipper export before running bootstrap."
             )
     for directory in (EXPORT, Path("decomp/ngov3"), Path("decomp/NGO")):
         if not directory.is_dir():
@@ -177,7 +178,8 @@ def bootstrap(verbose=False):
     tables = len(list(Path("data").glob("*.json")))
     assets = sum(p.is_file() for p in Path("assets").rglob("*"))
     print(
-        f"{paint('Ready', '1;92')}  /  {tables} JSON  /  {assets} assets  /  {monotonic() - started:.1f}s",
+        f"{paint('Ready', '1;92')}  /  {tables} JSON  /  {assets} "
+        f"assets  /  {monotonic() - started:.1f}s",
         file=sys.stderr,
     )
     print(

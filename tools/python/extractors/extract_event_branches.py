@@ -360,7 +360,8 @@ def main():
     n = report.save()
     n_ops = sum(len(v) for c in branches.values() for v in c.values())
     print(
-        f"{len(branches)} событий, {sum(len(c) for c in branches.values())} ветвей, {n_ops} ops, {n_files} файлов; требуют проверки: {n} → {REPORT}"
+        f"{len(branches)} событий, {sum(len(c) for c in branches.values())} ветвей, "
+        f"{n_ops} ops, {n_files} файлов; требуют проверки: {n} → {REPORT}"
     )
 
 

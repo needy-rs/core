@@ -63,7 +63,8 @@ def verify(lines, skip):
     if not timing or len(departures) != 1 or "day=4 part=0 " not in dialogs[-1]:
         raise SystemExit("\n".join(traces + departures))
     print(
-        f"Prepared day 4: fifth ignored JINE message to dialog in about {end - start:.0f} ms, skip={skip}"
+        f"Prepared day 4: fifth ignored JINE message to dialog in about {end - start:.0f} ms, "
+        f"skip={skip}"
     )
 
 

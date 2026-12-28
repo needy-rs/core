@@ -84,7 +84,8 @@ def check():
         )
         print("\n".join(line for line in log.splitlines() if line.startswith(markers)))
         print(
-            f"Synthetic F9: day 10 → 18, EntameGame, {post[1]}, renewal, idea and time notice once; part 1"
+            f"Synthetic F9: day 10 → 18, EntameGame, {post[1]}, "
+            "renewal, idea and time notice once; part 1"
         )
 
 

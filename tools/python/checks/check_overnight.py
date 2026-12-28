@@ -119,7 +119,8 @@ def check():
             ),
         )
         print(
-            f"Prepared day 17 night: sleep, day 18 calendar, autosave, EntameGame, {tweet}, gaming idea and time notification through part 1"
+            "Prepared day 17 night: sleep, day 18 calendar, autosave, EntameGame, "
+            f"{tweet}, gaming idea and time notification through part 1"
         )
 
 

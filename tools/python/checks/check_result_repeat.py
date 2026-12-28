@@ -60,7 +60,8 @@ def check():
         ):
             raise SystemExit(log)
         print(
-            f"Repeated Tweet180: two publications while minimized, two sounds, no replay after restore: {posts}"
+            "Repeated Tweet180: two publications while minimized, "
+            f"two sounds, no replay after restore: {posts}"
         )
 
 

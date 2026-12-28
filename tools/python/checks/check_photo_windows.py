@@ -92,7 +92,8 @@ def check(log):
     if not re.search(r'^TRACE f=210 .*Event_Flower.*wins=\[[^]]*"ImageViewer"\]', log, re.M):
         raise SystemExit("Missing foreground viewer at capture")
     print(
-        "Event_Flower: JINE opened hana, duplicate rejected, closing Akihabara left hana open and saved"
+        "Event_Flower: JINE opened hana, duplicate rejected, "
+        "closing Akihabara left hana open and saved"
     )
 
 

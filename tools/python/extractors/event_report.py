@@ -27,18 +27,27 @@ REVIEWED = {
 }
 
 HANDLERS = {
-    "Event_AyasiiSystem_Crasher": "mail.rs: desktop_crash_popups_wait_four_ms_between_frames_and_after_last",
-    "Event_DateHolic": "runner/ordinary_events.rs: dateholic_with_no_notifications_opens_goout_once_after_second_message",
-    "Event_Dialog": "runner/ordinary_events.rs: dialog_all_replies_apply_stress_and_publish_once_before_tweet_drain",
-    "Event_Uzagarami_Dokuhaku": "runner/ordinary_events.rs: dokuhaku_last_unseen_line_then_single_teki_talk_without_a_draw",
+    "Event_AyasiiSystem_Crasher": "mail.rs: "
+    "desktop_crash_popups_wait_four_ms_between_frames_and_after_last",
+    "Event_DateHolic": "runner/ordinary_events.rs: "
+    "dateholic_with_no_notifications_opens_goout_once_after_second_message",
+    "Event_Dialog": "runner/ordinary_events.rs: "
+    "dialog_all_replies_apply_stress_and_publish_once_before_tweet_drain",
+    "Event_Uzagarami_Dokuhaku": "runner/ordinary_events.rs: "
+    "dokuhaku_last_unseen_line_then_single_teki_talk_without_a_draw",
     "Event_Kurorekishi": "dialogue.rs: kurorekishi_pc_consumes_each_message_once_and_defers_stress",
     "Event_Pinojien": "dialogue.rs: pinojien_pc_runner_waits_for_one_custom_message",
-    "Scenario_horror_day1_day": "bin/desktop/fx_timing.rs: horror_day25_posts_six_tweets_before_resuming_chat",
-    "Scenario_horror_day4_day": "bin/desktop/fx_timing.rs: horror_day28_chimes_follow_completed_lines_and_end_with_six_fixed_intervals",
-    "Scenario_horror_day4_day_hakkyoed": "bin/desktop/fx_timing.rs: horror_day28_waits_for_line21_and_keeps_bank_fixed_across_clicks_and_a_tweet_stall",
+    "Scenario_horror_day1_day": "bin/desktop/fx_timing.rs: "
+    "horror_day25_posts_six_tweets_before_resuming_chat",
+    "Scenario_horror_day4_day": "bin/desktop/fx_timing.rs: "
+    "horror_day28_chimes_follow_completed_lines_and_end_with_six_fixed_intervals",
+    "Scenario_horror_day4_day_hakkyoed": "bin/desktop/fx_timing.rs: "
+    "horror_day28_waits_for_line21_and_keeps_bank_fixed_across_clicks_and_a_tweet_stall",
     "Scenario_horror_day5_day": "runner.rs: horror_day29_dialogue_to_locked_cast",
-    "Scenario_loop1_day0_night_AfterHaisin": "runner/ordinary.rs: tutorial_reply_waits_only_for_fast_before_day_passing",
-    "Scenario_loop1_day1_day": "runner/ordinary.rs: tutorial_day1_pc_requires_a_player_stamp_after_the_last_line",
+    "Scenario_loop1_day0_night_AfterHaisin": "runner/ordinary.rs: "
+    "tutorial_reply_waits_only_for_fast_before_day_passing",
+    "Scenario_loop1_day1_day": "runner/ordinary.rs: "
+    "tutorial_day1_pc_requires_a_player_stamp_after_the_last_line",
 }
 
 RELATED_TESTS = {
@@ -56,19 +65,22 @@ RELATED_TESTS = {
     "Event_Kurorekishi": ("dialogue.rs: kurorekishi_static_dialogue_plays_only_one_version",),
     "Scenario_horror_day1_day": (
         "runner.rs: horror_day25_reply_advances_once_before_cast",
-        "bin/desktop/fx_timing.rs: horror_day25_slow_frame_keeps_egosa_and_drain_separate_from_other_cues",
+        "bin/desktop/fx_timing.rs: "
+        "horror_day25_slow_frame_keeps_egosa_and_drain_separate_from_other_cues",
     ),
     "Scenario_horror_day4_day": (
         "bin/desktop/horror.rs: horror_quickload_recovers_only_unanswered_morning_prompts",
     ),
     "Scenario_horror_day4_day_hakkyoed": (
         "bin/desktop/horror.rs: horror_startup_uses_only_timed_music_and_preloads_the_cast_frame",
-        "bin/desktop/horror.rs: horror_publication_drains_one_post_at_a_time_and_recovers_a_closed_window",
+        "bin/desktop/horror.rs: "
+        "horror_publication_drains_one_post_at_a_time_and_recovers_a_closed_window",
     ),
     "Scenario_horror_day5_day": (
         "bin/desktop/postfx.rs: horror_day29_noise_changes_at_line_boundaries_before_yugami",
         "bin/desktop/postfx.rs: horror_panel_pulses_start_on_render",
-        "bin/desktop/fx_timing.rs: horror_day29_skip_waits_for_time_change_and_only_moves_the_final_reset",
+        "bin/desktop/fx_timing.rs: "
+        "horror_day29_skip_waits_for_time_change_and_only_moves_the_final_reset",
     ),
     "Scenario_loop1_day0_night_AfterHaisin": (
         "runner/ordinary.rs: tutorial_pc_closed_result_still_publishes_once_before_both_replies",
@@ -105,7 +117,8 @@ def save_report(path, kind, rows):
         for event, reason in pending:
             print(f"{event}: {reason}", file=out)
         print(
-            f"\nРазобранные строки: {len(rows) - len(pending)}. Связанные тесты (запускаются отдельно):",
+            f"\nРазобранные строки: {len(rows) - len(pending)}. "
+            "Связанные тесты (запускаются отдельно):",
             file=out,
         )
         for event, count in reviewed:

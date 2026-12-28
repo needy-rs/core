@@ -52,7 +52,8 @@ def check_cast(log):
     if "EndingDialog" in log.split(": Osimai", 1)[0] or 'wins=["Ideon_webcam"]' not in outro:
         raise SystemExit("Premature ending dialog or missing post-stream webcam")
     print(
-        f"Ideon: {len(live)} live cues at {live[0][0]}–{live[-1][0]} ms, {captions} captions, outro passed"
+        f"Ideon: {len(live)} live cues at {live[0][0]}–{live[-1][0]} ms, "
+        f"{captions} captions, outro passed"
     )
 
 

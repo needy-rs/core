@@ -4,7 +4,9 @@ from pathlib import Path
 import sys
 
 
-load_asset = r"""pub(crate) unsafe fn load_asset(filepath: *const ::core::ffi::c_char, out: *mut android_asset) {
+load_asset = (
+    "pub(crate) unsafe fn load_asset(filepath: *const ::core::ffi::c_char, "
+    r"""out: *mut android_asset) {
     if out.is_null() {
         return;
     }
@@ -85,6 +87,7 @@ load_asset = r"""pub(crate) unsafe fn load_asset(filepath: *const ::core::ffi::c
     }
     jni.PopLocalFrame.unwrap()(env, std::ptr::null_mut());
 }"""
+)
 
 load_file_android = """fn load_file_android<F: Fn(Response)>(path: &str, on_loaded: F) {
     fn load_file_sync(path: &str) -> Response {

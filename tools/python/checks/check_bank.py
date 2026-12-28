@@ -88,7 +88,8 @@ def verify(events):
     bank, decoded, closing, _, stop, cast, ready, piporo = [t for t, _ in cues]
     print(f"Game clock: BANK {opened:.2f}–{close:.2f}s, first live cue {live:.3f}s")
     print(
-        f"Stderr relative to BANK request: decode {decoded - bank:.3f}s, close {closing - bank:.3f}s, "
+        f"Stderr relative to BANK request: decode {decoded - bank:.3f}s, "
+        f"close {closing - bank:.3f}s, "
         f"stop {stop - bank:.3f}s, broadcast {cast - bank:.3f}s, piporo {piporo - bank:.3f}s, "
         f"broadcast decode {ready - bank:.3f}s"
     )

@@ -96,11 +96,13 @@ def verify(day, log):
                 middle_ms = 2200
                 if elapsed < card_ms + die_out_ms + middle_ms:
                     errors.append(
-                        f"TimePassing1 after {elapsed} ms from final cue; expected 2200 ms card + 3000 ms exit"
+                        f"TimePassing1 after {elapsed} ms from final cue; "
+                        "expected 2200 ms card + 3000 ms exit"
                     )
                 else:
                     print(
-                        f"Day 3: {elapsed} ms from final cue to TimePassing1, {len(closed)} post-exit samples"
+                        f"Day 3: {elapsed} ms from final cue to TimePassing1, "
+                        f"{len(closed)} post-exit samples"
                     )
     if not errors:
         print(f"Day {day}: {shader} in {len(rows)} playback samples")

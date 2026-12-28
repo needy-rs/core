@@ -80,7 +80,8 @@ def inventory(root):
         calls += sum(sizes.values())
         fixed += buttons
         print(
-            f"{group}: {len(files[group])} files, {sum(sizes.values()) + len(extra)} calls, {buttons + sum(extra)} positions"
+            f"{group}: {len(files[group])} files, {sum(sizes.values()) + len(extra)} calls, "
+            f"{buttons + sum(extra)} positions"
         )
     total = sum(size for _, size in dynamic)
     print(

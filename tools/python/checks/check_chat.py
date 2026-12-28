@@ -80,7 +80,8 @@ def check_forum(root, binary):
         line for line in log.splitlines() if line.startswith(("TRACE f=", "CUE finish"))
     )
     if not re.search(
-        r"TRACE f=30 .*Event_Pinojien.*Keijiban.*\nCUE finish Event_Pinojien .*\nTRACE f=60 .*Keijiban",
+        r"TRACE f=30 .*Event_Pinojien.*Keijiban.*\nCUE finish "
+        r"Event_Pinojien .*\nTRACE f=60 .*Keijiban",
         trace,
     ):
         raise SystemExit(f"Expected Pinojien to finish with the forum open\n{trace}")

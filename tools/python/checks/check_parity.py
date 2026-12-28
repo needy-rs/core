@@ -76,7 +76,8 @@ def check_routes(passed, rows):
     print(f"Fresh logical ending.json entries: {len(covered) + netshut + completed}/{len(endings)}")
     print("Fresh logical achievement outside ending.json: Megaten")
     print(
-        f"Prepared route tests: {len(checks)} passed, mapped to {len(prepared)}/{len(endings)} ending.json entries"
+        f"Prepared route tests: {len(checks)} passed, "
+        f"mapped to {len(prepared)}/{len(endings)} ending.json entries"
     )
 
 

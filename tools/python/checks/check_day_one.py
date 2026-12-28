@@ -112,7 +112,8 @@ def check():
                     )
                 json.loads(after["Data1_Day2.json"])
                 print(
-                    "Reply 1, scripted day 2 autosave replaced day 2, pruned day 3 and retained day 10"
+                    "Reply 1, scripted day 2 autosave replaced day 2, "
+                    "pruned day 3 and retained day 10"
                 )
 
 

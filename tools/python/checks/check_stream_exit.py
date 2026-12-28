@@ -118,7 +118,8 @@ def verify(log, click_frame):
         "Expected day 4 part 1 and stress 5 + 20 for the stream + 4 for one unread reaction",
     )
     print(
-        f"Prepared day 4: {len(cues)} live cues, JINE/Poketter/TaskManager switched during cast and "
+        f"Prepared day 4: {len(cues)} live cues, "
+        "JINE/Poketter/TaskManager switched during cast and "
         f"pending time notice; stress 5 → 29, part 0 → 1 after note0 at frame {click_frame}"
     )
 
