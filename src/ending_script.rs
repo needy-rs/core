@@ -294,7 +294,11 @@ impl EndingScripts {
                 ("Ending_Normal", Cue::Tweet { id, .. }) if id == "Ending_Normal_002" => {
                     out.push(Cue::AnmakuWeight(0.3))
                 }
-                ("Ending_Normal", Cue::Wait(_)) if matches!(out.last(), Some(Cue::Tweet { id, .. }) if id == "Ending_Normal_002") =>
+                ("Ending_Normal", Cue::Wait(_))
+                    if matches!(
+                        out.last(),
+                        Some(Cue::Tweet { id, .. }) if id == "Ending_Normal_002"
+                    ) =>
                 {
                     out.extend([cue, Cue::AnmakuWeight(0.4)]);
                     continue;
@@ -2154,7 +2158,16 @@ mod tests {
         assert!(all.windows(2).any(
             |w| matches!(w, [Cue::Panel("Chainsaw", "in"), Cue::Tweet { id, .. }] if id == "Ending_Yarisute_Tweet014")
         ));
-        assert!(all.windows(5).any(|w| matches!(w, [Cue::Tweet { id: a, .. }, Cue::Wait(4400), Cue::Panel("Chainsaw", "win"), Cue::Wait(4400), Cue::Tweet { id: b, .. }] if a == "Ending_Yarisute_Tweet019" && b == "Ending_Yarisute_Tweet020")));
+        assert!(all.windows(5).any(|w| matches!(
+            w,
+            [
+                Cue::Tweet { id: a, .. },
+                Cue::Wait(4400),
+                Cue::Panel("Chainsaw", "win"),
+                Cue::Wait(4400),
+                Cue::Tweet { id: b, .. },
+            ] if a == "Ending_Yarisute_Tweet019" && b == "Ending_Yarisute_Tweet020"
+        )));
         assert_eq!(g.achievements, vec!["Ending_Yarisute".to_string()]);
         assert!(p.finished());
 

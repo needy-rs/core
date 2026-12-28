@@ -32,7 +32,17 @@
                 }
             }
             if std::env::var("NEEDY_DEBUG_NADE").is_ok() {
-                eprintln!("NADE hit clip {before} → {} horror={} yami={yami} love={love} sound={} want={:?} shader={shader_active:?} video={}", ame.current, g.flags.is_horror, n.sound, n.clip, video.is_some());
+                eprintln!(
+                    "NADE hit clip {before} → {} horror={} yami={yami} love={love} {}",
+                    ame.current,
+                    g.flags.is_horror,
+                    format_args!(
+                        "sound={} want={:?} shader={shader_active:?} video={}",
+                        n.sound,
+                        n.clip,
+                        video.is_some()
+                    )
+                );
             }
 
             if let Some(task) = nade_task.as_mut() {

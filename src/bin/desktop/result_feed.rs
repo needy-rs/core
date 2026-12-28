@@ -285,7 +285,11 @@ impl PokeFeed {
             } else {
                 f64::NAN
             };
-            eprintln!("POKE {app} spawn {id} omote={omote} f={frame} t={now:.2} show={show:.2} replies={n} first_reply={first_reply:.2} queue {}", self.queue.len());
+            eprintln!(
+                "POKE {app} spawn {id} omote={omote} f={frame} t={now:.2} show={show:.2} \
+                 replies={n} first_reply={first_reply:.2} queue {}",
+                self.queue.len()
+            );
         }
         Some(key)
     }

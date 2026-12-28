@@ -56,7 +56,17 @@ fn install_desktop(exe: &std::path::Path) -> std::io::Result<()> {
     fs::create_dir_all(icons)?;
     fs::create_dir_all(apps)?;
     fs::write(icon, include_bytes!("../../android_res/mipmap-xxxhdpi/ic_launcher.png"))?;
-    fs::write(&entry, format!("[Desktop Entry]\nType=Application\nName=Needy.rs\nExec=\"{exec}\"\nIcon={image}\nStartupWMClass=needy.rs\nCategories=Game;\nTerminal=false\n"))?;
+    let desktop = format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name=Needy.rs\n\
+         Exec=\"{exec}\"\n\
+         Icon={image}\n\
+         StartupWMClass=needy.rs\n\
+         Categories=Game;\n\
+         Terminal=false\n"
+    );
+    fs::write(&entry, desktop)?;
     println!("{}", entry.display());
     Ok(())
 }

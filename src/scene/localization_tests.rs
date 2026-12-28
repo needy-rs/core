@@ -165,9 +165,10 @@ fn load_days_match_data_prefab_icon_and_filename() {
     }
     let icon = items[2].rect;
     assert_eq!((icon.x, icon.y, icon.w, icon.h), (278.0, 76.0, 64.0, 64.0));
-    assert!(
-        matches!(&items[2].kind, Kind::Image { sprite: Some(s), sliced: false, .. } if s.png == "icon_desktop_text_0.png")
-    );
+    assert!(matches!(
+        &items[2].kind,
+        Kind::Image { sprite: Some(s), sliced: false, .. } if s.png == "icon_desktop_text_0.png"
+    ));
     let label = items[3].rect;
     assert_eq!((label.x, label.y, label.w, label.h), (210.0, 40.0, 200.0, 27.0));
     assert!(matches!(&items[3].kind, Kind::Text { text, size, align: 1, .. } if text == "Data2_Day3" && *size == 16.0));

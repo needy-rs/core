@@ -161,7 +161,8 @@ thread_local! {
     pub(super) static FONTS: std::cell::RefCell<HashMap<&'static str, Font>> = std::cell::RefCell::new(HashMap::new());
     pub(super) static FONT_KEY: std::cell::Cell<&'static str> = const { std::cell::Cell::new("jp") };
     static LOCALE_FALLBACK: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
-    pub(super) static COVERAGE: std::cell::RefCell<HashMap<&'static str, FontCoverage>> = std::cell::RefCell::new(HashMap::new());
+    pub(super) static COVERAGE: std::cell::RefCell<HashMap<&'static str, FontCoverage>> =
+        std::cell::RefCell::new(HashMap::new());
     pub(super) static EMOJI_TEX: std::cell::RefCell<Option<Texture2D>> = const { std::cell::RefCell::new(None) };
 }
 

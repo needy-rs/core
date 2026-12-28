@@ -221,9 +221,10 @@ mod tests {
                 s.skip();
                 assert!(!s.cue_ready(deadline - 1, false, false));
                 assert!(s.cue_ready(deadline, false, false));
-                assert!(
-                    matches!(next(&mut s).unwrap().outs.as_slice(), [live::Out::Sound { id, looped: false }] if id == "SE_piyo")
-                );
+                assert!(matches!(
+                    next(&mut s).unwrap().outs.as_slice(),
+                    [live::Out::Sound { id, looped: false }] if id == "SE_piyo"
+                ));
             }
             assert!(s.finished());
         }

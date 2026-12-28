@@ -124,7 +124,8 @@ fn dialog_all_replies_apply_stress_and_publish_once_before_tweet_drain() {
                 assert!(fx.is_empty(), "{fx:?}");
                 continue;
             }
-            let [(at, Fx::Tweet(id)), (open, Fx::Window(app)), (shoot, Fx::ShootTweets), (drain, Fx::Drain(DrainKind::Tweets))] =
+            use DrainKind::Tweets;
+            let [(at, Fx::Tweet(id)), (open, Fx::Window(app)), (shoot, Fx::ShootTweets), (drain, Fx::Drain(Tweets))] =
                 fx.as_slice()
             else {
                 panic!("unexpected final effects: {fx:?}")

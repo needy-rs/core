@@ -3620,9 +3620,13 @@ async fn main() {
             jine_send = false;
         }
         let rent_wait = runner.wait_for_rent(&mut g, now_ms, any_click || forced_adv);
-        let call_wait = runner.current.as_ref().is_some_and(|a| a.is_phone_call()
-            && matches!(a.dialogue.as_ref().and_then(|d| d.current()), Some(needy::dialogue::Step::Say(line)) if !line.speaker.eq_ignore_ascii_case("separator")))
-            && fx_timing::call_pending(&mut fx_queue, any_click || forced_adv, now_ms);
+        let call_wait = runner.current.as_ref().is_some_and(|a| {
+            a.is_phone_call()
+                && matches!(
+                    a.dialogue.as_ref().and_then(|d| d.current()),
+                    Some(needy::dialogue::Step::Say(line)) if !line.speaker.eq_ignore_ascii_case("separator")
+                )
+        }) && fx_timing::call_pending(&mut fx_queue, any_click || forced_adv, now_ms);
         let intro_wait = runner.current.as_ref().is_some_and(|a| match a.event.as_str() {
             "Scenario_loop1_day0_night" => now_ms < event_hold_until,
             "Scenario_loop1_day0_night_AfterLogin" => fx_queue
@@ -4550,12 +4554,25 @@ async fn main() {
                 let t = get_time() as f32 - t0;
                 (d, p, t, needy::daypass::frame(d - 1, d, p, t).alpha)
             });
-            eprintln!("TRACE f={frame} t={real_now:.1} day={} part={} alpha={:?} lvl={} daypass={dp:?} bank={} shader={:?} cur={:?} wins={:?} jine={} tl={} fx={} notif={}",
-                g.status.get(StatusType::DayIndex), g.status.get(StatusType::DayPart),
-                g.flags.alpha, g.flags.alpha_level, g.windows.is_app_open("Bank"), shader_active,
-                runner.current.as_ref().map(|a| (a.event.clone(), a.dialogue.as_ref().map(|d| d.len()))),
+            eprintln!(
+                "TRACE f={frame} t={real_now:.1} day={} part={} alpha={:?} lvl={} daypass={dp:?} \
+                 bank={} shader={:?} cur={:?} wins={:?} jine={} tl={} fx={} notif={}",
+                g.status.get(StatusType::DayIndex),
+                g.status.get(StatusType::DayPart),
+                g.flags.alpha,
+                g.flags.alpha_level,
+                g.windows.is_app_open("Bank"),
+                shader_active,
+                runner
+                    .current
+                    .as_ref()
+                    .map(|a| (a.event.clone(), a.dialogue.as_ref().map(|d| d.len()))),
                 g.windows.list().iter().map(|w| w.app.clone()).collect::<Vec<_>>(),
-                jine_msgs.len(), timeline.tweets.len(), fx_queue.len(), g.notifications.len());
+                jine_msgs.len(),
+                timeline.tweets.len(),
+                fx_queue.len(),
+                g.notifications.len()
+            );
         }
         if !opts_now.is_empty() && opts_now != jine_opts {
             jine_options_since = get_time();
@@ -4715,7 +4732,11 @@ async fn main() {
                 denied,
             });
             if std::env::var("NEEDY_CURSOR_DEBUG").is_ok() {
-                eprintln!("CURSOR {kind:?} canvas={pt:?} edge={edge:?} click={over_clickable} exec={:?} busy={busy} denied={denied}", g.executing_action);
+                eprintln!(
+                    "CURSOR {kind:?} canvas={pt:?} edge={edge:?} click={over_clickable} \
+                     exec={:?} busy={busy} denied={denied}",
+                    g.executing_action
+                );
             }
             draw_cursor(&cursor_tex, kind, view.to_screen(raw_cursor.0, raw_cursor.1));
         }

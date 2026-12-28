@@ -342,9 +342,22 @@ fn main() {
             last_sig = sig.clone();
         }
         if stall > 200 {
-            println!("ЗАВИСЛА на шаге {step}: день {} часть {} уведомления {:?} событие {:?} очередь {:?} окна {:?} moved {} executing {:?}",
-                g.status.get(DayIndex), g.status.get(DayPart), g.notifications.list().iter().map(|n| n.text.clone()).collect::<Vec<_>>(),
-                runner.current.as_ref().map(|a| &a.event), runner.queued(), g.windows.list().iter().map(|w| w.app.clone()).collect::<Vec<_>>(), g.moved, g.executing_action);
+            println!(
+                "ЗАВИСЛА на шаге {step}: день {} часть {} уведомления {:?} событие {:?} \
+                 очередь {:?} окна {:?} moved {} executing {:?}",
+                g.status.get(DayIndex),
+                g.status.get(DayPart),
+                g.notifications
+                    .list()
+                    .iter()
+                    .map(|n| n.text.clone())
+                    .collect::<Vec<_>>(),
+                runner.current.as_ref().map(|a| &a.event),
+                runner.queued(),
+                g.windows.list().iter().map(|w| w.app.clone()).collect::<Vec<_>>(),
+                g.moved,
+                g.executing_action
+            );
             println!(
                 "  флаги: now_ending {} name {:?} pending_day_notifier {} in_night_bonus {} события {:?}",
                 g.flags.now_ending,

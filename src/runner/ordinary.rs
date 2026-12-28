@@ -52,9 +52,10 @@ fn hairstyle_waits_for_the_reply_on_all_four_branches() {
             assert!(r.advance());
         }
         r.choose(&mut g, choice).unwrap();
-        assert!(
-            matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(crate::dialogue::Step::Say(line)) if line.id == "Event_Hairstyle_JINE002")
-        );
+        assert!(matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(crate::dialogue::Step::Say(line)) if line.id == "Event_Hairstyle_JINE002"
+        ));
         assert!(r.finish(&mut g).is_none());
         assert!(r.advance());
         assert_eq!(r.finish(&mut g).as_deref(), Some("Event_Hairstyle"));

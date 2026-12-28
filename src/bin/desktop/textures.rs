@@ -244,9 +244,12 @@ pub(super) fn mem_log(tex: &TexCache, audio: &Audio, clips: usize) {
     let fonts = FONTS.with(|m| m.borrow().len());
     let managed_tex = macroquad::telemetry::textures_count();
     eprintln!(
-        "MEM t={now:.1} rss={rss:.1}MB tex={} ({:.1}MB) audio={} ({:.1}MB, big={bgm}) emoji={:.1}MB fonts={fonts} clips={clips} managed_tex={managed_tex}",
-        tex.len(), tex.total_bytes() as f64 / 1048576.0,
-        audio.loaded.len(), audio_bytes as f64 / 1048576.0,
+        "MEM t={now:.1} rss={rss:.1}MB tex={} ({:.1}MB) audio={} ({:.1}MB, big={bgm}) \
+         emoji={:.1}MB fonts={fonts} clips={clips} managed_tex={managed_tex}",
+        tex.len(),
+        tex.total_bytes() as f64 / 1048576.0,
+        audio.loaded.len(),
+        audio_bytes as f64 / 1048576.0,
         emoji_bytes as f64 / 1048576.0,
     );
 }

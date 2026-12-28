@@ -290,7 +290,10 @@ impl PointerInput {
             let valid = match &c.target {
                 Target::Tap => Self::target_at(&self.regions, c.start).is_none(),
                 Target::Drag(DragTarget::Slider(action)) => {
-                    matches!(Self::target_at(&self.regions, c.start), Some(Target::Drag(DragTarget::Slider(current))) if current == action)
+                    matches!(
+                        Self::target_at(&self.regions, c.start),
+                        Some(Target::Drag(DragTarget::Slider(current))) if current == action
+                    )
                 }
                 Target::Drag(DragTarget::Header(app)) => self
                     .regions
@@ -312,7 +315,10 @@ impl PointerInput {
                     .iter()
                     .any(|(_, t)| matches!(t, Target::List(name, _) if name == app)),
                 Target::WindowButton(action) => {
-                    matches!(Self::target_at(&self.regions, c.start), Some(Target::WindowButton(current)) if current == action)
+                    matches!(
+                        Self::target_at(&self.regions, c.start),
+                        Some(Target::WindowButton(current)) if current == action
+                    )
                 }
                 Target::Window(app) => {
                     matches!(Self::target_at(&self.regions, c.start), Some(Target::Window(current)) if current == app)
@@ -635,14 +641,18 @@ impl PointerInput {
                             frame.tap_action = id.map(|id| format!("comment:{id}"));
                         }
                     } else if let Target::WindowButton(action) = &c.target {
-                        if matches!(Self::target_at(&self.regions, c.start), Some(Target::WindowButton(current)) if current == action)
-                        {
+                        if matches!(
+                            Self::target_at(&self.regions, c.start),
+                            Some(Target::WindowButton(current)) if current == action
+                        ) {
                             frame.press = Some(c.start);
                             frame.tap_action = Some(action.clone());
                         }
                     } else if let Target::Window(app) = &c.target {
-                        if matches!(Self::target_at(&self.regions, c.start), Some(Target::Window(current)) if current == app)
-                        {
+                        if matches!(
+                            Self::target_at(&self.regions, c.start),
+                            Some(Target::Window(current)) if current == app
+                        ) {
                             frame.press = Some(c.start);
                         }
                     } else if Self::target_at(&self.regions, c.start).is_none() {

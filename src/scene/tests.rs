@@ -2279,7 +2279,14 @@ fn stream_window_shows_comments_and_subtitle() {
     };
     let v = stream_view();
     let ame_items = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None).0;
-    assert!(ame_items.iter().any(|i| i.path.ends_with("/tenArea/ame") && matches!(&i.kind, Kind::Image { sprite: Some(s), .. } if s.png.ends_with("stream_ame_idle_normal_000_0.png"))), "Аме рисуется в tenArea");
+    assert!(
+        ame_items.iter().any(|i| i.path.ends_with("/tenArea/ame")
+            && matches!(
+                &i.kind,
+                Kind::Image { sprite: Some(s), .. } if s.png.ends_with("stream_ame_idle_normal_000_0.png")
+            )),
+        "Аме рисуется в tenArea"
+    );
     let (items, hits) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
     let at = |t: &str| {
         items
@@ -2392,7 +2399,13 @@ fn stream_comments_use_source_heights_and_show_tail() {
     }];
     v3.hover = Some(2);
     let items3 = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v3), None, None, None).0;
-    assert!(items3.iter().any(|i| matches!(&i.kind, Kind::Image { sprite: Some(s), color, .. } if s.png == "__solid" && (color[0] - 250.0 / 255.0).abs() < 1e-6)), "жёлтая подсветка hirou");
+    assert!(
+        items3.iter().any(|i| matches!(
+            &i.kind,
+            Kind::Image { sprite: Some(s), color, .. } if s.png == "__solid" && (color[0] - 250.0 / 255.0).abs() < 1e-6
+        )),
+        "жёлтая подсветка hirou"
+    );
     assert_eq!(live::slot_height("", true), 10.0);
     assert_eq!(live::slot_height("abc", false), 30.0);
 }
@@ -2815,9 +2828,10 @@ fn broadcast_scroll_background_tracks_reading_state() {
         let (items, _) = window_layout_ex(&p, "Broadcast", "B", r, &|_| None, None, Some(&v), None, None, None);
         let panel = items.iter().find(|i| i.path.ends_with("/Body/Scroll View")).unwrap();
         assert_eq!(panel.sprite().unwrap().png, "__solid");
-        assert!(
-            matches!(panel.kind, Kind::Image {color, ..} if color == crate::live::read_panel_background(disabled, reading))
-        );
+        assert!(matches!(
+            panel.kind,
+            Kind::Image { color, .. } if color == crate::live::read_panel_background(disabled, reading)
+        ));
     }
 }
 

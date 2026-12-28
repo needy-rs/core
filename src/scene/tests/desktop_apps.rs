@@ -1727,7 +1727,14 @@ fn crash_mail_windows_preserve_prefab_text_and_register_one_hit() {
                 .unwrap();
             let expected = &node.tmp.as_ref().unwrap().text.replace("\\n", "\n");
             assert!(!expected.is_empty());
-            assert!(items.iter().any(|i| i.path.ends_with(suffix) && matches!(&i.kind, Kind::Text { text, .. } if text == expected)), "{app}: {suffix}");
+            assert!(
+                items.iter().any(|i| i.path.ends_with(suffix)
+                    && matches!(
+                        &i.kind,
+                        Kind::Text { text, .. } if text == expected
+                    )),
+                "{app}: {suffix}"
+            );
         };
         check("/ActionButton/ButtonText");
         if app == "CrashNakami" {
@@ -2711,7 +2718,13 @@ fn webcam_window_shows_ame_frame() {
             ..Default::default()
         },
     );
-    assert!(items.iter().any(|i| matches!(&i.kind, Kind::Image { sprite: Some(s), .. } if s.png == "../tex/stream_ame_idle_normal_004_2.png")), "кадр Аме в окне");
+    assert!(
+        items.iter().any(|i| matches!(
+            &i.kind,
+            Kind::Image { sprite: Some(s), .. } if s.png == "../tex/stream_ame_idle_normal_004_2.png"
+        )),
+        "кадр Аме в окне"
+    );
     assert!(
         !items.iter().any(|i| i.path.ends_with("/BG_screensaver")),
         "заставка скрыта"
@@ -2728,7 +2741,16 @@ fn webcam_window_shows_ame_frame() {
             ..Default::default()
         },
     );
-    let ame = side.iter().find(|i| matches!(&i.kind, Kind::Image { sprite: Some(s), .. } if s.png == "../tex/stream_ame_hair_side_000.png")).expect("кадр hair_side").rect;
+    let ame = side
+        .iter()
+        .find(|i| {
+            matches!(
+                &i.kind,
+                Kind::Image { sprite: Some(s), .. } if s.png == "../tex/stream_ame_hair_side_000.png"
+            )
+        })
+        .expect("кадр hair_side")
+        .rect;
     assert!(
         ame.x >= r.x && ame.x + ame.w <= r.x + r.w && ame.y >= r.y && ame.y + ame.h <= r.y + r.h,
         "hair_side вылезает за окно: {ame:?} / {r:?}"
@@ -2760,7 +2782,16 @@ fn webcam_ame_and_bg_follow_set_image_scale() {
     let scale = (nakami.w / 348.0).max(nakami.h / 227.0).ceil().max(1.0);
     let (ew, eh) = (348.0 * scale, 227.0 * scale);
     assert_eq!(scale, 2.0, "для окна 716×508 `ScaleToParent` даёт 2: {nakami:?}");
-    let ame = items.iter().find(|i| matches!(&i.kind, Kind::Image { sprite: Some(s), .. } if s.png.ends_with("stream_ame_idle_normal_004_2.png"))).expect("Аме нарисована").rect;
+    let ame = items
+        .iter()
+        .find(|i| {
+            matches!(
+                &i.kind,
+                Kind::Image { sprite: Some(s), .. } if s.png.ends_with("stream_ame_idle_normal_004_2.png")
+            )
+        })
+        .expect("Аме нарисована")
+        .rect;
     let bg = items
         .iter()
         .find(|i| i.path.ends_with("/BG"))

@@ -800,9 +800,10 @@ mod tests {
                 let active = runner.current.as_mut().unwrap();
                 assert!(!travel_tick(active, &mut queue, &mut hold, now, true));
                 assert_eq!(queue.len(), 1);
-                assert!(
-                    matches!(active.dialogue.as_ref().unwrap().current(), Some(needy::dialogue::Step::Say(l)) if l.id == *id)
-                );
+                assert!(matches!(
+                    active.dialogue.as_ref().unwrap().current(),
+                    Some(needy::dialogue::Step::Say(l)) if l.id == *id
+                ));
                 assert!(runner.advance());
                 recording_departure(runner.current.as_mut().unwrap(), &mut queue, &mut hold, now);
             }

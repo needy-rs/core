@@ -684,9 +684,10 @@ mod tests {
         assert_eq!(fx.last(), Some(&(61600, Fx::Drain(DrainKind::Tweets))));
         let event = "Scenario_horror_day2_day";
         assert_eq!(event_duration_ms(event, &st, true), 66000);
-        assert!(
-            matches!(shader_ops(event).as_slice(), [(66000, Fx::Shader { op, weight, .. })] if op == "anmaku" && *weight == 0.3)
-        );
+        assert!(matches!(
+            shader_ops(event).as_slice(),
+            [(66000, Fx::Shader { op, weight, .. })] if op == "anmaku" && *weight == 0.3
+        ));
     }
 
     #[test]
@@ -747,9 +748,10 @@ mod tests {
 
     #[test]
     fn event_cond_filters_ops_by_flags_and_stats() {
-        let ops: Vec<Value> = serde_json::from_str(
-            r#"[["se","SE_A","isHorror"],["window","W","stat:Stress>=10"],["tweet","T","unknown"],["wait","100","isHorror"],["window","Darkness"]]"#,
-        )
+        let ops: Vec<Value> = serde_json::from_str(concat!(
+            r#"[["se","SE_A","isHorror"],["window","W","stat:Stress>=10"],"#,
+            r#"["tweet","T","unknown"],["wait","100","isHorror"],["window","Darkness"]]"#,
+        ))
         .unwrap();
         let mut st = StatusManager::new();
         st.set(crate::status::StatusType::Stress, 10);
@@ -1129,9 +1131,10 @@ mod shader_tests {
         let v = shader_ops("Action_HaishinStart");
 
         assert_eq!(v.len(), 2, "{v:?}");
-        assert!(
-            matches!(&v[0].1, Fx::Shader { op, kind, cond: Some(c), .. } if op == "set" && kind == "Invert" && c == "Darkness")
-        );
+        assert!(matches!(
+            &v[0].1,
+            Fx::Shader { op, kind, cond: Some(c), .. } if op == "set" && kind == "Invert" && c == "Darkness"
+        ));
         assert_eq!(v[0].0, 0);
         assert!(
             matches!(&v[1].1, Fx::Shader { op, weight: 1.0, cond: Some(c), .. } if op == "weight" && c == "Darkness")

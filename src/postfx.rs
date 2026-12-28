@@ -229,13 +229,13 @@ fn renderer_order(name: &str, p: &Value) -> u8 {
 fn dizziness(p: &Value, strength: &str) -> String {
     let intensity = fnum(pf(p, "intensity", 0.0));
     format!(
-        "{{ float a = {intensity} * {strength} * 0.05; u += vec2(sin(u.y*9.0 + time*2.0), cos(u.x*9.0 + time*2.0)) * a; }}"
+        "{{ float a = {intensity} * {strength} * 0.05; \
+            u += vec2(sin(u.y*9.0 + time*2.0), cos(u.x*9.0 + time*2.0)) * a; }}"
     )
 }
 
 fn component(name: &str, p: &Value) -> String {
     match name {
-
         "LensDistortion" => {
             let inten = pf(p, "intensity", 0.0);
             let xm = pf(p, "xMultiplier", 1.0);
@@ -243,8 +243,12 @@ fn component(name: &str, p: &Value) -> String {
             let scale = pf(p, "scale", 1.0);
             let c = vec2(p, "center", [0.5, 0.5]);
             format!(
-                "{{ vec2 d = u - {c}; float r2 = dot(d,d); float k = 1.0 + {} * r2 * {}; u = {c} + vec2(d.x/{}, d.y/{}) * k; }}",
-                fnum(inten), fnum(scale), fnum(xm.max(0.001)), fnum(ym.max(0.001))
+                "{{ vec2 d = u - {c}; float r2 = dot(d,d); float k = 1.0 + {} * r2 * {}; \
+                    u = {c} + vec2(d.x/{}, d.y/{}) * k; }}",
+                fnum(inten),
+                fnum(scale),
+                fnum(xm.max(0.001)),
+                fnum(ym.max(0.001))
             )
         }
         "Warp" => {
@@ -261,7 +265,10 @@ fn component(name: &str, p: &Value) -> String {
             let noise = pf(p, "noiseScale", 0.05);
             format!(
                 "{{ u.x += sin(u.y * {} * 6.2831 + time * {} * 6.2831) * {} * {}; }}",
-                fnum(uv), fnum(speed), fnum(noise), fnum(inten)
+                fnum(uv),
+                fnum(speed),
+                fnum(noise),
+                fnum(inten)
             )
         }
         "Dizziness" => dizziness(p, "1.0"),
@@ -276,8 +283,10 @@ fn component(name: &str, p: &Value) -> String {
             let inten = pf(p, "intensity", 0.0);
             let block = pf(p, "blockSize", 32.0).max(1.0);
             format!(
-                "{{ float cells = 800.0 / {}; float row = floor(u.y * cells); u.x += (h1(row + floor(time*20.0)) - 0.5) * {} / cells; }}",
-                fnum(block), fnum(inten)
+                "{{ float cells = 800.0 / {}; float row = floor(u.y * cells); \
+                    u.x += (h1(row + floor(time*20.0)) - 0.5) * {} / cells; }}",
+                fnum(block),
+                fnum(inten)
             )
         }
 
@@ -292,13 +301,19 @@ fn component(name: &str, p: &Value) -> String {
             } else {
                 let shift = fnum(shift);
                 format!(
-                    "float cells = 800.0 / {}; vec2 cell = floor(u * cells); float n = h2(cell + floor(time*20.0)); vec2 off = vec2((n-0.5)*{shift}, 0.0); vec3 s; s.r = texture2D(Texture, u + off + vec2({shift},0.0)).r; s.g = texture2D(Texture, u + off).g; s.b = texture2D(Texture, u + off - vec2({shift},0.0)).b;",
+                    "float cells = 800.0 / {}; vec2 cell = floor(u * cells); float n = h2(cell + floor(time*20.0)); \
+                        vec2 off = vec2((n-0.5)*{shift}, 0.0); vec3 s; \
+                        s.r = texture2D(Texture, u + off + vec2({shift},0.0)).r; s.g = texture2D(Texture, u + off).g; \
+                        s.b = texture2D(Texture, u + off - vec2({shift},0.0)).b;",
                     fnum(block)
                 )
             };
             format!(
-                "{{ {sample} float l = dot(s, vec3(0.299,0.587,0.114)); s = mix(vec3(l), s, {}) * {}; col = mix(col, s, clamp({},0.0,1.0)); }}",
-                fnum(sat), fnum(light), fnum(inten)
+                "{{ {sample} float l = dot(s, vec3(0.299,0.587,0.114)); s = mix(vec3(l), s, {}) * {}; \
+                    col = mix(col, s, clamp({},0.0,1.0)); }}",
+                fnum(sat),
+                fnum(light),
+                fnum(inten)
             )
         }
         "ChromaticAberration" => {
@@ -337,7 +352,8 @@ fn component(name: &str, p: &Value) -> String {
             let inten = pf(p, "intensity", 0.0);
             let scale = vec2(p, "scale", [10.0, 10.0]);
             format!(
-                "{{ vec2 cell = floor(u * {scale}); float n = h2(cell + floor(time*8.0)); col = mix(col, col*(0.5+n), clamp({}*0.6, 0.0, 1.0)); }}",
+                "{{ vec2 cell = floor(u * {scale}); float n = h2(cell + floor(time*8.0)); \
+                    col = mix(col, col*(0.5+n), clamp({}*0.6, 0.0, 1.0)); }}",
                 fnum(inten)
             )
         }
@@ -345,24 +361,30 @@ fn component(name: &str, p: &Value) -> String {
             let inten = pf(p, "intensity", 0.0);
             let scale = pf(p, "scale", 1.0).max(0.001);
             format!(
-                "{{ vec2 cell = floor(u * {}); float n = h2(cell); float dodge = 1.0 - (1.0-col.r)*(1.0-n); col = mix(col, vec3(dodge), clamp({},0.0,1.0)); }}",
-                fnum(scale), fnum(inten)
+                "{{ vec2 cell = floor(u * {}); float n = h2(cell); float dodge = 1.0 - (1.0-col.r)*(1.0-n); \
+                    col = mix(col, vec3(dodge), clamp({},0.0,1.0)); }}",
+                fnum(scale),
+                fnum(inten)
             )
         }
         "Photopsia" => {
             let inten = pf(p, "intensity", 0.0);
             let grid = pf(p, "gridResolution", 16.0);
             format!(
-                "{{ vec2 cell = floor(u * {}); float n = h2(cell + floor(time*12.0)); float on = step(0.92, n); col += on * {} * vec3(0.9,0.9,1.0); }}",
-                fnum(grid), fnum(inten)
+                "{{ vec2 cell = floor(u * {}); float n = h2(cell + floor(time*12.0)); float on = step(0.92, n); \
+                    col += on * {} * vec3(0.9,0.9,1.0); }}",
+                fnum(grid),
+                fnum(inten)
             )
         }
         "Rainbow" => {
             let inten = pf(p, "intensity", 0.0);
             let scale = vec2(p, "scale", [1.0, 1.0]);
             format!(
-                "{{ vec3 rc = 0.5 + 0.5*cos(6.2831*(vec3(0.0,0.333,0.667) + u.x*{}.x + time*0.1)); col = mix(col, col*rc*1.5, clamp({},0.0,1.0)); }}",
-                scale, fnum(inten)
+                "{{ vec3 rc = 0.5 + 0.5*cos(6.2831*(vec3(0.0,0.333,0.667) + u.x*{}.x + time*0.1)); \
+                    col = mix(col, col*rc*1.5, clamp({},0.0,1.0)); }}",
+                scale,
+                fnum(inten)
             )
         }
         "HappyParticle" => {
@@ -376,14 +398,20 @@ fn component(name: &str, p: &Value) -> String {
             let inten = pf(p, "intensity", 0.0);
             let clamp = pf(p, "clamp", 0.05);
             format!(
-                "{{ float px = {} * 0.25; vec3 b = col; b += texture2D(Texture,u-vec2(px,0.0)).rgb; b += texture2D(Texture,u-vec2(2.0*px,0.0)).rgb; b += texture2D(Texture,u-vec2(3.0*px,0.0)).rgb; b += texture2D(Texture,u-vec2(4.0*px,0.0)).rgb; col = mix(col, b/5.0, clamp({},0.0,1.0)); }}",
-                fnum(clamp), fnum(inten)
+                "{{ float px = {} * 0.25; vec3 b = col; b += texture2D(Texture,u-vec2(px,0.0)).rgb; \
+                    b += texture2D(Texture,u-vec2(2.0*px,0.0)).rgb; b += texture2D(Texture,u-vec2(3.0*px,0.0)).rgb; \
+                    b += texture2D(Texture,u-vec2(4.0*px,0.0)).rgb; col = mix(col, b/5.0, clamp({},0.0,1.0)); }}",
+                fnum(clamp),
+                fnum(inten)
             )
         }
         "EdgeDetect" => {
             let inten = pf(p, "intensity", 0.0);
             format!(
-                "{{ vec2 px = vec2(1.0/640.0,1.0/360.0); vec3 dx = texture2D(Texture,u+vec2(px.x,0.0)).rgb - texture2D(Texture,u-vec2(px.x,0.0)).rgb; vec3 dy = texture2D(Texture,u+vec2(0.0,px.y)).rgb - texture2D(Texture,u-vec2(0.0,px.y)).rgb; float e = clamp(length(dx)+length(dy), 0.0, 1.0); col = mix(col, vec3(e), clamp({},0.0,1.0)); }}",
+                "{{ vec2 px = vec2(1.0/640.0,1.0/360.0); \
+                    vec3 dx = texture2D(Texture,u+vec2(px.x,0.0)).rgb - texture2D(Texture,u-vec2(px.x,0.0)).rgb; \
+                    vec3 dy = texture2D(Texture,u+vec2(0.0,px.y)).rgb - texture2D(Texture,u-vec2(0.0,px.y)).rgb; \
+                    float e = clamp(length(dx)+length(dy), 0.0, 1.0); col = mix(col, vec3(e), clamp({},0.0,1.0)); }}",
                 fnum(inten)
             )
         }
@@ -391,8 +419,11 @@ fn component(name: &str, p: &Value) -> String {
             let inten = pf(p, "intensity", 0.0);
             let width = pf(p, "width", 128.0);
             format!(
-                "{{ float stepx = {} / 800.0; float row = floor(u.y*360.0); float n = h1(row + floor(time*8.0)); vec2 u2 = vec2(floor(u.x/stepx)*stepx + n*stepx, u.y); col = mix(col, texture2D(Texture,u2).rgb, clamp({},0.0,1.0)); }}",
-                fnum(width), fnum(inten)
+                "{{ float stepx = {} / 800.0; float row = floor(u.y*360.0); float n = h1(row + floor(time*8.0)); \
+                    vec2 u2 = vec2(floor(u.x/stepx)*stepx + n*stepx, u.y); \
+                    col = mix(col, texture2D(Texture,u2).rgb, clamp({},0.0,1.0)); }}",
+                fnum(width),
+                fnum(inten)
             )
         }
 
@@ -405,8 +436,11 @@ fn component(name: &str, p: &Value) -> String {
             let sat = pf(p, "saturationShift", 0.0);
             let bright = pf(p, "brightnessShift", 0.0);
             format!(
-                "{{ vec3 hsv = rgb2hsv(col); hsv.x = fract(hsv.x + {}); hsv.y = clamp(hsv.y + {}, 0.0, 1.0); hsv.z = clamp(hsv.z + {}, 0.0, 8.0); col = hsv2rgb(hsv); }}",
-                fnum(hue), fnum(sat), fnum(bright)
+                "{{ vec3 hsv = rgb2hsv(col); hsv.x = fract(hsv.x + {}); hsv.y = clamp(hsv.y + {}, 0.0, 1.0); \
+                    hsv.z = clamp(hsv.z + {}, 0.0, 8.0); col = hsv2rgb(hsv); }}",
+                fnum(hue),
+                fnum(sat),
+                fnum(bright)
             )
         }
         "ColorAdjustments" => {
@@ -415,8 +449,11 @@ fn component(name: &str, p: &Value) -> String {
             let sat = pf(p, "saturation", 0.0);
             let (filter, _) = vec4(p, "colorFilter", [1.0, 1.0, 1.0, 1.0]);
             format!(
-                "{{ col *= vec3({filter}); col *= pow(2.0, {}); float l = dot(col, vec3(0.299,0.587,0.114)); col = mix(vec3(l), col, 1.0 + {}); col = (col - 0.5) * max(1.0 + {}, 0.0) + 0.5; }}",
-                fnum(expo), fnum(sat), fnum(contrast)
+                "{{ col *= vec3({filter}); col *= pow(2.0, {}); float l = dot(col, vec3(0.299,0.587,0.114)); \
+                    col = mix(vec3(l), col, 1.0 + {}); col = (col - 0.5) * max(1.0 + {}, 0.0) + 0.5; }}",
+                fnum(expo),
+                fnum(sat),
+                fnum(contrast)
             )
         }
         "Vignette" => {
@@ -430,15 +467,18 @@ fn component(name: &str, p: &Value) -> String {
                 "1.0"
             };
             format!(
-                "{{ vec2 d = (u - {c}) * vec2({aspect}, 1.0); float dist = clamp(length(d)*1.6, 0.0, 1.0); float v = smoothstep(1.0 - {}, 1.0, dist) * {}; col = mix(col, vec3({color}), v); }}",
-                fnum(smooth), fnum(inten)
+                "{{ vec2 d = (u - {c}) * vec2({aspect}, 1.0); float dist = clamp(length(d)*1.6, 0.0, 1.0); \
+                    float v = smoothstep(1.0 - {}, 1.0, dist) * {}; col = mix(col, vec3({color}), v); }}",
+                fnum(smooth),
+                fnum(inten)
             )
         }
         "SinPattern" => {
             let inten = pf(p, "intensity", 0.0);
             let scale = vec2(p, "scale", [1.0, 1.0]);
             format!(
-                "{{ float s = sin((u.x*{}.x + u.y*{}.y) * 6.2831 + time*2.0) * 0.5 + 0.5; col *= 1.0 + {} * (s - 0.5); }}",
+                "{{ float s = sin((u.x*{}.x + u.y*{}.y) * 6.2831 + time*2.0) * 0.5 + 0.5; col *= 1.0 + {} * (s - 0.5); \
+                    }}",
                 scale, scale, fnum(inten)
             )
         }
@@ -446,7 +486,8 @@ fn component(name: &str, p: &Value) -> String {
             let (sh, _) = vec4(p, "shadows", [0.5, 0.5, 0.5, 1.0]);
             let (hi, _) = vec4(p, "highlights", [0.5, 0.5, 0.5, 1.0]);
             format!(
-                "{{ float l = dot(col, vec3(0.299,0.587,0.114)); vec3 t = mix(vec3({sh}), vec3({hi}), l); col += (t - 0.5) * 0.25; }}"
+                "{{ float l = dot(col, vec3(0.299,0.587,0.114)); vec3 t = mix(vec3({sh}), vec3({hi}), l); \
+                    col += (t - 0.5) * 0.25; }}"
             )
         }
         "WhiteBalance" => {
@@ -454,7 +495,9 @@ fn component(name: &str, p: &Value) -> String {
             let tint = pf(p, "tint", 0.0);
             format!(
                 "{{ col.r *= 1.0 + {} * 0.1; col.b *= 1.0 - {} * 0.1; col.g *= 1.0 + {} * 0.1; }}",
-                fnum(temp), fnum(temp), fnum(tint)
+                fnum(temp),
+                fnum(temp),
+                fnum(tint)
             )
         }
         "ShadowsMidtonesHighlights" => {
@@ -466,30 +509,45 @@ fn component(name: &str, p: &Value) -> String {
             let hs = pf(p, "highlightsStart", 0.55);
             let he = pf(p, "highlightsEnd", 1.0);
             format!(
-                "{{ float l = dot(col, vec3(0.299,0.587,0.114)); float sw = 1.0 - smoothstep({}, {}, l); float hw = smoothstep({}, {}, l); float mw = max(1.0 - sw - hw, 0.0); vec3 tint = vec3({sh})*sw + vec3({mid})*mw + vec3({hi})*hw; float off = {sa}*sw + {ma}*mw + {ha}*hw; col = col * tint + off * 0.1; }}",
-                fnum(ss), fnum(se.max(ss + 0.001)), fnum(hs), fnum(he.max(hs + 0.001))
+                "{{ float l = dot(col, vec3(0.299,0.587,0.114)); float sw = 1.0 - smoothstep({}, {}, l); \
+                    float hw = smoothstep({}, {}, l); float mw = max(1.0 - sw - hw, 0.0); \
+                    vec3 tint = vec3({sh})*sw + vec3({mid})*mw + vec3({hi})*hw; \
+                    float off = {sa}*sw + {ma}*mw + {ha}*hw; col = col * tint + off * 0.1; }}",
+                fnum(ss),
+                fnum(se.max(ss + 0.001)),
+                fnum(hs),
+                fnum(he.max(hs + 0.001))
             )
         }
         "ChannelMixer" => {
             let m = |k: &str, d: f32| fnum(pf(p, k, d) / 100.0);
             format!(
                 "{{ col = vec3(dot(col, vec3({},{},{})), dot(col, vec3({},{},{})), dot(col, vec3({},{},{}))); }}",
-                m("redOutRedIn", 100.0), m("redOutGreenIn", 0.0), m("redOutBlueIn", 0.0),
-                m("greenOutRedIn", 0.0), m("greenOutGreenIn", 100.0), m("greenOutBlueIn", 0.0),
-                m("blueOutRedIn", 0.0), m("blueOutGreenIn", 0.0), m("blueOutBlueIn", 100.0)
+                m("redOutRedIn", 100.0),
+                m("redOutGreenIn", 0.0),
+                m("redOutBlueIn", 0.0),
+                m("greenOutRedIn", 0.0),
+                m("greenOutGreenIn", 100.0),
+                m("greenOutBlueIn", 0.0),
+                m("blueOutRedIn", 0.0),
+                m("blueOutGreenIn", 0.0),
+                m("blueOutBlueIn", 100.0)
             )
         }
-        "ColorCurves" => {
-
-            "{ float l = clamp(dot(col, vec3(0.299,0.587,0.114)), 0.0, 1.0); float l2 = curveMaster(l); col *= l2 / max(l, 0.001); }".to_string()
-        }
+        "ColorCurves" => "{ float l = clamp(dot(col, vec3(0.299,0.587,0.114)), 0.0, 1.0); float l2 = curveMaster(l); \
+                col *= l2 / max(l, 0.001); }"
+            .to_string(),
         "Bloom" => {
             let threshold = pf(p, "threshold", 0.9);
             let inten = pf(p, "intensity", 0.0);
             let (tint, _) = vec4(p, "tint", [1.0, 1.0, 1.0, 1.0]);
             format!(
-                "{{ vec3 g = vec3(0.0); for (int i = 0; i < 8; i++) {{ float a = float(i) * 0.785398; vec2 o = vec2(cos(a), sin(a)) * 0.01; g += max(texture2D(Texture, u + o).rgb - vec3({}), 0.0); }} g = g / 8.0; col += g * {} * vec3({}); }}",
-                fnum(threshold), fnum(inten), tint
+                "{{ vec3 g = vec3(0.0); for (int i = 0; i < 8; i++) {{ float a = float(i) * 0.785398; \
+                    vec2 o = vec2(cos(a), sin(a)) * 0.01; g += max(texture2D(Texture, u + o).rgb - vec3({}), 0.0); \
+                    }} g = g / 8.0; col += g * {} * vec3({}); }}",
+                fnum(threshold),
+                fnum(inten),
+                tint
             )
         }
         _ => String::new(),
@@ -579,7 +637,8 @@ pub fn fragment_source(effect: &str) -> Option<String> {
         if single["name"] == "Dizziness" {
             let warp = dizziness(&single["params"], "clamp(weight, 0.0, 1.0)");
             return Some(format!(
-                "{FRAG_HEADER}void main() {{\nvec2 u = uv;\n{warp}\ngl_FragColor = vec4(texture2D(Texture, u).rgb, 1.0);\n}}\n"
+                "{FRAG_HEADER}void main() {{\nvec2 u = uv;\n{warp}\ngl_FragColor = vec4(texture2D(Texture, u).rgb, \
+                    1.0);\n}}\n"
             ));
         }
     }
@@ -628,8 +687,12 @@ pub fn fragment_source(effect: &str) -> Option<String> {
         "{FRAG_HEADER}\
 float h1(float n) {{ return fract(sin(n) * 43758.5453); }}\n\
 float h2(vec2 p) {{ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }}\n\
-vec3 rgb2hsv(vec3 c) {{ float mx = max(c.r, max(c.g, c.b)); float mn = min(c.r, min(c.g, c.b)); float d = mx - mn; float h = 0.0; if (d > 0.0001) {{ if (mx == c.r) h = mod((c.g - c.b) / d, 6.0); else if (mx == c.g) h = (c.b - c.r) / d + 2.0; else h = (c.r - c.g) / d + 4.0; }} float s = mx <= 0.0001 ? 0.0 : d / mx; return vec3(h / 6.0, s, mx); }}\n\
-vec3 hsv2rgb(vec3 c) {{ vec3 p = abs(fract(c.xxx + vec3(0.0, 0.666667, 0.333333)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }}\n\
+vec3 rgb2hsv(vec3 c) {{ float mx = max(c.r, max(c.g, c.b)); float mn = min(c.r, min(c.g, c.b)); float d = mx - mn; \
+    float h = 0.0; if (d > 0.0001) {{ if (mx == c.r) h = mod((c.g - c.b) / d, 6.0); \
+    else if (mx == c.g) h = (c.b - c.r) / d + 2.0; else h = (c.r - c.g) / d + 4.0; \
+    }} float s = mx <= 0.0001 ? 0.0 : d / mx; return vec3(h / 6.0, s, mx); }}\n\
+vec3 hsv2rgb(vec3 c) {{ vec3 p = abs(fract(c.xxx + vec3(0.0, 0.666667, 0.333333)) * 6.0 - 3.0); \
+    return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }}\n\
 float curveSegment(float x, vec3 a, vec3 b) {{\n\
     float width = b.x - a.x;\n\
     float t = (x - a.x) / width;\n\

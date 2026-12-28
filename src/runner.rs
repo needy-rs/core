@@ -703,8 +703,13 @@ impl Runner {
     }
 
     pub fn advance_with_reply(&mut self, g: &mut Game) -> u32 {
-        let last_tutorial_line = self.current.as_ref().is_some_and(|a| a.event == FIRST_STAMP_DAY
-            && matches!(a.dialogue.as_ref().and_then(|d| d.current()), Some(crate::dialogue::Step::Say(line)) if line.id == "Day1_JINE009"));
+        let last_tutorial_line = self.current.as_ref().is_some_and(|a| {
+            a.event == FIRST_STAMP_DAY
+                && matches!(
+                    a.dialogue.as_ref().and_then(|d| d.current()),
+                    Some(crate::dialogue::Step::Say(line)) if line.id == "Day1_JINE009"
+                )
+        });
         if !self.advance() {
             return 0;
         }
@@ -1806,9 +1811,10 @@ mod tests {
         }
         assert_eq!(r.choose(&mut g, 0).unwrap().id, "Event_Okusan002_Option1");
         for id in ["Event_Okusan004", "Event_Okusan005"] {
-            assert!(
-                matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(line)) if line.id == id)
-            );
+            assert!(matches!(
+                r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+                Some(Step::Say(line)) if line.id == id
+            ));
             assert!(r.finish(&mut g).is_none());
             assert!(!g.windows.is_app_open("GoOut"));
             r.advance();
@@ -1844,9 +1850,10 @@ mod tests {
                 .iter()
                 .any(|(_, fx)| matches!(fx, Fx::Shader { kind, .. } if kind == "Otona")));
             assert!(!g.moved);
-            assert!(
-                matches!(a.dialogue.as_ref().unwrap().current(), Some(Step::Say(line)) if line.id == "Event_LoveJINE_JINE002")
-            );
+            assert!(matches!(
+                a.dialogue.as_ref().unwrap().current(),
+                Some(Step::Say(line)) if line.id == "Event_LoveJINE_JINE002"
+            ));
             assert!(r.finish(&mut g).is_none());
             assert_eq!(g.status.get(StatusType::MadeLoveCounter), count);
             r.advance();
@@ -2073,9 +2080,10 @@ mod tests {
             .iter()
             .position(|(_, f)| matches!(f, Fx::Shader { kind, .. } if kind == "Psyche"))
             .unwrap();
-        assert!(
-            matches!(&fx[psyche + 1], (32050, Fx::Shader { op, dur, ease, .. }) if op == "calm" && *dur == 16.0 && ease == "Linear")
-        );
+        assert!(matches!(
+            &fx[psyche + 1],
+            (32050, Fx::Shader { op, dur, ease, .. }) if op == "calm" && *dur == 16.0 && ease == "Linear"
+        ));
         let gate = fx
             .iter()
             .position(|(_, f)| matches!(f, Fx::Drain(actionfx::DrainKind::Tweets)))
@@ -2654,9 +2662,10 @@ mod tests {
             assert!(r.finish(&mut g).is_none());
             let a = r.current.as_ref().unwrap();
             assert_eq!(a.branch_duration_ms(), 1100);
-            assert!(
-                matches!(a.dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == format!("Event_Pudding_JINE_Respond_{index:03}"))
-            );
+            assert!(matches!(
+                a.dialogue.as_ref().unwrap().current(),
+                Some(Step::Say(l)) if l.id == format!("Event_Pudding_JINE_Respond_{index:03}")
+            ));
             assert_eq!(g.status.get(StatusType::Stress), before);
             assert!(r.advance());
             r.finish(&mut g).unwrap();
@@ -2751,7 +2760,10 @@ mod tests {
         r.choose(&mut g, 0);
 
         assert!(
-            matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == "Event_Sea_JINE003"),
+            matches!(
+                r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+                Some(Step::Say(l)) if l.id == "Event_Sea_JINE003"
+            ),
             "{:?}",
             r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current()
         );
@@ -2788,9 +2800,10 @@ mod tests {
             r.current.as_ref().unwrap().branch_duration_ms(),
             wait_ms("Constants.FAST")
         );
-        assert!(
-            matches!(r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(), Some(Step::Say(l)) if l.id == "Event_Sea_JINE004")
-        );
+        assert!(matches!(
+            r.current.as_ref().unwrap().dialogue.as_ref().unwrap().current(),
+            Some(Step::Say(l)) if l.id == "Event_Sea_JINE004"
+        ));
         assert!(!g.shortcuts_enabled);
         assert!(r.take_branch_fx().is_empty());
         r.advance();
