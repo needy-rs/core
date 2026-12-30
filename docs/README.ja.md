@@ -43,13 +43,13 @@ Linux ポータブル版（`docker compose run --rm linux`）の `needy` と `as
 - Docker + Compose + Buildx (`linux/amd64`)
 - 素材とテキストを取り出すための、お手持ちの **NEEDY GIRL OVERDOSE**
 - 素材の書き出しに使う [AssetRipper](https://github.com/AssetRipper/AssetRipper)
-- `Assembly-CSharp.dll` と `NGO.dll` の逆コンパイルに使う ILSpy（`ilspycmd`）
+- `Assembly-CSharp.dll` の逆コンパイルに使う ILSpy（`ilspycmd`）
 - ローカル開発のみ：Rust + Cargo、Python 3 + PyYAML + Pillow + tqdm、FFmpeg
 
 ### 準備と起動
 
 1. AssetRipper でインストール済みのゲームを `assets_export/ExportedProject/Assets` に書き出します。
-2. `Windose_Data/Managed/` の `Assembly-CSharp.dll` と `NGO.dll` を逆コンパイルし、[名前空間ごとのディレクトリ構成](../AGENTS.md#setup-what-to-take-from-the-game)を保ったまま `decomp/` に出力します。
+2. `Windose_Data/Managed/` の `Assembly-CSharp.dll` を逆コンパイルし、[名前空間ごとのディレクトリ構成](../AGENTS.md#setup-what-to-take-from-the-game)を保ったまま `decomp/` に出力します。
 3. リポジトリのルートで Compose のビルドまたはテストを実行します。`data/.bootstrap-files` がない場合や記録済みファイルが欠落または空の場合、bootstrap が自動実行されます。手動で再生成する場合：
 
    ```bash

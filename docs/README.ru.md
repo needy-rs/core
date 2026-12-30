@@ -43,13 +43,13 @@
 - Docker + Compose + Buildx (`linux/amd64`)
 - Своя копия **NEEDY GIRL OVERDOSE** для извлечения ресурсов и текстов
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper) для экспорта ресурсов
-- ILSpy (`ilspycmd`) для декомпиляции `Assembly-CSharp.dll` и `NGO.dll`
+- ILSpy (`ilspycmd`) для декомпиляции `Assembly-CSharp.dll`
 - Только для локальной разработки: Rust + Cargo, Python 3 + PyYAML + Pillow + tqdm, FFmpeg
 
 ### Подготовка и запуск
 
 1. Экспортируйте установленную игру с помощью AssetRipper в `assets_export/ExportedProject/Assets`.
-2. Декомпилируйте `Assembly-CSharp.dll` и `NGO.dll` из `Windose_Data/Managed/` в `decomp/`. Сохраните [структуру каталогов пространств имён](../AGENTS.md#setup-what-to-take-from-the-game).
+2. Декомпилируйте `Assembly-CSharp.dll` из `Windose_Data/Managed/` в `decomp/`. Сохраните [структуру каталогов пространств имён](../AGENTS.md#setup-what-to-take-from-the-game).
 3. Запустите нужную сборку или тесты через Compose из корня проекта. Bootstrap запустится сам при первом запуске и при потере или обнулении файлов. Старые данные без `data/.bootstrap-files` пересоздаются один раз. После изменения исходных файлов игры можно запустить подготовку вручную:
 
    ```bash

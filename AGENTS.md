@@ -63,7 +63,7 @@ copy.
 
 ### 1. Decompiled C# -> `decomp/`
 
-Decompile `Assembly-CSharp.dll` and `NGO.dll` from the game's managed folder
+Decompile `Assembly-CSharp.dll` from the game's managed folder
 `<install>/Windose_Data/Managed/` (on Linux Steam usually
 `~/.local/share/Steam/steamapps/common/NEEDY GIRL OVERDOSE/Windose_Data/Managed/`).
 Use ILSpy / `ilspycmd` and keep namespace folders, writing into the repository

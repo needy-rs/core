@@ -53,7 +53,7 @@ Both games ran separately on the same Linux machine: `Windose.exe` under Wine an
 - Docker + Compose + Buildx (`linux/amd64`)
 - a copy of **NEEDY GIRL OVERDOSE** (for assets and text);
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper) for asset export;
-- ILSpy (`ilspycmd`) for decompiling `Assembly-CSharp.dll` and `NGO.dll`;
+- ILSpy (`ilspycmd`) for decompiling `Assembly-CSharp.dll`;
 - For local development only: Rust + Cargo, Python 3 + PyYAML + Pillow + tqdm, FFmpeg
 
 ### Reproducible builds
@@ -67,7 +67,7 @@ For a byte comparison keep the source revision, Rust toolchain, linker, build pa
 ### Prepare, build, and run
 
 1. Export your installed copy with AssetRipper into `assets_export/ExportedProject/Assets`.
-2. Decompile `Assembly-CSharp.dll` and `NGO.dll` from `Windose_Data/Managed/` into `decomp/`, keeping namespace directories. See [the input layout in `AGENTS.md`](AGENTS.md#setup-what-to-take-from-the-game) for the required paths.
+2. Decompile `Assembly-CSharp.dll` from `Windose_Data/Managed/` into `decomp/`, keeping namespace directories. See [the input layout in `AGENTS.md`](AGENTS.md#setup-what-to-take-from-the-game) for the required paths.
 3. Run the desired Compose build or test below from the repository root. It runs bootstrap automatically on first use and if recorded files are missing or empty. Older exports without `data/.bootstrap-files` are regenerated once. To force a refresh after changing the game inputs:
 
    ```bash
