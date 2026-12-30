@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -8,6 +9,35 @@ from time import monotonic
 
 TOOLS = Path(__file__).resolve().parents[1]
 EXPORT = Path("assets_export/ExportedProject/Assets")
+OUTPUTS = Path("data/.bootstrap-files")
+
+
+def record_outputs():
+    tables = sorted(Path("data").glob("*.json"))
+    assets = sorted(p for p in Path("assets").rglob("*") if p.is_file())
+    if not assets or Path("data/scene_main.json") not in tables:
+        raise SystemExit("Bootstrap did not produce the main scene and assets.")
+    files = [p.as_posix() for p in tables + assets]
+    temp = OUTPUTS.with_suffix(".tmp")
+    temp.write_text(json.dumps(files), encoding="utf-8")
+    temp.replace(OUTPUTS)
+    return len(tables), len(assets)
+
+
+def outputs_ready():
+    try:
+        files = json.loads(OUTPUTS.read_text(encoding="utf-8"))
+        return (
+            isinstance(files, list)
+            and "data/scene_main.json" in files
+            and any(name.startswith("assets/") for name in files if isinstance(name, str))
+            and all(
+                isinstance(name, str) and os.path.isfile(name) and os.path.getsize(name)
+                for name in files
+            )
+        )
+    except (OSError, ValueError):
+        return False
 
 
 def poketter_icons():
@@ -96,6 +126,7 @@ def bootstrap(verbose=False):
         raise SystemExit(
             f'Install dependencies with "{sys.executable}" -m pip install pyyaml pillow'
         )
+    OUTPUTS.unlink(missing_ok=True)
     for directory in (
         "data",
         "assets/audio",
@@ -175,8 +206,7 @@ def bootstrap(verbose=False):
                 step()
             else:
                 run_step(step, verbose)
-    tables = len(list(Path("data").glob("*.json")))
-    assets = sum(p.is_file() for p in Path("assets").rglob("*"))
+    tables, assets = record_outputs()
     print(
         f"{paint('Ready', '1;92')}  /  {tables} JSON  /  {assets} "
         f"assets  /  {monotonic() - started:.1f}s",

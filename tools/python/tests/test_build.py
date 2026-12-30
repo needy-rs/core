@@ -2,10 +2,51 @@ import hashlib
 import struct
 import tempfile
 import unittest
+from contextlib import chdir
 from pathlib import Path
 from unittest.mock import patch
 
+from tools.python import bootstrap, build
 from tools.python.build import android_manifest, checksums, finish_bundle, publish
+
+
+class BootstrapTest(unittest.TestCase):
+    def test_build_prepares_once_and_repairs_incomplete_outputs(self):
+        def generate(*args):
+            Path("data").mkdir(exist_ok=True)
+            Path("assets/scene").mkdir(parents=True, exist_ok=True)
+            Path("data/scene_main.json").write_text("{}")
+            Path("data/apps.json").write_text("{}")
+            Path("assets/scene/test.png").write_bytes(b"image")
+            bootstrap.record_outputs()
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            chdir(tmp),
+            patch.object(build, "run", side_effect=generate) as run,
+            patch.object(build, "linux"),
+            patch.object(build, "windows"),
+            patch.object(build, "android"),
+        ):
+            build.build("all", "both", None)
+            run.assert_called_once_with(build.sys.executable, "tools/python/bootstrap.py")
+            build.build("linux", "both", None)
+            self.assertEqual(run.call_count, 1)
+            Path("data/apps.json").unlink()
+            build.build("windows", "both", None)
+            Path("assets/scene/test.png").write_bytes(b"")
+            build.build("android", "both", None)
+            self.assertEqual(run.call_count, 3)
+
+    def test_interrupted_bootstrap_is_retried_before_tests(self):
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp), patch.object(build, "run") as run:
+            Path("data").mkdir()
+            Path("data/scene_main.json").write_text("{}")
+            Path("assets/scene").mkdir(parents=True)
+            run.side_effect = SystemExit("Missing decomp/ngov3")
+            with self.assertRaisesRegex(SystemExit, "Missing decomp"):
+                build.build("test", [], None)
+            run.assert_called_once_with(build.sys.executable, "tools/python/bootstrap.py")
 
 
 class ReleaseTest(unittest.TestCase):

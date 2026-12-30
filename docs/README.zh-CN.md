@@ -50,7 +50,7 @@
 
 1. 用 AssetRipper 将已安装的游戏导出到 `assets_export/ExportedProject/Assets`。
 2. 将 `Windose_Data/Managed/` 下的 `Assembly-CSharp.dll` 和 `NGO.dll` 反编译到 `decomp/`，保留[命名空间目录结构](../AGENTS.md#setup-what-to-take-from-the-game)。
-3. 在仓库根目录生成游戏文件，然后选择下方的构建命令。
+3. 在仓库根目录运行下方的 Compose 构建或测试命令。如果缺少 `data/.bootstrap-files`，或记录的文件缺失或为空，系统会自动运行 bootstrap。手动重新生成时使用：
 
    ```bash
    docker compose run --rm bootstrap

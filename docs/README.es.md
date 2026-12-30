@@ -50,7 +50,7 @@ Ambos juegos se ejecutaron por separado en el mismo equipo Linux: `Windose.exe` 
 
 1. Exporta el juego instalado a `assets_export/ExportedProject/Assets` con AssetRipper.
 2. Descompila `Assembly-CSharp.dll` y `NGO.dll` de `Windose_Data/Managed/` en `decomp/`. Conserva la [estructura de directorios por espacio de nombres](../AGENTS.md#setup-what-to-take-from-the-game).
-3. Genera los archivos del juego desde la raíz del repositorio y elige una compilación abajo.
+3. Ejecuta una compilación o las pruebas con Compose desde la raíz del repositorio. Bootstrap se ejecuta automáticamente si falta `data/.bootstrap-files` o si algún archivo registrado falta o está vacío. Para regenerar los datos manualmente:
 
    ```bash
    docker compose run --rm bootstrap

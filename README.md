@@ -68,7 +68,7 @@ For a byte comparison keep the source revision, Rust toolchain, linker, build pa
 
 1. Export your installed copy with AssetRipper into `assets_export/ExportedProject/Assets`.
 2. Decompile `Assembly-CSharp.dll` and `NGO.dll` from `Windose_Data/Managed/` into `decomp/`, keeping namespace directories. See [the input layout in `AGENTS.md`](AGENTS.md#setup-what-to-take-from-the-game) for the required paths.
-3. Prepare the game files from the repository root. Run the desired build below.
+3. Run the desired Compose build or test below from the repository root. It runs bootstrap automatically on first use and if recorded files are missing or empty. Older exports without `data/.bootstrap-files` are regenerated once. To force a refresh after changing the game inputs:
 
    ```bash
    docker compose run --rm bootstrap

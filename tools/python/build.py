@@ -8,6 +8,7 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from .bootstrap import outputs_ready
 from .packaging import release_windows as win
 from .packaging.compact_assets import compact
 from .packaging.release_windows import finish_bundle
@@ -24,7 +25,9 @@ GID = OWNER.st_gid
 
 
 def run(*args, **kwargs):
-    subprocess.run(args, check=True, **kwargs)
+    result = subprocess.run(args, **kwargs)
+    if result.returncode:
+        raise SystemExit(result.returncode)
 
 
 def build_user():
@@ -226,12 +229,15 @@ def build(command, args, stage):
     if command == "bootstrap":
         run(sys.executable, "tools/python/bootstrap.py", *args)
         return
+    if not outputs_ready():
+        print("Preparing missing or incomplete game data with bootstrap...", flush=True)
+        run(sys.executable, "tools/python/bootstrap.py")
+        if not outputs_ready():
+            raise SystemExit("Bootstrap finished with missing or empty output files.")
     if command == "test":
         run(sys.executable, "-m", "unittest", "discover", "-s", "tools/python")
         run(sys.executable, "tools/python/checks/check_parity.py")
         return
-    if not Path("assets/scene").is_dir() or not Path("data/scene_main.json").is_file():
-        raise SystemExit("Run docker compose run --rm bootstrap first.")
     if command in ("linux", "all"):
         linux(stage)
     if command in ("windows", "all"):
