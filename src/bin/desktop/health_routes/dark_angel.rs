@@ -389,10 +389,7 @@ fn finish_dark_angel(r: Runner, mut g: Game, choice: usize) {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let path = std::path::PathBuf::from(format!(
-        "/tmp/opencode/dark-angel-{}-{choice}-{nonce}.json",
-        std::process::id()
-    ));
+    let path = std::env::temp_dir().join(format!("dark-angel-{}-{choice}-{nonce}.json", std::process::id()));
     settings.save(&path).unwrap();
     drop(settings);
     let settings = Settings::load(&path).unwrap();
