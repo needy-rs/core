@@ -32,7 +32,7 @@
 | Memoria proporcional (PSS) a los 22 s del inicio | ~709 MiB | ~152 MiB |
 | Plataformas | Windows, macOS | Windows, Linux, Android, macOS (sin verificar) |
 
-La versión portátil para Linux (`./tools/release.sh --bundle`) incluye `needy` y `assets/`. El empaquetado guarda una sola copia de cada archivo idéntico y comprime los PNG de las escenas sin pérdidas. Conserva `assets/aliases.json`. El archivo `needy-one` ocupa 1,107 GB y extrae una copia aparte al iniciarse por primera vez. 1 GB = mil millones de bytes.
+La versión portátil para Linux (`docker compose run --rm linux`) incluye `needy` y `assets/`. El empaquetado guarda una sola copia de cada archivo idéntico y comprime los PNG de las escenas sin pérdidas. Conserva `assets/aliases.json`. El archivo `needy-one` ocupa 1,107 GB y extrae una copia aparte al iniciarse por primera vez. 1 GB = mil millones de bytes.
 
 Ambos juegos se ejecutaron por separado en el mismo equipo Linux: `Windose.exe` con Wine y `dist/needy` de forma nativa. Se midió solo el proceso principal a los 22 segundos, sin intervención. Las escenas pueden diferir. El RSS cuenta las páginas compartidas completas y el PSS las reparte entre procesos.
 
@@ -40,80 +40,65 @@ Ambos juegos se ejecutaron por separado en el mismo equipo Linux: `Windose.exe` 
 
 ### Requisitos
 
-- Rust estable y Cargo
-- Python 3, PyYAML y Pillow
+- Docker + Compose + Buildx (`linux/amd64`)
 - Una copia propia de **NEEDY GIRL OVERDOSE** para extraer recursos y textos
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper) para exportar los recursos
 - ILSpy (`ilspycmd`) para descompilar `Assembly-CSharp.dll` y `NGO.dll`
-- `ffmpeg` y `ffprobe` para procesar vídeo y audio
+- Solo para desarrollo local: Rust + Cargo, Python 3 + PyYAML + Pillow + tqdm, FFmpeg
 
 ### Preparación y ejecución
 
 1. Exporta el juego instalado a `assets_export/ExportedProject/Assets` con AssetRipper.
 2. Descompila `Assembly-CSharp.dll` y `NGO.dll` de `Windose_Data/Managed/` en `decomp/`. Conserva la [estructura de directorios por espacio de nombres](../AGENTS.md#setup-what-to-take-from-the-game).
-3. Desde la raíz del repositorio, genera los datos y recursos e inicia la versión de escritorio.
+3. Genera los archivos del juego desde la raíz del repositorio y elige una compilación abajo.
 
    ```bash
-   python3 -m pip install pyyaml pillow tqdm
-   ./tools/bootstrap.sh
-   cargo run --release --bin desktop
+   docker compose run --rm bootstrap
    ```
 
 El script genera `data/*.json` y los recursos necesarios para ejecutar el juego. Incluye las carpetas `_NGO/` en la exportación de AssetRipper para recuperar las imágenes de MyPicture que falten en `assets/scene/pics/`.
 
 La versión de escritorio busca `assets/` en el directorio de trabajo y, si no lo encuentra, junto al ejecutable. Guarda los ajustes en `settings.json` y las partidas en `saves/` dentro del directorio de trabajo.
 
-### Windows x64 sin WSL
-
-- Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
-- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`)
-
-Tras los pasos 1 y 2, ejecuta estos comandos en cmd desde la raíz del proyecto.
-
-```bat
-py -3 -m pip install pyyaml pillow tqdm
-tools\bootstrap.bat
-tools\release.bat
-dist\needy.exe
-```
-
-Ejecuta el EXE desde la raíz o coloca `assets` a su lado. No publiques los paquetes con recursos del juego.
-
-`tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
-
-### Empaquetado en Linux
-
-- Linux → `tar`, `zstd`
-- Linux → Windows x64 → `cargo-xwin`, Python 3.14+ o `zstd` con versiones anteriores de Python
+### Docker Compose
 
 ```bash
-./tools/release.sh      # Linux — dist/needy
-./tools/bundle.sh       # Linux — dist/needy-one
-./tools/bundle-win.sh   # Windows — dist/needy-win64 + un único archivo EXE
+docker compose run --rm test
+docker compose run --rm linux
+docker compose run --rm windows
+docker compose run --rm build
 ```
+
+- Linux → `dist/needy`, `dist/needy-linux-x86_64/`, `dist/needy-one`
+- Windows → `dist/needy-win64/`, `dist/needy-win64.zip`, `dist/needy-win64-one.exe`
+- `build` → Linux + Windows + Android + `dist/SHA256SUMS`
+- Rust → `cargo run --release --bin desktop`
+
+Ejecuta `docker compose build` después de cambiar el Dockerfile. Los archivos del juego se montan localmente y la caché se guarda en volúmenes de Docker. `dist/SHA256SUMS` cubre la última compilación; usa `build` para incluir todas las plataformas. Linux necesita `tar` y `zstd` para extraer `needy-one`. Para desarrollo local usa `python3 tools/python/bootstrap.py`. Con MSVC en Windows: `py -3 tools/python/packaging/release_windows.py --bundle` (Python 3.14+ o `zstd`).
 
 ### Atajos de teclado
 
 Usa `Tab` y `Shift+Tab` para recorrer las ventanas de la barra de tareas, incluidas las minimizadas. Pulsa `F8` para abrir la primera notificación.
 
-## Android (Linux + Docker)
+## Android (Docker Compose)
 
 Se genera un APK para `arm64-v8a` y otro para `armeabi-v7a`. Ambos contienen recursos de tu copia del juego y son para uso personal. No los publiques.
 
-Necesitas Docker (la imagen `notfl3/cargo-apk` incluye cargo-quad-apk, el SDK y el NDK de Android y Java 8), rustup con Rust 1.87.0 y `adb` para la instalación.
+Para actualizar, define `NEEDY_KEY_DIR` con la ruta absoluta de la carpeta que contiene el `android-debug.keystore` anterior. Por defecto Compose crea una clave de depuración en el volumen `keys`. Haz una copia antes de eliminar el volumen. Otra firma impide actualizar y desinstalar borra las partidas.
 
 ```bash
-./tools/android_build.sh          # dist/needy-arm64.apk + dist/needy-armv7.apk
-./tools/android_build.sh arm64    # solo arm64
-./tools/android_build.sh armv7    # solo armv7
+docker compose run --rm android
+docker compose run --rm android arm64
+docker compose run --rm android armv7
+docker compose run --rm android --unsigned
 adb install -r dist/needy-arm64.apk
 ```
 
-`tools/android_assets.sh` prepara los recursos en `android_assets/` con `ffmpeg` y `ffprobe` en el equipo de compilación. Android MediaCodec reproduce el vídeo musical en H.264 a 960×720. Los 32 vídeos de Psyche usan MJPEG indexado. La compilación reutiliza los archivos sin cambios de `target/android-video-cache/` (unos 362 MiB).
+Android MediaCodec reproduce el vídeo musical en H.264 a 960×720. Los 32 vídeos de Psyche usan MJPEG indexado. La compilación reutiliza los archivos sin cambios de `target/android-video-cache/` (unos 362 MiB).
 
 El paquete `com.needy.desktop` guarda los ajustes y las partidas en `/data/data/com.needy.desktop/files`.
 
-Desliza el dedo hacia arriba o abajo para recorrer las listas. Para volver a abrir el teclado, toca el campo de Login, una línea de texto de ManualHaishin o el campo de entrada de JINE. Para admitir varios caracteres a la vez, `tools/android_build.sh` ejecuta `tools/python/android/android_ime.py` después de `cargo vendor` y modifica la copia de miniquad para Android.
+Desliza el dedo hacia arriba o abajo para recorrer las listas. Para volver a abrir el teclado, toca el campo de Login, una línea de texto de ManualHaishin o el campo de entrada de JINE. Para admitir varios caracteres a la vez, `tools/python/build.py` ejecuta `tools/python/android/android_ime.py` después de `cargo vendor` y modifica la copia de miniquad para Android.
 
 ## Desarrollo
 

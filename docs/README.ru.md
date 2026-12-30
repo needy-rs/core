@@ -32,7 +32,7 @@
 | Память через 22 с после запуска (PSS) | ~709 МиБ | ~152 МиБ |
 | Платформы | Windows, macOS | Windows, Linux, Android, macOS (не проверено) |
 
-В таблице учтены `needy` и папка `assets/` из переносной сборки Linux (`./tools/release.sh --bundle`). При упаковке одинаковые файлы сохраняются один раз, а PNG сцен сжимаются без потерь. Оставьте `assets/aliases.json` в папке с ресурсами. Файл `needy-one` занимает 1,107 ГБ и при первом запуске распаковывает отдельную копию игры. 1 ГБ = миллиард байт.
+В таблице учтены `needy` и папка `assets/` из переносной сборки Linux (`docker compose run --rm linux`). При упаковке одинаковые файлы сохраняются один раз, а PNG сцен сжимаются без потерь. Оставьте `assets/aliases.json` в папке с ресурсами. Файл `needy-one` занимает 1,107 ГБ и при первом запуске распаковывает отдельную копию игры. 1 ГБ = миллиард байт.
 
 Обе игры запускали по очереди на одном ПК с Linux: `Windose.exe` через Wine, `dist/needy` напрямую. Через 22 секунды после запуска замеряли память основного процесса. До замера ничего не нажимали. Сцены могли различаться. RSS учитывает общие страницы целиком, PSS — пропорционально доле процесса.
 
@@ -40,80 +40,69 @@
 
 ### Что понадобится
 
-- Стабильная версия Rust и Cargo
-- Python 3, PyYAML и Pillow
+- Docker + Compose + Buildx (`linux/amd64`)
 - Своя копия **NEEDY GIRL OVERDOSE** для извлечения ресурсов и текстов
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper) для экспорта ресурсов
 - ILSpy (`ilspycmd`) для декомпиляции `Assembly-CSharp.dll` и `NGO.dll`
-- `ffmpeg` и `ffprobe` для обработки видео и звука
+- Только для локальной разработки: Rust + Cargo, Python 3 + PyYAML + Pillow + tqdm, FFmpeg
 
 ### Подготовка и запуск
 
 1. Экспортируйте установленную игру с помощью AssetRipper в `assets_export/ExportedProject/Assets`.
 2. Декомпилируйте `Assembly-CSharp.dll` и `NGO.dll` из `Windose_Data/Managed/` в `decomp/`. Сохраните [структуру каталогов пространств имён](../AGENTS.md#setup-what-to-take-from-the-game).
-3. В корне репозитория выполните команды для подготовки данных и запуска игры на ПК.
+3. В корне репозитория подготовьте файлы игры. Затем выберите нужную сборку ниже.
 
    ```bash
-   python3 -m pip install pyyaml pillow tqdm
-   ./tools/bootstrap.sh
-   cargo run --release --bin desktop
+   docker compose run --rm bootstrap
    ```
 
 Скрипт создаст `data/*.json` и подготовит игровые ресурсы. Включите папки `_NGO/` в экспорт AssetRipper: из них скрипт восстановит недостающие картинки MyPicture в `assets/scene/pics/`.
 
 На ПК игра сначала ищет `assets/` в рабочем каталоге, затем рядом с исполняемым файлом. Настройки `settings.json` и сохранения `saves/` записываются в рабочий каталог.
 
-### Windows x64 без WSL
-
-- Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
-- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`)
-
-После шагов 1 и 2 выполните эти команды в cmd из корня проекта.
-
-```bat
-py -3 -m pip install pyyaml pillow tqdm
-tools\bootstrap.bat
-tools\release.bat
-dist\needy.exe
-```
-
-Запускайте EXE из корня проекта или положите `assets` рядом с ним. Не публикуйте сборки с ресурсами игры.
-
-`tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
-
-### Упаковка на Linux
-
-- Linux → `tar`, `zstd`
-- Linux → Windows x64 → `cargo-xwin` и Python 3.14+ либо `cargo-xwin` и `zstd` для более ранних версий Python
+### Docker Compose
 
 ```bash
-./tools/release.sh      # Linux — dist/needy
-./tools/bundle.sh       # Linux — dist/needy-one
-./tools/bundle-win.sh   # Windows — dist/needy-win64 + отдельный EXE со всеми ресурсами
+docker compose run --rm test
+docker compose run --rm linux
+docker compose run --rm windows
+docker compose run --rm build
 ```
+
+- Linux → `dist/needy`, `dist/needy-linux-x86_64/`, `dist/needy-one`
+- Windows → `dist/needy-win64/`, `dist/needy-win64.zip`, `dist/needy-win64-one.exe`
+- `build` → Linux + Windows + Android + `dist/SHA256SUMS`
+- Rust → `cargo run --release --bin desktop`
+
+После изменения Dockerfile выполните `docker compose build`. В образы попадает только содержимое `docker/`. Сборка читает экспорт игры из локальной папки проекта. Зависимости и результаты компиляции хранятся в томах Docker. Каждая успешная сборка заменяет `dist/SHA256SUMS` списком файлов текущего запуска. Для общего списка используйте `build`.
+
+Для распаковки `needy-one` в Linux нужны `tar` и `zstd`. При локальной разработке можно подготовить данные через `python3 tools/python/bootstrap.py`. На Windows с MSVC доступна команда `py -3 tools/python/packaging/release_windows.py --bundle` (Python 3.14+ или `zstd`).
 
 ### Горячие клавиши
 
 Нажмите `Tab` или `Shift+Tab`, чтобы переключаться между окнами на панели задач, включая свёрнутые. Нажмите `F8`, чтобы открыть первое уведомление.
 
-## Android (Linux + Docker)
+## Android (Docker Compose)
 
 Для `arm64-v8a` и `armeabi-v7a` собираются отдельные APK. Они содержат ресурсы из вашей копии игры и предназначены для личного использования. Не публикуйте их.
 
-Понадобятся Docker с образом `notfl3/cargo-apk` (cargo-quad-apk, Android SDK/NDK и Java 8), rustup с Rust 1.87.0 и `adb` для установки.
+Для обновления укажите в `NEEDY_KEY_DIR` абсолютный путь к каталогу со старым `android-debug.keystore` до сборки. По умолчанию Compose создаёт отладочный ключ в томе `keys`. Сделайте резервную копию: при удалении тома ключ пропадёт. С другой подписью обновление невозможно, а удаление игры стирает сохранения.
+
+В Linux прежний скрипт хранил ключ в `${XDG_DATA_HOME:-$HOME/.local/share}/needy-rs`. Путь можно задать в `.env` в корне проекта, например `NEEDY_KEY_DIR=/home/user/.local/share/needy-rs`. Установите `adb` на компьютере для установки APK. Вариант `--unsigned` предназначен для сравнения сборок.
 
 ```bash
-./tools/android_build.sh          # dist/needy-arm64.apk + dist/needy-armv7.apk
-./tools/android_build.sh arm64    # только arm64
-./tools/android_build.sh armv7    # только armv7
+docker compose run --rm android
+docker compose run --rm android arm64
+docker compose run --rm android armv7
+docker compose run --rm android --unsigned
 adb install -r dist/needy-arm64.apk
 ```
 
-`tools/android_assets.sh` готовит ресурсы в `android_assets/` с помощью `ffmpeg` и `ffprobe` на компьютере. Музыкальный клип (H.264, 960×720) воспроизводится через Android MediaCodec. Для 32 роликов Psyche используется индексированный MJPEG. Сборка повторно использует неизменившиеся файлы из `target/android-video-cache/` (около 362 МиБ).
+Музыкальный клип (H.264, 960×720) воспроизводится через Android MediaCodec. Для 32 роликов Psyche используется индексированный MJPEG. Сборка повторно использует неизменившиеся файлы из `target/android-video-cache/` (около 362 МиБ).
 
 Пакет `com.needy.desktop` хранит настройки и сохранения в `/data/data/com.needy.desktop/files`.
 
-Прокручивайте списки вертикальным свайпом. Чтобы снова открыть клавиатуру, коснитесь поля Login, текстовой строки ManualHaishin или поля ввода JINE. Для ввода нескольких символов за раз `tools/android_build.sh` после `cargo vendor` запускает `tools/python/android/android_ime.py`, который меняет копию miniquad для Android.
+Прокручивайте списки вертикальным свайпом. Чтобы снова открыть клавиатуру, коснитесь поля Login, текстовой строки ManualHaishin или поля ввода JINE. Для ввода нескольких символов за раз `tools/python/build.py` после `cargo vendor` запускает `tools/python/android/android_ime.py`, который меняет копию miniquad для Android.
 
 ## Разработка
 

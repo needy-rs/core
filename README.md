@@ -40,7 +40,7 @@
 | Platforms | Windows, macOS | Windows, Linux, Android, macOS (unverified) |
 
 
-The Linux portable build (`./tools/release.sh --bundle`) includes `needy` and its `assets/` directory. Packaging stores identical files once and recompresses scene PNGs losslessly. Keep `assets/aliases.json` with the game. The single-file `needy-one` takes 1.107 GB and extracts a separate copy on first launch. 1 GB = 1 billion bytes.
+The Linux portable build (`docker compose run --rm linux`) includes `needy` and its `assets/` directory. Packaging stores identical files once and recompresses scene PNGs losslessly. Keep `assets/aliases.json` with the game. The single-file `needy-one` takes 1.107 GB and extracts a separate copy on first launch. 1 GB = 1 billion bytes.
 
 Both games ran separately on the same Linux machine: `Windose.exe` under Wine and `dist/needy` natively. Each sample covers the main process only, 22 seconds after launch, without input. The games may be in different scenes. RSS counts shared pages in full; PSS counts each process’s share.
 
@@ -50,12 +50,11 @@ Both games ran separately on the same Linux machine: `Windose.exe` under Wine an
 
 ### Prerequisites
 
-- Rust (stable) and Cargo;
-- Python 3 + PyYAML and Pillow;
+- Docker + Compose + Buildx (`linux/amd64`)
 - a copy of **NEEDY GIRL OVERDOSE** (for assets and text);
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper) for asset export;
 - ILSpy (`ilspycmd`) for decompiling `Assembly-CSharp.dll` and `NGO.dll`;
-- `ffmpeg` and `ffprobe` for video and audio processing.
+- For local development only: Rust + Cargo, Python 3 + PyYAML + Pillow + tqdm, FFmpeg
 
 ### Reproducible builds
 
@@ -69,12 +68,10 @@ For a byte comparison keep the source revision, Rust toolchain, linker, build pa
 
 1. Export your installed copy with AssetRipper into `assets_export/ExportedProject/Assets`.
 2. Decompile `Assembly-CSharp.dll` and `NGO.dll` from `Windose_Data/Managed/` into `decomp/`, keeping namespace directories. See [the input layout in `AGENTS.md`](AGENTS.md#setup-what-to-take-from-the-game) for the required paths.
-3. Generate the data and assets, then run the desktop build from the repository root:
+3. Prepare the game files from the repository root. Run the desired build below.
 
    ```bash
-   python3 -m pip install pyyaml pillow tqdm
-   ./tools/bootstrap.sh
-   cargo run --release --bin desktop
+   docker compose run --rm bootstrap
    ```
 
 Bootstrap generates `data/*.json` and the runtime assets. It extracts action events, action tweets, scenario messages, picture mappings, reply groups and reading animations locally. Older `tools/data_src/` copies are ignored. Include the `_NGO/` folders in the AssetRipper export so bootstrap can restore missing MyPicture images in `assets/scene/pics/`.
@@ -83,73 +80,47 @@ For an existing export that predates `data/calendar_fonts.json`, run `python3 to
 
 On desktop, the game uses `assets/` in the working directory if present and otherwise checks next to the executable. It writes `settings.json` and `saves/` in its working directory.
 
-### Windows x64 without WSL
+### Docker Compose
 
-- Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
-- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`). For one-file packaging use Python 3.14+ or install `zstd` on `PATH`.
-
-After steps 1 and 2, run these commands in cmd from the project root.
-
-```bat
-py -3 -m pip install pyyaml pillow tqdm
-tools\bootstrap.bat
-tools\release.bat
-dist\needy.exe
+```bash
+docker compose run --rm test
+docker compose run --rm linux
+docker compose run --rm windows
+docker compose run --rm build
 ```
 
-Run the EXE from the root or place `assets` beside it. Keep bundled files private.
-
-`tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
-
-`tools\all.bat` builds `needy.exe`, `needy-win64.zip` and `needy-win64-one.exe` on Windows, prints each SHA-256 and writes `dist\SHA256SUMS`.
+- Linux → `dist/needy`, `dist/needy-linux-x86_64/`, `dist/needy-one`
+- Windows → `dist/needy-win64/`, `dist/needy-win64.zip`, `dist/needy-win64-one.exe`
+- `build` → Linux + Windows + Android + `dist/SHA256SUMS`
+- Rust → `cargo run --release --bin desktop`
 
 The one-file Windows launcher includes its own Zstandard decoder. Players do not need to install Python or zstd. The first launch extracts the game into the local cache, so allow space for the uncompressed files. Keep the same compressor and version for byte-for-byte rebuilds.
 
-### Packaging on Linux
-
-- Linux → `tar`, `zstd`
-- Linux → Windows x64 → `cargo-xwin`, Python 3.14+ or `zstd`
-
-```bash
-./tools/release.sh      # Linux: dist/needy
-./tools/bundle.sh       # Linux: dist/needy-one
-./tools/bundle-win.sh   # Windows: dist/needy-win64 + one-file exe
-./tools/all.sh          # Linux, Windows and both Android APKs, with SHA-256 after each build
-(cd dist && sha256sum -c SHA256SUMS)
-```
-
 On Linux, put `needy-one` in its final location and run `./needy-one --install-desktop` once as your normal user. This registers `Needy.rs` and its icon in the application menu. Repeat after moving the bundle. With a systemd user session and `busctl`, direct launches also request a separate application scope for KDE System Monitor. The game still runs without systemd or a menu entry.
 
-Verify `dist/SHA256SUMS` after `all.sh` finishes successfully. An interrupted build can leave a mix of old and new artifacts.
+The build context is `docker/` only. Compose mounts the local checkout at runtime and caches Cargo, SDK downloads and compilation outputs in volumes. Run `docker compose build` after Dockerfile changes. Each successful release replaces `dist/SHA256SUMS` with the checksums for that invocation. Use `build` to cover all platforms. Linux one-file extraction needs tar and zstd. For native development, use `python3 tools/python/bootstrap.py` and `cargo run --release --bin desktop`. Native Windows packaging with MSVC remains available via `py -3 tools/python/packaging/release_windows.py --bundle` (Python 3.14+ or zstd).
 
 ### Keyboard shortcuts
 
 Use `Tab` and `Shift+Tab` to cycle through taskbar windows, including minimized ones. Press `F7` to minimize taskbar windows except the webcam. Press it again to restore all minimized tasks, including ones minimized earlier. Press `F8` to open the first notification.
 
-## Android (Linux + Docker)
+## Android (Docker Compose)
 
 The port builds separate APKs for `arm64-v8a` and `armeabi-v7a`. It is a personal
 build: the APK contains assets from your own copy of the game, so do not
 publish it.
 
-You need Docker (the `notfl3/cargo-apk` image provides cargo-quad-apk, the Android
-SDK/NDK and Java 8), rustup with the 1.87.0 toolchain, and `adb` for installing.
+For updates, set `NEEDY_KEY_DIR` to the absolute directory containing your previous `android-debug.keystore` before building. Otherwise Compose creates a debug key in the `keys` volume. Back it up. Removing the volume loses the key. A different signature prevents updates; uninstalling deletes saves.
 
 ```bash
-./tools/android_build.sh          # dist/needy-arm64.apk + dist/needy-armv7.apk
-./tools/android_build.sh arm64    # only arm64
-./tools/android_build.sh armv7    # only armv7
-NEEDY_ANDROID_UNSIGNED=1 ./tools/android_build.sh both
+docker compose run --rm android
+docker compose run --rm android arm64
+docker compose run --rm android armv7
+docker compose run --rm android --unsigned
 adb install -r dist/needy-arm64.apk
 ```
 
-Android builds pin the Docker image by digest. The default build creates a
-project-specific **debug** signing key once at
-`${XDG_DATA_HOME:-$HOME/.local/share}/needy-rs/android-debug.keystore`.
-Keep this file private and back it up. It is not a production signing key.
-The compiler runs without access to this key; the signing step mounts it
-read-only and verifies the APK. For matching signed APKs use the same key.
-For independent comparisons without sharing keys, use the unsigned mode above
+For the previous Linux build, the default key directory was `${XDG_DATA_HOME:-$HOME/.local/share}/needy-rs`. Set `NEEDY_KEY_DIR` in your environment or a private Compose `.env` file. Use `adb` on the host for installation. For independent comparisons without sharing keys, use the unsigned mode above
 and compare `dist/needy-arm64-unsigned.apk` and `dist/needy-armv7-unsigned.apk`
 with `sha256sum`. Unsigned APKs cannot be installed directly. To diagnose a
 mismatch, run `python3 tools/python/android/compare_apks.py first.apk second.apk`.
@@ -157,12 +128,7 @@ The comparison reports mismatched entries and returns a nonzero exit code
 when the APK bytes differ. Keep the FFmpeg version, encoder settings, zlib,
 source assets and video cache inputs identical between builds.
 
-Older builds may use a different ephemeral certificate. Android rejects an
-in-place update with a different certificate. Back up saves before replacing
-an existing installation; uninstalling the app deletes its private data.
-
-`tools/android_assets.sh` stages assets in `android_assets/` and uses `ffmpeg`
-and `ffprobe` on the build machine. The MV uses H.264 at 960×720 and plays
+The container stages Android assets with FFmpeg using Rust 1.87.0 and the pinned cargo-apk toolchain. The MV uses H.264 at 960×720 and plays
 through Android MediaCodec. The 32 Psyche clips use indexed MJPEG. The build
 reuses unchanged files from `target/android-video-cache/` (about 362 MiB).
 The package is
@@ -176,7 +142,7 @@ save data. Set `NEEDY_NO_INTERNET=1` on desktop to take the offline path.
 
 Swipe vertically to scroll lists. If you dismiss the keyboard, tap the Login
 field, a ManualHaishin text row or a JINE text prompt to reopen it.
-`tools/android_build.sh` runs `tools/python/android/android_ime.py` after `cargo vendor` to
+`tools/python/build.py` runs `tools/python/android/android_ime.py` after `cargo vendor` to
 enable multi-character input in the Android build copy of miniquad.
 
 ## Development

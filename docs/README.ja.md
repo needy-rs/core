@@ -32,7 +32,7 @@
 | 起動 22 秒後のメモリ使用量（PSS） | 約 709 MiB | 約 152 MiB |
 | 対応環境 | Windows、macOS | Windows、Linux、Android、macOS（未検証） |
 
-Linux ポータブル版（`./tools/release.sh --bundle`）の `needy` と `assets/` の合計です。重複ファイルは 1 つにまとめ、シーンの PNG は可逆圧縮します。`assets/aliases.json` は削除しないでください。単一ファイル版 `needy-one` は 1.107 GB で、初回起動時に別の場所に展開されます。1 GB は 10 億バイトです。
+Linux ポータブル版（`docker compose run --rm linux`）の `needy` と `assets/` の合計です。重複ファイルは 1 つにまとめ、シーンの PNG は可逆圧縮します。`assets/aliases.json` は削除しないでください。単一ファイル版 `needy-one` は 1.107 GB で、初回起動時に別の場所に展開されます。1 GB は 10 億バイトです。
 
 同じ Linux PC で `Windose.exe` は Wine 経由、`dist/needy` はネイティブで順に起動しました。操作せずに起動 22 秒後のメインプロセスだけを測定しました。場面は異なる場合があります。RSS は共有ページを全量計上し、PSS はプロセス間で按分します。
 
@@ -40,80 +40,65 @@ Linux ポータブル版（`./tools/release.sh --bundle`）の `needy` と `asse
 
 ### 必要なもの
 
-- 安定版の Rust と Cargo
-- Python 3、PyYAML、Pillow
+- Docker + Compose + Buildx (`linux/amd64`)
 - 素材とテキストを取り出すための、お手持ちの **NEEDY GIRL OVERDOSE**
 - 素材の書き出しに使う [AssetRipper](https://github.com/AssetRipper/AssetRipper)
 - `Assembly-CSharp.dll` と `NGO.dll` の逆コンパイルに使う ILSpy（`ilspycmd`）
-- 映像と音声の処理に使う `ffmpeg` と `ffprobe`
+- ローカル開発のみ：Rust + Cargo、Python 3 + PyYAML + Pillow + tqdm、FFmpeg
 
 ### 準備と起動
 
 1. AssetRipper でインストール済みのゲームを `assets_export/ExportedProject/Assets` に書き出します。
 2. `Windose_Data/Managed/` の `Assembly-CSharp.dll` と `NGO.dll` を逆コンパイルし、[名前空間ごとのディレクトリ構成](../AGENTS.md#setup-what-to-take-from-the-game)を保ったまま `decomp/` に出力します。
-3. リポジトリのルートで次のコマンドを実行し、データと素材を生成してデスクトップ版を起動します。
+3. リポジトリのルートでゲームファイルを生成し、以下のビルドを選択します。
 
    ```bash
-   python3 -m pip install pyyaml pillow tqdm
-   ./tools/bootstrap.sh
-   cargo run --release --bin desktop
+   docker compose run --rm bootstrap
    ```
 
 スクリプトが `data/*.json` と実行時に必要な素材を生成します。AssetRipper で `_NGO/` も書き出すと、`assets/scene/pics/` に足りない MyPicture の画像を復元できます。
 
 デスクトップ版は作業ディレクトリで `assets/` を探し、見つからなければ実行ファイルと同じ場所を探します。設定 `settings.json` とセーブデータ `saves/` は作業ディレクトリに保存されます。
 
-### Windows x64 （WSL 不要）
-
-- Rust stable (x64 MSVC) + Visual Studio Build Tools (Desktop development with C++)
-- Python 3 (`py`), `ffmpeg` + `ffprobe` (`PATH`)
-
-手順 1、2 の後、プロジェクトのルートで cmd から次のコマンドを実行します。
-
-```bat
-py -3 -m pip install pyyaml pillow tqdm
-tools\bootstrap.bat
-tools\release.bat
-dist\needy.exe
-```
-
-ルートから起動するか、EXE の隣に `assets` を置いてください。ゲーム素材を含むパッケージは公開しないでください。
-
-`tools\release.bat --bundle` → `dist\needy-win64.zip` + `dist\needy-win64-one.exe`
-
-### Linux でのパッケージ作成
-
-- Linux → `tar`, `zstd`
-- Linux → Windows x64 → `cargo-xwin`、Python 3.14 未満の場合は `zstd` も必要
+### Docker Compose
 
 ```bash
-./tools/release.sh      # Linux — dist/needy
-./tools/bundle.sh       # Linux — dist/needy-one
-./tools/bundle-win.sh   # Windows — dist/needy-win64 + 単一の EXE ファイル
+docker compose run --rm test
+docker compose run --rm linux
+docker compose run --rm windows
+docker compose run --rm build
 ```
+
+- Linux → `dist/needy`, `dist/needy-linux-x86_64/`, `dist/needy-one`
+- Windows → `dist/needy-win64/`, `dist/needy-win64.zip`, `dist/needy-win64-one.exe`
+- `build` → Linux + Windows + Android + `dist/SHA256SUMS`
+- Rust → `cargo run --release --bin desktop`
+
+Dockerfile の変更後は `docker compose build` を実行してください。ゲームファイルはローカルからマウントし、キャッシュは Docker ボリュームに保存します。`dist/SHA256SUMS` は直近のビルド分のみです。全環境を含めるには `build` を使います。Linux で `needy-one` を展開するには `tar` と `zstd` が必要です。ローカル開発では `python3 tools/python/bootstrap.py` を使用できます。Windows の MSVC 環境では `py -3 tools/python/packaging/release_windows.py --bundle`（Python 3.14 以降または `zstd`）も使えます。
 
 ### キーボードショートカット
 
 `Tab` と `Shift+Tab` で、最小化したウィンドウを含めてタスクバーの順に切り替えます。`F8` で先頭の通知を開きます。
 
-## Android (Linux + Docker)
+## Android (Docker Compose)
 
 `arm64-v8a` と `armeabi-v7a` 用の APK を個別に生成します。APK にはお手持ちのゲームの素材が含まれます。個人利用に限り、公開しないでください。
 
-Docker（`notfl3/cargo-apk` イメージに cargo-quad-apk、Android SDK/NDK、Java 8 が含まれます）、rustup と Rust 1.87.0、インストール用の `adb` が必要です。
+更新する場合は、既存の `android-debug.keystore` があるディレクトリの絶対パスを `NEEDY_KEY_DIR` に指定してください。既定では `keys` ボリュームにデバッグ鍵が生成されます。ボリュームを削除する前にバックアップしてください。署名が異なると更新できず、アンインストールするとセーブデータが消えます。
 
 ```bash
-./tools/android_build.sh          # dist/needy-arm64.apk + dist/needy-armv7.apk
-./tools/android_build.sh arm64    # arm64 のみ
-./tools/android_build.sh armv7    # armv7 のみ
+docker compose run --rm android
+docker compose run --rm android arm64
+docker compose run --rm android armv7
+docker compose run --rm android --unsigned
 adb install -r dist/needy-arm64.apk
 ```
 
-`tools/android_assets.sh` はビルド環境の `ffmpeg` と `ffprobe` を使って素材を `android_assets/` に用意します。MV（H.264、960×720）は Android MediaCodec で再生します。Psyche の動画 32 本にはインデックス付き MJPEG を使います。ビルド時には `target/android-video-cache/`（約 362 MiB）から変更のないファイルを再利用します。
+MV（H.264、960×720）は Android MediaCodec で再生します。Psyche の動画 32 本にはインデックス付き MJPEG を使います。ビルド時には `target/android-video-cache/`（約 362 MiB）から変更のないファイルを再利用します。
 
 パッケージ名は `com.needy.desktop` です。設定とセーブデータは `/data/data/com.needy.desktop/files` に保存されます。
 
-リストは上下にスワイプしてスクロールできます。キーボードを閉じた後は、Login の入力欄、ManualHaishin のテキスト行、JINE の入力欄をタップすると再び開きます。複数文字の一括入力に対応するため、`tools/android_build.sh` は `cargo vendor` の後に `tools/python/android/android_ime.py` を実行し、Android ビルド用の miniquad のコピーを変更します。
+リストは上下にスワイプしてスクロールできます。キーボードを閉じた後は、Login の入力欄、ManualHaishin のテキスト行、JINE の入力欄をタップすると再び開きます。複数文字の一括入力に対応するため、`tools/python/build.py` は `cargo vendor` の後に `tools/python/android/android_ime.py` を実行し、Android ビルド用の miniquad のコピーを変更します。
 
 ## 開発
 

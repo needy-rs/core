@@ -76,7 +76,7 @@ root so that:
 
 Tools open these paths directly (`decomp/ngov3/AlphaType.cs`, `decomp/NGO/SystemTextType.cs`,
 `decomp/TooltipType.cs`, ...), so do a full decompile, not a cherry-pick.
-`bootstrap.sh` refuses to run without `decomp/ngov3` and `decomp/NGO`.
+`bootstrap.py` refuses to run without `decomp/ngov3` and `decomp/NGO`.
 
 ### 2. AssetRipper export -> `assets_export/`
 
@@ -103,12 +103,11 @@ exact table sizes, sprite names and scenario parity.
 not even `cargo check`, until `data/` exists.
 
 ```bash
-python3 -m pip install pyyaml pillow tqdm   # also required: ffmpeg/ffprobe
-./tools/bootstrap.sh                   # reads assets_export/ and decomp/
+docker compose run --rm bootstrap
 cargo run --release --bin desktop
 ```
 
-`bootstrap.sh` generates `data/*.json` and `assets/{scene,tex,audio,font,cursor,videos,tinder}`
+`bootstrap.py` generates `data/*.json` and `assets/{scene,tex,audio,font,cursor,videos,tinder}`
 from local game inputs. The legacy `tools/data_src/` directory is ignored.
 
 Keep the development `assets/` tree complete. Release scripts run
@@ -122,15 +121,14 @@ atomically when recompressing: Windows and Android may hard-link source files.
 
 Run `cargo fmt` and `python3 tools/python/maintenance/format_frames.py` from the
 repository root. The second command formats desktop `include!` expressions.
-Both accept `--check`. For scripts use `ruff format --line-length 100 tools/python`
-and `shfmt -i 4 -ci -w tools/*.sh`.
+Both accept `--check`. For scripts use `ruff format --line-length 100 tools/python`.
 
 Run scripts from the repository root. `tools/python/bootstrap.py` lists the
 ordered steps in `exporters/` and `extractors/`. Desktop replays and source
 inventories live in `checks/`, Android patches in `android/`, and release
-helpers in `packaging/`. Use `tools\release.bat --bundle` on Windows. To refresh
-only Poketter icons, pass `--poketter-icons` to `tools/bootstrap.sh` or
-`tools\bootstrap.bat`. Use `--verbose` for generator output. Interactive bars
+helpers in `packaging/`. Use `docker compose run --rm build` for all platforms,
+or select `linux`, `windows`, `android` or `test`. To refresh only Poketter icons,
+run `docker compose run --rm bootstrap --poketter-icons`. Use `--verbose` for generator output. Interactive bars
 use optional `tqdm`; redirected output uses plain stage labels and milestones.
 
 ```bash
@@ -157,12 +155,12 @@ fails, check the corresponding generated JSON/PNG before changing code.
 
 ## Android
 
-- Build with `./tools/android_build.sh` (Docker image `notfl3/cargo-apk`, Rust 1.87
-  from the host rustup, `target/android-vendor` for the old cargo). The toolchain
+- Build with `docker compose run --rm android` (tools from `notfl3/cargo-apk`,
+  Rust 1.87 and vendored dependencies inside the container). The toolchain
   must stay below the version where cargo-quad-apk's cdylib compile breaks.
-- `Cargo.lock` must stay at lockfile version 3: the cargo inside cargo-quad-apk does
-  not understand version 4. `tools/android_build.sh` builds separate APKs per ABI
-  (arm64/armv7) by mounting a temporary manifest per run. The committed default is
+- Only the Android copy of `Cargo.lock` must use version 3: cargo-quad-apk does
+  not understand version 4. `tools/python/build.py` builds separate APKs per ABI
+  (arm64/armv7) with a temporary manifest. The committed default is
   `aarch64-linux-android`.
 - The APK assets root contains a nested `assets/` directory, so runtime paths stay
   `assets/...`. `AAssetManager` does not resolve `..`, hence `scene_asset_path`
@@ -207,7 +205,7 @@ NEEDY_FONT_SKIP=en NEEDY_TEX_LOG=1
   included inside the loop to share its state and frame control flow.
 - `src/bin/autoplay.rs` — windowless logic runs. `launcher.rs`
   (`launcher_win.rs` on Windows) unpacks the one-file `NEEDY_PKG_V1` bundle; keep it
-  in sync with `tools/bundle*.sh` if you touch the format.
+  in sync with `tools/python/build.py` and `tools/python/packaging/release_windows.py` if you touch the format.
 - Fix table generation in `tools/python/` and regenerate `data/*.json` locally.
   Never commit generated tables or restore the legacy copy step.
 - Assets are resolved relative to the executable: if `assets/` is not in the cwd,
