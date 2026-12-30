@@ -5,7 +5,7 @@ fn main() {
     fs::create_dir_all(&output).unwrap();
     println!("cargo:rerun-if-changed=data");
     let mut inputs: Vec<_> = fs::read_dir("data")
-        .expect("generate local game data with tools/bootstrap.sh first")
+        .expect("generate local game data with `docker compose run --rm bootstrap` first")
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "json") && path.is_file())
         .collect();

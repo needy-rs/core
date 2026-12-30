@@ -1,14 +1,14 @@
 import argparse
-from contextlib import contextmanager
 import hashlib
 import os
-from pathlib import Path
 import shutil
 import struct
 import subprocess
 import tarfile
 import tempfile
 import zipfile
+from contextlib import contextmanager
+from pathlib import Path
 
 if __package__:
     from .compact_assets import compact
@@ -71,29 +71,33 @@ def compressed_tar(output):
         from compression import zstd
     except ImportError:
         if not shutil.which("zstd"):
-            raise SystemExit("Install Python 3.14+ or put zstd on PATH to build a Windows bundle.")
+            raise SystemExit("Install Python 3.14+ or put zstd on PATH to build a bundle.")
         with subprocess.Popen(
             ["zstd", "-q", "-3", "--single-thread", "--check", "-c"],
             stdin=subprocess.PIPE,
             stdout=output,
         ) as process:
-            with process.stdin as stream:
-                with tarfile.open(
+            with (
+                process.stdin as stream,
+                tarfile.open(
                     fileobj=stream, mode="w|", format=tarfile.USTAR_FORMAT, encoding="utf-8"
-                ) as tar:
-                    yield tar
+                ) as tar,
+            ):
+                yield tar
             if process.wait():
-                raise SystemExit("Windows bundle compression failed")
+                raise SystemExit("Bundle compression failed")
     else:
         options = {
             zstd.CompressionParameter.compression_level: 3,
             zstd.CompressionParameter.checksum_flag: 1,
         }
-        with zstd.ZstdFile(output, "wb", options=options) as stream:
-            with tarfile.open(
+        with (
+            zstd.ZstdFile(output, "wb", options=options) as stream,
+            tarfile.open(
                 fileobj=stream, mode="w|", format=tarfile.USTAR_FORMAT, encoding="utf-8"
-            ) as tar:
-                yield tar
+            ) as tar,
+        ):
+            yield tar
 
 
 def windows_assets(paths):
@@ -148,14 +152,18 @@ def bundle(binary, launcher, dist, manifest=None, readme=None, staged=None):
                 for path in assets:
                     if path.is_file():
                         add_file(portable, path, path.relative_to(staged).as_posix(), tar)
-            output.seek(offset)
-            digest = hashlib.sha256()
-            for chunk in iter(lambda: output.read(1024 * 1024), b""):
-                digest.update(chunk)
-            output.seek(0, os.SEEK_END)
-            output.write(struct.pack("<Q8s16s", offset, digest.digest()[:8], b"NEEDY_PKG_V1"))
+        finish_bundle(one, offset)
         for path in (archive, one):
             report(path.replace(dist / path.name), manifest)
+
+
+def finish_bundle(path, offset):
+    with path.open("r+b") as output:
+        output.seek(offset)
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: output.read(1024 * 1024), b""):
+            digest.update(chunk)
+        output.write(struct.pack("<Q8s16s", offset, digest.digest()[:8], b"NEEDY_PKG_V1"))
 
 
 def main():
@@ -165,7 +173,7 @@ def main():
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[3])
     if not Path("assets/scene").is_dir() or not Path("data/scene_main.json").is_file():
-        raise SystemExit("Run tools\\bootstrap.bat first.")
+        raise SystemExit("Run docker compose run --rm bootstrap first.")
     command = [
         "cargo",
         "build",

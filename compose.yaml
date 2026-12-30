@@ -1,0 +1,56 @@
+x-tools: &tools
+  platform: linux/amd64
+  build:
+    context: ./docker
+    target: tools
+  working_dir: /workspace
+  environment:
+    CARGO_HOME: /cache/cargo
+    HOME: /cache/home
+    NEEDY_ANDROID_UNSIGNED: ${NEEDY_ANDROID_UNSIGNED:-0}
+    SOURCE_DATE_EPOCH: ${SOURCE_DATE_EPOCH:-0}
+  volumes:
+    - &project .:/workspace
+    - &cache cache:/cache
+    - &target
+      type: volume
+      source: target
+      target: /workspace/target
+      volume:
+        nocopy: true
+
+x-android: &android
+  <<: *tools
+  volumes:
+    - *project
+    - *cache
+    - *target
+    - ${NEEDY_KEY_DIR:-keys}:/root/keys
+
+services:
+  bootstrap:
+    <<: *tools
+    entrypoint: [python3, -m, tools.python.build, bootstrap]
+  test:
+    <<: *tools
+    entrypoint: [python3, -m, tools.python.build, test]
+  linux:
+    <<: *tools
+    entrypoint: [python3, -m, tools.python.build, linux]
+  windows:
+    <<: *tools
+    build: {context: ./docker, target: windows}
+    entrypoint: [python3, -m, tools.python.build, windows]
+  android:
+    <<: *android
+    build: {context: ./docker, target: mobile}
+    entrypoint: [python3, -m, tools.python.build, android]
+  build:
+    <<: *android
+    build: {context: ./docker, target: all}
+    entrypoint: [python3, -m, tools.python.build, all]
+
+volumes:
+  target:
+  cache:
+  keys:
